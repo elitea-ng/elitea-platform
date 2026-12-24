@@ -228,7 +228,7 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	const requests = 1000
 	for n := range requests {
 		started := time.Now()
-		resp, err := srv.Client().Get(srv.URL + "/api/v2/projects/77/x")
+		resp, err := srv.Client().Get(srv.URL + "/api/v2/projects/" + objectids.V4FromTestNumber[objectids.ProjectID](77).String() + "/x")
 		if err != nil {
 			t.Fatal(err)
 		}

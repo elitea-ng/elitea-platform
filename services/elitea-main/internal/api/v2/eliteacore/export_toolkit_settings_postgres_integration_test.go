@@ -12,13 +12,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
@@ -38,13 +38,13 @@ func exportCatalogueHandler(t *testing.T, pool *pgxpool.Pool) (*toolkits.Handler
 	return toolkits.NewHandler(pool, toolkits.WithCatalogue(catalogue)), catalogue
 }
 
-func seedToolkitOn(t *testing.T, pool *pgxpool.Pool, versionID int, toolkitType string, settings map[string]any) int {
+func seedToolkitOn(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, toolkitType string, settings map[string]any) objectids.ToolkitID {
 	t.Helper()
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolID := nestedQueryInt(t, pool, `
+	toolID := nestedQueryOne[objectids.ToolkitID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 VALUES ($1, $1, '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', $3, now() AT TIME ZONE 'UTC') RETURNING id`,
 		toolkitType, string(encoded), importLinkPrincipal)
@@ -104,7 +104,7 @@ func TestExportDocumentsFollowTheSettingsSchema(t *testing.T) {
 	seed := seedAgentWithPipeline(t, pool)
 	deepID, deepVersionID := nestedSeedApplication(t, pool, "Deep agent", "openai", "Answer.")
 	nestedAttach(t, pool, seed.pipelineVersionID, deepID, deepVersionID, "Deep agent")
-	publishedID := nestedQueryInt(t, pool, `
+	publishedID := nestedQueryOne[objectids.ApplicationVersionID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
@@ -112,7 +112,7 @@ SELECT application_id, 'v1', 'published', agent_type, instructions, '', llm_sett
 FROM p_00000000000000000000000000000001.application_versions WHERE id = $1 RETURNING id`, seed.agentVersionID)
 	nestedAttach(t, pool, publishedID, seed.pipelineID, seed.pipelineVersionID, "QA porter pipe")
 
-	for _, versionID := range []int{seed.pipelineVersionID, deepVersionID} {
+	for _, versionID := range []objectids.ApplicationVersionID{seed.pipelineVersionID, deepVersionID} {
 		seedToolkitOn(t, pool, versionID, "yagmail", map[string]any{"username": "kept-user", "password": settingsMarker})
 		seedToolkitOn(t, pool, versionID, "azure_search", map[string]any{"index_name": "kept-index", "openai_api_key": settingsMarker})
 		seedToolkitOn(t, pool, versionID, "mcp", map[string]any{"url": "https://mcp.example.test/mcp", "headers": map[string]any{"X-Anything": settingsMarker}})
@@ -122,8 +122,8 @@ FROM p_00000000000000000000000000000001.application_versions WHERE id = $1 RETUR
 	wants := []string{"kept-user", "kept-index", "https://mcp.example.test/mcp", toolkitexport.Withheld}
 	for name, query := range map[string]string{
 		"json": "", "json file": "?as_file=true", "markdown": "?format=md",
-		"base version":      fmt.Sprintf("?format=md&follow_version_ids=%d", seed.agentVersionID),
-		"published version": fmt.Sprintf("?format=md&follow_version_ids=%d", publishedID),
+		"base version":      fmt.Sprintf("?format=md&follow_version_ids=%s", seed.agentVersionID),
+		"published version": fmt.Sprintf("?format=md&follow_version_ids=%s", publishedID),
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireNoMarker(t, exportedText(t, exportWithQuery(t, handler, seed.agentID, query)), wants...)
@@ -275,8 +275,8 @@ func requireDropped(t *testing.T, pool *pgxpool.Pool, body map[string]any, field
 		t.Errorf("needs_connection = %v, dropped_settings = %s, want %v", toolkit["needs_connection"], got, fields)
 	}
 	idText, _ := toolkit["id"].(string)
-	id, err := strconv.Atoi(idText)
-	if err != nil {
+	id, ok := objectids.Param[objectids.ToolkitID](idText)
+	if !ok {
 		t.Fatalf("imported toolkit id = %v", toolkit["id"])
 	}
 	if held := nestedQueryInt(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1 AND
@@ -306,7 +306,6 @@ func TestForkNamesTheSettingsItsDocumentWithheld(t *testing.T) {
 }
 
 func TestPublishedAgentDetailFollowsTheSettingsSchema(t *testing.T) {
-	t.Setenv("PUBLIC_PROJECT_ID", "1")
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool)
 	appID, versionID := nestedSeedApplication(t, pool, "Published", "openai", "Answer.")
@@ -317,6 +316,6 @@ func TestPublishedAgentDetailFollowsTheSettingsSchema(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get("/public_application/prompt_lib/{applicationID}", handler.PublicApplications)
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/public_application/prompt_lib/%d", appID), nil))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/public_application/prompt_lib/%s", appID), nil))
 	requireNoMarker(t, exportedText(t, recorder), "https://mcp.example.test/mcp")
 }

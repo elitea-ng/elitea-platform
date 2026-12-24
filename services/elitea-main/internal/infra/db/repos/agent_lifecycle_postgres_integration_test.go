@@ -482,11 +482,11 @@ func (p *lifecycleTestPublisher) PrecheckCandidate(context.Context, agentlifecyc
 func (p *lifecycleTestPublisher) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate agentlifecycle.PublishCandidate) (agentlifecycle.PublishedCandidate, error) {
 	if _, err := tx.Exec(ctx, `
 INSERT INTO p_00000000000040008000000000000001.application_versions (
-    id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+    id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-SELECT 141, application_id, $2, 'published', author_id, gen_random_uuid(), llm_settings, instructions,
+SELECT $3, application_id, $2, 'published', author_id, llm_settings, instructions,
        conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-FROM p_00000000000040008000000000000001.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName); err != nil {
+FROM p_00000000000040008000000000000001.application_versions WHERE id = $1`, candidate.VersionID, candidate.VersionName, objectids.ApplicationVersionIDFromTestNumber(141)); err != nil {
 		return agentlifecycle.PublishedCandidate{}, err
 	}
 	releaseID, err := p.releases.RecordPublishedTx(ctx, tx, auditedProject, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(141), candidate.VersionID, candidate.VersionName, 7)

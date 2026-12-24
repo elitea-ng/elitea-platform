@@ -3,9 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
+	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/config"
@@ -53,6 +59,137 @@ func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.Rem
 	logger.Info("CREDENTIAL SERVICE CLIENT ARMED: provider and guardrail secrets come from elitea-main",
 		"address", cfg.CredentialServiceAddr, "cache_ttl", cfg.CredentialCacheTTL.String())
 	return resolver, conn, nil
+}
+
+// publicProjectBackoffMax is the longest wait between two questions to
+// elitea-main about the public project.
+const publicProjectBackoffMax = 15 * time.Second
+
+// publicProjectBackoff is the wait after the n-th failed question (n from 1):
+// 1 s, doubling, up to publicProjectBackoffMax.
+func publicProjectBackoff(n int) time.Duration {
+	d := time.Second
+	for i := 1; i < n && d < publicProjectBackoffMax; i++ {
+		d *= 2
+	}
+	return min(d, publicProjectBackoffMax)
+}
+
+// refusedByMain says that elitea-main ANSWERED that it cannot name the project
+// (a number nothing translates, a value that is no project). Any other failure
+// (no connection, a timeout, an elitea-main of the release before, which does not
+// know the question) is only "not reachable yet".
+func refusedByMain(err error) bool {
+	switch status.Code(err) {
+	case codes.FailedPrecondition, codes.InvalidArgument:
+		return true
+	default:
+		return false
+	}
+}
+
+// settlePublicProject asks elitea-main for the public project when
+// ELITEA_AI_PROJECT_ID is empty or an old number, and puts the answer in cfg
+// before anything reads it. It does not give up: while elitea-main is not
+// reachable (a fresh install starts the two in either order, and a restart or a
+// rollout leaves a gap) the gateway stays live and NOT READY on its health
+// address, and asks again with a growing wait, until elitea-main answers or the
+// process is stopped. Only an ANSWER that nothing translates the value stops it.
+// The gateway cannot resolve a credential without elitea-main anyway, so not
+// ready is the honest state.
+func settlePublicProject(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
+	if cfg.PublicProjectID.Valid() {
+		return nil
+	}
+	if err := requireCredentialClient(*cfg); err != nil {
+		return err
+	}
+	client, conn, err := account.DialCredentialService(account.CredentialClientConfig{
+		Address: cfg.CredentialServiceAddr, CertFile: cfg.CredentialTLSCertFile,
+		KeyFile: cfg.CredentialTLSKeyFile, CAFile: cfg.CredentialTLSCAFile,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	ask := func(ctx context.Context) (config.PublicProjectResolution, error) {
+		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return config.ResolvePublicProject(callCtx, *cfg, client)
+	}
+	return settlePublicProjectWith(ctx, cfg, logger, ask, publicProjectBackoff,
+		func() func() { return holdNotReady(cfg.HTTPAddr, logger) })
+}
+
+// settlePublicProjectWith is settlePublicProject with its dependencies given:
+// ask is the question, backoff the wait after the n-th failure, and hold starts
+// the not-ready listener and returns the function that stops it.
+func settlePublicProjectWith(
+	ctx context.Context, cfg *config.Config, logger *slog.Logger,
+	ask func(context.Context) (config.PublicProjectResolution, error),
+	backoff func(int) time.Duration, hold func() func(),
+) error {
+	var stopHold func()
+	defer func() {
+		if stopHold != nil {
+			stopHold()
+		}
+	}()
+	for attempt := 1; ; attempt++ {
+		res, err := ask(ctx)
+		if err == nil {
+			cfg.PublicProjectID = res.ID
+			if res.Message != "" {
+				logger.Info(res.Message, "public_project_id", res.ID.String())
+			}
+			if attempt > 1 {
+				logger.Info("elitea-main answered; the gateway goes on with the public project", "attempts", attempt)
+			}
+			return nil
+		}
+		if refusedByMain(err) {
+			return fmt.Errorf("%w. Set ELITEA_AI_PROJECT_ID to the GUID of the public project, or remove it", err)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if stopHold == nil {
+			stopHold = hold()
+		}
+		wait := backoff(attempt)
+		logger.Warn("elitea-main did not answer which project is the public project; the gateway is live but NOT READY and asks again",
+			"attempt", attempt, "retry_in", wait.String(), "err", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+// holdNotReady serves the health address while the gateway waits: /healthz
+// answers 200 so the pod is not killed, /readyz answers 503 so it takes no
+// traffic. The returned function closes it, before the real listener binds.
+func holdNotReady(addr string, logger *slog.Logger) func() {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", livenessHandler)
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"status":"not_ready","reason":"waiting for elitea-main to name the public project"}`))
+	})
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		logger.Warn("the waiting gateway could not open its health address; it keeps waiting without it", "addr", addr, "err", err)
+		return func() {}
+	}
+	go func() { _ = srv.Serve(ln) }()
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}
 }
 
 // retiredVaultKeyEnv is the vault master key variable the gateway read

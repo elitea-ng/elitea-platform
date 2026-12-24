@@ -350,15 +350,15 @@ func TestParkSettlementAndDecisionAdmitExactlyOneWake(t *testing.T) {
 	}
 	// The partial unique index refuses a second active wake, whoever writes it.
 	h.exec(`UPDATE elitea_runtime.execution_interrupt_wakes SET state = 'QUEUED', failure_code = NULL WHERE root_response_id = $1::uuid`, parkedFirst)
-	_, err = h.pool.Exec(t.Context(), `INSERT INTO elitea_runtime.execution_interrupt_wakes
+	_, err = h.pool.Exec(t.Context(), h.sql(`INSERT INTO elitea_runtime.execution_interrupt_wakes
 (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state)
-VALUES ($1::uuid, 2, 1, $2, 1, 'continue-interrupt/' || $1 || '/2', 'QUEUED')`, parkedFirst, h.executions[parkedFirst])
+VALUES ($1::uuid, 2, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/' || $1 || '/2', 'QUEUED')`), parkedFirst, h.executions[parkedFirst])
 	if err == nil || !strings.Contains(err.Error(), "execution_interrupt_wakes_one_active") {
 		t.Fatalf("second active wake: %v", err)
 	}
-	_, err = h.pool.Exec(t.Context(), `INSERT INTO elitea_runtime.execution_interrupt_wakes
+	_, err = h.pool.Exec(t.Context(), h.sql(`INSERT INTO elitea_runtime.execution_interrupt_wakes
 (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state)
-VALUES ($1::uuid, 3, 1, $2, 1, 'continue-interrupt/chosen-key', 'DONE')`, parkedFirst, h.executions[parkedFirst])
+VALUES ($1::uuid, 3, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/chosen-key', 'DONE')`), parkedFirst, h.executions[parkedFirst])
 	if err == nil {
 		t.Fatal("a wake key that is not derived from (response, revision) was stored")
 	}
@@ -717,7 +717,7 @@ func TestFanoutWakeExecutionIsRecognized(t *testing.T) {
 	wakeExecution := h.newResponse()
 	h.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes
 (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $3)`, response, h.executions[response], h.executions[wakeExecution])
+VALUES ($1::uuid, 1, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $3)`, response, h.executions[response], h.executions[wakeExecution])
 	err := h.repo.shared.WithinTx(t.Context(), interruptWriteTx, func(tx sqlExecutor) error {
 		wake, err := isFanoutWakeExecution(t.Context(), tx, h.executions[wakeExecution])
 		if err != nil || !wake {

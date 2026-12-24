@@ -54,7 +54,7 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 	var messagePredicate string
 	switch {
 	case messageID == "":
-	case isNumericRowID(messageID):
+	case isDecimalRowID(messageID):
 		messagePredicate = "g.id = $2::bigint"
 	case validUUIDText(messageID):
 		messagePredicate = "g.uuid = $2::uuid"

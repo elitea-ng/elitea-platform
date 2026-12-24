@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -159,16 +160,21 @@ func clientKey(t *testing.T, pool *pgxpool.Pool, row securitysignal.Row) *string
 
 func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) int64 {
 	t.Helper()
-	null := func(n int64) any {
-		if n == 0 {
-			return nil
-		}
-		return n
+	// A hold names its project and agent by GUID, its person by number.
+	var project, agent, user any
+	if projectID != 0 {
+		project = testProjectOf(projectID)
+	}
+	if agentID != 0 {
+		agent = objectids.ApplicationIDFromTestNumber(uint64(agentID))
+	}
+	if userID != 0 {
+		user = userID
 	}
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_id, reason, created_by)
-VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, null(projectID), null(agentID), null(userID)).Scan(&id); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, user_id, reason, created_by)
+VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
 		t.Fatalf("place %s hold: %v", scope, err)
 	}
 	return id

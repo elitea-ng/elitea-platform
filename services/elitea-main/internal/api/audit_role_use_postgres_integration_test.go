@@ -140,7 +140,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		response := httptest.NewRecorder()
 		step.serve(response)
 		if response.Code != http.StatusOK {
-			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s", step.name, response.Code, response.Body.String())
+			t.Fatalf("%s: PUT user_suspend = %d, want 200: %s (%s)", step.name, response.Code, response.Body.String(), userGrants(pool))
 		}
 	}
 	flushCtx, flushCancel := context.WithTimeout(context.Background(), auditEmitterDeadline)

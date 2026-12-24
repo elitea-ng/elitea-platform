@@ -12,6 +12,8 @@ package discovery
 import (
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 )
 
 // Path is where the document is served. It is root-mounted, outside /api/v2,
@@ -152,12 +154,12 @@ type PublicClientTelemetry struct {
 }
 
 // DefaultPublicPolicy is the subset served without a policy source: no device
-// lock, offline allowed, no minimum, and the data-control defaults of
+// lock, offline allowed, the minimum of the client contract, and the data-control defaults of
 // platformconfig.DefaultNativeClientPolicy (TestDefaultPublicPolicyMatchesThePlatformDefault
 // in internal/api ties the two together).
 func DefaultPublicPolicy() PublicPolicy {
 	return PublicPolicy{
-		RequireDeviceLock: false, OfflineEnabled: true, MinClientVersion: "",
+		RequireDeviceLock: false, OfflineEnabled: true, MinClientVersion: clientversion.ContractMinimum,
 		AllowShareOut: true, AllowShareIn: true, AllowCloudSTT: false,
 		NotificationPreview: "none", AllowNotificationActions: true, AllowSystemSurfaces: false,
 		LocalWorkAllowed: false, SupportContact: "",

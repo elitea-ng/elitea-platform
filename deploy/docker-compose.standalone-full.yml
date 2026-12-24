@@ -676,7 +676,8 @@ services:
       # value is the GUID of the public project (ADR-0068). You need not set it:
       # empty means the first project of the platform, as it always did. The
       # first run of elitea-upgrade stores the GUID of that project in the
-      # database, and elitea-main and this gateway both read it from there.
+      # database. elitea-main reads it there, and this gateway asks elitea-main (it
+      # has no right on that table), so both name one project.
       # To name another project, give its GUID with the environment of the
       # compose run (`ELITEA_AI_PROJECT_ID=<guid> podman compose up -d`) or an
       # env file; a GUID that is set always wins. An old number is translated

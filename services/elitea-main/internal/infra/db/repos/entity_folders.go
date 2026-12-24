@@ -203,7 +203,9 @@ const mcpToolkitSQL = `(t.type = 'mcp' OR left(t.type, 4) = 'mcp_' OR COALESCE(t
 // int32RowID parses a folder id from a path or body. A value outside 32 bits cannot
 // name a row, so it is "not found" and never reaches the integer column.
 func int32RowID(raw string) (int, bool) {
-	if !isNumericRowID(raw) {
+	// A folder keeps its integer id (ADR-0068 leaves project_folders alone), so
+	// the text must be digits only: isNumericRowID now means "a GUID".
+	if !isDecimalRowID(raw) {
 		return 0, false
 	}
 	n, err := strconv.Atoi(raw)

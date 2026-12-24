@@ -5925,11 +5925,8 @@ var defaultAgentCategories = []string{
 }
 
 func (h *Handler) AgentCategories(w http.ResponseWriter, r *http.Request) {
-	projectID := chi.URLParam(r, "projectID")
-	// The project id is validated, and nothing more: the taxonomy is global.
-	if _, schemaOK := tenantSchema(w, projectID); !schemaOK {
-		return
-	}
+	// The taxonomy is global and the project in the path is read for nothing: a
+	// number, a GUID nobody has and a project all get the same answer (ADR-0068).
 	ctx := r.Context()
 
 	// Merge defaults with admin-configured extras from guardrails config

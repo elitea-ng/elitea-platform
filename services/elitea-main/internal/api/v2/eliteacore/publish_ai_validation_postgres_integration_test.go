@@ -84,8 +84,8 @@ type publishValidationBody struct {
 // Critical of its own, and a project that is not the public one always was).
 const publishAIFixtureSQL = `
 INSERT INTO auth_core__user (id, email, name) VALUES (7302, 'publisher@autotest.local', 'Publisher');
-INSERT INTO %[1]s.applications (id, name, description, owner_id)
-VALUES ('00000000-0000-0000-0000-000000000081', 'Payroll Helper', 'Answers payroll questions.', '00000000-0000-0000-0000-000000007301');
+INSERT INTO %[1]s.applications (id, name, description, owner_id, created_at, updated_at)
+VALUES ('00000000-0000-0000-0000-000000000081', 'Payroll Helper', 'Answers payroll questions.', '00000000-0000-0000-0000-000000007301', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.application_versions
   (id, application_id, name, status, instructions, conversation_starters, llm_settings, author_id)
 VALUES ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000081', 'draft-1', 'draft',

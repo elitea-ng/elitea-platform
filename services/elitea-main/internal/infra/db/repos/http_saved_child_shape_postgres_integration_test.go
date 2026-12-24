@@ -127,7 +127,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
@@ -167,7 +167,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 	childThread := "m1:item-0"
 	reg := scope.Registration{
 		SchemaVersion: scope.Schema,
@@ -322,7 +322,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
@@ -362,7 +362,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const concurrency = 8
 	start := make(chan struct{})
@@ -524,7 +524,7 @@ nodes:
 		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
 	}
 	applicationJSON, err := json.Marshal(map[string]any{
-		"id":                31,
+		"id":                objectids.ApplicationIDFromTestNumber(31),
 		"version_id":        "00000000-0000-0000-0000-000000000041",
 		"source_definition": srcRef,
 		"version_details": map[string]any{
@@ -568,7 +568,7 @@ nodes:
 		ClaimID:         httpWorldClaim,
 		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
 	}
-	rootThread := app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
+	rootThread := app.RootGraphThread(g7Project(1).String(), g7Project(1), g7Project(1), "root-thread")
 
 	const iterations = 50
 	var wg sync.WaitGroup

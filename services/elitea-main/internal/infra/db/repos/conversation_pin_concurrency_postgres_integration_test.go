@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,7 +67,7 @@ func countPinStamps(t *testing.T, pool *pgxpool.Pool) func() int {
 	}
 }
 
-func conversationPinRows(t *testing.T, pool *pgxpool.Pool, id int64) int {
+func conversationPinRows(t *testing.T, pool *pgxpool.Pool, id objectids.ConversationID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.social_pins
@@ -104,7 +103,10 @@ func TestConcurrentConversationPinsAndUnpinsNeverDeadlock(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "contended")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
+	id, err := objectids.ParseConversationID(numericID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	stamps := countPinStamps(t, pool)
 
 	for round := range pinRaceRounds {
@@ -166,7 +168,10 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	pins := NewCurrentSocialPinsRepository(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "unpin racing delete")
-	id, _ := strconv.ParseInt(numericID, 10, 64)
+	id, err := objectids.ParseConversationID(numericID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatal(err)
@@ -224,7 +229,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	if err := deleteConversationPin(ctx, deleting, "1", objectids.ConversationIDFromTestNumber(uint64(id))); err != nil {
+	if err := deleteConversationPin(ctx, deleting, "1", id); err != nil {
 		t.Fatalf("Delete's pin removal behind a waiting Unpin: %v", err)
 	}
 	if err := deleting.Commit(ctx); err != nil {

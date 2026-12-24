@@ -402,7 +402,7 @@ func TestReuseInAPipelineAndInATeamImport(t *testing.T) {
 	if links := tkReuseLinks(t, pool, "Dev Member"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"list_issues"}}) {
 		t.Errorf("the member's links = %v", links)
 	}
-	if got := countRows(t, pool, `SELECT count(*) FROM elitea_chat.agent_teams WHERE project_id = 1 AND name = 'Reuse team'`); got != 1 {
+	if got := countRows(t, pool, `SELECT count(*) FROM elitea_chat.agent_teams WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'Reuse team'`); got != 1 {
 		t.Errorf("the team import wrote %d teams, want 1", got)
 	}
 	if after := tkReuseSnapshot(t, pool, existing); after != before {
@@ -449,8 +449,8 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 		fmt.Sprintf(`CREATE TEMP TABLE pinned_copy AS SELECT * FROM p_00000000000000000000000000000001.application_versions WHERE id = '%s'`, draftID),
 		fmt.Sprintf(`UPDATE pinned_copy SET id = '%s', name = 'pinned-release', status = 'published'`, publishedID),
 		`INSERT INTO p_00000000000000000000000000000001.application_versions SELECT * FROM pinned_copy`,
-		fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-			SELECT tool_id, entity_id, '%s', entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = '%s'`, publishedID, draftID),
+		fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+			SELECT tool_id, entity_id, '%s', entity_type, selected_tools, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = '%s'`, publishedID, draftID),
 	} {
 		if _, err := conn.Exec(t.Context(), statement); err != nil {
 			conn.Release()
@@ -618,7 +618,7 @@ func TestToolkitImportCheck(t *testing.T) {
 			CREATE TABLE p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
 			CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
 			INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
-			INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', `+same.String()+`);
+			INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+same.String()+`');
 			INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
 			t.Fatal(err)
 		}

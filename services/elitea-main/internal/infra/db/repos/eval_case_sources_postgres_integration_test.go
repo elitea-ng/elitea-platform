@@ -12,9 +12,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // The import (issue 4138) and the cases from chat turns (issue 4139), through
@@ -69,14 +71,17 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		}
 		return id
 	}
-	conversation := one(`INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, is_private, meta, created_at)
-		VALUES (gen_random_uuid(), $1, 42, $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
-		name, turn.source, turn.private, turn.conversationMeta)
+	var conversation string
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, is_private, meta, created_at)
+		VALUES (gen_random_uuid(), $1, 42, $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id::text`,
+		name, turn.source, turn.private, turn.conversationMeta).Scan(&conversation); err != nil {
+		t.Fatalf("seed turn %q: %v", name, err)
+	}
 	participant := func(entity, meta string) int {
 		id := one(`INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, entity, meta)
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-			VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, conversation, id); err != nil {
+			VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, conversation, id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		return id
@@ -85,7 +90,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 	message := func(author int, replyTo *int, meta string, streaming bool, text string) int {
 		group := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_group
 				(uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
-			VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC') RETURNING id`,
+			VALUES (gen_random_uuid(), $1, $2::uuid, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC') RETURNING id`,
 			author, conversation, replyTo, meta, streaming)
 		item := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, group)
@@ -105,7 +110,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 
 func listTurns(t *testing.T, router http.Handler, user, query string) evaluation.CaseTurnPage {
 	t.Helper()
-	response := callAsUser(t, router, user, http.MethodGet, "/sources/00000000-0000-0000-0000-000000000001/9?"+query, "")
+	response := callAsUser(t, router, user, http.MethodGet, "/sources/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000009?"+query, "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("list turns answered %d: %s", response.Code, response.Body)
 	}
@@ -212,7 +217,10 @@ func TestCaseTurnsRespectWhoMayReadTheChat(t *testing.T) {
 	router := newCaseSourcesRouter(pool)
 	open := seedTurn(t, pool, "open", seededTurn{question: "Capital of Canada?", answer: "Ottawa."})
 	private := seedTurn(t, pool, "private", seededTurn{question: "Capital of Chad?", answer: "N'Djamena.", private: true})
-	dataset := createEvalDataset(t, router, `{"name":"d","application_id":9}`)
+	// A dataset scoped to an agent names an agent of the project.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(9), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Name: "agent", Type: "agent"})
+	dataset := createEvalDataset(t, router, `{"name":"d","application_id":"00000000-0000-0000-0000-000000000009"}`)
 
 	// The participant sees both. Another user sees the open chat alone, also
 	// when the search names the private one.
@@ -256,16 +264,16 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	router := newCaseSourcesRouter(pool)
 	private := seedTurn(t, pool, "private", seededTurn{question: "q", answer: "a", private: true})
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
-	// The tenant harness has no role tables; the access rule reads these two.
+	// The converted catalogue has the project roles; the administrator takes its admin role.
 	if _, err := pool.Exec(context.Background(), `
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
-		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin') RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 77, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__user (id, email, name) VALUES (77, 'admin77@example.test', 'Admin 77') ON CONFLICT (id) DO NOTHING;
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+		SELECT project_id, 77, id FROM public.auth_core__project_role
+		WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'admin'`); err != nil {
 		t.Fatalf("seed administrator: %v", err)
 	}
 	// The administrator really is one: the listing rule shows the chat.
-	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "1")
+	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "00000000-0000-0000-0000-000000000001")
 	if err != nil || !scope.Admin {
 		t.Fatalf("user 77 is not an administrator: %+v, %v", scope, err)
 	}
@@ -280,7 +288,10 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newCaseSourcesRouter(pool)
-	dataset := createEvalDataset(t, router, `{"name":"d","application_id":9}`)
+	// A dataset scoped to an agent names an agent of the project.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(9), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Name: "agent", Type: "agent"})
+	dataset := createEvalDataset(t, router, `{"name":"d","application_id":"00000000-0000-0000-0000-000000000009"}`)
 	usable := func(turn seededTurn) seededTurn {
 		if turn.question == "" {
 			turn.question = "q"

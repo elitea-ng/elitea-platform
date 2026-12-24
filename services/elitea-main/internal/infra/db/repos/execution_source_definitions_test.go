@@ -195,7 +195,7 @@ func stringPointerSourceTest(value string) *string { return &value }
 func TestOriginalRootContinuationOwnerProjectsOnlyOriginalApplicationHandles(t *testing.T) {
 	request, wire := rootCaptureFixture(t)
 	handle := json.RawMessage(`{"type":"application","id":44,"settings":{"application_id":3,"application_version_id":4},"nested_skill_registry":[{"application_id":3,"application_version_id":4,"application_name":"child","skills":[{"skill_id":7,"name":"Original skill","icon_meta":null}]}]}`)
-	application, _ := json.Marshal(map[string]any{"id": 31, "version_id": 41, "source_definition": wire.Reference(), "version_details": map[string]any{"instructions": "runtime-added memories", "tools": []any{handle, json.RawMessage(`{"type":"mcp","settings":{"redeemed":"never-copy"}}`)}}})
+	application, _ := json.Marshal(map[string]any{"id": objectids.ApplicationIDFromTestNumber(31), "version_id": objectids.ApplicationVersionIDFromTestNumber(41), "source_definition": wire.Reference(), "version_details": map[string]any{"instructions": "runtime-added memories", "tools": []any{handle, json.RawMessage(`{"type":"mcp","settings":{"redeemed":"never-copy"}}`)}}})
 	payload, _ := proto.Marshal(&runtimev1.AgentExecutionInputV1{Application: application, ExecutionGeneration: stringPointerSourceTest("9fba0a08-5049-42bb-9019-c2f3df686010")})
 	e := &sourceTrackedExecutor{scriptedExecutor: &scriptedExecutor{rowsResult: &scriptedRows{rows: []scriptedRow{{values: []any{payload}}}}, rowResults: []scriptedRow{{values: []any{wire.CanonicalBytes(), []byte(request.VersionDetails)}}}}}
 	repo := &ExecutionChildScopesRepository{store: &sourceTrackedStore{sourceTrackedExecutor: e}}

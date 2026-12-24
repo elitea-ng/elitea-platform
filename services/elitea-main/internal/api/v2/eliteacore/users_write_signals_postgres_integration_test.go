@@ -24,7 +24,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	signaltest.ApplyLedger(t, pool)
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 
 	// The actor (user 1) is a member of the project: its invite raises none.
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,
@@ -49,7 +49,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	}
 	got := signaltest.Signals(t, pool)
 	if len(got) != 1 || got[0].Type != securitysignal.TypeAdminMembershipGranted ||
-		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID != projectOf(usersWriteProjectID) {
+		got[0].Severity != securitysignal.SeverityMedium || got[0].ProjectID != usersWriteProjectID {
 		t.Fatalf("signals after a non-member's invite = %+v, want one medium in the project", got)
 	}
 

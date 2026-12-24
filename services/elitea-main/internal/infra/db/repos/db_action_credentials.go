@@ -259,7 +259,7 @@ func sqlConfigurationFreeze(
 	return map[string]any{
 		configurationapp.CurrentFrozenConfigurationMarker: true,
 		"configuration_uuid":                              uuid,
-		"configuration_project_id":                        projectID,
+		"configuration_project_id":                        projectID.String(),
 		"configuration_type":                              "sql",
 		"host":                                            host,
 		"port":                                            int(port),

@@ -8,6 +8,7 @@ import (
 
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -493,7 +494,11 @@ func TestProductionRouterMountsOnlyExactCurrentProjectListPath(t *testing.T) {
 		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
 		{method: http.MethodGet, path: "/projects/project/prompt_lib/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
 		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
+		// The segment after "default" is the route's own parameter (the public
+		// project, a GUID): a project in it is the route, and answers as the route
+		// does to a caller with no credential. Only a longer path is not mounted.
+		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusUnauthorized},
+		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002/extra", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -545,7 +550,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 
 	for _, target := range []string{
 		"/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
-		"/api/v2/social/authors/default/7?limit=5&sort_by=name",
+		"/api/v2/social/authors/default/00000000-0000-0000-0000-000000000007?limit=5&sort_by=name",
 	} {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
 		request.RemoteAddr = "10.0.0.8:43120"
@@ -566,7 +571,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 		want   int
 	}{
 		{method: http.MethodPost, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/api/v2/social/authors/administration/7", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/social/authors/administration/00000000-0000-0000-0000-000000000007", want: http.StatusNotFound},
 		{method: http.MethodGet, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()
@@ -919,7 +924,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 	}{
 		{
 			method:        http.MethodGet,
-			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/0031",
+			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000031",
 			authenticated: true,
 			want:          http.StatusOK,
 			// One body, both clients (#395): `items` is the published
@@ -927,14 +932,15 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			// `max_skills` are the legacy keys apps/elitea-ui reads. Issue 3895:
 			// a reader that did not read the frontmatter gives `user_invocable`
 			// true in `items` only.
-			wantBody: "{\"items\":[{\"id\":\"17\",\"project_id\":\"7\",\"name\":\"deploy\"," +
-				"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false," +
-				"\"user_invocable\":true," +
-				"\"created_at\":\"0001-01-01T00:00:00Z\",\"updated_at\":\"0001-01-01T00:00:00Z\"}]," +
-				"\"total\":1,\"page\":1,\"page_size\":1,\"total_pages\":1," +
-				"\"skills\":[{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":17," +
-				"\"version_id\":19,\"version_name\":\"release\",\"version_missing\":false," +
+			wantBody: fmt.Sprintf("{\"items\":[{\"id\":\"%[1]s\",\"project_id\":\"%[3]s\",\"name\":\"deploy\","+
+				"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false,"+
+				"\"user_invocable\":true,"+
+				"\"created_at\":\"0001-01-01T00:00:00Z\",\"updated_at\":\"0001-01-01T00:00:00Z\"}],"+
+				"\"total\":1,\"page\":1,\"page_size\":1,\"total_pages\":1,"+
+				"\"skills\":[{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":\"%[1]s\","+
+				"\"version_id\":\"%[2]s\",\"version_name\":\"release\",\"version_missing\":false,"+
 				"\"icon_meta\":null}],\"max_skills\":50}\n",
+				objectids.SkillIDFromTestNumber(17), objectids.SkillVersionIDFromTestNumber(19), testProject7),
 		},
 		{
 			method: http.MethodGet,
@@ -947,11 +953,12 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			want:   http.StatusMethodNotAllowed,
 		},
 		{
-			method:        http.MethodGet,
+			method: http.MethodGet,
+			// A version that is not a GUID reads as a version nobody has (ADR-0068).
 			path:          "/api/v2/elitea_core/application_skills/prompt_lib/00000000-0000-0000-0000-000000000007/not-an-id",
 			authenticated: true,
-			want:          http.StatusNotFound,
-			wantBody:      "{\"message\":\"The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.\"}\n",
+			want:          http.StatusOK,
+			wantBody:      "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
 		{
 			method:        http.MethodGet,
@@ -1338,7 +1345,7 @@ func TestProductionRouterMountsOnlyCurrentNotificationEventsGETWhenComposed(
 	target := strings.Replace(
 		notificationsapi.CurrentNotificationEventsPath,
 		"{projectID}",
-		"7",
+		"00000000-0000-0000-0000-000000000007",
 		1,
 	)
 	calls := 0
@@ -2105,6 +2112,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}/{gateID}",
 		"GET /api/v2/elitea_core/roles/{mode}/{projectID}",
+		"GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}/verify",
@@ -2601,7 +2609,27 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 	}
 
 	if len(got) != len(want) {
-		t.Fatalf("main-composed route surface changed: got %d routes, want %d", len(got), len(want))
+		gotSet, wantSet := map[string]bool{}, map[string]bool{}
+		for _, route := range got {
+			gotSet[route] = true
+		}
+		for _, route := range want {
+			wantSet[route] = true
+		}
+		var added, removed []string
+		for route := range gotSet {
+			if !wantSet[route] {
+				added = append(added, route)
+			}
+		}
+		for route := range wantSet {
+			if !gotSet[route] {
+				removed = append(removed, route)
+			}
+		}
+		sort.Strings(added)
+		sort.Strings(removed)
+		t.Fatalf("main-composed route surface changed: got %d routes, want %d; added %q, removed %q", len(got), len(want), added, removed)
 	}
 	for i := range want {
 		if got[i] != want[i] {

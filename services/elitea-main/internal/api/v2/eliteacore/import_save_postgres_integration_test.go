@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +24,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -41,7 +41,7 @@ func mountVersionSave(router chi.Router, pool *pgxpool.Pool) {
 
 // storedVersion is what a save is checked against.
 type storedVersion struct {
-	id           int
+	id           objectids.ApplicationVersionID
 	instructions string
 	pack         *string
 }
@@ -60,9 +60,9 @@ func readImportedVersion(t *testing.T, pool *pgxpool.Pool, appID string) storedV
 	return version
 }
 
-func putVersion(t *testing.T, router chi.Router, appID string, versionID int, body map[string]any) *httptest.ResponseRecorder {
+func putVersion(t *testing.T, router chi.Router, appID string, versionID objectids.ApplicationVersionID, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
-	path := "/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + appID + "/" + strconv.Itoa(versionID)
+	path := "/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + appID + "/" + versionID.String()
 	return sendJSON(t, router, http.MethodPut, path, body)
 }
 

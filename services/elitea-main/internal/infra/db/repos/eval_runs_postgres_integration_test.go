@@ -369,7 +369,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 	}
 	found := false
 	for _, ref := range requeued {
-		if ref.ProjectID == "1" && ref.RunID == run.ID {
+		if ref.ProjectID == "00000000-0000-0000-0000-000000000001" && ref.RunID == run.ID {
 			found = true
 		}
 	}
@@ -404,7 +404,7 @@ func TestEvalRunSweepRequeuesAnOrphanedRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pending: %v", err)
 	}
-	if len(pending) == 0 || pending[0].RunID != run.ID || pending[0].ProjectID != "1" {
+	if len(pending) == 0 || pending[0].RunID != run.ID || pending[0].ProjectID != "00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("PendingRuns = %+v, want the created run in project 1", pending)
 	}
 }
@@ -472,7 +472,7 @@ func TestEvalRunSweepFailsOnlyAbandonedOrphans(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fail abandoned: %v", err)
 	}
-	if len(failed) != 1 || failed[0].RunID != abandoned.ID || failed[0].ProjectID != "1" {
+	if len(failed) != 1 || failed[0].RunID != abandoned.ID || failed[0].ProjectID != "00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("failed = %+v, want only run %s", failed, abandoned.ID)
 	}
 	stored := fixture.readRun(t, abandoned.ID)

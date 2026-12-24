@@ -201,6 +201,11 @@ func asSuperuser(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 func rotateEpoch(t *testing.T, pool *pgxpool.Pool, partition string) {
 	partition = part(partition)
 	t.Helper()
+	// The cutover table is frozen and its partition check names project
+	// numbers only: a chain by GUID starts with links and has no cutover. A
+	// test that proves the cutover rule on a GUID partition lifts the check
+	// in its own catalog; the rule the verifier reads is the same.
+	asSuperuser(t, pool, `ALTER TABLE elitea_runtime.security_signal_link_cutover DROP CONSTRAINT IF EXISTS security_signal_link_cutover_partition_check`)
 	asSuperuser(t, pool, `
 INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch)
 SELECT partition, epoch + 2 FROM elitea_runtime.security_signal_heads WHERE partition = $1
@@ -264,7 +269,7 @@ func TestDeleteIsRefused(t *testing.T) {
 	// current epoch; holds themselves come with E0.7c.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE test_held_epochs (partition text, epoch bigint);
-INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
+INSERT INTO test_held_epochs VALUES ('00000000-0000-0000-0000-000000000005', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for name, where := range map[string]string{
@@ -282,7 +287,7 @@ INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
 		t.Fatal("TRUNCATE was not refused")
 	}
 	var deletable bool
-	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('5', 1)`).Scan(&deletable); err != nil || deletable {
+	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('00000000-0000-0000-0000-000000000005', 1)`).Scan(&deletable); err != nil || deletable {
 		t.Fatalf("the delete guard answered %v (%v); an unexpired closed epoch is not deletable", deletable, err)
 	}
 	var rows int

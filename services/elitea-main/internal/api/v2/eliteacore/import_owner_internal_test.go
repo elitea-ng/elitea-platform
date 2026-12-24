@@ -23,9 +23,9 @@ func TestImportToolkitInsertSQLBindsTheOwnerAndTheAuthorSeparately(t *testing.T)
 
 	// importToolkitInsertSQL takes an ALREADY-QUOTED identifier, so the test
 	// builds it the way the handlers do rather than restating the quoting.
-	schema, err := tenantschema.Quote("1")
+	schema, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(1).String())
 	if err != nil {
-		t.Fatalf("Quote(1) failed: %v", err)
+		t.Fatalf("Quote(project 1) failed: %v", err)
 	}
 	statement := importToolkitInsertSQL(schema)
 

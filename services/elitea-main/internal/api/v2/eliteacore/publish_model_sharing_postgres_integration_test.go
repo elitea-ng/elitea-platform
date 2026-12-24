@@ -49,7 +49,7 @@ func setPublishFixtureModel(
 
 	settings, err := json.Marshal(map[string]any{
 		"model_name":       modelName,
-		"model_project_id": modelProjectID,
+		"model_project_id": projectOf(modelProjectID).String(),
 	})
 	if err != nil {
 		t.Fatalf("marshal llm_settings: %v", err)

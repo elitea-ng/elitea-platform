@@ -381,7 +381,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 	}
 	// An old record (a missed slice hour) makes it due on the next pass.
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_chain_verifications
- SET verified_at = verified_at - interval '2 days' WHERE chain = 'signal_ledger' AND partition_key = '9'`); err != nil {
+ SET verified_at = verified_at - interval '2 days' WHERE chain = 'signal_ledger' AND partition_key = $1`, part("9")); err != nil {
 		t.Fatal(err)
 	}
 	catchUp := inSlice.Add(3 * time.Hour)

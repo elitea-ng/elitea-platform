@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/credentialgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 )
 
 // ProviderCredentialServiceClientsEnv lists the workload identities admitted
@@ -96,6 +98,17 @@ func withProviderCredentials(
 	server, err := credentialgrpc.NewServer(credentialgrpc.Config{
 		Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients,
 		PublicProjectID: publicProjectID, Logger: logger,
+		PublicProjectFor: func(ctx context.Context, value string) (objectids.ProjectID, string, error) {
+			stored, err := upgradesettings.Load(ctx, pool)
+			if err != nil {
+				return objectids.ProjectID{}, "", err
+			}
+			numbers, err := upgradesettings.LoadProjectNumbers(ctx, pool)
+			if err != nil {
+				return objectids.ProjectID{}, "", err
+			}
+			return upgradesettings.PublicProjectFor(value, publicProjectID, stored, numbers)
+		},
 	})
 	if err != nil {
 		vaults.Destroy()

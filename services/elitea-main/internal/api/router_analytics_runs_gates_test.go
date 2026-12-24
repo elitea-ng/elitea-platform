@@ -118,7 +118,7 @@ func TestExecutionAnalyticsRouteAnswersNotFoundForAnotherProjectsID(t *testing.T
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || body["code"] != "run_not_found" {
 		t.Fatalf("body = %s, want code run_not_found", recorder.Body.String())
 	}
-	if len(repo.calls) != 1 || repo.calls[0] != "execution:7:exec-of-project-8" {
+	if len(repo.calls) != 1 || repo.calls[0] != "execution:00000000-0000-0000-0000-000000000007:exec-of-project-8" {
 		t.Fatalf("repository calls = %v, want the project from the path", repo.calls)
 	}
 }

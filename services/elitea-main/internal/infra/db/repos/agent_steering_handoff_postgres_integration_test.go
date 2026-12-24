@@ -589,7 +589,7 @@ func TestPostgresSteeringListNeverHidesAWaitingMessage(t *testing.T) {
 INSERT INTO elitea_runtime.execution_steering_messages (
     steering_id, execution_id, generation, project_id, response_message_id, author_user_id, idempotency_key, content, state
 )
-SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, 1, $1::uuid, 11, 'old-' || n, 'old', 'removed'
+SELECT gen_random_uuid(), 'execution-steer-list-cap', 1, '00000000-0000-0000-0000-000000000001', $1::uuid, 11, 'old-' || n, 'old', 'removed'
 FROM generate_series(1, 80) AS n`, response); err != nil {
 		t.Fatal(err)
 	}

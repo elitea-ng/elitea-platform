@@ -34,13 +34,13 @@ type waitHarness struct {
 
 func newWaitHarness(t *testing.T) *waitHarness {
 	t.Helper()
-	h := newInterruptHarness(t)
+	h := newInterruptHarnessIn(t, auditedProject)
 	waits, err := NewExternalWaitRepository(h.pool, h.repo)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var conversation string
-	if err := h.pool.QueryRow(t.Context(), tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
+	if err := h.pool.QueryRow(t.Context(), h.sql(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
 		h.conversationID).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func newWaitHarness(t *testing.T) *waitHarness {
 }
 
 func (h *waitHarness) run(response string) conditionwait.RunContext {
-	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8,
+	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: h.project, ActorUserID: 8,
 		ConversationUUID: h.conversation, ResponseMessageID: response}
 }
 
@@ -72,7 +72,7 @@ func (h *waitHarness) insert(response, credentialKey string, maxPerProject int) 
 func (h *waitHarness) arm(response, waitID string) {
 	h.t.Helper()
 	h.bindLiveClaim(response)
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return armExternalWait(h.t.Context(), tx, executionIdentity{ExecutionID: h.executions[response], Generation: 1,
 			ResponseMessageID: response}, "thread-1", externalConditionPause{WaitID: waitID, InterruptID: "wait-" + response[:8],
 			ToolCallID: "call-" + response[:8], ToolName: "wait_for_ci", ToolkitName: "GitHub", ToolkitID: objectids.ToolkitIDFromTestNumber(5),
@@ -179,10 +179,10 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 	resumed := h.newResponse()
 	h.bindLiveClaim(resumed)
 	resumedExecution := h.executions[resumed]
-	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 8, ResponseMessageID: response,
+	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: 8, ResponseMessageID: response,
 		ConditionResume: &agentexecutionapp.ConditionResumeTurn{WaitID: waitID, DecisionRevision: 1, ResumedBy: "condition"}}
 	admitOnce := func() error {
-		return h.repo.projects.WithinProjectTx(ctx, objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+		return h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 			return admitConditionResumeRows(ctx, tx, resumedExecution, turn)
 		})
 	}
@@ -196,7 +196,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("wait %s", state)
 	}
 	var conditionJob, fanoutJob bool
-	err = h.repo.projects.WithinProjectTx(ctx, objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+	err = h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		if conditionJob, err = isConditionResumeExecution(ctx, tx, resumedExecution); err != nil {
 			return err
 		}
@@ -207,7 +207,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("claim gate: condition %v fanout %v %v", conditionJob, fanoutJob, err)
 	}
 	// The resumed run settles: its claim consumes the card.
-	if err := h.repo.projects.WithinProjectTx(ctx, objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return consumeConditionCards(ctx, tx, resumedExecution, 1)
 	}); err != nil {
 		t.Fatal(err)
@@ -289,7 +289,7 @@ func TestPostgresStopAndSuspensionEndWaitsForGood(t *testing.T) {
 	stopped := h.newResponse()
 	stoppedWait, _ := h.insert(stopped, "toolkit:1:5", 25)
 	h.arm(stopped, stoppedWait)
-	if err := h.repo.projects.WithinProjectTx(ctx, objectids.ProjectIDFromTestNumber(1), interruptWriteTx, func(tx sqlExecutor) error {
+	if err := h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		_, err := h.repo.CancelAllForResponse(ctx, tx, stopped, domain.Closer{ActorUserID: interruptOwner})
 		return err
 	}); err != nil {
@@ -307,7 +307,7 @@ func TestPostgresStopAndSuspensionEndWaitsForGood(t *testing.T) {
 	}
 	// A project suspension commits while the resume is queued.
 	if err := pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
-		_, err := cancelWaitsForSuspension(ctx, tx, "project", "", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationID{})
+		_, err := cancelWaitsForSuspension(ctx, tx, "project", "", h.project, objectids.ApplicationID{})
 		return err
 	}); err != nil {
 		t.Fatal(err)

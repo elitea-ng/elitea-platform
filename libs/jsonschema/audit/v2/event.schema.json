@@ -1531,9 +1531,11 @@
           ]
         },
         "application_id": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The agent or pipeline, when the run is one."
+          "anyOf": [
+            {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},
+            {"type": "integer", "minimum": 1}
+          ],
+          "description": "The agent or pipeline, when the run is one: its GUID, or the number of a step written before the switch."
         },
         "release_id": {
           "type": "integer",

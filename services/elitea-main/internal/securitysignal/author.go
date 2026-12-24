@@ -81,7 +81,12 @@ SELECT author.entity_meta ->> 'id'
 
 // The author of a skill is the author of the skill version the run read.
 const skillAuthorSQL = `
-SELECT author_id::text FROM %[1]s.skill_versions WHERE id = $1`
+SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::bigint::text`
+
+// The same by the version's GUID: after the switch a skill version has no
+// number, and the gateway names it by its GUID.
+const skillAuthorByUUIDSQL = `
+SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::text`
 
 // The author of another participant's message is its sender, when that
 // sender is a person (an agent participant has no author).
@@ -97,7 +102,7 @@ SELECT author.entity_meta ->> 'id'
 func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	return map[string]AuthorResolver{
 		"attachment":          tenantAuthorResolver{byID: attachmentAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
-		"skill":               tenantAuthorResolver{byID: skillAuthorSQL},
+		"skill":               tenantAuthorResolver{byID: skillAuthorSQL, byUUID: skillAuthorByUUIDSQL},
 		"participant_message": tenantAuthorResolver{byID: participantMessageAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
 	}
 }

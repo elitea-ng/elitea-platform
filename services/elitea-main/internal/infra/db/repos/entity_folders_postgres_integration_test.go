@@ -145,7 +145,7 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
 		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
 		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
-	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', 1)`)
+	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`)
 
 	mk := func(kind entityfolders.Kind, name string) entityfolders.Folder {
 		f, err := repo.Create(ctx, entityTestProject, kind, name, nil)
@@ -404,7 +404,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	seedUser(t, pool, 1, "first@example.com")
 	seedUser(t, pool, 2, "second@example.com")
 	for _, id := range []uint64{701, 702, 703, 704} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ($1, $2, '', 1, 1)`, entityTestOID(id), "skill"); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`, entityTestOID(id), "skill"); err != nil {
 			t.Fatal(err)
 		}
 	}

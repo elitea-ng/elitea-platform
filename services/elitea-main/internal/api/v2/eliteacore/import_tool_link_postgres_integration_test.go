@@ -353,7 +353,7 @@ func TestImportReportsAFailedToolLink(t *testing.T) {
 	// Break the link statement and nothing before it. Every row the import can
 	// write carries a positive entity_version_id and cannot satisfy this.
 	if _, err := pool.Exec(ctx, `
-ALTER TABLE p_00000000000000000000000000000001.entity_tool_mapping ADD CONSTRAINT link_must_fail CHECK (entity_version_id < 0)`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.entity_tool_mapping ADD CONSTRAINT link_must_fail CHECK (entity_version_id = '00000000-0000-0000-0000-000000000000')`); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 

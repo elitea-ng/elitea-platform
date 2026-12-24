@@ -185,8 +185,8 @@ func projectSinkScopingProperty(t *testing.T, seed uint64) {
 	if _, err := h.pool.Exec(ctx, `
 UPDATE elitea_runtime.audit_export_sinks
    SET filter_sources = '{}', filter_categories = '{}', filter_types = '{}', min_severity = 'info',
-       filter_projects = ARRAY[$2::bigint, 0], signals_enabled = true
- WHERE id = $1::uuid`, created.ID, projectB); err != nil {
+       filter_projects = ARRAY[$2::uuid, '00000000-0000-0000-0000-000000000000'::uuid], signals_enabled = true
+ WHERE id = $1::uuid`, created.ID, testProject(projectB)); err != nil {
 		t.Fatal(err)
 	}
 	cases = append(cases, sinkCase{name: "by_sql", project: projectA, rcv: raw})

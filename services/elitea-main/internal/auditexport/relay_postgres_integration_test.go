@@ -103,7 +103,14 @@ func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
 		{"audit_export_sinks", "project_id", "bigint", "uuid"},
 		{"audit_export_sinks", "filter_projects", "bigint[]", "uuid[]"},
 		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
+		{"run_step_heads", "project_id", "bigint", "uuid"},
 	} {
+		if c.table == "run_step_heads" {
+			// The column has a check on the number, and no head is kept.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.run_step_heads DROP CONSTRAINT IF EXISTS run_step_heads_project_id_check`); err != nil {
+				t.Fatalf("drop the number check: %v", err)
+			}
+		}
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'elitea_runtime' AND table_name = '%[1]s'
@@ -379,6 +386,8 @@ func TestAuditEventsRelayStartsAtNewestRowAndDeliversNewOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A failed assertion must not leave it open: the pool could not close.
+	t.Cleanup(func() { _ = older.Rollback(context.Background()) })
 	if _, err := older.Exec(context.Background(), `SELECT pg_current_xact_id()`); err != nil {
 		t.Fatal(err)
 	}

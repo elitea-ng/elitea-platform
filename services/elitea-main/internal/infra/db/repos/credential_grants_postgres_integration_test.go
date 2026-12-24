@@ -38,18 +38,18 @@ func seedGrantWorld(t *testing.T, pool *pgxpool.Pool) {
 	for _, target := range []string{grantTestTargetA, grantTestTargetB} {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity)
-VALUES ($1::uuid, 7, 'jira', $2)`, target, "https://"+target[len(target)-4:]+".example.test")
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', $2)`, target, "https://"+target[len(target)-4:]+".example.test")
 		require.NoError(t, err)
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 1, 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7/jira', 'jira', $2::uuid, 1, 'active')`,
 		grantTestCredential, grantTestTargetA)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_identity.agent_toolkit_bindings (agent_binding_id, toolkit_id, tenant_project_id, toolkit_digest)
-VALUES ($1::uuid, 11, 7, $2)`, grantTestBinding, make([]byte, 32))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000007', $2)`, grantTestBinding, make([]byte, 32))
 	require.NoError(t, err)
 }
 

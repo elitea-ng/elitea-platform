@@ -100,7 +100,6 @@ func pausedWriterTx(t *testing.T, suffix, pausedExecution string) (pgx.Tx, pgtyp
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
@@ -165,11 +164,17 @@ func TestPostgresPausedWriterIsReadOnlyInTheDecidingProject(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
 	other := schema(pn(2).String())
-	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1, 'project ' || ($1)::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
-CREATE SCHEMA IF NOT EXISTS `+other+`;
-CREATE TABLE IF NOT EXISTS `+other+`.chat_message_group (LIKE p_00000000000000000000000000000001.chat_message_group INCLUDING DEFAULTS)`), pn(2)); err != nil {
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1, 'project ' || ($1)::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, pn(2)); err != nil {
 		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE SCHEMA IF NOT EXISTS ` + other,
+		`CREATE TABLE IF NOT EXISTS ` + other + `.chat_message_group (LIKE p_00000000000000000000000000000001.chat_message_group INCLUDING DEFAULTS)`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
 	}
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 	if err != nil {

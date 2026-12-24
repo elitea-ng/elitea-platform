@@ -22,6 +22,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"net/http"
 	"os"
 	"slices"
@@ -258,6 +259,8 @@ func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
 		t.Skipf("set %s to run the gateway gate tables on a database", credentialJourneyDatabaseURL)
 	}
 	pool := newCredentialJourneyPool(t)
+	// The shared project is a GUID now; the platform model below is its own.
+	t.Setenv(publicproject.Canonical, projectOf(1).String())
 	var modelID int
 	if err := pool.QueryRow(context.Background(), `
 		INSERT INTO p_00000000000000000000000000000001.configuration

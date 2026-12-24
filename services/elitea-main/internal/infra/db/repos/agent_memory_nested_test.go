@@ -360,10 +360,10 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 	if got := delegatedReasons("pending", objectids.ApplicationIDFromTestNumber(0)); !slices.Equal(got, []string{"pending"}) {
 		t.Fatalf("root reasons = %v, want [pending]", got)
 	}
-	if got := delegatedReasons("pending", objectids.ApplicationIDFromTestNumber(11)); !slices.Equal(got, []string{"pending", "delegated_from:11"}) {
-		t.Fatalf("nested reasons = %v, want [pending delegated_from:11]", got)
+	if got := delegatedReasons("pending", objectids.ApplicationIDFromTestNumber(11)); !slices.Equal(got, []string{"pending", "delegated_from:" + objectids.ApplicationIDFromTestNumber(11).String()}) {
+		t.Fatalf("nested reasons = %v, want [pending delegated_from:<GUID>]", got)
 	}
-	if got := delegatedReasons("", objectids.ApplicationIDFromTestNumber(11)); !slices.Equal(got, []string{"delegated_from:11"}) {
+	if got := delegatedReasons("", objectids.ApplicationIDFromTestNumber(11)); !slices.Equal(got, []string{"delegated_from:" + objectids.ApplicationIDFromTestNumber(11).String()}) {
 		t.Fatalf("empty base nested reasons = %v, want [delegated_from:11]", got)
 	}
 	if got := delegatedReasons("", objectids.ApplicationIDFromTestNumber(0)); len(got) != 0 {

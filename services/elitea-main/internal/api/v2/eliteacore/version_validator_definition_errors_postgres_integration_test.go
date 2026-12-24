@@ -46,7 +46,7 @@ func TestVersionValidatorReportsThePipelineTheWorkerRefuses(t *testing.T) {
 
 	var appID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ('validator pipeline', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&appID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ('validator pipeline', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	seed := func(name, agentType, instructions string) objectids.ApplicationVersionID {

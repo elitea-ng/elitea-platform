@@ -144,7 +144,6 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 				t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 				if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 					t.Fatal(err)

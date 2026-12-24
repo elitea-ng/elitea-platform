@@ -42,7 +42,7 @@ func prepareEscalationFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES (%d, 'escalation', 1, '{}', true) ON CONFLICT (id) DO NOTHING`, usersWriteProjectID),
+			VALUES ('%s', 'escalation', 1, '{}', true) ON CONFLICT (id) DO NOTHING`, usersWriteProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, grant_row.permission
 			FROM public.auth_core__project_role role
@@ -50,7 +50,7 @@ func prepareEscalationFixture(t *testing.T, pool *pgxpool.Pool) {
 			             ('admin', 'models.secrets.view'), ('editor', 'configuration.users.users.edit'),
 			             ('editor', 'configuration.users.users.delete'))
 			  AS grant_row(role_name, permission) ON grant_row.role_name = role.name
-			WHERE role.project_id = %d`, usersWriteProjectID),
+			WHERE role.project_id = '%s'`, usersWriteProjectID),
 	} {
 		if _, err := pool.Exec(context.Background(), statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -107,7 +107,7 @@ func TestAProjectEditorCannotPromoteItselfToProjectAdmin(t *testing.T) {
 	prepareEscalationFixture(t, pool)
 	router, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
 
-	recorder := usersWriteDo(t, router, http.MethodPut, fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+	recorder := usersWriteDo(t, router, http.MethodPut, fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": fmt.Sprint(memberID), "roles": []string{"admin"}})
 	if recorder.Code != http.StatusForbidden || refusalCode(t, recorder.Body.Bytes()) != adminaccess.CodePermissionNotHeld {
 		t.Fatalf("status = %d body %s, want 403 %s", recorder.Code, recorder.Body.String(), adminaccess.CodePermissionNotHeld)
@@ -124,7 +124,7 @@ func TestAProjectEditorCannotRemoveAProjectAdmin(t *testing.T) {
 	_, adminID := escalationRouter(t, pool, "e2e-admin@autotest.local")
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%d?id=%d", usersWriteProjectID, adminID), nil)
+		fmt.Sprintf("/admin/users/default/%s?id=%d", usersWriteProjectID, adminID), nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d body %s, want 403", recorder.Code, recorder.Body.String())
 	}
@@ -140,7 +140,7 @@ func TestAProjectAdminStillChangesRoles(t *testing.T) {
 	_, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%d", usersWriteProjectID),
+		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": fmt.Sprint(memberID), "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s, want 200", recorder.Code, recorder.Body.String())
@@ -156,7 +156,7 @@ func TestAnOperatorCannotGiveItsOwnAccountAProjectRole(t *testing.T) {
 	// The member reaches the ADMINISTRATION route: its gate is central, and
 	// the caller is an operator acting on a project.
 	router, memberID := escalationRouter(t, pool, "e2e-member@autotest.local")
-	path := fmt.Sprintf("/admin/users/administration/%d", usersWriteProjectID)
+	path := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
 	var email string
 	if err := pool.QueryRow(context.Background(),
 		`SELECT email FROM public.auth_core__user WHERE id = $1`, memberID).Scan(&email); err != nil {

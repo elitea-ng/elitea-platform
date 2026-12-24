@@ -47,6 +47,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
@@ -277,13 +278,14 @@ func seedPublishableVersion(t *testing.T, pool *pgxpool.Pool, projectID int, ver
 	schema := schemaOf(projectID)
 	statements := []string{
 		fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %q`, schema),
-		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.applications (id int PRIMARY KEY, name text)`, schema),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.applications (id uuid PRIMARY KEY, name text, created_at timestamp, updated_at timestamp)`, schema),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.application_versions (
-			id int PRIMARY KEY, application_id int, name text, status text, agent_type text)`, schema),
-		fmt.Sprintf(`INSERT INTO %q.applications (id, name, created_at) VALUES (1, 'agent', now() AT TIME ZONE 'UTC')
-			ON CONFLICT (id) DO NOTHING`, schema),
+			id uuid PRIMARY KEY, application_id uuid, name text, status text, agent_type text, created_at timestamp)`, schema),
+		fmt.Sprintf(`INSERT INTO %q.applications (id, name, created_at, updated_at) VALUES ('%s', 'agent', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+			ON CONFLICT (id) DO NOTHING`, schema, objectids.ApplicationIDFromTestNumber(1)),
 		fmt.Sprintf(`INSERT INTO %q.application_versions (id, application_id, name, status, agent_type, created_at)
-			VALUES (%d, 1, 'base', 'draft', 'agent', now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, schema, versionID),
+			VALUES ('%s', '%s', 'base', 'draft', 'agent', now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, schema,
+			objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)), objectids.ApplicationIDFromTestNumber(1)),
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -339,7 +341,7 @@ func TestWhitelistedProjectMayStillPublish(t *testing.T) {
 		t.Fatalf("project 4 with an EMPTY whitelist = %d, want 403", got)
 	}
 
-	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []int{4})
+	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []string{projectOf(4).String()})
 
 	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 		map[string]any{"version_name": "v-one"}).Code; got == http.StatusForbidden {
@@ -359,7 +361,7 @@ func TestGuardrailRefusesAProjectIdItCannotParse(t *testing.T) {
 	pool := newFlagsPool(t)
 	router := flagsRouter(eliteacore.NewHandler(pool))
 	setFlag(t, pool, "agent_publishing", "is_publish_blocked", true)
-	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []int{0, 4})
+	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []string{objectids.ProjectID{}.String(), projectOf(4).String()})
 
 	recorder := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/not-a-number/40",
 		map[string]any{"version_name": "v-one"})

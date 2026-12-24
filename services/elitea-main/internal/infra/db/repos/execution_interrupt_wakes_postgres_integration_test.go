@@ -472,7 +472,7 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	}
 
 	// Revoked between the claim and the admission transaction.
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (1, 8, 9101)`)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 8, 9101)`, w.project)
 	late := w.newResponse()
 	w.queueWake(late)
 	targets, err := w.repo.ClaimFanoutWakes(t.Context(), agentexecutionapp.FanoutWakeSweepBatch, time.Hour, agentexecutionapp.FanoutWakeMaxAttempts)
@@ -712,7 +712,7 @@ func TestResolvedFrameLiveNotifyAfterCommitOnly(t *testing.T) {
 		interruptResolvedEventIDPrefix+response+":%").Scan(&cursor); err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("1/%s/%d/visible=1", w.executions[response], cursor)
+	want := fmt.Sprintf("%s/%s/%d/visible=1", w.project, w.executions[response], cursor)
 	if len(signals.notified) != 1 || signals.notified[0] != want || signals.kicks != 0 {
 		t.Fatalf("notified=%v kicks=%d, want [%s] 0", signals.notified, signals.kicks, want)
 	}
@@ -857,7 +857,7 @@ func TestLiveProjectEventsAfterCommitToReadersOnly(t *testing.T) {
 	}
 	event := events[0]
 	audience, _ := event["audience"].([]int64)
-	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || event["project"] != int64(1) ||
+	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || fmt.Sprint(event["project"]) != w.project.String() ||
 		event["conversation_id"] != w.conversation || event["root_response_id"] != response ||
 		event["interrupt_key"] != ask || event["state"] != "DECIDED" || event["action"] != "answer" ||
 		fmt.Sprint(audience) != "[7 8 11]" {

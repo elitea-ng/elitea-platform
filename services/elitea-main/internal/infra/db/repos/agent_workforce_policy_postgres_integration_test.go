@@ -98,6 +98,18 @@ func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []Autom
 	return rows
 }
 
+// wfMember makes the person a member of the workforce project (the user, the
+// project's viewer role, and the membership). An agent whose owners are not
+// members is an orphan; the converted catalogue has the membership tables.
+func wfMember(t *testing.T, pool *pgxpool.Pool, user int64) {
+	t.Helper()
+	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'wf-member-' || $1::text || '@example.test', 'Member')
+ON CONFLICT (id) DO NOTHING`, user)
+	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'viewer') ON CONFLICT DO NOTHING`, wfProject)
+	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'`, wfProject, user)
+}
+
 func seedPolicyBase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
@@ -296,6 +308,8 @@ WHERE event->'data'->>'action' IN ('agent.workforce.auto_hired', 'agent.proposal
 func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or the agents are orphans and the unused rule never reads them.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()
@@ -519,12 +533,7 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	seedWorkforceAgent(t, pool, orphan, "medium", `{}`)
 	seedWorkforceAgent(t, pool, owned, "medium", `{}`)
 	// Person 4 owns both; only 991771's owner is a member: give it owner 5.
-	wfExec(t, pool, `
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id UUID NOT NULL, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id UUID NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`)
-	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-4000-8000-000000000001', 'viewer')`)
-	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT '00000000-0000-4000-8000-000000000001'::uuid, 5, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND name = 'viewer'`)
+	wfMember(t, pool, 5)
 	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, wfApp(owned))
 
 	summary, err := store.WorkforcePolicyPass(ctx)
@@ -574,6 +583,8 @@ SELECT '00000000-0000-4000-8000-000000000001'::uuid, 5, id FROM public.auth_core
 func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing.T) {
 	pool := newAuditedPool(t)
 	seedPolicyBase(t, pool)
+	// The owners are members, or the agents are orphans and the unused rule never reads them.
+	wfMember(t, pool, wfOwner)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()

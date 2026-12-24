@@ -23,13 +23,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -49,7 +49,8 @@ func seedSkillIconSkill(t *testing.T, pool *pgxpool.Pool, name string) (skillID,
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	var skill, version int
+	var skill objectids.SkillID
+	var version objectids.SkillVersionID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seed', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name).Scan(&skill); err != nil {
@@ -61,7 +62,7 @@ func seedSkillIconSkill(t *testing.T, pool *pgxpool.Pool, name string) (skillID,
 		skill).Scan(&version); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
-	return strconv.Itoa(skill), strconv.Itoa(version)
+	return skill.String(), version.String()
 }
 
 // readSkillIconMeta reads the icon back through repos.SkillsRepo.Get — the
@@ -71,7 +72,7 @@ func readSkillIconMeta(t *testing.T, pool *pgxpool.Pool, skillID string) map[str
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 15*time.Second)
 	defer cancel()
 
-	skill, err := repos.NewSkillsRepo(pool).Get(ctx, "1", skillID)
+	skill, err := repos.NewSkillsRepo(pool).Get(ctx, projectOf(1).String(), skillID)
 	if err != nil {
 		t.Fatalf("read skill back: %v", err)
 	}
@@ -89,7 +90,7 @@ func TestSkillIconUploadWithAVersionIsReadableOnTheSkill(t *testing.T) {
 	skillID, versionID := seedSkillIconSkill(t, pool, "iconned")
 
 	rec := httptest.NewRecorder()
-	req := skillIconUploadRequest(t, "1", "logo.png", pngBytes("bytes"), nil)
+	req := skillIconUploadRequest(t, projectOf(1).String(), "logo.png", pngBytes("bytes"), nil)
 	setURLParam(req, "versionId", versionID)
 	h.UploadSkillIcon(rec, req)
 	assertStatus(t, rec, http.StatusOK)
@@ -105,7 +106,7 @@ func TestSkillIconUploadWithAVersionIsReadableOnTheSkill(t *testing.T) {
 	name, _ := iconMeta["name"].(string)
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "1", "filename": name}, nil))
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": projectOf(1).String(), "filename": name}, nil))
 	if downloadRec.Code != http.StatusOK || downloadRec.Body.String() != string(pngBytes("bytes")) {
 		t.Fatalf("download of the skill's own icon = %d %q", downloadRec.Code, downloadRec.Body.String())
 	}
@@ -118,7 +119,7 @@ func TestSkillIconUpdateBindsAnAlreadyUploadedIcon(t *testing.T) {
 	skillID, versionID := seedSkillIconSkill(t, pool, "picked")
 
 	// The picker's two-step flow: upload with no version, then PUT the meta.
-	uploaded := uploadOneSkillIcon(t, h, "1", "picked.png", pngBytes("bytes"))
+	uploaded := uploadOneSkillIcon(t, h, projectOf(1).String(), "picked.png", pngBytes("bytes"))
 	if got := readSkillIconMeta(t, pool, skillID); got != nil {
 		t.Fatalf("upload without a version bound an icon anyway: %v", got)
 	}
@@ -126,7 +127,7 @@ func TestSkillIconUpdateBindsAnAlreadyUploadedIcon(t *testing.T) {
 	body := fmt.Sprintf(`{"name":%q,"url":%q}`, uploaded["name"], uploaded["url"])
 	rec := httptest.NewRecorder()
 	h.UpdateSkillIcon(rec, newRequest(http.MethodPut, "/",
-		map[string]string{"projectID": "1", "versionId": versionID}, strings.NewReader(body)))
+		map[string]string{"projectID": projectOf(1).String(), "versionId": versionID}, strings.NewReader(body)))
 	assertStatus(t, rec, http.StatusOK)
 	if updated := decodeObj(t, rec)["updated"]; updated != true {
 		t.Fatalf("response = %v, want {\"updated\": true}", updated)
@@ -147,8 +148,8 @@ func TestSkillIconUpdateRefusesAVersionThatDoesNotExist(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.UpdateSkillIcon(rec, newRequest(http.MethodPut, "/",
-		map[string]string{"projectID": "1", "versionId": "999999"},
-		strings.NewReader(`{"name":"skill_x.png","url":"/icons/1/skill_x.png"}`)))
+		map[string]string{"projectID": projectOf(1).String(), "versionId": objectids.SkillVersionIDFromTestNumber(999999).String()},
+		strings.NewReader(`{"name":"skill_x.png","url":"/icons/`+projectOf(1).String()+`/skill_x.png"}`)))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for an absent version", rec.Code)
 	}
@@ -163,8 +164,8 @@ func TestSkillIconDeleteUnlinksEverySkillWearingIt(t *testing.T) {
 	secondSkill, secondVersion := seedSkillIconSkill(t, pool, "second")
 	keptSkill, keptVersion := seedSkillIconSkill(t, pool, "kept")
 
-	shared := uploadOneSkillIcon(t, h, "1", "shared.png", pngBytes("bytes"))
-	other := uploadOneSkillIcon(t, h, "1", "other.png", pngBytes("bytes"))
+	shared := uploadOneSkillIcon(t, h, projectOf(1).String(), "shared.png", pngBytes("bytes"))
+	other := uploadOneSkillIcon(t, h, projectOf(1).String(), "other.png", pngBytes("bytes"))
 	for _, binding := range []struct {
 		versionID string
 		meta      map[string]any
@@ -173,14 +174,14 @@ func TestSkillIconDeleteUnlinksEverySkillWearingIt(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.UpdateSkillIcon(rec, newRequest(http.MethodPut, "/",
-			map[string]string{"projectID": "1", "versionId": binding.versionID},
+			map[string]string{"projectID": projectOf(1).String(), "versionId": binding.versionID},
 			strings.NewReader(fmt.Sprintf(`{"name":%q,"url":%q}`, binding.meta["name"], binding.meta["url"]))))
 		assertStatus(t, rec, http.StatusOK)
 	}
 
 	rec := httptest.NewRecorder()
 	h.DeleteSkillIcon(rec, newRequest(http.MethodDelete, "/",
-		map[string]string{"projectID": "1", "name": shared["name"].(string)}, nil))
+		map[string]string{"projectID": projectOf(1).String(), "name": shared["name"].(string)}, nil))
 	assertStatus(t, rec, http.StatusOK)
 
 	// Both wearers revert to the default icon...

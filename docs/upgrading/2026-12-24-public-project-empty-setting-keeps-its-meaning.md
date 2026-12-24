@@ -2,8 +2,10 @@
 
 **What changed.** When `ELITEA_AI_PROJECT_ID` (or `platform.aiProjectId`) is empty, the public project is the first project of the
 platform, as it was before the GUIDs. The upgrade job stores the GUID of that project in the database
-(`centry.platform_config`, section `upgrade_settings`, key `public_project`, marked as the default). elitea-main and the LLM
-gateway both read it from there. A GUID in the environment always wins over it.
+(`centry.platform_config`, section `upgrade_settings`, key `public_project`, marked as the default). elitea-main reads it there, and the LLM
+gateway asks elitea-main for it (its database role has no right on that table). An old number in the gateway setting
+(`llmGateway.env.ELITEA_AI_PROJECT_ID: "1"`) is translated by elitea-main in the same way, and the gateway logs that the
+setting can be changed or removed. A GUID in the environment always wins over it.
 
 **Who is affected.** A platform that never set the variable and that relied on the default. Before this change, a new
 installation without the setting stopped elitea-main with `ELITEA_AI_PROJECT_ID is required`, and an upgraded platform

@@ -90,7 +90,7 @@ internal/api/gateway/metered_prices.go | const upsertMeteredPriceSQL | sql:admin
 internal/api/v2/admin/roles.go | var retiredPermissions | literal:admin | 1 | unrelated | A retired permission string, not a role.
 internal/api/v2/secrets/admin.go | const adminVaultKey | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/infra/storage/postgres_secret_vault.go | const currentAdminVaultID | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
-internal/infra/db/repos/model_default.go | func (CurrentSecretVaultRepository).ClearCurrentModelDefault | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
+internal/idforms/idforms.go | const AdminVaultRowID | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/infra/db/repos/secret_vault.go | func (CurrentSecretVaultRepository).MutateAdmin | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/nativeauth/store.go | const ReasonAdmin | literal:admin | 1 | unrelated | The revocation reason of a device session an administrator revoked.
 

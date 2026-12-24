@@ -623,7 +623,7 @@ func TestAgentExecutionParticipantReachesTheReplay(t *testing.T) {
 	if err != nil || !outcome.Created {
 		t.Fatalf("admit: outcome=%+v err=%v", outcome, err)
 	}
-	seedWorkerCapFailure(t, pool, outcome.ExecutionID, 1)
+	seedWorkerCapFailure(t, pool, outcome.ExecutionID, objectids.ProjectIDFromTestNumber(1))
 	replay, err := NewReplayEventsRepository(pool)
 	if err != nil {
 		t.Fatal(err)

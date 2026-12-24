@@ -2492,12 +2492,13 @@ platform:
   # On a NEW installation the first project ("Default Project") takes this GUID,
   # so you can set it before the first start (use any new GUID). Left empty, the
   # first project is the public project, as it always was: the upgrade job
-  # stores its GUID in the database, and elitea-main and the LLM gateway read
-  # it there. Nothing needs to be done. On an UPGRADE of an existing database nothing is
+  # stores its GUID in the database. elitea-main reads it there, and the LLM
+  # gateway asks elitea-main for it. Nothing needs to be done. On an UPGRADE of an existing database nothing is
   # renamed: the value must be the GUID of a project that exists, or the old
   # number of a platform that named its project by number, which the upgrade job
-  # translates once. The LLM gateway reads this value itself and refuses a
-  # number: set the GUID. The SPA gets the id from the server.
+  # translates once. An old number in the gateway key is translated by elitea-main
+  # at start (the setting can then be changed to the GUID or removed). The SPA gets
+  # the id from the server.
   #
   # EMPTY by default, and empty is a real state rather than a missing one. With
   # `ELITEA_CONFIGURATIONS_ENABLED` off, elitea-main REFUSES to start when

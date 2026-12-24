@@ -117,7 +117,7 @@ func (h *Handler) listProjectUserActivity(
 		return nil, err
 	}
 	args := &argList{}
-	where := fmt.Sprintf("e.project_id = %s AND e.user_id IS NOT NULL", args.add(projectID))
+	where := fmt.Sprintf("e.project_guid = %s::uuid AND e.user_id IS NOT NULL", args.add(projectID.String()))
 	if dateFrom != nil {
 		where += fmt.Sprintf(" AND e.timestamp >= %s", args.add(*dateFrom))
 	}

@@ -110,7 +110,7 @@ func TestProjectBudgetExhaustedReadsTheEnforcedBudgetOfThisMonth(t *testing.T) {
 	fixture := newEvalRunFixture(t)
 	ctx := context.Background()
 	exhausted := func() bool {
-		got, err := fixture.repo.ProjectBudgetExhausted(ctx, "1")
+		got, err := fixture.repo.ProjectBudgetExhausted(ctx, "00000000-0000-0000-0000-000000000001")
 		require.NoError(t, err)
 		return got
 	}
@@ -128,7 +128,7 @@ ON CONFLICT (project_id) DO UPDATE SET is_unlimited = false, hard_limit_usd = 0.
 	accrue := func(start time.Time, cost string) {
 		_, err := fixture.pool.Exec(ctx, `
 INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
-VALUES ('00000000-0000-0000-0000-000000000001', 'project', '1', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
+VALUES ('00000000-0000-0000-0000-000000000001', 'project', '00000000-0000-0000-0000-000000000001', $1::timestamptz, $1::timestamptz + interval '1 month', $2::numeric)
 ON CONFLICT (scope, scope_id, period_start) DO UPDATE SET accumulated_cost = EXCLUDED.accumulated_cost`, start, cost)
 		require.NoError(t, err)
 	}

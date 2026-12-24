@@ -58,7 +58,7 @@ func TestWorkspaceBucketIsAbsentOnEveryArtifactBucketRoute(t *testing.T) {
 		t.Fatalf("the walk found %d bucket routes; the artifact surface has at least 15", len(bucketRoutes))
 	}
 	for _, rt := range bucketRoutes {
-		path := strings.ReplaceAll(rt.pattern, "{projectID}", "7")
+		path := strings.ReplaceAll(rt.pattern, "{projectID}", projectOf(7).String())
 		path = strings.ReplaceAll(path, "{bucket}", storage.WorkspaceBucketName)
 		path = strings.ReplaceAll(path, "/*", "/t/0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b/seg/x.seg")
 		if strings.HasPrefix(path, "/artifacts/s3/") {
@@ -86,7 +86,7 @@ func TestWorkspaceBucketIsAbsentOnEveryArtifactBucketRoute(t *testing.T) {
 		// bucket, so the 404 above is the reserved-name gate and not the
 		// route itself.
 		if rt.method == http.MethodGet && !strings.Contains(rt.pattern, "/*") {
-			ordinary := strings.ReplaceAll(strings.ReplaceAll(rt.pattern, "{projectID}", "7"), "{bucket}", "reports")
+			ordinary := strings.ReplaceAll(strings.ReplaceAll(rt.pattern, "{projectID}", projectOf(7).String()), "{bucket}", "reports")
 			if strings.HasPrefix(ordinary, "/artifacts/s3/") {
 				ordinary += "?project_id=00000000-0000-0000-0000-000000000007"
 			}
@@ -126,12 +126,12 @@ func TestWorkspaceBucketNameCannotBeCreatedOrGivenAnAccessList(t *testing.T) {
 	if rec := send(http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000007", map[string]any{"name": "reports"}); rec.Code != http.StatusOK {
 		t.Fatalf("create with an ordinary name = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := send(http.MethodPut, "/api/v2/artifacts/bucket_permissions/7", map[string]any{
+	if rec := send(http.MethodPut, "/api/v2/artifacts/bucket_permissions/00000000-0000-0000-0000-000000000007", map[string]any{
 		"user_id": 3, "bucket_permissions": map[string][]string{storage.WorkspaceBucketName: {"read"}},
 	}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("an access list for the reserved name = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := send(http.MethodDelete, "/api/v2/artifacts/bucket_permissions/7", map[string]any{
+	if rec := send(http.MethodDelete, "/api/v2/artifacts/bucket_permissions/00000000-0000-0000-0000-000000000007", map[string]any{
 		"user_id": 3, "bucket": storage.WorkspaceBucketName,
 	}); rec.Code != http.StatusNotFound {
 		t.Fatalf("deleting the reserved name's access list = %d, want 404; body=%s", rec.Code, rec.Body.String())

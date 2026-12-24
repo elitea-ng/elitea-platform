@@ -23,7 +23,7 @@ func TestEvaluationAuthoringRoutesRequireEveryPermission(t *testing.T) {
 		permissions  []string
 	}{
 		{http.MethodPost, "eval_dataset_import/prompt_lib/00000000-0000-0000-0000-000000000007/5", []string{v2evaluation.PermissionDatasetUpdate}},
-		{http.MethodGet, "eval_case_sources/prompt_lib/00000000-0000-0000-0000-000000000007/9?kind=other", []string{
+		{http.MethodGet, "eval_case_sources/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009?kind=other", []string{
 			v2evaluation.PermissionDatasetUpdate, "models.chat.conversations.list", "models.chat.messages.list",
 		}},
 		{http.MethodPost, "eval_dataset_promote/prompt_lib/00000000-0000-0000-0000-000000000007/5", []string{

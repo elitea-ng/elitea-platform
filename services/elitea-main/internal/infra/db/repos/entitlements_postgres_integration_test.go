@@ -177,13 +177,13 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	ctx := context.Background()
 
-	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = 202`)
+	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = '00000000-0000-0000-0000-000000000202'`)
 	for _, check := range []struct {
 		user, project int64
 		mode          string
 	}{{101, 201, auth.PermissionModeDefault}, {105, 202, auth.PermissionModeDefault}, {101, 0, auth.PermissionModeAdministration}} {
 		id := entitlementID(check.user)
-		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementID(check.project))
+		resolution, err := resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}, check.mode, entitlementProjectID(check.project))
 		if err != nil {
 			t.Fatalf("resolve %+v: %v", check, err)
 		}
@@ -213,6 +213,15 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 			}
 		}
 	}
+}
+
+// entitlementProjectID is the GUID text of the project with the test number
+// value, or "" for the platform.
+func entitlementProjectID(value int64) string {
+	if value == 0 {
+		return ""
+	}
+	return objectids.ProjectIDFromTestNumber(uint64(value)).String()
 }
 
 func entitlementID(value int64) string {

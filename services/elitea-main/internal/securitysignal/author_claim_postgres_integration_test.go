@@ -108,7 +108,7 @@ func TestASkillClaimIsVerifiedInTheRunsProject(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	records := seedAuthorRecords(t, pool, 7)
 	ing := newTestIngester()
-	version := strconv.FormatInt(records.skillVersion, 10)
+	version := records.skillVersion
 	row, _ := ingestOne(t, pool, ing, skillClaimWire(t, authorUploaderUserID, version))
 	if c := canonicalOf(t, row); c.Signal.Type != TypeJailbreak || c.Actor.Role != "subject" {
 		t.Fatalf("the skill's author: %s %+v", c.Signal.Type, c.Actor)

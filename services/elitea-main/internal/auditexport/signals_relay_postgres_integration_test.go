@@ -449,8 +449,9 @@ func (o *orderSink) Send(_ context.Context, events []Event) error {
 
 // A partition with 10 000 unexported rows does not delay a partition with
 // one: the relay serves partitions round robin, one batch each per round.
-// Partition "10" sorts before "9", so without round robin "9" would wait
-// for all of "10".
+// The partitions are GUID texts of the test numbers 9 and 10: the text of 9
+// sorts before that of 10, so without round robin the second would wait for
+// all of the first.
 func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
@@ -463,8 +464,8 @@ func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	if _, err := relay.Drain(ctx); err != nil {
 		t.Fatal(err)
 	}
-	appendSignals(t, pool, 10, 10000)
-	small := appendSignals(t, pool, 9, 1)
+	appendSignals(t, pool, 9, 10000)
+	small := appendSignals(t, pool, 10, 1)
 	n, err := relay.Drain(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -475,7 +476,7 @@ func TestSignalPartitionsAreServedRoundRobin(t *testing.T) {
 	if len(sink.sends) < 2 || len(sink.sends[1]) != 1 || sink.sends[1][0] != small[0].part {
 		first := len(sink.sends)
 		for i, s := range sink.sends {
-			if slices.Contains(s, "9") {
+			if slices.Contains(s, small[0].part) {
 				first = i
 				break
 			}

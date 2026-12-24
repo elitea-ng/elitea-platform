@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -94,7 +95,7 @@ func assertNothingImported(t *testing.T, pool *pgxpool.Pool) {
 	for label, query := range map[string]string{
 		"agents":   `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name LIKE 'Dev %'`,
 		"toolkits": `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'repo toolkit'`,
-		"teams":    `SELECT count(*) FROM elitea_chat.agent_teams WHERE project_id = 1 AND name = 'Dev team'`,
+		"teams":    `SELECT count(*) FROM elitea_chat.agent_teams WHERE project_id = '` + projectOf(1).String() + `' AND name = 'Dev team'`,
 	} {
 		if count := countRows(t, pool, query); count != 0 {
 			t.Errorf("a refused team import kept %d %s", count, label)
@@ -119,12 +120,12 @@ func TestTeamImportCreatesTheAgentsTheirToolkitAndTheTeam(t *testing.T) {
 	}
 	var answer struct {
 		Team struct {
-			ID           int64  `json:"id"`
+			ID           string `json:"id"`
 			FloorPolicy  string `json:"floor_policy"`
 			LeadPosition *int   `json:"lead_position"`
 			Members      []struct {
-				ApplicationID int64  `json:"application_id"`
-				VersionID     int64  `json:"version_id"`
+				ApplicationID string `json:"application_id"`
+				VersionID     string `json:"version_id"`
 				Name          string `json:"name"`
 			} `json:"members"`
 		} `json:"team"`
@@ -140,17 +141,17 @@ func TestTeamImportCreatesTheAgentsTheirToolkitAndTheTeam(t *testing.T) {
 	}
 	// Each member is the agent the import wrote, at its version.
 	for _, member := range answer.Team.Members {
-		if countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE id = `+strconv.FormatInt(member.VersionID, 10)+
-			` AND application_id = `+strconv.FormatInt(member.ApplicationID, 10)) != 1 {
+		if countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE id = '`+member.VersionID+
+			`' AND application_id = '`+member.ApplicationID+`'`) != 1 {
 			t.Errorf("member %q names no imported version", member.Name)
 		}
 	}
-	if countRows(t, pool, `SELECT count(*) FROM elitea_chat.agent_team_members WHERE team_id = `+strconv.FormatInt(answer.Team.ID, 10)) != 2 {
+	if countRows(t, pool, `SELECT count(*) FROM elitea_chat.agent_team_members WHERE team_id = '`+answer.Team.ID+`'`) != 2 {
 		t.Error("the team's roster rows are missing")
 	}
 	// The toolkit is linked to the implementer's version.
 	if countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping m JOIN p_00000000000000000000000000000001.elitea_tools t ON t.id = m.tool_id
-		WHERE t.name = 'repo toolkit' AND m.entity_version_id = `+strconv.FormatInt(answer.Team.Members[1].VersionID, 10)) != 1 {
+		WHERE t.name = 'repo toolkit' AND m.entity_version_id = '`+answer.Team.Members[1].VersionID+`'`) != 1 {
 		t.Error("the implementer's toolkit is not linked")
 	}
 }
@@ -198,7 +199,7 @@ func TestTeamImportRefusesATakenTeamNameAndKeepsNothing(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := teamImportRouter(eliteacore.NewHandler(pool))
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 'DEV TEAM', 7)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES ($1, 'DEV TEAM', 7)`, projectOf(1)); err != nil {
 		t.Fatalf("seed the team: %v", err)
 	}
 
@@ -261,14 +262,15 @@ func TestExportKeepsTheNamedVersionWithoutFork(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("seed a two-version agent: %d %s", recorder.Code, recorder.Body.String())
 	}
-	var appID, secondID int64
+	var appID objectids.ApplicationID
+	var secondID objectids.ApplicationVersionID
 	if err := pool.QueryRow(t.Context(), `SELECT a.id, v.id FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
 		WHERE a.name = 'Dev Two' AND v.name = 'second'`).Scan(&appID, &secondID); err != nil {
 		t.Fatalf("read the seeded version: %v", err)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/"+strconv.FormatInt(appID, 10)+
-		"?follow_version_ids="+strconv.FormatInt(secondID, 10), nil)
+	request := httptest.NewRequest(http.MethodGet, "/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID.String()+
+		"?follow_version_ids="+secondID.String(), nil)
 	exported := httptest.NewRecorder()
 	router.ServeHTTP(exported, request)
 	if exported.Code != http.StatusOK {

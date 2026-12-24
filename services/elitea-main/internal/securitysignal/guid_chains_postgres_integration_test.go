@@ -310,7 +310,7 @@ func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 func TestAHoldMadeAfterTheSwitchPinsTheOldClosedChain(t *testing.T) {
 	pool, guid := oldAndNew(t)
 	ctx := context.Background()
-	if pinned(t, pool, "5", 1) || pinned(t, pool, guid, 1) {
+	if pinnedAt(t, pool, "5", 1) || pinnedAt(t, pool, guid, 1) {
 		t.Fatal("pinned without a hold")
 	}
 	var holdID int64
@@ -319,7 +319,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
 VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID); err != nil {
 		t.Fatal(err)
 	}
-	if !pinned(t, pool, "5", 1) || !pinned(t, pool, guid, 1) {
+	if !pinnedAt(t, pool, "5", 1) || !pinnedAt(t, pool, guid, 1) {
 		t.Fatal("a project hold by GUID did not pin the old and the new epoch")
 	}
 	var deletable bool
@@ -327,7 +327,7 @@ VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID);
 		t.Fatalf("the old epoch of a held project is deletable: %v %v", deletable, err)
 	}
 	releaseHold(t, pool, holdID)
-	if pinned(t, pool, "5", 1) {
+	if pinnedAt(t, pool, "5", 1) {
 		t.Fatal("a released hold still pins")
 	}
 	if _, err := pool.Exec(ctx, `
@@ -335,13 +335,13 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason,
 VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', 1)`, guid); err != nil {
 		t.Fatal(err)
 	}
-	if !pinned(t, pool, "5", 1) {
+	if !pinnedAt(t, pool, "5", 1) {
 		t.Fatal("an agent hold by GUID did not pin the old partition of its project")
 	}
 	// Another project's old partition stays free.
 	writeOldChain(t, pool, 6, 1)
 	closeOldChain(t, pool, "6", objectids.ProjectIDFromTestNumber(6).String())
-	if pinned(t, pool, "6", 1) {
+	if pinnedAt(t, pool, "6", 1) {
 		t.Fatal("a hold of another project pinned this partition")
 	}
 }

@@ -23,7 +23,11 @@ func Apply(ctx context.Context, log *slog.Logger, q Querier, lookup Lookup, set 
 	if len(stored) == 0 {
 		return nil
 	}
-	over, notes, err := Overlay(lookup, stored)
+	numbers, err := LoadProjectNumbers(ctx, q)
+	if err != nil {
+		return err
+	}
+	over, notes, err := OverlayWithNumbers(lookup, stored, numbers)
 	if err != nil {
 		return err
 	}

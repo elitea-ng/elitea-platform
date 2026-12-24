@@ -79,16 +79,16 @@ var projectSurfaceRoutes = []projectSurfaceRoute{
 	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
 	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000008/11", configurationDeletePermission},
-	{http.MethodPost, "/api/v2/configurations/check_connection/7/open_ai", "/api/v2/configurations/check_connection/8/open_ai", configurationCreatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/open_ai", "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000008/open_ai", configurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_connections/administration/00000000-0000-0000-0000-000000000008", configurationCreatePermission},
 	// The STORED checks and the revalidation address an existing row, so they
 	// gate on the UPDATE string — see the comment beside their registration in
 	// the configurations handler's Routes().
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/7/11", "/api/v2/configurations/check_stored_connection/8/11", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connections/7", "/api/v2/configurations/check_stored_connections/8", configurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000007", "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000008", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/11", "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000008/11", configurationUpdatePermission},
@@ -377,14 +377,14 @@ func assertSubscribedToOwnProject(t *testing.T, source closedEventSource, projec
 	// (client contract 1.12) only for a caller who may list conversations.
 	// Every one is the path's project: none names another.
 	want := []string{
-		fmt.Sprintf("project:%d:events", projectID), fmt.Sprintf("project:%d:presence", projectID),
-		fmt.Sprintf("project:%d:provider_tokens", projectID), fmt.Sprintf("project:%d:workspace", projectID),
+		fmt.Sprintf("project:%s:events", projectOf(projectID)), fmt.Sprintf("project:%s:presence", projectOf(projectID)),
+		fmt.Sprintf("project:%s:provider_tokens", projectOf(projectID)), fmt.Sprintf("project:%s:workspace", projectOf(projectID)),
 	}
 	if canListConversations {
-		want = append([]string{fmt.Sprintf("project:%d:conversations", projectID)}, want...)
+		want = append([]string{fmt.Sprintf("project:%s:conversations", projectOf(projectID))}, want...)
 	}
 	for _, channel := range got {
-		if !strings.HasPrefix(channel, fmt.Sprintf("project:%d:", projectID)) {
+		if !strings.HasPrefix(channel, fmt.Sprintf("project:%s:", projectOf(projectID))) {
 			t.Fatalf("the admitted stream subscribed to %q, another project's channel", channel)
 		}
 	}

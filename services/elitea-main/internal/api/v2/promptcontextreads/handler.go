@@ -404,7 +404,6 @@ func NewCurrentRoutes(
 		CurrentChatConfigPermission,
 	)(chatEndpoint)
 	chatEndpoint = authenticate(chatEndpoint)
-	chatEndpoint = requireCurrentIntegerConverter(chatEndpoint)
 
 	contextEndpoint := http.Handler(http.HandlerFunc(
 		(&currentHandler{chat: chat, projectContext: projectContext}).getProjectContext,
@@ -416,7 +415,6 @@ func NewCurrentRoutes(
 		CurrentProjectContextPermission,
 	)(contextEndpoint)
 	contextEndpoint = authenticate(contextEndpoint)
-	contextEndpoint = requireCurrentIntegerConverter(contextEndpoint)
 
 	router := chi.NewRouter()
 	router.Method(http.MethodGet, currentChatConfigRoutePath, chatEndpoint)
@@ -478,18 +476,6 @@ func currentPromptProjectID(request *http.Request) (string, bool) {
 // GUID. A number, upper case, an empty text and the nil GUID are not a project.
 func currentPromptPostgresID(value string) (objectids.ProjectID, bool) {
 	return objectids.Param[objectids.ProjectID](value)
-}
-
-// requireCurrentIntegerConverter keeps the route converter's place: an address
-// whose project segment is not a project GUID does not match the route.
-func requireCurrentIntegerConverter(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if _, ok := currentPromptPostgresID(chi.URLParam(request, "projectID")); !ok {
-			writeCurrentNotFound(writer, request)
-			return
-		}
-		next.ServeHTTP(writer, request)
-	})
 }
 
 func writeCurrentFailure(writer http.ResponseWriter) {

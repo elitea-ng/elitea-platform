@@ -347,7 +347,7 @@ because it passes a manifest the binary then rejects.
 {{/*
   No public project id is needed here. An empty id means the first project, and
   the upgrade job (which every install and upgrade runs) stores its GUID in the
-  database. elitea-main and the gateway read it from there. A chart cannot know
+  database. elitea-main reads it there, and the gateway asks elitea-main. A chart cannot know
   that GUID, so it must not ask for it. Without the upgrade job and without an
   id, cmd/elitea-main still stops with "ELITEA_AI_PROJECT_ID is required".
 */}}

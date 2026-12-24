@@ -92,14 +92,14 @@ func existingSteps(t *testing.T, pool *pgxpool.Pool, runID string) []int64 {
 
 // seedWorkerCapFailure writes the failure event Main projects for a run the
 // worker stopped at a run cap (runtime_failure.go: code CAP_REACHED).
-func seedWorkerCapFailure(t *testing.T, pool *pgxpool.Pool, executionID string, projectID int64) {
+func seedWorkerCapFailure(t *testing.T, pool *pgxpool.Pool, executionID string, projectID objectids.ProjectID) {
 	t.Helper()
 	event := `{"code":"CAP_REACHED","cap":"max_tool_calls","safe_message":"The run stopped.","retryable":false}`
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
 VALUES ('failed-' || $1, $1, 1, $2, 'execution.failed', convert_to($3, 'UTF8'), sha256(convert_to($3, 'UTF8')))`,
-		executionID, auditedProjectOf(uint64(projectID)), event); err != nil {
+		executionID, projectID, event); err != nil {
 		t.Fatalf("seed the cap failure of %s: %v", executionID, err)
 	}
 }
@@ -349,7 +349,7 @@ func TestAgentBreaker_CapStopsAreNotFailures(t *testing.T) {
 			// the streak is 4, under the default 5.
 			seedToolSteps(t, pool, id, 1, 31, "search:error", "search:error", "search:error", "search:error",
 				"search:capped", "search:capped", "search:capped")
-			seedWorkerCapFailure(t, pool, id, 1)
+			seedWorkerCapFailure(t, pool, id, auditedProjectOf(1))
 		}
 		if _, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs SET state = 'FAILED', settled_at = clock_timestamp() WHERE execution_id = $1`, id); err != nil {
@@ -597,7 +597,7 @@ func seedPlatformRefusal(t *testing.T, pool *pgxpool.Pool, executionID string, p
 INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
 VALUES ('failed-' || $1, $1, 1, $2, 'execution.failed', convert_to($3, 'UTF8'), sha256(convert_to($3, 'UTF8')))`,
-		executionID, auditedProjectOf(uint64(projectID)), event); err != nil {
+		executionID, projectID, event); err != nil {
 		t.Fatalf("seed the refusal of %s: %v", executionID, err)
 	}
 }

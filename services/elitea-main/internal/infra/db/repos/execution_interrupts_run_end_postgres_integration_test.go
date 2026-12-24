@@ -310,9 +310,9 @@ func TestRunLookupsByResponseUseTheClientMessageIndex(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		"decide run-end read":   {runEndedSQL, []any{response, int64(1)}},
+		"decide run-end read":   {runEndedSQL, []any{response, auditedProject}},
 		"stranded-card sweep":   {strandedCandidatesSQL, []any{strandedCardsBatch}},
-		"resolved-frame writer": {resolvedFrameBindingSQL, []any{response, int64(1)}},
+		"resolved-frame writer": {resolvedFrameBindingSQL, []any{response, auditedProject}},
 	} {
 		var raw []byte
 		err := h.repo.projects.WithinProjectTx(t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {

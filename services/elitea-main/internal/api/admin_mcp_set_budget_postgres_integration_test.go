@@ -170,7 +170,7 @@ ORDER BY id DESC LIMIT 1`).Scan(&via, &tool, &plan, &route); err != nil {
 	// The trail's project filter must find the rows of the plan: the plan call
 	// and the apply step both name the project, as the REST route's row does.
 	rows, err := e.pool.Query(t.Context(), `
-SELECT action, project_id::text FROM centry.audit_events
+SELECT action, project_guid::text FROM centry.audit_events
 WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 		}
 		seen++
 		if project == nil || *project != budgetE2EProject.String() {
-			t.Errorf("%q has project_id %v, want %s", action, project, budgetE2EProject)
+			t.Errorf("%q has project_guid %v, want %s", action, project, budgetE2EProject)
 		}
 	}
 	if seen < 2 {

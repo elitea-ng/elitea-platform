@@ -92,8 +92,8 @@ WHERE execution_id = $1`, idle).Scan(&reference.ContentID, &reference.SchemaRevi
 	decoded, err := securitycontext.Verify(stored, reference)
 	require.NoError(t, err)
 	require.Equal(t, idleBindingID, decoded.GetAgentBindingId(), "the idle run binds the source version's agent identity")
-	require.EqualValues(t, 7, decoded.GetApplicationId())
-	require.EqualValues(t, 9, decoded.GetApplicationVersionId())
+	require.Equal(t, objectids.ApplicationIDFromTestNumber(7).String(), decoded.GetApplicationId())
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(9).String(), decoded.GetApplicationVersionId())
 }
 
 // Item 1, a release run: the idle run carries the source's release, so it

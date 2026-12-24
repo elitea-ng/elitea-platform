@@ -135,7 +135,7 @@ func seedVariableStoreProject(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	roundTripExec(t, pool, `
 INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (1, 'variable store fixture', $1, TRUE)
+VALUES ('00000000-0000-0000-0000-000000000001', 'variable store fixture', $1, TRUE)
 ON CONFLICT (id) DO NOTHING`, importLinkPrincipal)
 }
 

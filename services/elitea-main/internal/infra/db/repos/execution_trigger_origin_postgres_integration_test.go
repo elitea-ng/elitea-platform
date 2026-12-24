@@ -62,8 +62,8 @@ func TestPostgresIndexIngestJobIsStampedIndex(t *testing.T) {
 INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ('bundle-index-origin', 'admission:bundle-index-origin', 1, 'application/x-protobuf',
-        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`); err != nil {
+VALUES ('bundle-index-origin', 'admission:bundle-index-origin', $1::uuid, 'application/x-protobuf',
+        decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("seed input bundle: %v", err)
 	}
 	digest := make([]byte, 32)

@@ -21,12 +21,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 type nestedSeed struct {
-	agentID, agentVersionID       int
-	pipelineID, pipelineVersionID int
+	agentID           objectids.ApplicationID
+	agentVersionID    objectids.ApplicationVersionID
+	pipelineID        objectids.ApplicationID
+	pipelineVersionID objectids.ApplicationVersionID
 }
 
 func nestedQueryInt(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) int {
@@ -40,11 +43,23 @@ func nestedQueryInt(t *testing.T, pool *pgxpool.Pool, statement string, args ...
 	return id
 }
 
-func nestedSeedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) (int, int) {
+// nestedQueryOne runs a statement that answers one value, an id for instance.
+func nestedQueryOne[T any](t *testing.T, pool *pgxpool.Pool, statement string, args ...any) T {
 	t.Helper()
-	appID := nestedQueryInt(t, pool, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, name)
-	versionID := nestedQueryInt(t, pool, `
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var value T
+	if err := pool.QueryRow(ctx, statement, args...).Scan(&value); err != nil {
+		t.Fatalf("run %q: %v", statement, err)
+	}
+	return value
+}
+
+func nestedSeedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) (objectids.ApplicationID, objectids.ApplicationVersionID) {
+	t.Helper()
+	appID := nestedQueryOne[objectids.ApplicationID](t, pool, `
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, name)
+	versionID := nestedQueryOne[objectids.ApplicationVersionID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
@@ -55,12 +70,12 @@ RETURNING id`, appID, agentType, instructions, importLinkPrincipal)
 
 // nestedAttach writes the agent-as-tool pair the editor's "+ Pipeline" writes
 // (application_relation.go, insertApplicationToolReference).
-func nestedAttach(t *testing.T, pool *pgxpool.Pool, parentVersionID, childID, childVersionID int, name string) {
+func nestedAttach(t *testing.T, pool *pgxpool.Pool, parentVersionID objectids.ApplicationVersionID, childID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID, name string) {
 	t.Helper()
-	toolID := nestedQueryInt(t, pool, `
+	toolID := nestedQueryOne[objectids.ToolkitID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::int, 'application_version_id', $3::int),
-	'{}'::jsonb, '00000000-0000-0000-0000-000000000001', $4, now() AT TIME ZONE 'UTC') RETURNING id`, name, childID, childVersionID, importLinkPrincipal)
+VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text),
+	'{}'::jsonb, '00000000-0000-0000-0000-000000000001', $4, now() AT TIME ZONE 'UTC') RETURNING id`, name, childID.String(), childVersionID.String(), importLinkPrincipal)
 	roundTripExec(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
@@ -127,9 +142,9 @@ FROM p_00000000000000000000000000000001.applications AS parent
 JOIN p_00000000000000000000000000000001.application_versions AS version ON version.application_id = parent.id
 JOIN p_00000000000000000000000000000001.entity_tool_mapping AS mapping ON mapping.entity_version_id = version.id AND mapping.entity_type = 'agent'
 JOIN p_00000000000000000000000000000001.elitea_tools AS tool ON tool.id = mapping.tool_id AND tool.type = 'application'
-JOIN p_00000000000000000000000000000001.applications AS child ON child.id = (tool.settings->>'application_id')::int
+JOIN p_00000000000000000000000000000001.applications AS child ON child.id = (tool.settings->>'application_id')::uuid
 JOIN p_00000000000000000000000000000001.application_versions AS child_version
-	ON child_version.id = (tool.settings->>'application_version_id')::int AND child_version.application_id = child.id
+	ON child_version.id = (tool.settings->>'application_version_id')::uuid AND child_version.application_id = child.id
 WHERE parent.name = 'QA porter'`).Scan(&childName, &settingsText); err != nil {
 		t.Fatalf("the imported agent has no attached pipeline: %v", err)
 	}
@@ -166,7 +181,7 @@ func TestPinnedExportOfACycleKeepsTheRootAtTheNamedVersion(t *testing.T) {
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool)
 	seed := seedAgentWithPipeline(t, pool)
-	otherVersion := nestedQueryInt(t, pool, `
+	otherVersion := nestedQueryOne[objectids.ApplicationVersionID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
@@ -174,7 +189,7 @@ VALUES ($1, 'v2', 'draft', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2,
 RETURNING id`, seed.agentID, importLinkPrincipal)
 	nestedAttach(t, pool, seed.pipelineVersionID, seed.agentID, otherVersion, "QA porter")
 
-	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?follow_version_ids=%d", seed.agentVersionID))
+	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?follow_version_ids=%s", seed.agentVersionID))
 	var document struct {
 		Applications []struct {
 			Name     string `json:"name"`
@@ -198,7 +213,7 @@ func TestForkDocumentNamesTheSubAgentOfTheForkedVersionOnly(t *testing.T) {
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool)
 	seed := seedAgentWithPipeline(t, pool)
-	published := nestedQueryInt(t, pool, `
+	published := nestedQueryOne[objectids.ApplicationVersionID](t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
@@ -207,20 +222,20 @@ RETURNING id`, seed.agentID, importLinkPrincipal)
 	copyID, copyVersionID := nestedSeedApplication(t, pool, "QA porter pipe", "pipeline", "entry_point: start\nnodes: []\n")
 	nestedAttach(t, pool, published, copyID, copyVersionID, "QA porter pipe")
 
-	for version, wantChild := range map[int]int{published: copyID, seed.agentVersionID: seed.pipelineID} {
-		recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?fork=true&follow_version_ids=%d", version))
+	for version, wantChild := range map[objectids.ApplicationVersionID]objectids.ApplicationID{published: copyID, seed.agentVersionID: seed.pipelineID} {
+		recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?fork=true&follow_version_ids=%s", version))
 		var document struct {
 			Toolkits []struct {
 				Settings struct {
-					ApplicationID int `json:"application_id"`
+					ApplicationID string `json:"application_id"`
 				} `json:"settings"`
 			} `json:"toolkits"`
 		}
 		if err := json.Unmarshal(recorder.Body.Bytes(), &document); err != nil {
 			t.Fatalf("decode %s: %v", recorder.Body.String(), err)
 		}
-		if len(document.Toolkits) != 1 || document.Toolkits[0].Settings.ApplicationID != wantChild {
-			t.Fatalf("fork document of version %d names %+v, want the sub-agent %d once", version, document.Toolkits, wantChild)
+		if len(document.Toolkits) != 1 || document.Toolkits[0].Settings.ApplicationID != wantChild.String() {
+			t.Fatalf("fork document of version %s names %+v, want the sub-agent %s once", version, document.Toolkits, wantChild)
 		}
 	}
 }
@@ -275,7 +290,7 @@ func TestMarkdownExportOfAnAgentWithAPipelineIsAZipOfBoth(t *testing.T) {
 	handler := eliteacore.NewHandler(pool)
 	seed := seedAgentWithPipeline(t, pool)
 
-	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?format=md&follow_version_ids=%d", seed.agentVersionID))
+	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?format=md&follow_version_ids=%s", seed.agentVersionID))
 	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("status %d, Content-Type %q, body %s: want a zip", recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String())
 	}

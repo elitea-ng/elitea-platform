@@ -690,15 +690,24 @@ func oauthForeignConfigurationLayer(projectID objectids.ProjectID, settings map[
 }
 
 // oauthConfigurationProjectID reads the owner the configuration expansion
-// stamped on a layer.
+// stamped on a layer. The second answer says that the layer carries a stamp at
+// all: a stamp that cannot be read as a project GUID (an old number, a wrong
+// type) is a stamp naming no project of the caller, so it reads as foreign and
+// never as "no stamp".
 func oauthConfigurationProjectID(layer map[string]any) (objectids.ProjectID, bool) {
-	switch value := layer["configuration_project_id"].(type) {
-	case objectids.ProjectID:
-		return value, value.Valid()
-	case string:
-		return objectids.Param[objectids.ProjectID](value)
+	value, present := layer["configuration_project_id"]
+	if !present {
+		return objectids.ProjectID{}, false
 	}
-	return objectids.ProjectID{}, false
+	switch value := value.(type) {
+	case objectids.ProjectID:
+		return value, true
+	case string:
+		if id, ok := objectids.Param[objectids.ProjectID](value); ok {
+			return id, true
+		}
+	}
+	return objectids.ProjectID{}, true
 }
 
 func firstOAuthText(layers []map[string]any, keys ...string) string {

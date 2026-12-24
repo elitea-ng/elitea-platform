@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -36,11 +37,12 @@ func seedCanvasItem(t *testing.T, pool *pgxpool.Pool, schemaName, canvasName str
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var conversationID, participantID, groupID, itemID int
+	var participantID, groupID, itemID int
+	var conversationID objectids.ConversationID
 	var itemUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id)
-VALUES (gen_random_uuid(), $1, TRUE, 1) RETURNING id`, canvasName).Scan(&conversationID); err != nil {
+INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
+VALUES (gen_random_uuid(), $1, TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`, canvasName).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
@@ -76,10 +78,11 @@ func seedTextItem(t *testing.T, pool *pgxpool.Pool, schemaName string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var conversationID, participantID, groupID, itemID int
+	var participantID, groupID, itemID int
+	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id)
-VALUES (gen_random_uuid(), 'text only', TRUE, 1) RETURNING id`).Scan(&conversationID); err != nil {
+INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
+VALUES (gen_random_uuid(), 'text only', TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `

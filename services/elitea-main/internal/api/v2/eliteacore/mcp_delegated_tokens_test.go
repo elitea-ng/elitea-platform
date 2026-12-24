@@ -112,7 +112,7 @@ func TestReferenceOnlyExchangeFailsClosedWithoutStorageOrSavedToolkit(t *testing
 		toolkit string
 		want    int
 	}{
-		{"missing store", `,"toolkit_id":4`, http.StatusServiceUnavailable},
+		{"missing store", `,"toolkit_id":"00000000-0000-0000-0000-000000000004"`, http.StatusServiceUnavailable},
 		{"unsaved toolkit", "", http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

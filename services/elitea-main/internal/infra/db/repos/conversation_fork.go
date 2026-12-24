@@ -380,7 +380,7 @@ func resolveForkPoint(ctx context.Context, q forkQuerier, s string, sourceID obj
 	where := "TRUE ORDER BY g.created_at DESC, g.id DESC LIMIT 1"
 	args := []any{sourceID}
 	if messageID != "" {
-		if isNumericRowID(messageID) {
+		if isDecimalRowID(messageID) {
 			where = "g.id = $2::bigint"
 		} else if _, err := uuid.Parse(messageID); err == nil {
 			where = "g.uuid = $2::uuid"

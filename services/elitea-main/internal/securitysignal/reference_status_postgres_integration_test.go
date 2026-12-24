@@ -36,6 +36,13 @@ func seedStep(t *testing.T, pool *pgxpool.Pool, project int64, run string, seq i
 	if expired {
 		expiredAt, policy = "2026-12-01T00:00:00Z", "step_content:30d"
 	}
+	// The run's head names its project: the status read joins it, for rows of
+	// both forms.
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2) ON CONFLICT (run_id) DO NOTHING`,
+		run, testProjectOf(project)); err != nil {
+		t.Fatalf("seed a run: %v", err)
+	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_media_type, inputs_object_key,

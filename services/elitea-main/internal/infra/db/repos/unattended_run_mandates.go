@@ -81,6 +81,7 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 	}
 	target := runmandate.Target{Origin: a.Origin, TenantProjectID: a.ProjectID, ApplicationVersionID: a.VersionID}
 	var id int64
+	var toolkit objectids.ToolkitID
 	switch a.Origin {
 	case runmandate.OriginPipelineSchedule:
 		// The input the fire-time check reads (runmandate.ScheduleInput):
@@ -102,7 +103,7 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 		err = s.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT id, meta::jsonb -> 'indexes_meta' -> $2::text -> 'schedules' FROM %s.elitea_tools
 WHERE id = $1 AND jsonb_typeof(meta::jsonb -> 'indexes_meta' -> $2::text) = 'object'`, schema),
-			a.ToolkitID, a.IndexName).Scan(&id, &schedules)
+			a.ToolkitID, a.IndexName).Scan(&toolkit, &schedules)
 		if err == nil {
 			// Every per-user schedule of the index runs under the one
 			// attachment, so the attach checks each cron (#1122).

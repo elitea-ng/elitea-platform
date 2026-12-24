@@ -45,17 +45,17 @@ SELECT c.source, p.entity_name, m.entity_settings ->> 'version_id'
 FROM p_00000000000000000000000000000001.chat_conversations c
 JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.conversation_id = c.id
 JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
-WHERE c.uuid = $1::uuid AND m.participant_id = $2`, conversation, participant).Scan(&source, &entity, &versionID))
+WHERE c.id = $1::uuid AND m.participant_id = $2`, conversation, participant).Scan(&source, &entity, &versionID))
 	require.Equal(t, EvalConversationSource, source)
 	require.Equal(t, "application", entity)
-	require.Equal(t, "4002", versionID)
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(4002).String(), versionID)
 
 	var users int
 	require.NoError(t, store.pool.QueryRow(ctx, `
 SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping m
 JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
 JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = m.conversation_id
-WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '7'`, conversation).Scan(&users))
+WHERE c.id = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '7'`, conversation).Scan(&users))
 	require.Equal(t, 1, users)
 
 	// A second case of the same agent reuses the participant.

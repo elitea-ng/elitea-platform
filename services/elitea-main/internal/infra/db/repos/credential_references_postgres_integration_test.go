@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -29,25 +31,18 @@ const refTestBinding = "0192f5e2-7c3a-7b1e-8a9d-000000001241"
 
 func newRefTestID() string { return uuid.NewString() }
 
-// seedRefTenant creates the tenant tables these tests read: the repos
-// template has no p_00000000000000000000000000000007.elitea_tools.
+// seedRefTenant makes project 7 and its tenant, where these tests keep their
+// toolkits.
 func seedRefTenant(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	_, err := pool.Exec(context.Background(), `
-CREATE SCHEMA IF NOT EXISTS p_7;
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000007.elitea_tools (
-    id serial PRIMARY KEY, type varchar NOT NULL, name varchar(128),
-    settings jsonb NOT NULL DEFAULT '{}'::jsonb, meta jsonb NOT NULL DEFAULT '{}'::jsonb)`)
-	require.NoError(t, err)
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(7), "Credential references")
 }
 
-func refTestToolkit(t *testing.T, pool *pgxpool.Pool, toolkitType, settings string) int64 {
+func refTestToolkit(t *testing.T, pool *pgxpool.Pool, toolkitType, settings string) objectids.ToolkitID {
 	t.Helper()
-	var id int64
-	require.NoError(t, pool.QueryRow(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000007.elitea_tools (type, name, settings) VALUES ($1, 't', $2::jsonb) RETURNING id`,
-		toolkitType, settings).Scan(&id))
-	return id
+	return dbtest.On(pool).SeedToolkit(t, objectids.ProjectIDFromTestNumber(7), dbtest.ToolkitSeed{
+		Name: "t", Type: toolkitType, Settings: json.RawMessage(settings),
+	})
 }
 
 func stageRefTest(t *testing.T, store *CredentialReferences, source string) StageResult {
@@ -100,7 +95,7 @@ func TestCredentialReferenceStagingIsIdempotentAndActivationIsTwoPerson(t *testi
 	noStager := uuid.NewString()
 	_, err = pool.Exec(ctx, `INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'x', 'jira', $2::uuid, 1)`, noStager, first.Record.TargetBindingID)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'x', 'jira', $2::uuid, 1)`, noStager, first.Record.TargetBindingID)
 	require.NoError(t, err)
 	_, err = store.Transition(ctx, noStager, CredentialReferenceActivate, "200")
 	require.ErrorIs(t, err, ErrCredentialReferenceNoStager)
@@ -211,7 +206,7 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 
 	toolkit := refTestToolkit(t, pool, "jira",
 		`{"jira_configuration": {"elitea_title": "jira-prod", "private": false}, "limit": 5, "project": "ACME"}`)
-	target := ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkit))}
+	target := ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: toolkit}
 
 	before, err := store.PinToolkit(ctx, refTestBinding, target, "100")
 	require.NoError(t, err)
@@ -232,7 +227,7 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 	after, err := store.PinToolkit(ctx, refTestBinding, target, "100")
 	require.NoError(t, err)
 	require.Equal(t, digest, after.ToolkitDigest)
-	bound, err := NewCredentialGrants(pool, nil).AgentToolkitBinding(ctx, refTestBinding, objectids.ToolkitIDFromTestNumber(uint64(toolkit)))
+	bound, err := NewCredentialGrants(pool, nil).AgentToolkitBinding(ctx, refTestBinding, toolkit)
 	require.NoError(t, err)
 	require.Equal(t, digest, bound.ToolkitDigest)
 
@@ -252,22 +247,22 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 	// Refusals: another provider, a private reference, a toolkit with no
 	// configuration reference (MCP), another tenant, a missing toolkit.
 	confluence := refTestToolkit(t, pool, "confluence", `{"c": {"elitea_title": "x", "private": false}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(confluence))}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: confluence}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceProvider)
 	private := refTestToolkit(t, pool, "jira", `{"c": {"elitea_title": "x", "private": true}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(private))}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: private}, "100")
 	require.ErrorIs(t, err, ErrToolkitPrivateConfiguration)
 	bare := refTestToolkit(t, pool, "jira", `{"url": "https://mcp.example.com/mcp"}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(bare))}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: bare}, "100")
 	require.ErrorIs(t, err, ErrToolkitNoConfigurationRef)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkit))}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: toolkit}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceTenant)
 	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(999999)}, "100")
 	require.ErrorIs(t, err, ErrToolkitNotFound)
 
 	require.NoError(t, store.UnpinToolkit(ctx, refTestBinding, target, "100"))
 	require.ErrorIs(t, store.UnpinToolkit(ctx, refTestBinding, target, "100"), ErrToolkitNotFound)
-	_, err = store.PinToolkit(ctx, refTestBinding, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkit))}, "100")
+	_, err = store.PinToolkit(ctx, refTestBinding, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: toolkit}, "100")
 	require.ErrorIs(t, err, ErrAgentBindingNotUsable)
 }
 
@@ -283,7 +278,7 @@ func TestCredentialReferenceWriteRollsBackWhenItsAuditAppendFails(t *testing.T) 
 	require.Equal(t, credentialgrant.ReferenceStaged, rec.State)
 }
 
-func readRefTestSettings(t *testing.T, pool *pgxpool.Pool, toolkit int64) map[string]any {
+func readRefTestSettings(t *testing.T, pool *pgxpool.Pool, toolkit objectids.ToolkitID) map[string]any {
 	t.Helper()
 	var raw []byte
 	require.NoError(t, pool.QueryRow(context.Background(), `SELECT settings::text FROM p_00000000000000000000000000000007.elitea_tools WHERE id = $1`, toolkit).Scan(&raw))

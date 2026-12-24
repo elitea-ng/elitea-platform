@@ -34,7 +34,7 @@ SET draft = draft || '{"welcome_message":"Hello.","conversation_starters":["Summ
 	if err != nil || summary.Hired != 1 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
-	var app int64
+	var app objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `SELECT created_application_id FROM elitea_lifecycle.agent_proposals WHERE id = $1`, id).Scan(&app); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ FROM p_00000000000040008000000000000001.applications a JOIN p_000000000000400080
 		t.Fatalf("the hire: name=%q owner=%s stamped=%v welcome=%q status=%q type=%q author=%d starters=%v llm=%s memory=%q soul=%q",
 			name, owner, stamped, welcome, status, agentType, author, starters, llm, memoryWrite, soulName)
 	}
-	agent, err := store.Agent(ctx, wfProject, objectids.ApplicationIDFromTestNumber(uint64(app)))
+	agent, err := store.Agent(ctx, wfProject, app)
 	if err != nil || agent.Tier != "low" || !agent.OnProbation() || agent.BusinessOwnerID != wfOwner {
 		t.Fatalf("registry: %+v %v", agent, err)
 	}
@@ -127,7 +127,7 @@ func TestWorkforceRulePassBatchedReadsKeepTheSkips(t *testing.T) {
 	}
 	card := func(app int64, day string, trips int) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at, breaker_trips_7d)
-VALUES ('00000000-0000-4000-8000-000000000001', $1, `+day+`, now(), $2)`, app, trips)
+VALUES ('00000000-0000-4000-8000-000000000001', $1, `+day+`, now(), $2)`, wfApp(app), trips)
 	}
 	card(stale, "current_date - 4", 9)
 	card(reviewing, "current_date", 9)
@@ -137,7 +137,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, `+day+`, now(), $2)`, app, t
 	card(quiet, "current_date", 0)
 	propose(t, store, reviewing, agentworkforce.StageWatch, agentworkforce.Narrowing{})
 	wfExec(t, pool, `INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source)
-VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`, "991882")
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'x', 7, 'manual')`, wfApp(991882).String())
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Applied != 1 {

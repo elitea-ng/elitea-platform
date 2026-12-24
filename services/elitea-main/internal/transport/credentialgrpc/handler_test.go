@@ -527,3 +527,25 @@ func TestTheCounterCarriesTheOutcomeOnly(t *testing.T) {
 		t.Fatalf("attribute keys = %v, want outcome only", keys)
 	}
 }
+
+// The gateway reads nothing in centry, so it asks which project is the public
+// project: an empty value is this server's own, a GUID is itself, and an old
+// number nothing translates is a refusal. An unlisted peer is refused first.
+func TestGetPublicProjectAnswersForTheGateway(t *testing.T) {
+	f := newFixture(t)
+	response, err := f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{})
+	if err != nil || response.GetProjectId() != publicProject.String() {
+		t.Fatalf("empty: %v %v", response, err)
+	}
+	named := objectids.ProjectIDFromTestNumber(5).String()
+	response, err = f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{Value: named})
+	if err != nil || response.GetProjectId() != named {
+		t.Fatalf("a GUID: %v %v", response, err)
+	}
+	if _, err = f.server.GetPublicProject(gatewayContext(t), &gatewayv1.GetPublicProjectRequest{Value: "42"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("a number nothing translates: %v", err)
+	}
+	if _, err = f.server.GetPublicProject(peerContext("dns:stranger"), &gatewayv1.GetPublicProjectRequest{}); err == nil {
+		t.Fatal("an unlisted peer was answered")
+	}
+}
