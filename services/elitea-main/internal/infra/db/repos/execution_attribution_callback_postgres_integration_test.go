@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
@@ -39,9 +40,9 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 INSERT INTO auth_core__user (email, name) VALUES ('callback-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('callback-stranger@autotest.local', 'Stranger') RETURNING id`).Scan(&stranger))
-	project, otherProject := int64(10), int64(11)
+	project, otherProject := objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(11)
 
-	token := func(uuid string, user int64, expires *time.Time, bound *int64) string {
+	token := func(uuid string, user int64, expires *time.Time, bound *objectids.ProjectID) string {
 		var id int64
 		require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__token (uuid, expires, user_id, name) VALUES ($1, $2, $3, 'deepwiki callback') RETURNING id`,
@@ -61,7 +62,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	unbound := token("44444444-4444-4444-8444-444444444444", owner, &later, nil)
 	other := token("55555555-5555-4555-8555-555555555555", owner, &later, &project)
 
-	p, u := strconv.FormatInt(project, 10), strconv.FormatInt(owner, 10)
+	p, u := project.String(), strconv.FormatInt(owner, 10)
 	cases := []struct {
 		name, project, user, tokenID, uuid string
 		want                               bool
@@ -72,7 +73,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		{"an unbound token", p, u, unbound, "44444444-4444-4444-8444-444444444444", false},
 		{"another token of the same caller names this one", p, u, other, "11111111-1111-4111-8111-111111111111", false},
 		{"another person", p, strconv.FormatInt(stranger, 10), live, "11111111-1111-4111-8111-111111111111", false},
-		{"another project", strconv.FormatInt(otherProject, 10), u, live, "11111111-1111-4111-8111-111111111111", false},
+		{"another project", otherProject.String(), u, live, "11111111-1111-4111-8111-111111111111", false},
 		{"a uuid nobody minted", p, u, live, "66666666-6666-4666-8666-666666666666", false},
 		{"an unparseable token id", p, u, "x", "11111111-1111-4111-8111-111111111111", false},
 	}
@@ -85,7 +86,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// CallbackEngine (ADR-0058 E1.19) applies the same liveness rule as the
 	// verification above: a token that expired moments ago still names its
 	// engine, so an execution that verifies keeps its assembler.
-	grant := func(tokenID string, provider string, grantProject int64) {
+	grant := func(tokenID string, provider string, grantProject objectids.ProjectID) {
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.callback_token_grant
     (token_id, provider, tool, project_id, owner_toolkit_id, source_toolkit_ids)

@@ -329,7 +329,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
  (7, 'db-admin@test.local', 'db-admin', false),
  (8, 'db-outsider@test.local', 'db-outsider', false);
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9301, '00000000-0000-0000-0000-000000000001', 'admin');
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9301, '00000000-0000-0000-0000-000000000001', 'db-action-admin');
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ('00000000-0000-0000-0000-000000000001', 9301, 'configurations.configuration.details');
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 7, 9301);
 INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)

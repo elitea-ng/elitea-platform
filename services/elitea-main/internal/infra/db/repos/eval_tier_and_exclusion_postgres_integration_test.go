@@ -309,7 +309,7 @@ func TestEvalDatasetCaseCapWaitsForAnUncommittedWriter(t *testing.T) {
 		}
 	}
 
-	schema, err := tenantSchema("1")
+	schema, err := tenantSchema("00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatalf("schema: %v", err)
 	}

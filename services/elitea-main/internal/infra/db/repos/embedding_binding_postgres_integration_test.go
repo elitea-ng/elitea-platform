@@ -159,7 +159,7 @@ FROM generate_series(1, 40) AS value`); err != nil {
 	}
 
 	if _, err := pool.Exec(ctx, `
-TRUNCATE p_00000000000000000000000000000002.configuration RESTART IDENTITY;
+DELETE FROM p_00000000000000000000000000000002.configuration;
 INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
@@ -188,7 +188,7 @@ FROM generate_series(1, 10001) AS value`); err != nil {
 	}
 
 	if _, err := pool.Exec(ctx, `
-TRUNCATE p_00000000000000000000000000000002.configuration RESTART IDENTITY;
+DELETE FROM p_00000000000000000000000000000002.configuration;
 INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source

@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // The evaluation dimension library, exercised against a REAL migrated tenant
@@ -45,6 +46,11 @@ func newEvalDimensionsRouter(t *testing.T) http.Handler {
 func newEvalDimensionsRouterWith(t *testing.T, mayCreate bool) http.Handler {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
+	// A dimension scoped to an agent names an agent of the project.
+	for _, n := range []uint64{11, 22, 77} {
+		dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: objectids.ApplicationIDFromTestNumber(n), VersionID: objectids.ApplicationVersionIDFromTestNumber(n), Name: "agent", Type: "agent"})
+	}
 	handler := evaluation.NewHandler(NewEvalDimensionsRepo(pool),
 		evaluation.WithCreatePermissionCheck(func(*http.Request) (bool, error) { return mayCreate, nil }))
 

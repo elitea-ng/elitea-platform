@@ -43,7 +43,7 @@ func seedOriginalRootTurnVersion(t *testing.T, pool *pgxpool.Pool, project objec
 	if err != nil {
 		t.Fatal(err)
 	}
-	application, _ := json.Marshal(map[string]any{"id": 138, "version_id": "00000000-0000-0000-0000-000000000145", "source_definition": ref, "version_details": json.RawMessage(version)})
+	application, _ := json.Marshal(map[string]any{"id": objectids.ApplicationIDFromTestNumber(138), "version_id": "00000000-0000-0000-0000-000000000145", "source_definition": ref, "version_details": json.RawMessage(version)})
 	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{Application: application, ExecutionGeneration: stringPointerSourceTest(continuationGeneration)})
 	if err != nil {
 		t.Fatal(err)

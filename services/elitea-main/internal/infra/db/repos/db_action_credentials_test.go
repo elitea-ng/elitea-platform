@@ -38,7 +38,7 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 	frozen := map[string]any{
 		configurationapp.CurrentFrozenConfigurationMarker: true,
 		"configuration_uuid":                              "60000000-0000-4000-8000-000000000721",
-		"configuration_project_id":                        int32(1),
+		"configuration_project_id":                        objectids.ProjectIDFromTestNumber(1).String(),
 		"configuration_type":                              "sql",
 		"host":                                            "warehouse.example.com",
 		"port":                                            5432,
@@ -105,9 +105,10 @@ func TestDBActionCredentialsMaterializeJSONRoundTripAndHardening(t *testing.T) {
 		{"extra nested foreign config key", func(m map[string]any) {
 			m["nested"] = map[string]any{
 				configurationapp.CurrentFrozenConfigurationMarker: true,
-				"configuration_project_id":                        2,
+				"configuration_project_id":                        objectids.ProjectIDFromTestNumber(2).String(),
 			}
 		}},
+		{"numeric project_id", func(m map[string]any) { m["configuration_project_id"] = 1 }},
 		{"fractional project_id", func(m map[string]any) { m["configuration_project_id"] = 1.5 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

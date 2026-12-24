@@ -49,7 +49,7 @@ func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, resource string) string {
 	h.t.Helper()
 	reference, err := h.tokens.Save(h.t.Context(),
-		mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkitID)), Resource: resource},
+		mcpoauth.TokenBinding{ProjectID: auditedProjectOf(uint64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromTestNumber(uint64(toolkitID)), Resource: resource},
 		mcpoauth.AccessToken{AccessToken: "test-only-fu250-marker", TokenType: "Bearer"}, time.Now().Add(time.Hour))
 	if err != nil {
 		h.t.Fatalf("save grant: %v", err)
@@ -206,7 +206,7 @@ func TestListOffersAuthorizeOnlyToTheRunActor(t *testing.T) {
 			var card struct {
 				Actions []string `json:"available_actions"`
 				Display struct {
-					ToolkitID int64 `json:"toolkit_id"`
+					ToolkitID string `json:"toolkit_id"`
 				} `json:"display"`
 			}
 			if err := json.Unmarshal(item.Card, &card); err != nil {
@@ -279,7 +279,7 @@ func TestTheWakeCredentialPredicateSeesAnAuthorizeDecision(t *testing.T) {
 	wakeExecution := h.executions[response]
 	h.exec(`INSERT INTO elitea_runtime.execution_interrupt_wakes
   (root_response_id, decision_revision, project_id, parked_execution_id, parked_generation, idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $2)`, response, wakeExecution)
+VALUES ($1::uuid, 1, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $2)`, response, wakeExecution)
 	carries := func() bool {
 		var value bool
 		if err := h.pool.QueryRow(t.Context(), `SELECT `+wakeCredentialsSQL+`
@@ -309,7 +309,7 @@ func TestAuthorizeRefusesAnotherProjectsToolkitAndAnotherServer(t *testing.T) {
 	foreignGrant := h.grant(2, int32(interruptAsker), foreignToolkit, authorizeResource)
 	response := h.newResponse()
 	key, raw := h.card(authorizeCard, func(card map[string]any) {
-		card["display"].(map[string]any)["toolkit_id"] = foreignToolkit
+		card["display"].(map[string]any)["toolkit_id"] = objectids.ToolkitIDFromTestNumber(uint64(foreignToolkit)).String()
 	})
 	if _, err := h.repo.Raise(t.Context(), h.raiseInput(response, raw)); err != nil {
 		t.Fatal(err)

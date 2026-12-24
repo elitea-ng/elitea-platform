@@ -49,13 +49,15 @@ func TestPostgresAdmissionRecordsTheFireTimeMandate(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, 7, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-u1', 'active', '100', '200')`, unattendedExternal)
+VALUES ($1::uuid, $2::uuid, $3::uuid, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-u1', 'active', '100', '200')`,
+		unattendedExternal, objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3))
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
-		unattendedBinding, bytes.Repeat([]byte{8}, 32), unattendedExternal, revision.ID)
+VALUES ($1::uuid, $5::uuid, $6::uuid, $7::uuid, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+		unattendedBinding, bytes.Repeat([]byte{8}, 32), unattendedExternal, revision.ID,
+		objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4))
 	for _, m := range []struct {
 		id, kind string
 		subject  any
@@ -64,8 +66,9 @@ VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '2
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
-			m.id, m.kind, unattendedBinding, m.subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
+VALUES ($1::uuid, $8::uuid, $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
+			m.id, m.kind, unattendedBinding, m.subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID,
+			objectids.ProjectIDFromTestNumber(7))
 	}
 
 	admit := func(executionID, actor string, authority securitycontext.RunAuthority) (*securitycontext.Reference, error) {
@@ -270,7 +273,7 @@ func TestPostgresUnattendedRunMandatesAudit(t *testing.T) {
 	// The template's application_versions holds only what the tenant history
 	// alters; the schedule's foreign key needs nothing more than the id.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES ('00000000-0000-0000-0000-000000000932');
+INSERT INTO p_00000000000000000000000000000001.application_versions (id, created_at) VALUES ('00000000-0000-0000-0000-000000000932', now() AT TIME ZONE 'utc');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
 VALUES ('00000000-0000-0000-0000-000000000931', '00000000-0000-0000-0000-000000000932', '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
@@ -351,7 +354,7 @@ func TestPostgresThreadScheduleAttachReadsThePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id) VALUES ('00000000-0000-0000-0000-000000000942');
+INSERT INTO p_00000000000000000000000000000001.application_versions (id, created_at) VALUES ('00000000-0000-0000-0000-000000000942', now() AT TIME ZONE 'utc');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules
     (application_id, version_id, cron, active, user_input, author_id,
      target_kind, target_conversation_uuid, target_prompt)
