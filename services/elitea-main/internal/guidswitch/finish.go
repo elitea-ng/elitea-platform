@@ -38,13 +38,27 @@ func (exportStep) Units(_ context.Context, env *Env) ([]Unit, error) {
 }
 
 // MappingHeader is the first line of the file.
-var MappingHeader = []string{"kind", "project_number", "old_number", "guid"}
+//
+// old_digest and new_digest are the definition digest of the object before and
+// after the switch, in hexadecimal. They are set for the objects whose digest the
+// run computed again (a version that a release or a binding pins, a version of a
+// listing) and empty for every other row.
+var MappingHeader = []string{"kind", "project_number", "old_number", "guid", "old_digest", "new_digest"}
 
 // writeMapping writes the file and a file of its SHA-256 beside it. Both are
 // written to a temporary name and moved, so a run that is killed in the middle
 // leaves no half file; the next run writes the same bytes again.
 func writeMapping(ctx context.Context, tx pgx.Tx, path string) (map[string]any, error) {
-	rows, err := tx.Query(ctx, `SELECT kind, project_id, old_id, guid::text FROM elitea_switch.guid_map ORDER BY kind, project_id, old_id`)
+	// One digest per object: rows that pin the same version carry the same digest.
+	moves := `(SELECT NULL::text AS kind, NULL::uuid AS guid, NULL::bytea AS old_digest, NULL::bytea AS new_digest WHERE false)`
+	if exists, err := tableExists(ctx, tx, digestMovesTable); err != nil {
+		return nil, err
+	} else if exists {
+		moves = `(SELECT DISTINCT ON (kind, guid) kind, guid, old_digest, new_digest FROM ` + digestMovesTable + ` ORDER BY kind, guid, source, row_key)`
+	}
+	rows, err := tx.Query(ctx, `SELECT m.kind, m.project_id, m.old_id, m.guid::text, COALESCE(encode(d.old_digest, 'hex'), ''), COALESCE(encode(d.new_digest, 'hex'), '')
+  FROM elitea_switch.guid_map AS m LEFT JOIN `+moves+` AS d ON d.kind = m.kind AND d.guid = m.guid
+ ORDER BY m.kind, m.project_id, m.old_id`)
 	if err != nil {
 		return nil, fmt.Errorf("read the map: %w", err)
 	}
@@ -61,12 +75,12 @@ func writeMapping(ctx context.Context, tx pgx.Tx, path string) (map[string]any, 
 	}
 	count := 0
 	for rows.Next() {
-		var kind, guid string
+		var kind, guid, oldDigest, newDigest string
 		var project, old int64
-		if err := rows.Scan(&kind, &project, &old, &guid); err != nil {
+		if err := rows.Scan(&kind, &project, &old, &guid, &oldDigest, &newDigest); err != nil {
 			return nil, err
 		}
-		if err := writer.Write([]string{kind, fmt.Sprint(project), fmt.Sprint(old), guid}); err != nil {
+		if err := writer.Write([]string{kind, fmt.Sprint(project), fmt.Sprint(old), guid, oldDigest, newDigest}); err != nil {
 			return nil, err
 		}
 		count++
@@ -144,12 +158,12 @@ func (cleanupStep) Units(context.Context, *Env) ([]Unit, error) {
 			`DROP FUNCTION IF EXISTS elitea_switch.guid_of(text, bigint, bigint)`,
 			`DROP FUNCTION IF EXISTS elitea_switch.guids_of(text, bigint, bigint[])`,
 			`DROP FUNCTION IF EXISTS elitea_switch.scope_via(text, text)`,
-			`DROP TABLE IF EXISTS elitea_switch.guid_map, elitea_switch.scope_snapshot, elitea_switch.saved, elitea_switch.marketplace_digest`,
+			`DROP TABLE IF EXISTS elitea_switch.guid_map, elitea_switch.scope_snapshot, elitea_switch.saved, elitea_switch.marketplace_digest, elitea_switch.digest_moves`,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return nil, fmt.Errorf("%s: %w", statement, err)
 			}
 		}
-		return map[string]any{"dropped": []string{"guid_map", "scope_snapshot", "saved", "guid_of", "guids_of", "scope_via"}}, nil
+		return map[string]any{"dropped": []string{"guid_map", "scope_snapshot", "saved", "guid_of", "guids_of", "scope_via", "digest_moves"}}, nil
 	}}}, nil
 }

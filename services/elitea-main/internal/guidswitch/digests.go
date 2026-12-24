@@ -34,6 +34,27 @@ const (
 	digestAuditTable    = "elitea_switch.digest_audit"
 )
 
+// digestMovesTable keeps, for the mapping file, the digest a row had before the
+// switch and the one the step computed. It is written in the transaction that
+// changes the digest, and read by the export; the cleanup drops it.
+const digestMovesTable = StateSchema + ".digest_moves"
+
+// recordDigestMove notes that the digest of the object (kind, guid) went from old
+// to fresh. A second run that finds the digest already moved does not write over
+// the first note: the first one holds the digest from before the switch.
+func recordDigestMove(ctx context.Context, tx pgx.Tx, source, rowKey, kind, guid string, old, fresh []byte) error {
+	if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS `+digestMovesTable+` (
+    source text NOT NULL, row_key text NOT NULL, kind text NOT NULL, guid uuid NOT NULL,
+    old_digest bytea NOT NULL, new_digest bytea NOT NULL, PRIMARY KEY (source, row_key))`); err != nil {
+		return fmt.Errorf("guidswitch: create the record of moved digests: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO `+digestMovesTable+` (source, row_key, kind, guid, old_digest, new_digest) VALUES ($1, $2, $3, $4::uuid, $5, $6) ON CONFLICT DO NOTHING`,
+		source, rowKey, kind, guid, old, fresh); err != nil {
+		return fmt.Errorf("guidswitch: record a moved digest: %w", err)
+	}
+	return nil
+}
+
 var digestTables = []string{bindingsTable, releasesTable}
 
 // DigestReaders are the two readers of the stored definition of a version, the
@@ -270,7 +291,7 @@ func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[s
 		return nil, errors.Join(err, errors.New("guidswitch: the digest audit is missing; it is written before the first change"))
 	}
 	rows, err := tx.Query(ctx, `
-SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, COALESCE(a.valid, false), a.relation IS NULL
+SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, t.definition_digest, COALESCE(a.valid, false), a.relation IS NULL
   FROM `+table+` AS t
   LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = t.id::text
  ORDER BY t.id::text FOR UPDATE OF t`, table)
@@ -279,11 +300,12 @@ SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.applicat
 	}
 	type entry struct {
 		key, project, application, version string
+		digest                             []byte
 		valid, unaudited                   bool
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (entry, error) {
 		var e entry
-		err := row.Scan(&e.key, &e.project, &e.application, &e.version, &e.valid, &e.unaudited)
+		err := row.Scan(&e.key, &e.project, &e.application, &e.version, &e.digest, &e.valid, &e.unaudited)
 		return e, err
 	})
 	if err != nil {
@@ -321,6 +343,9 @@ SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.applicat
 		}
 		if _, err := tx.Exec(ctx, `UPDATE `+table+` SET definition_digest = $2 WHERE id::text = $1`, e.key, digest[:]); err != nil {
 			return nil, fmt.Errorf("guidswitch: write %s, row %s: %w", table, e.key, err)
+		}
+		if err := recordDigestMove(ctx, tx, table, e.key, KindAgentVersion, version.String(), e.digest, digest[:]); err != nil {
+			return nil, err
 		}
 		detail["computed again"] = detail["computed again"].(int) + 1
 	}

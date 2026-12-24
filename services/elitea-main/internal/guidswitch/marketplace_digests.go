@@ -106,6 +106,9 @@ func (marketplaceDigestsAfter) Units(context.Context, *Env) ([]Unit, error) {
 				return nil, fmt.Errorf("compute the digest of a listing version again: %w", err)
 			}
 			moved += tag.RowsAffected()
+			if err := recordDigestMove(ctx, tx, listingVersionsTable, fmt.Sprintf("%d/%s", v.listing, v.version), KindListingVersion, v.version, v.digest, fresh[:]); err != nil {
+				return nil, err
+			}
 			// The installs and the requests that pinned the old digest of this
 			// listing pin the new one. The old digest is the same for every
 			// version with the same definition, and so is the new one.
