@@ -38,16 +38,16 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
 INSERT INTO auth_core__user (email, name) VALUES ('grant-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('grant-stranger@autotest.local', 'Stranger') RETURNING id`).Scan(&stranger))
-	project, otherProject := int64(10), int64(11)
+	project, otherProject := objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(11)
 
-	token := func(uuid string, expires *time.Time, bound int64) int64 {
+	token := func(uuid string, expires *time.Time, bound objectids.ProjectID) int64 {
 		var id int64
 		require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__token (uuid, expires, user_id, name)
 VALUES ($1, $2, $3, 'inventory callback (project 10)') RETURNING id`,
 			uuid, expires, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
-INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, bound)
+INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, bound.String())
 		require.NoError(t, err)
 		return id
 	}
@@ -79,10 +79,11 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	}
 
 	cases := []struct {
-		name                       string
-		project, user, token, tool int64
-		toolName                   string
-		want                       bool
+		name              string
+		project           objectids.ProjectID
+		user, token, tool int64
+		toolName          string
+		want              bool
 	}{
 		{"the recorded grant, a listed source", project, owner, live, 101, "investigate", true},
 		{"the other listed source", project, owner, live, 103, "investigate", true},
@@ -95,7 +96,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		{"a malformed id", project, owner, 0, 101, "investigate", false},
 	}
 	for _, tc := range cases {
-		got, err := grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromTestNumber(uint64(tc.project)), tc.user, tc.token, objectids.ToolkitIDFromTestNumber(uint64(tc.tool)), "inventory", tc.toolName)
+		got, err := grants.AdmitsSourceTool(ctx, tc.project, tc.user, tc.token, objectids.ToolkitIDFromTestNumber(uint64(tc.tool)), "inventory", tc.toolName)
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, got, tc.name)
 	}

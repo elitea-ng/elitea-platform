@@ -22,23 +22,23 @@ import (
 func TestPostgresWorkspaceBucketIsAbsentFromEveryArtifactQuery(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project int64 = 1
+	project := objectids.ProjectIDFromTestNumber(1)
 
 	var workspaceID, ordinaryID int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES ($1, $2, $2, 'workspace') RETURNING id`, project, storage.WorkspaceBucketName).Scan(&workspaceID); err != nil {
+VALUES ($1, $2, $2, 'workspace') RETURNING id`, project.String(), storage.WorkspaceBucketName).Scan(&workspaceID); err != nil {
 		t.Fatalf("seed workspace bucket: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES ($1, 'reports', 'reports', 'local') RETURNING id`, project).Scan(&ordinaryID); err != nil {
+VALUES ($1, 'reports', 'reports', 'local') RETURNING id`, project.String()).Scan(&ordinaryID); err != nil {
 		t.Fatalf("seed ordinary bucket: %v", err)
 	}
 	// A second workspace bucket in the same project is refused by the index.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES ($1, 'elitea-workspaces-2', 'x', 'workspace')`, project); err == nil {
+VALUES ($1, 'elitea-workspaces-2', 'x', 'workspace')`, project.String()); err == nil {
 		t.Fatalf("a second workspace bucket per project was accepted")
 	}
 	for _, seed := range []struct {
@@ -58,7 +58,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1, 'k'
 	for bucket, id := range grants {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.transfer_grants (id, project_id, bucket_id, key, method, max_bytes, expires_at)
-VALUES ($1::uuid, $2, $3, 'k', 'PUT', 10, $4)`, id, project, bucket, past); err != nil {
+VALUES ($1::uuid, $2, $3, 'k', 'PUT', 10, $4)`, id, project.String(), bucket, past); err != nil {
 			t.Fatalf("seed grant: %v", err)
 		}
 	}
@@ -203,7 +203,7 @@ VALUES (1, $1, $1, 'local')`, storage.WorkspaceBucketName); err != nil {
 func TestPostgresBucketGateIsOneLookup(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const project int64 = 1
+	project := objectids.ProjectIDFromTestNumber(1)
 	for _, seed := range []struct{ name, kind string }{
 		{"elitea-workspaces-0a1b2c3d", "workspace"}, {"reports", "local"}, {"open", "local"},
 	} {

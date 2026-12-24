@@ -84,7 +84,7 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
-	fence := func(thread workspacestore.Thread, project int64) (bool, string) {
+	fence := func(thread workspacestore.Thread, project objectids.ProjectID) (bool, string) {
 		t.Helper()
 		id, _ := currentPGUUID(thread.ConversationUUID)
 		localWork, state, err := executor.LocalWorkThreadFence(ctx, project, id)
@@ -109,10 +109,10 @@ SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id
 			t.Fatal(err)
 		}
 	}
-	if localWork, state := fence(web.thread, 1); localWork || state != "" {
+	if localWork, state := fence(web.thread, objectids.ProjectIDFromTestNumber(1)); localWork || state != "" {
 		t.Fatalf("a web conversation = %t/%q", localWork, state)
 	}
-	if localWork, state := fence(local.thread, 1); !localWork || state != "" {
+	if localWork, state := fence(local.thread, objectids.ProjectIDFromTestNumber(1)); !localWork || state != "" {
 		t.Fatalf("a Local work thread with no handoff = %t/%q, want shut", localWork, state)
 	}
 	for _, tc := range []struct {
@@ -129,13 +129,13 @@ SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id
 		{workspacestore.StateLocal, "", false, ""},
 	} {
 		setRow(tc.state, tc.running, tc.pending)
-		if localWork, state := fence(local.thread, 1); !localWork || state != tc.want {
+		if localWork, state := fence(local.thread, objectids.ProjectIDFromTestNumber(1)); !localWork || state != tc.want {
 			t.Fatalf("%s (pending %t): fence state = %q, want %q", tc.state, tc.pending, state, tc.want)
 		}
 	}
 	// Another project's row with the same conversation id opens nothing.
 	setRow(workspacestore.StateCloudIdle, "", false)
-	if _, state := fence(local.thread, 2); state != "" {
+	if _, state := fence(local.thread, objectids.ProjectIDFromTestNumber(2)); state != "" {
 		t.Fatalf("the fence read a handoff row of another project")
 	}
 
