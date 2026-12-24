@@ -48,7 +48,7 @@ func TestARuntimeRefusalNeverAttachesTheRunItNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	if partition != PlatformPartition || project == nil || *project != PlatformPartition || conv != nil || clientKey == nil || *clientKey != r.ClientKey() {
-		t.Fatalf("partition %s project %d conversation %v client key %v", partition, project, conv, clientKey)
+		t.Fatalf("partition %s project %v conversation %v client key %v", partition, project, conv, clientKey)
 	}
 	if n := countSignals(t, pool, `project_guid = '`+testProjectOf(7).String()+`'`); n != 0 {
 		t.Fatalf("%d signals in the named run's project", n)

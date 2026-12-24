@@ -27,13 +27,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-// ensureApplicationVersionPublicationColumns is kept for the callers: the
-// converted tenant schema carries the name, status and meta columns this
-// enrichment reads, so there is nothing to add.
-func ensureApplicationVersionPublicationColumns(t *testing.T, repo *ConversationsRepo) {
-	t.Helper()
-}
-
 // seedApplicationVersion inserts one agent with a version of the given name,
 // status and meta, and answers the version's id, so a participant can be bound
 // to it the way the attach path binds one.

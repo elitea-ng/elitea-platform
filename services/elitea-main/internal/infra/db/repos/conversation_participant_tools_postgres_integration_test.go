@@ -240,11 +240,8 @@ func TestParticipantsLoadWhereTheToolkitTablesDoNotExist(t *testing.T) {
 	}
 }
 
-// ensureApplicationCompositionColumns completes the package's minimal
-// `p_00000000000000000000000000000001.application_versions` fixture (and its `applications` parent) with what
-// the participant composition check reads (FU-244); a deployment has the full
-// legacy table. `IF NOT EXISTS`, like ensureApplicationVersionPublicationColumns,
-// so a fuller seed that ran first is left as it is.
+// ensureApplicationCompositionColumns has nothing to add: the converted tenant
+// schema carries what the participant composition check reads (FU-244).
 func ensureApplicationCompositionColumns(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
 	// The converted tenant already carries the composition columns.

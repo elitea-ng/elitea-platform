@@ -66,8 +66,6 @@ var (
 	storedCheckOther   = objectids.ProjectIDFromTestNumber(2)
 )
 
-const storedCheckDeadline = 120 * time.Second
-
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 // newStoredCheckPool builds an isolated database with the two tenant schemas
