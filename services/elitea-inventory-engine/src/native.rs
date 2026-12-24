@@ -27,7 +27,7 @@ use elitea_model_client::chat::ChatClient;
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, InvokeToolkit, ToolCallError};
 use serde_json::{Map, Value, json};
@@ -1777,6 +1777,7 @@ fn status_text(summary: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
 
     /// #3970: the model an `investigate` answers with is the merged
     /// parameters' `llm_model` (a non-empty tool argument overrides the
@@ -2197,6 +2198,7 @@ mod tests {
 #[cfg(test)]
 mod source_caller_tests {
     use super::*;
+    use elitea_object_ids::ToolkitId;
     use elitea_platform_rpc::testing::{FakeInternalTools, serve};
 
     fn settings() -> ModelSettings {

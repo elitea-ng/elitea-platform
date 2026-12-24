@@ -367,7 +367,7 @@ async fn orphans(args: Vec<String>) -> ExitCode {
 
 async fn report_orphans(
     pool: &sqlx::PgPool,
-    existing: &std::collections::HashSet<i32>,
+    existing: &std::collections::HashSet<elitea_object_ids::ProjectId>,
     args: &OrphanArgs,
     settings: &elitea_deepwiki_engine::config::MaintenanceSettings,
 ) -> ExitCode {

@@ -2260,7 +2260,7 @@ async fn an_abandon_never_deletes_a_completed_handoff() {
     let h = harness().await;
     h.platform.lock().unwrap().state = "CLOUD_IDLE".into();
     h.platform.lock().unwrap().epoch = 3;
-    h.host.abandon(1, CONVERSATION).await;
+    h.host.abandon(guid(1), CONVERSATION).await;
     assert_eq!(h.platform.lock().unwrap().deletes, 0);
 }
 

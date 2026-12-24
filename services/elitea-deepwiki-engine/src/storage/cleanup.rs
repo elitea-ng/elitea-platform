@@ -102,7 +102,12 @@ impl Default for Pacing {
 /// Delete at most `limit` `'bm25'` rows of `table` that belong to one wiki.
 /// The `WHERE` names the primary key's leading columns, so the statement
 /// walks the index range of that wiki and nothing else.
-async fn delete_batch(pool: &PgPool, table: &str, wiki: &(i32, String), limit: i64) -> Result<u64> {
+async fn delete_batch(
+    pool: &PgPool,
+    table: &str,
+    wiki: &(Uuid, String),
+    limit: i64,
+) -> Result<u64> {
     let statement = format!(
         "DELETE FROM {table} WHERE ctid IN ( \
              SELECT ctid FROM {table} \
@@ -191,7 +196,7 @@ impl PassReport {
 }
 
 /// One wiki's rows, table after table (postings first), in bounded batches.
-async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Result<u64> {
+async fn clean_wiki(pool: &PgPool, wiki: &(Uuid, String), pacing: &Pacing) -> Result<u64> {
     let mut total = 0;
     for table in TABLES {
         let mut table_total = 0_u64;
@@ -239,7 +244,7 @@ async fn clean_wiki(pool: &PgPool, wiki: &(i32, String), pacing: &Pacing) -> Res
 /// failure stay deleted.
 pub async fn run_pass_report(pool: &PgPool, pacing: &Pacing) -> Result<PassReport> {
     let mut removed = 0;
-    let mut handled: HashSet<(i32, String)> = HashSet::new();
+    let mut handled: HashSet<(Uuid, String)> = HashSet::new();
     for wiki in listed_wikis(pool).await? {
         removed += clean_wiki(pool, &wiki, pacing).await?;
         handled.insert(wiki);
