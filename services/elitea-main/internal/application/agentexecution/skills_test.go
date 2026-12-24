@@ -13,9 +13,9 @@ func TestProjectCurrentApplicationSkillsPreservesCurrentAgentContract(t *testing
 		"agent_type":"agent",
 		"instructions":"Use ~Release-Notes when publishing.",
 		"skills":[
-			{"skill_id":1,"skill_version_id":11,"name":"Release","version_name":"base","description":"Short release","icon_meta":null,"instructions":"Release instructions"},
-			{"skill_id":2,"skill_version_id":22,"name":"Release-Notes","version_name":"v2","description":"Ship safely","icon_meta":{"icon":"notes"},"instructions":"Exact release-note steps"},
-			{"skill_id":3,"skill_version_id":33,"name":"Blank","version_name":"base","description":"Ignored","icon_meta":null,"instructions":"   "}
+			{"skill_id":"00000000-0000-0000-0000-000000000001","skill_version_id":"00000000-0000-0000-0000-000000000011","name":"Release","version_name":"base","description":"Short release","icon_meta":null,"instructions":"Release instructions"},
+			{"skill_id":"00000000-0000-0000-0000-000000000002","skill_version_id":"00000000-0000-0000-0000-000000000022","name":"Release-Notes","version_name":"v2","description":"Ship safely","icon_meta":{"icon":"notes"},"instructions":"Exact release-note steps"},
+			{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000033","name":"Blank","version_name":"base","description":"Ignored","icon_meta":null,"instructions":"   "}
 		]
 	}`)
 
@@ -72,7 +72,7 @@ func TestProjectCurrentApplicationSkillsKeepsPipelinesDeterministic(t *testing.T
 	version := json.RawMessage(`{
 		"agent_type":"pipeline",
 		"instructions":"Run ~Release-Notes in this deterministic graph.",
-		"skills":[{"skill_id":2,"skill_version_id":22,"name":"Release-Notes","version_name":"v2","description":"Ship safely","icon_meta":null,"instructions":"Exact steps"}]
+		"skills":[{"skill_id":"00000000-0000-0000-0000-000000000002","skill_version_id":"00000000-0000-0000-0000-000000000022","name":"Release-Notes","version_name":"v2","description":"Ship safely","icon_meta":null,"instructions":"Exact steps"}]
 	}`)
 
 	projected, err := projectCurrentApplicationSkills("~release-notes", version, nil)
@@ -140,7 +140,7 @@ func TestBuildSkillExecutionItemsPopulatesAllowedToolsAndRunSettings(t *testing.
 			"name":             "Guard",
 			"description":      "Check issues",
 			"instructions":     "Read only",
-			"scope":            "project:1",
+			"scope":            "project:00000000-0000-0000-0000-000000000001",
 			"trust":            "trusted",
 			"allowed_tools":    []string{"github/get_issue", "list_issues"},
 			"run_settings": map[string]any{
