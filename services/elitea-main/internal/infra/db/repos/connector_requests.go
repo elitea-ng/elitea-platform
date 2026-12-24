@@ -198,15 +198,15 @@ func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.Proj
 	var created connectorapproval.Request
 	err = s.inTx(ctx, func(tx pgx.Tx) error {
 		if len(normalized.ProjectIDs) > 0 {
-			var missing []int64
+			var missing []objectids.ProjectID
 			rows, err := tx.Query(ctx, `
-SELECT wanted.id FROM unnest($1::bigint[]) AS wanted(id)
+SELECT wanted.id FROM unnest($1::uuid[]) AS wanted(id)
 WHERE NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = wanted.id)`, normalized.ProjectIDs)
 			if err != nil {
 				return fmt.Errorf("connector requests: check the projects: %w", err)
 			}
 			for rows.Next() {
-				var id int64
+				var id objectids.ProjectID
 				if err := rows.Scan(&id); err != nil {
 					rows.Close()
 					return err
@@ -262,7 +262,7 @@ type connectorQuerier interface {
 }
 
 func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id int64, lock bool) (connectorapproval.Request, error) {
-	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2 = 0 OR project_id = $2)`
+	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $2::uuid)`
 	if lock {
 		query += ` FOR UPDATE`
 	}
@@ -278,7 +278,7 @@ func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID obj
 
 // ConnectorRequestFilter narrows a listing.
 type ConnectorRequestFilter struct {
-	// ProjectID > 0 lists the requests a project made.
+	// A valid ProjectID lists the requests a project made.
 	ProjectID objectids.ProjectID
 	State     connectorapproval.State
 	Limit     int
@@ -291,7 +291,7 @@ type ConnectorRequestFilter struct {
 func (s *ConnectorRequests) Count(ctx context.Context, filter ConnectorRequestFilter) (int, error) {
 	var total int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM centry.connector_requests
-WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)`, filter.ProjectID, string(filter.State)).Scan(&total)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid) AND ($2 = '' OR state = $2)`, filter.ProjectID, string(filter.State)).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("connector requests: count: %w", err)
 	}
@@ -305,7 +305,7 @@ func (s *ConnectorRequests) List(ctx context.Context, filter ConnectorRequestFil
 		limit = 200
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+connectorRequestColumns+` FROM centry.connector_requests
-WHERE ($1 = 0 OR project_id = $1) AND ($2 = '' OR state = $2)
+WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid) AND ($2 = '' OR state = $2)
 ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("connector requests: list: %w", err)
