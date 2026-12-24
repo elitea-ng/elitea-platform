@@ -11,9 +11,9 @@
     "response_metadata": {
       "delegation_v1": {
         "edge": {
-          "callee_id": 1,
+          "callee_id": "00000000-0000-0000-0000-000000000001",
           "callee_name": "Agent1",
-          "caller_id": 2,
+          "caller_id": "00000000-0000-0000-0000-000000000002",
           "caller_name": "root-agent",
           "kind": "agent_tool"
         },
@@ -48,9 +48,9 @@
       "delegation_v1": {
         "code": "DELEGATION_GRANT_MISSING",
         "edge": {
-          "callee_id": 1,
+          "callee_id": "00000000-0000-0000-0000-000000000001",
           "callee_name": "Agent1",
-          "caller_id": 2,
+          "caller_id": "00000000-0000-0000-0000-000000000002",
           "caller_name": "root-agent",
           "kind": "agent_tool"
         },
@@ -85,7 +85,7 @@
         "reject",
         "edit"
       ],
-      "chat_project_id": 7,
+      "chat_project_id": "00000000-0000-0000-0000-000000000007",
       "edit_state_key": "answer",
       "history_contract_version": 1,
       "hitl_interrupt": {
@@ -167,7 +167,7 @@
         "skip"
       ],
       "call_digest": "sha256:e66cb54c723b9a49a2bfe20cb662f0c0f8a71bd235b1beaf5dcc92d33e5a8648",
-      "chat_project_id": 7,
+      "chat_project_id": "00000000-0000-0000-0000-000000000007",
       "guardrail_type": "mcp_auth",
       "interrupt_id": "mcp_auth_g1:5my1THI7mkmiv-IMtmLwwPinG9I1sb6vXcyS0z5ahkg",
       "message": "Authorization is required to use the Customer Support MCP toolkit. Choose Authorize to sign in, or Skip to stop this pipeline safely.",
@@ -244,7 +244,7 @@
         "reject",
         "block_with_comment"
       ],
-      "chat_project_id": 7,
+      "chat_project_id": "00000000-0000-0000-0000-000000000007",
       "edit_state_key": null,
       "hitl_interrupt": {
         "action_label": "Fixture Tools.delete_branch",
