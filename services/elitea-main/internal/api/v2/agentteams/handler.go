@@ -60,7 +60,7 @@ type Store interface {
 	CreateTeam(ctx context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error)
 	UpdateTeam(ctx context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID, team agentteams.Team) (agentteams.Stored, error)
 	DeleteTeam(ctx context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID) error
-	ConversationRoster(ctx context.Context, projectID objectids.ProjectID, conversationID string) ([]agentteams.Member, int, error)
+	ConversationRoster(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) ([]agentteams.Member, int, error)
 	MissingMembers(ctx context.Context, projectID objectids.ProjectID, members []agentteams.Member) (int, error)
 }
 
@@ -98,16 +98,16 @@ type MemberJSON struct {
 
 // TeamJSON is a team on the wire.
 type TeamJSON struct {
-	ID          int64               `json:"id"`
-	ProjectID   objectids.ProjectID `json:"project_id"`
-	Name        string              `json:"name"`
-	Description string              `json:"description"`
-	FloorPolicy string              `json:"floor_policy"`
-	Lead        *int                `json:"lead_position"`
-	Members     []MemberJSON        `json:"members"`
-	CreatedBy   int64               `json:"created_by"`
-	CreatedAt   time.Time           `json:"created_at"`
-	UpdatedAt   time.Time           `json:"updated_at"`
+	ID          objectids.AgentTeamID `json:"id"`
+	ProjectID   objectids.ProjectID   `json:"project_id"`
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	FloorPolicy string                `json:"floor_policy"`
+	Lead        *int                  `json:"lead_position"`
+	Members     []MemberJSON          `json:"members"`
+	CreatedBy   int64                 `json:"created_by"`
+	CreatedAt   time.Time             `json:"created_at"`
+	UpdatedAt   time.Time             `json:"updated_at"`
 }
 
 func teamJSON(team agentteams.Stored) TeamJSON {
@@ -169,7 +169,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -195,7 +195,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	teams, total, err := h.store.ListTeams(r.Context(), objectids.ProjectIDFromInt64(projectID), search, limit, offset, after)
+	teams, total, err := h.store.ListTeams(r.Context(), projectID, search, limit, offset, after)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -218,8 +218,8 @@ func listCursor(query url.Values) (*agentteams.ListCursor, error) {
 	if !hasName || rawID == "" {
 		return nil, apierr.BadRequest("after_name and after_id go together")
 	}
-	id, err := strconv.ParseInt(rawID, 10, 64)
-	if err != nil || id < 1 {
+	id, ok := objectids.Param[objectids.AgentTeamID](rawID)
+	if !ok {
 		return nil, apierr.BadRequest("after_id is not valid")
 	}
 	if utf8.RuneCountInString(name[0]) > agentteams.MaxName {
@@ -234,7 +234,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	team, err := h.store.GetTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.AgentTeamIDFromInt64(teamID))
+	team, err := h.store.GetTeam(r.Context(), projectID, teamID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -247,7 +247,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -264,7 +264,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	stored, err := h.store.CreateTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, team)
+	stored, err := h.store.CreateTeam(r.Context(), projectID, actorID, team)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -287,7 +287,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	stored, err := h.store.UpdateTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.AgentTeamIDFromInt64(teamID), team)
+	stored, err := h.store.UpdateTeam(r.Context(), projectID, teamID, team)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -301,7 +301,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.store.DeleteTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.AgentTeamIDFromInt64(teamID)); err != nil {
+	if err := h.store.DeleteTeam(r.Context(), projectID, teamID); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -318,7 +318,7 @@ func (h *Handler) CreateFromConversation(w http.ResponseWriter, r *http.Request)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "chat unavailable")
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -326,8 +326,12 @@ func (h *Handler) CreateFromConversation(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	conversationID := chi.URLParam(r, "conversationID")
-	if err := h.chat.AuthorizeChatResource(r.Context(), strconv.FormatInt(projectID, 10), "conversation", conversationID); err != nil {
+	conversationID, ok := objectids.Param[objectids.ConversationID](chi.URLParam(r, "conversationID"))
+	if !ok {
+		writeError(w, r, agentteams.ErrNotFound)
+		return
+	}
+	if err := h.chat.AuthorizeChatResource(r.Context(), projectID.String(), "conversation", conversationID.String()); err != nil {
 		apierr.Write(w, err)
 		return
 	}
@@ -338,7 +342,7 @@ func (h *Handler) CreateFromConversation(w http.ResponseWriter, r *http.Request)
 	if !decode(w, r, &body) {
 		return
 	}
-	members, lead, err := h.store.ConversationRoster(r.Context(), objectids.ProjectIDFromInt64(projectID), conversationID)
+	members, lead, err := h.store.ConversationRoster(r.Context(), projectID, conversationID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -351,7 +355,7 @@ func (h *Handler) CreateFromConversation(w http.ResponseWriter, r *http.Request)
 		writeError(w, r, err)
 		return
 	}
-	stored, err := h.store.CreateTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, team)
+	stored, err := h.store.CreateTeam(r.Context(), projectID, actorID, team)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -377,7 +381,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	team, err := h.store.GetTeam(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.AgentTeamIDFromInt64(teamID))
+	team, err := h.store.GetTeam(r.Context(), projectID, teamID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -385,7 +389,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	// A member of the team's own project that is gone is named; a member of
 	// another project is left to the participant path, which refuses it
 	// without saying whether it exists.
-	if position, err := h.store.MissingMembers(r.Context(), objectids.ProjectIDFromInt64(projectID), team.Members); err != nil {
+	if position, err := h.store.MissingMembers(r.Context(), projectID, team.Members); err != nil {
 		writeError(w, r, err)
 		return
 	} else if position > 0 {
@@ -397,19 +401,19 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		conv.Name = team.Name
 	}
 	for _, member := range team.Members {
-		meta := map[string]any{"id": member.ApplicationID.Int64(), "project_id": member.ProjectID.Int64()}
+		meta := map[string]any{"id": member.ApplicationID.String(), "project_id": member.ProjectID.String()}
 		if member.Name != "" {
 			meta["name"] = member.Name
 		}
 		conv.Participants = append(conv.Participants, conversations.Participant{
 			EntityName: "application", EntityMeta: meta,
-			EntitySettings: map[string]any{"version_id": member.VersionID.Int64()},
+			EntitySettings: map[string]any{"version_id": member.VersionID.String()},
 		})
 	}
 	if team.Policy == turntaking.PolicyLead {
 		conv.LeadParticipant = team.Lead
 	}
-	created, err := h.chat.CreateConversation(r, strconv.FormatInt(projectID, 10), conv)
+	created, err := h.chat.CreateConversation(r, projectID.String(), conv)
 	if err != nil {
 		conversations.WriteError(w, err)
 		return
@@ -417,16 +421,20 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, created)
 }
 
-func (h *Handler) teamPath(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
+func (h *Handler) teamPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.AgentTeamID, bool) {
 	if !h.ready(w) {
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.AgentTeamID{}, false
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.AgentTeamID{}, false
 	}
-	teamID, ok := pathID(w, r, "teamID")
-	return projectID, teamID, ok
+	teamID, ok := objectids.Param[objectids.AgentTeamID](chi.URLParam(r, "teamID"))
+	if !ok {
+		writeError(w, r, agentteams.ErrNotFound)
+		return objectids.ProjectID{}, objectids.AgentTeamID{}, false
+	}
+	return projectID, teamID, true
 }
 
 func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -471,13 +479,15 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	if err != nil || value <= 0 || value > 1<<53 {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
+// projectPath reads the project GUID of the address. Text that is not a GUID
+// answers like a GUID no project has.
+func projectPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeError(w, r, agentteams.ErrNotFound)
+		return objectids.ProjectID{}, false
 	}
-	return value, true
+	return id, true
 }
 
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {

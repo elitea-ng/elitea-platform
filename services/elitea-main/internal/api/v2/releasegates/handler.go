@@ -154,7 +154,7 @@ func (h *Handler) ListSuites(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	suites, err := h.gates.ListSuites(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	suites, err := h.gates.ListSuites(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -192,29 +192,29 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	var next *releasegate.SuiteConfig
 	if body.ReleaseGate {
 		next = &releasegate.SuiteConfig{
-			ApplicationID: objectids.ApplicationIDFromInt64(applicationID), DatasetID: datasetID, Regression: body.Regression,
+			ApplicationID: applicationID, DatasetID: datasetID, Regression: body.Regression,
 			Criteria: body.Criteria, ReevaluateEveryDays: body.ReevaluateEveryDays, UpdatedBy: callerID(r),
 		}
 	}
-	if !h.editAllowed(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, next) {
+	if !h.editAllowed(w, r, projectID, applicationID, datasetID, next) {
 		return
 	}
 
 	if next == nil {
-		removed, err := h.gates.DeleteSuite(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID)
+		removed, err := h.gates.DeleteSuite(r.Context(), projectID, applicationID, datasetID)
 		if err != nil {
 			writeError(r.Context(), w, err)
 			return
 		}
 		if removed {
-			annotateSuite(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, "unmarked")
+			annotateSuite(r, projectID, applicationID, datasetID, "unmarked")
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"application_id": applicationID, "dataset_id": datasetID, "release_gate": false,
 		})
 		return
 	}
-	stored, err := h.gates.PutSuite(r.Context(), objectids.ProjectIDFromInt64(projectID), *next)
+	stored, err := h.gates.PutSuite(r.Context(), projectID, *next)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -223,7 +223,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	if stored.Regression {
 		kind = "marked regression"
 	}
-	annotateSuite(r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID, kind)
+	annotateSuite(r, projectID, applicationID, datasetID, kind)
 	writeJSON(w, http.StatusOK, suiteResponse(stored))
 }
 
@@ -301,7 +301,7 @@ func (h *Handler) ListGates(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gates, err := h.gates.ListGates(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), gateListLimit)
+	gates, err := h.gates.ListGates(r.Context(), projectID, applicationID, gateListLimit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -323,31 +323,34 @@ func (h *Handler) GetGate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gate, err := h.gates.Result(r.Context(), objectids.ProjectIDFromInt64(projectID), gateID)
+	gate, err := h.gates.Result(r.Context(), projectID, gateID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	if gate.ApplicationID != objectids.ApplicationIDFromInt64(applicationID) {
+	if gate.ApplicationID != applicationID {
 		writeError(r.Context(), w, releasegate.ErrGateNotFound)
 		return
 	}
 	writeJSON(w, http.StatusOK, gateResponse(gate))
 }
 
-// application reads the project and application of the path.
-func (h *Handler) application(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
+// application reads the project and application of the path. Text that is not
+// a GUID answers like a GUID nothing has.
+func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, bool) {
 	if h == nil || h.gates == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
-	projectID, ok := pathID(w, r, "projectID", "invalid project id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		apierr.WriteStatus(w, http.StatusNotFound, "no such project")
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
-	applicationID, ok := pathID(w, r, "applicationID", "invalid application id")
+	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
 	if !ok {
-		return 0, 0, false
+		apierr.WriteStatus(w, http.StatusNotFound, "no such agent")
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
 	return projectID, applicationID, true
 }

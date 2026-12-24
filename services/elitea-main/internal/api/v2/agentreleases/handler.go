@@ -154,12 +154,11 @@ type Revision struct {
 	Diff      json.RawMessage `json:"diff"`
 }
 
-func positiveVersion(value int64) *objectids.ApplicationVersionID {
-	if value <= 0 {
+func positiveVersion(value objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
+	if !value.Valid() {
 		return nil
 	}
-	id := objectids.ApplicationVersionIDFromInt64(value)
-	return &id
+	return &value
 }
 
 func positive(value int64) *int64 {
@@ -172,7 +171,7 @@ func positive(value int64) *int64 {
 func summary(release agentrelease.Release) ReleaseSummary {
 	return ReleaseSummary{
 		ID: release.ID, ApplicationID: release.ApplicationID, ApplicationVersionID: release.ApplicationVersionID,
-		SourceVersionID: positiveVersion(release.SourceVersionID.Int64()), Name: release.Name,
+		SourceVersionID: positiveVersion(release.SourceVersionID), Name: release.Name,
 		DefinitionDigest: release.DigestHex(), State: release.State, IsPublishedRelease: release.IsHead,
 		PublishedBy: positive(release.PublishedBy), CreatedAt: release.CreatedAt,
 		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: positive(release.WithdrawnBy),
@@ -185,7 +184,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releases, err := h.store.ListReleases(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
+	releases, err := h.store.ListReleases(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -207,7 +206,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	detail, err := h.store.GetRelease(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), releaseID)
+	detail, err := h.store.GetRelease(r.Context(), projectID, applicationID, releaseID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -263,10 +262,10 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "the reason is longer than 200 characters")
 		return
 	}
-	if !h.rollbackAllowed(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
+	if !h.rollbackAllowed(w, r, projectID, applicationID) {
 		return
 	}
-	outcome, err := h.store.Rollback(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), releaseID, actorID, body.Reason)
+	outcome, err := h.store.Rollback(r.Context(), projectID, applicationID, releaseID, actorID, body.Reason)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -277,8 +276,8 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		Action:     AuditActionRolledBack,
 		EntityType: "application_release",
 		EntityID:   &id,
-		EntityName: rollbackEntityName(objectids.ApplicationIDFromInt64(applicationID), outcome.From.ID, body.Reason),
-		ProjectID:  audit.ID(objectids.ProjectIDFromInt64(project)),
+		EntityName: rollbackEntityName(applicationID, outcome.From.ID, body.Reason),
+		ProjectID:  &project,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"from":   summary(outcome.From),
@@ -329,11 +328,12 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	versionID, ok := pathID(w, r, "versionID", "invalid version id")
+	versionID, ok := objectids.Param[objectids.ApplicationVersionID](chi.URLParam(r, "versionID"))
 	if !ok {
+		apierr.WriteStatus(w, http.StatusNotFound, "no such version")
 		return
 	}
-	revisions, err := h.store.ListRevisions(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
+	revisions, err := h.store.ListRevisions(r.Context(), projectID, applicationID, versionID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -349,19 +349,22 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": len(rows), "rows": rows})
 }
 
-// application reads the project and application of the path.
-func (h *Handler) application(w http.ResponseWriter, r *http.Request) (int64, int64, bool) {
+// application reads the project and application of the path. Text that is not
+// a GUID answers like a GUID nothing has.
+func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ApplicationID, bool) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, 0, false
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
-	projectID, ok := pathID(w, r, "projectID", "invalid project id")
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	if !ok {
-		return 0, 0, false
+		apierr.WriteStatus(w, http.StatusNotFound, "no such project")
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
-	applicationID, ok := pathID(w, r, "applicationID", "invalid application id")
+	applicationID, ok := objectids.Param[objectids.ApplicationID](chi.URLParam(r, "applicationID"))
 	if !ok {
-		return 0, 0, false
+		apierr.WriteStatus(w, http.StatusNotFound, "no such agent")
+		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
 	return projectID, applicationID, true
 }
@@ -412,7 +415,7 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // keeps only its latest move, so the event is where a rollback's reason
 // survives; the audit store clamps the name to 256 characters.
 func rollbackEntityName(applicationID objectids.ApplicationID, fromReleaseID int64, reason string) string {
-	name := "application:" + strconv.FormatInt(applicationID.Int64(), 10) + " from release:" + strconv.FormatInt(fromReleaseID, 10)
+	name := "application:" + applicationID.String() + " from release:" + strconv.FormatInt(fromReleaseID, 10)
 	if reason != "" {
 		name += " reason: " + reason
 	}

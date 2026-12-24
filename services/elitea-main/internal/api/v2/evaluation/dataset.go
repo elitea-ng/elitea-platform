@@ -205,7 +205,7 @@ func (input DatasetWriteInput) Validate() error {
 	if len(input.Name) > MaxDatasetNameLength {
 		return apierr.BadRequest(fmt.Sprintf("name must be at most %d characters", MaxDatasetNameLength))
 	}
-	if input.ApplicationID != nil && *input.ApplicationID <= 0 {
+	if input.ApplicationID != nil && !input.ApplicationID.Valid() {
 		return apierr.BadRequest("application_id must be a positive agent id, or absent for a project-wide dataset")
 	}
 	return nil

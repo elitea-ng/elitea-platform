@@ -270,12 +270,12 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	head, err := h.store.Head(r.Context(), objectids.ProjectIDFromInt64(projectID), runID)
+	head, err := h.store.Head(r.Context(), projectID, runID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	records, err := h.store.StepsPage(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, int64(afterSeq), limit)
+	records, err := h.store.StepsPage(r.Context(), projectID, runID, int64(afterSeq), limit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -289,7 +289,7 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 		page.NextSeq = &next
 	}
 	if afterSeq == 0 {
-		verdicts, err := h.store.GuardrailVerdicts(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, maxGuardrailVerdicts)
+		verdicts, err := h.store.GuardrailVerdicts(r.Context(), projectID, runID, maxGuardrailVerdicts)
 		if err != nil {
 			writeError(r.Context(), w, err)
 			return
@@ -314,7 +314,7 @@ func (h *Handler) Verify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.store.VerifyRun(r.Context(), objectids.ProjectIDFromInt64(projectID), runID)
+	result, err := h.store.VerifyRun(r.Context(), projectID, runID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -340,7 +340,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stepID := chi.URLParam(r, "stepID")
-	record, err := h.store.Step(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, stepID)
+	record, err := h.store.Step(r.Context(), projectID, runID, stepID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -383,7 +383,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
-	if err := h.store.RecordContentRead(r.Context(), userID, objectids.ProjectIDFromInt64(projectID), runID, record.StepID, side, route); err != nil {
+	if err := h.store.RecordContentRead(r.Context(), userID, projectID, runID, record.StepID, side, route); err != nil {
 		slog.ErrorContext(r.Context(), "run evidence: content read not audited, refusing it", "run_id", runID, "error", err)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the read could not be recorded in the audit trail")
 		return
@@ -403,7 +403,7 @@ func (h *Handler) ListConversationRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversation := chi.URLParam(r, "conversationUUID")
-	runs, err := h.store.ConversationRuns(r.Context(), objectids.ProjectIDFromInt64(projectID), conversation)
+	runs, err := h.store.ConversationRuns(r.Context(), projectID, conversation)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -458,28 +458,29 @@ func contentInfo(r runevidence.Record, side runevidence.Side) ContentInfo {
 	}
 }
 
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	value, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "the path's projectID is not a valid id")
-		return 0, false
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// Text that is not a GUID answers like a GUID no project has.
+		apierr.WriteStatus(w, http.StatusNotFound, "no such project")
+		return objectids.ProjectID{}, false
 	}
-	return value, true
+	return id, true
 }
 
-func (h *Handler) run(w http.ResponseWriter, r *http.Request) (int64, string, bool) {
+func (h *Handler) run(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, string, bool) {
 	projectID, ok := h.project(w, r)
 	if !ok {
-		return 0, "", false
+		return objectids.ProjectID{}, "", false
 	}
 	runID := chi.URLParam(r, "runID")
 	if runID == "" || len(runID) > maxRunID {
 		apierr.WriteStatus(w, http.StatusBadRequest, "the path's runID is not a valid run id")
-		return 0, "", false
+		return objectids.ProjectID{}, "", false
 	}
 	return projectID, runID, true
 }

@@ -33,7 +33,6 @@ package runevidence
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -254,7 +253,7 @@ func (h *Handler) GuardrailNotices(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "reading guardrail notices needs a signed-in user")
 		return
 	}
-	verdicts, err := h.store.GuardrailNoticeVerdicts(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, runID, maxNoticeVerdicts)
+	verdicts, err := h.store.GuardrailNoticeVerdicts(r.Context(), projectID, userID, runID, maxNoticeVerdicts)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -265,7 +264,7 @@ func (h *Handler) GuardrailNotices(w http.ResponseWriter, r *http.Request) {
 	// than failing the answer the person needs.
 	references := map[string]string{}
 	if ids := refusalEventIDs(notices); len(ids) > 0 {
-		if found, err := h.store.GuardrailNoticeReferences(r.Context(), objectids.ProjectIDFromInt64(projectID), ids); err != nil {
+		if found, err := h.store.GuardrailNoticeReferences(r.Context(), projectID, ids); err != nil {
 			slog.WarnContext(r.Context(), "guardrail notices: reference lookup failed; notices sent without a reference",
 				"run_id", runID, "error", err)
 		} else {

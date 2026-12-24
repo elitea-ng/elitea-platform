@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -78,8 +77,8 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 	if c == nil || c.runner == nil || c.store == nil {
 		return evaluation.CodeExecution{}, evaluation.ErrCodeSandboxUnavailable
 	}
-	project, err := strconv.ParseInt(request.ProjectID, 10, 64)
-	if err != nil || project <= 0 || request.ActorUserID <= 0 {
+	project, err := objectids.ParseProjectID(request.ProjectID)
+	if err != nil || !project.Valid() || request.ActorUserID <= 0 {
 		return evaluation.CodeExecution{}, errors.New("the validation needs a project and an author")
 	}
 	data, err := evaluation.CodeDataJSON(request.Data)
@@ -98,7 +97,7 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 	if err != nil {
 		return evaluation.CodeExecution{}, err
 	}
-	applicationID, versionID, err := c.store.EnsureScorer(ctx, objectids.ProjectIDFromInt64(project), int64(request.ActorUserID), "code-"+digest[:24], instructions)
+	applicationID, versionID, err := c.store.EnsureScorer(ctx, project, int64(request.ActorUserID), "code-"+digest[:24], instructions)
 	if err != nil {
 		if ctx.Err() != nil {
 			return evaluation.CodeExecution{}, ctx.Err()

@@ -73,11 +73,11 @@ func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
@@ -85,7 +85,7 @@ func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, policyForbidden)
 		return
 	}
-	policy, err := store.Policy(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	policy, err := store.Policy(r.Context(), projectID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -99,7 +99,7 @@ func (h *Handler) SetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -107,11 +107,11 @@ func (h *Handler) SetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	policy, err := store.SetPolicy(r.Context(), objectids.ProjectIDFromInt64(projectID), actor, body)
+	policy, err := store.SetPolicy(r.Context(), projectID, actor, body)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -126,11 +126,11 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
@@ -156,15 +156,16 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 			*target = value
 		}
 	}
-	if raw := query.Get("application_id"); raw != "" {
-		value, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || value <= 0 {
-			apierr.Write(w, apierr.BadRequest("application_id is not valid"))
-			return
-		}
-		filter.ApplicationID = objectids.ApplicationIDFromInt64(value)
+	// An agent that is not a GUID answers like a GUID no agent has: nothing.
+	noMatch := false
+	if id, given, ok := objectids.OptionalParam[objectids.ApplicationID](query.Get("application_id")); given {
+		filter.ApplicationID, noMatch = id, !ok
 	}
-	rows, total, err := store.ListAutomaticActions(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
+	if noMatch {
+		writeJSON(w, http.StatusOK, map[string]any{"rows": []repos.AutomaticAction{}, "total": 0})
+		return
+	}
+	rows, total, err := store.ListAutomaticActions(r.Context(), projectID, filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -198,7 +199,7 @@ func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.
 	if !ok {
 		return
 	}
-	projectID, ok := pathID(w, r, "projectID")
+	projectID, ok := projectPath(w, r)
 	if !ok {
 		return
 	}
@@ -210,11 +211,11 @@ func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
+	actor, ok := h.actor(w, r, projectID)
 	if !ok {
 		return
 	}
-	action, err := do(r.Context(), store, objectids.ProjectIDFromInt64(projectID), actionID, actor, body)
+	action, err := do(r.Context(), store, projectID, actionID, actor, body)
 	if err != nil {
 		writeError(w, r, err)
 		return

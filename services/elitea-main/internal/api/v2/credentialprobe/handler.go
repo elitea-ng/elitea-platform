@@ -26,6 +26,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
@@ -221,7 +223,6 @@ func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string,
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeProbe,
 		Time:            at,
-		TenantProjectID: tenant,
 		Action:          "credential.probe",
 		Effect:          effect,
 		Reasons:         []string{reason},
@@ -229,7 +230,7 @@ func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string,
 		GrantRef:        grantID,
 		ResourceType:    "credential_reference",
 		ResourceID:      referenceID,
-	}
+	}.InProject(uuid.UUID(tenant))
 }
 
 // probeGrant finds one grant that is active at now, lists `probe` and is
