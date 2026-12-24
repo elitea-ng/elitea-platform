@@ -2424,6 +2424,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// the suffixes this service hands out resolve here; see
 		// InboundProviderPath for why the segment decides nothing.
 		r.Post(v2pipelinetriggers.InboundProviderPath, cfg.PipelineTriggers.Trigger)
+		// The inbound WEBHOOK (ADR-0069): the same mount and the same rule,
+		// but the address is the id of the webhook alone. It names no project;
+		// the directory says which one (webhook_inbound.go). The provider
+		// suffix is a second registration here too, for the reason above.
+		r.Post(v2pipelinetriggers.WebhookPath, cfg.PipelineTriggers.Webhook)
+		r.Post(v2pipelinetriggers.WebhookProviderPath, cfg.PipelineTriggers.Webhook)
 	}
 
 	// Served API docs (S251): the legacy shared plugin's openapi/swagger-ui
@@ -7173,6 +7179,42 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(requirePipelineWrite).
 						Delete("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevokeTrigger)
 				})
+				// === Inbound webhooks (ADR-0069, issues 4552 and 4556) ===
+				//
+				// The routes of the webhook as a resource: create, list, read,
+				// change, pause, resume, revoke, move to a version, rotate and
+				// regenerate. Session-authenticated and project-gated, with the
+				// same two permissions as the legacy trigger above (the read of
+				// the pipeline version for a read, its update for a write); a
+				// write also needs the right to run the agent, and the owner is
+				// the one who writes (the handler checks both). The sender's own
+				// route, POST /hooks/{webhookID}, is mounted above the Auth group.
+				//
+				// The connection check of a create and a move is the version
+				// validator's, composed here (webhook_connections.go).
+				pipelineTriggers.UseConnectionChecker(webhookConnections{core: coreHandler})
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks", pipelineTriggers.ListProjectWebhooks)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/application_versions/{versionID}/inbound_webhooks", pipelineTriggers.ListVersionWebhooks)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/application_versions/{versionID}/inbound_webhooks", pipelineTriggers.CreateWebhook)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.GetWebhook)
+				r.With(requirePipelineWrite).
+					Patch("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.PatchWebhook)
+				r.With(requirePipelineWrite).
+					Delete("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.RevokeWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:pause", pipelineTriggers.PauseWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:resume", pipelineTriggers.ResumeWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:move_to_version", pipelineTriggers.MoveWebhookToVersion)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:rotate", pipelineTriggers.RotateWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:regenerate", pipelineTriggers.RegenerateWebhook)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)

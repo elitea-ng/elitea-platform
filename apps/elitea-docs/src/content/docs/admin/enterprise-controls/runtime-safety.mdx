@@ -509,12 +509,12 @@ On a `skip`, the platform is the actor of the decision. The ledger row has `acto
 | **Unattended Default** (`approvals.unattended_default`) | `fail`, `skip`, `notify_and_wait` | `fail` |
 | **Unattended Wait (hours)** (`approvals.unattended_wait_hours`) | 1 to 720 | 24 |
 
-**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
+**Per schedule and per trigger.** For a pipeline schedule, open the section **Triggers & schedules** of the pipeline and select **When a step needs an approval**. For a webhook, choose it in **Create webhook** under **When a step needs an approval**: **End the run** (`fail`), **Skip the step and continue** (`skip`) or **Notify me and wait** (`notify_and_wait`). Through the API, set `on_approval_required` on the schedule or on the trigger of a pipeline version. If you do not set it, the platform default applies. The settings read shows the value that applies.
 
 | Method and path | Field |
 | --- | --- |
 | `PUT /api/v2/pipeline_schedules/prompt_lib/{project_id}/{version_id}` | `on_approval_required` in the body |
-| `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}` (create or rotate) | `on_approval_required` in the body |
+| `POST /api/v2/projects/{project_id}/application_versions/{version_id}/inbound_webhooks` (create) | `on_approval_required` in the body |
 
 A save or a rotation without the field keeps the stored value. Any other value is refused with HTTP 400.
 

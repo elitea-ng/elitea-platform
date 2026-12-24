@@ -1,4 +1,4 @@
--- 0272_chat_tombstone_group_number.sql — a message tombstone keeps the number
+-- 0273_chat_tombstone_group_number.sql — a message tombstone keeps the number
 -- of the deleted message group in its own column (ADR-0068).
 --
 -- The tombstone of a message group named the group by entity_id. After the GUID
@@ -14,7 +14,7 @@ DECLARE
     tenant text := current_schema();
 BEGIN
     IF to_regclass('chat_sync_tombstones') IS NULL THEN
-        RAISE NOTICE '0272: chat_sync_tombstones absent, nothing to alter';
+        RAISE NOTICE '0273: chat_sync_tombstones absent, nothing to alter';
         RETURN;
     END IF;
     ALTER TABLE chat_sync_tombstones ADD COLUMN IF NOT EXISTS group_id integer;

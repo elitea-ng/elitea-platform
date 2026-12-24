@@ -63,22 +63,16 @@ interface Fixtures {
 interface Recorded {
   rotated: number;
   revoked: number;
-  revealed: number;
   saved: unknown[];
   deleted: number;
 }
 
 function serve(fixtures: Fixtures = {}): Recorded {
-  const recorded: Recorded = { rotated: 0, revoked: 0, revealed: 0, saved: [], deleted: 0 };
+  const recorded: Recorded = { rotated: 0, revoked: 0, saved: [], deleted: 0 };
   server.use(
-    http.get('*/pipeline_triggers/secret/prompt_lib/:projectId/:versionId', () => {
-      recorded.revealed += 1;
-      return HttpResponse.json({
-        ...CONFIGURED_TRIGGER,
-        secret: 'the-secret',
-        secret_url: `${CONFIGURED_TRIGGER.url}?token=the-secret`,
-      });
-    }),
+    http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () =>
+      HttpResponse.json({ items: [], truncated: false }),
+    ),
     http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () =>
       HttpResponse.json(fixtures.trigger ?? NO_TRIGGER),
     ),
@@ -139,67 +133,6 @@ describe('EditPipelineTriggersPanel', () => {
     expect(screen.queryByTestId('edit-pipeline-triggers-panel')).not.toBeInTheDocument();
   });
 
-  it('shows a configured trigger, and its URL carries NO credential', async () => {
-    serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    const url = await screen.findByTestId('pipeline-trigger-url');
-    expect(url).toHaveTextContent(CONFIGURED_TRIGGER.url);
-    // The read that runs on every open must not carry the secret: it would sit
-    // in the query cache and in any exported HAR.
-    expect(url.textContent).not.toContain('token=');
-    expect(screen.queryByTestId('pipeline-trigger-absent')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('pipeline-trigger-last-used')).toBeInTheDocument();
-  });
-
-  it('says so when the pipeline has no trigger', async () => {
-    serve();
-    renderPanel();
-
-    expect(await screen.findByTestId('pipeline-trigger-absent')).toBeInTheDocument();
-    expect(screen.getByTestId('pipeline-trigger-rotate')).toHaveTextContent('Create trigger URL');
-  });
-
-  it('reveals the credential only when asked, and hides it again', async () => {
-    const user = userEvent.setup();
-    const recorded = serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    await user.click(await screen.findByTestId('pipeline-trigger-reveal'));
-    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-url')).toHaveTextContent('token=the-secret'));
-    expect(recorded.revealed).toBe(1);
-
-    await user.click(screen.getByTestId('pipeline-trigger-hide'));
-    await waitFor(() =>
-      expect(screen.getByTestId('pipeline-trigger-url').textContent).not.toContain('token='),
-    );
-  });
-
-  it('rotating asks the server and shows the new credential once', async () => {
-    const user = userEvent.setup();
-    const recorded = serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    await user.click(await screen.findByTestId('pipeline-trigger-rotate'));
-    await waitFor(() => expect(recorded.rotated).toBe(1));
-    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-url')).toHaveTextContent('token=fresh-secret'));
-  });
-
-  it('revoking asks the server and drops the shown credential', async () => {
-    const user = userEvent.setup();
-    const recorded = serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    await user.click(await screen.findByTestId('pipeline-trigger-reveal'));
-    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-url')).toHaveTextContent('token=the-secret'));
-
-    await user.click(screen.getByTestId('pipeline-trigger-revoke'));
-    await waitFor(() => expect(recorded.revoked).toBe(1));
-    await waitFor(() =>
-      expect(screen.getByTestId('pipeline-trigger-url').textContent).not.toContain('token='),
-    );
-  });
-
   it('shows the stored schedule, its next run and why the last fire was skipped', async () => {
     serve({ schedule: CONFIGURED_SCHEDULE });
     renderPanel();
@@ -241,28 +174,6 @@ describe('EditPipelineTriggersPanel', () => {
     // No `next_run` in the fixture either — an absent preview must not render
     // as an invented one.
     expect(screen.queryByTestId('pipeline-schedule-next-run')).not.toBeInTheDocument();
-  });
-
-  it('copies the revealed URL to the clipboard', async () => {
-    const user = userEvent.setup();
-    const written: string[] = [];
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: (text: string) => {
-          written.push(text);
-          return Promise.resolve();
-        },
-      },
-    });
-    serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    await user.click(await screen.findByTestId('pipeline-trigger-reveal'));
-    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-copy')).toBeInTheDocument());
-    await user.click(screen.getByTestId('pipeline-trigger-copy'));
-
-    await waitFor(() => expect(written).toEqual([`${CONFIGURED_TRIGGER.url}?token=the-secret`]));
   });
 
   it('saves the cron the person edited, with the enabled flag', async () => {
@@ -355,33 +266,15 @@ describe('EditPipelineTriggersPanel', () => {
     serve({ trigger: CONFIGURED_TRIGGER, schedule: CONFIGURED_SCHEDULE });
     renderPanel(true);
 
-    // Wait for the LOADED state first. `rotate` renders before the query
-    // settles, so asserting on it alone would pass against an empty section
-    // and say nothing about the buttons a configured trigger offers.
-    await screen.findByTestId('pipeline-trigger-url');
-    expect(screen.getByTestId('pipeline-trigger-rotate')).toBeDisabled();
-    expect(screen.getByTestId('pipeline-trigger-reveal')).toBeDisabled();
-    expect(screen.getByTestId('pipeline-trigger-revoke')).toBeDisabled();
+    // Wait for the LOADED state first: the buttons render before the queries settle.
+    await screen.findByTestId('pipeline-schedule-remove');
+    expect(screen.getByTestId('inbound-webhook-create')).toBeDisabled();
     expect(screen.getByTestId('pipeline-schedule-save')).toBeDisabled();
     expect(screen.getByTestId('pipeline-schedule-remove')).toBeDisabled();
   });
 
-  it('reports a failed write instead of failing silently', async () => {
-    const user = userEvent.setup();
-    serve({ trigger: CONFIGURED_TRIGGER });
-    server.use(
-      http.delete('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () =>
-        HttpResponse.json({ error: 'nope' }, { status: 500 }),
-      ),
-    );
-    renderPanel();
-
-    await user.click(await screen.findByTestId('pipeline-trigger-revoke'));
-    expect(await screen.findByTestId('pipeline-triggers-error')).toBeInTheDocument();
-  });
-
   /** ADR-0045 decision 9: the v2.yaml examples, whose thread the project's listing names. */
-  it('shows a thread target as "Runs on <thread>" with a link, and a busy thread as skipped', async () => {
+  it('shows the schedule thread target as "Runs on <thread>" with a link, and a busy thread as skipped', async () => {
     const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
     serve({ trigger: getGetPipelineInboundTriggerResponseMock(), schedule: getGetPipelineScheduleResponseMock() });
     server.use(getGetConversationMockHandler(getGetConversationResponseMock({ uuid: thread, name: 'Nightly checks' })));
@@ -389,36 +282,37 @@ describe('EditPipelineTriggersPanel', () => {
 
     expect(await screen.findByTestId('pipeline-schedule-last-result')).toHaveTextContent('Skipped: the thread was busy');
     await waitFor(() => expect(screen.getByTestId('pipeline-schedule-thread')).toHaveTextContent('Runs on Nightly checks'));
-    expect(screen.getByTestId('pipeline-trigger-thread')).toHaveTextContent('Runs on Nightly checks');
     const link = screen.getAllByRole('link', { name: 'Nightly checks' })[0];
     expect(link).toHaveAttribute('href', expect.stringContaining(`/chat/${thread}`));
   });
 
-  // Issue 3782: the help follows the stored type instead of always naming a bearer header.
-  it('shows the sender help of the stored webhook type', async () => {
-    serve({ trigger: { ...CONFIGURED_TRIGGER, auth_mode: 'hmac_sha256', provider: 'github', signature_header: 'X-Hub-Signature-256' } });
-    renderPanel();
-
-    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-type-help')).toHaveTextContent('X-Hub-Signature-256'));
-    expect(screen.getByTestId('pipeline-trigger-type-help').textContent).not.toContain('Bearer');
-  });
-
-  it('creates the trigger as the selected webhook type', async () => {
-    const user = userEvent.setup();
-    const bodies: unknown[] = [];
-    serve();
+  /** ADR-0069: the pipeline editor shows the same Webhooks component as the agent editor, on the webhook routes. */
+  it('shows the webhooks of the version and makes none through the old trigger route', async () => {
+    const recorded = serve();
+    let listReads = 0;
     server.use(
-      http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', async ({ request }) => {
-        bodies.push(await request.json().catch(() => undefined));
-        return HttpResponse.json({ ...CONFIGURED_TRIGGER, secret: 'fresh-secret', secret_url: `${CONFIGURED_TRIGGER.url}?token=fresh-secret` });
+      http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () => {
+        listReads += 1;
+        return HttpResponse.json({ items: [], truncated: false });
       }),
     );
     renderPanel();
 
-    await user.click(await screen.findByRole('combobox', { name: /webhook type/i }));
-    await user.click(await screen.findByRole('option', { name: /GitLab \(secret token\)/ }));
-    await user.click(screen.getByTestId('pipeline-trigger-rotate'));
-    await waitFor(() => expect(bodies).toEqual([{ type: 'gitlab' }]));
+    expect(await screen.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
+    expect(screen.getByTestId('inbound-webhook-create')).toBeEnabled();
+    expect(listReads).toBeGreaterThan(0);
+    expect(recorded.rotated).toBe(0);
+  });
+
+  it('marks an old trigger as ending at the switch, with its last call, and offers revoke only', async () => {
+    serve({ trigger: CONFIGURED_TRIGGER });
+    renderPanel();
+
+    const legacy = await screen.findByTestId('inbound-webhook-legacy');
+    expect(legacy).toHaveTextContent('Ends at the switch');
+    expect(legacy).toHaveTextContent(CONFIGURED_TRIGGER.url);
+    expect(screen.getByTestId('inbound-webhook-legacy-last')).not.toHaveTextContent('Never');
+    expect(screen.queryByTestId('pipeline-trigger-rotate')).not.toBeInTheDocument();
   });
 
   it('warns, without blocking, when a schedule is set on a pipeline with a human-input node', async () => {

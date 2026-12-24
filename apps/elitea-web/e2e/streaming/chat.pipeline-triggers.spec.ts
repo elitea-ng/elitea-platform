@@ -67,7 +67,8 @@ import {
   createInboundTrigger,
   deletePipelineSchedule,
   readPipelineSchedule,
-  revokeInboundTrigger,
+  readInboundTrigger,
+  revokeAllInboundTriggers,
   savePipelineSchedule,
   sendWebhook,
   webhookSender,
@@ -244,11 +245,8 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     await expect
       .poll(
         async () => {
-          const response = await page.request.get(
-            `${API_BASE}/pipeline_triggers/prompt_lib/${projectId}/${pipeline?.versionId ?? ''}`,
-          );
-          const body = (await response.json()) as { last_used_at?: unknown };
-          return typeof body.last_used_at === 'string';
+          const stored = await readInboundTrigger(page.request, { ...scope, id: trigger.id });
+          return stored.lastUsedAt !== undefined;
         },
         { timeout: 30_000, message: 'an admitted webhook must stamp the trigger as used' },
       )
@@ -368,7 +366,7 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
       // The schedule first: a live one fires again every minute and would keep
       // creating transcripts after this test ends.
       await deletePipelineSchedule(page.request, scope);
-      await revokeInboundTrigger(page.request, scope);
+      await revokeAllInboundTriggers(page.request, scope);
       for (const origin of ['Webhook', 'Schedule']) {
         for (const row of await conversationsNamed(page.request, projectId, `${origin}: ${name}`)) {
           await deleteConversation(page.request, row.id, projectId);
@@ -446,7 +444,7 @@ test('a pipeline still runs in a project that has a Project Context in effect', 
     await page.request.put(contextUrl, { data: { content: '', enabled: true } });
     await sender.dispose();
     if (pipeline !== undefined) {
-      await revokeInboundTrigger(page.request, { projectId, versionId: pipeline.versionId });
+      await revokeAllInboundTriggers(page.request, { projectId, versionId: pipeline.versionId });
       await deletePipeline(page.request, { id: pipeline.id, projectId });
     }
   }

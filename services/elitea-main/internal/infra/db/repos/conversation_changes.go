@@ -87,7 +87,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 			return conversations.MessageChanges{}, fmt.Errorf("conversations: scan message tombstone: %w", err)
 		}
 		// group_id keeps the number of the group (a message keeps its number); a
-		// tombstone made before migration 0272 of a switched database has none.
+		// tombstone made before migration 0273 of a switched database has none.
 		var groupID int64
 		if group != nil {
 			groupID = *group

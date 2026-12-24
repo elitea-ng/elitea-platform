@@ -204,6 +204,12 @@ components:
         authenticated by a native access token (and on the native token
         endpoint): below the minimum answers 426, a value that does not parse
         answers 400. Ignored for every other caller.
+    InboundWebhookId:
+      name: webhook_id
+      in: path
+      required: true
+      description: The webhook id (a uuid). Also the last part of its address.
+      schema: { type: string, format: uuid }
     ProjectId:
       name: project_id
       in: path
@@ -15331,7 +15337,7 @@ components:
           items: { type: string }
         projects:
           type: array
-          items: { type: integer, format: int64 }
+          items: { type: string, format: uuid }
         types:
           type: array
           items: { type: string }
@@ -32789,6 +32795,127 @@ components:
           type: string
           enum: [schedule_too_frequent, schedule_timezone_invalid, schedule_cron_timezone_prefix]
 
+    InboundWebhook:
+      type: object
+      description: >
+        Client contract 1.153 (ADR-0069). An inbound webhook: a named address
+        that runs one agent version when a sender calls it. `secret` and
+        `secret_url` are present ONLY in the answer of create, rotate,
+        regenerate and the resume of a suspended webhook.
+      required: [id, name, application_id, version_id, target_kind, state, owner_id, address, auth_mode, provider, on_approval_required, created_by, created_at]
+      properties:
+        id: { type: string, format: uuid, description: The webhook id; also the last part of its address. }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2000 }
+        application_id: { type: string, format: uuid }
+        version_id: { type: string, format: uuid }
+        target_kind: { type: string, enum: [pipeline, agent] }
+        state:
+          type: string
+          enum: [active, paused, pending_acceptance, suspended, revoked]
+        suspended_reason: { type: string, description: "Why the platform suspended it, when it did." }
+        owner_id: { type: integer, format: int64, description: The user whose authority a run uses. The creator. }
+        address: { type: string, description: "The path a sender calls, with the provider suffix when the preset has one." }
+        auth_mode: { type: string, enum: [token, hmac_sha256, standard_webhooks_hmac] }
+        provider: { type: string, enum: [custom, github, gitlab] }
+        signature_header: { type: string }
+        events: { type: array, items: { type: string } }
+        allow_variable_overrides: { type: boolean }
+        on_approval_required:
+          type: string
+          description: The effective setting. `notify_and_wait` is the platform default.
+        created_by: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        rotated_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        last_execution_id: { type: string }
+        previous_secret_valid_until:
+          type: string
+          format: date-time
+          description: While a rotation runs, when the previous secret stops working.
+        secret: { type: string, description: "The secret, shown once." }
+        secret_url: { type: string, description: "The address with the secret as `token`, for a bearer webhook. Shown once." }
+    InboundWebhookList:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhook' }
+        truncated:
+          type: boolean
+          description: >
+            True when the list stopped at 500 webhooks and the project or the
+            version has more. The newest 500 are returned; there is no next
+            page. Revoke or move webhooks that are no longer used, or narrow
+            the list by asking for one version.
+    CreateInboundWebhookRequest:
+      type: object
+      description: >
+        Client contract 1.153. The name and description, and the same mode and
+        control fields a trigger takes (`type`, `provider`, `auth_mode`,
+        `signature_header`, `events`, `allow_variable_overrides`,
+        `on_approval_required`; see `PipelineInboundTriggerModeRequest`).
+        `target_kind`, when sent, must be the kind of the version. A GitLab
+        signing token cannot be made by the platform: send it in `secret`.
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2000 }
+        target_kind: { type: string, enum: [pipeline, agent] }
+        type: { type: string, enum: [custom, github, gitlab] }
+        provider: { type: string, enum: [custom, github, gitlab] }
+        auth_mode: { type: string, enum: [token, hmac_sha256, standard_webhooks_hmac] }
+        signature_header: { type: string, maxLength: 128 }
+        events: { type: array, items: { type: string } }
+        allow_variable_overrides: { type: boolean }
+        on_approval_required: { type: string, description: The platform default when it is not sent. }
+        secret: { type: string, description: "The signing token the person made, for a webhook the platform cannot make a secret for." }
+    UpdateInboundWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 2000 }
+        events: { type: array, items: { type: string } }
+        allow_variable_overrides: { type: boolean }
+        on_approval_required: { type: string }
+    MoveInboundWebhookRequest:
+      type: object
+      required: [version_id]
+      additionalProperties: false
+      properties:
+        version_id: { type: string, format: uuid }
+    RotateInboundWebhookRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        overlap_hours: { type: integer, minimum: 1, maximum: 168, description: Rotate only. How long the previous secret stays valid. 24 by default. }
+        secret: { type: string, description: "The new signing token, for a webhook the platform cannot make a secret for." }
+    InboundWebhookConnectionsRefusal:
+      type: object
+      description: >
+        Client contract 1.153. A refused create or move: `code` is
+        `webhook_connections_refused` and `connections` names each connection
+        that a run with nobody to sign in cannot use. No credential value is
+        in it. For the other 422 answers `code` names the cause and
+        `connections` is absent.
+      required: [error, code]
+      properties:
+        error: { type: string }
+        code: { type: string }
+        connections:
+          type: array
+          items:
+            type: object
+            required: [tool_id, toolkit_type, reason, message]
+            properties:
+              tool_id: { type: string, format: uuid }
+              toolkit_type: { type: string }
+              reason: { type: string, enum: [not_resolved, rejected, sign_in_needed] }
+              message: { type: string }
     PipelineThreadTargetRefusal:
       type: object
       description: >
@@ -70143,6 +70270,21 @@ paths:
               prompt: Triage the alert in the payload and open a fix branch.
               grant: { continue_step_limit: true, continue_output_limit: true }
       responses:
+        '409':
+          description: >
+            Client contract 1.153 (ADR-0069). This route no longer makes a new
+            trigger: the version has no live trigger from before, so it is
+            refused with `code: webhook_legacy_create_refused` and
+            `webhooks_url`, the route that creates a webhook. A live trigger is
+            still rotated here, and the other conflicts of this route keep
+            their answers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: new webhooks are made at the webhooks route
+                code: webhook_legacy_create_refused
+                webhooks_url: /api/v2/projects/1/application_versions/12/inbound_webhooks
         '200':
           description: The trigger, WITH the new credential
           content:
@@ -70733,6 +70875,644 @@ paths:
             This deployment cannot run pipelines or agents, the trigger could
             not be checked, or the same signed delivery is still being
             admitted (sent with `Retry-After`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectInboundWebhooks
+      summary: List the caller's own inbound webhooks in a project
+      description: |
+        Client contract 1.153 (ADR-0069). The webhooks the caller owns, in this
+        project, newest first, at most 500; `truncated` is true when there are
+        more. A revoked webhook is not listed. The list never carries a secret.
+
+        Gated on `models.applications.version.details` in the project.
+      tags: [applications]
+      responses:
+        '200':
+          description: The caller's webhooks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/application_versions/{version_id}/inbound_webhooks:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listVersionInboundWebhooks
+      summary: List the inbound webhooks of an agent version
+      description: |
+        Client contract 1.153 (ADR-0069). The webhooks of this version that the
+        caller owns, newest first, at most 500; `truncated` is true when
+        there are more. A revoked webhook is listed only with
+        `include_revoked=true`. The list never carries a secret.
+
+        Gated on `models.applications.version.details` in the project.
+      tags: [applications]
+      parameters:
+        - name: include_revoked
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The webhooks of the version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such version in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      operationId: createInboundWebhook
+      summary: Create an inbound webhook for an agent version
+      description: |
+        Client contract 1.153 (ADR-0069). Makes a webhook that runs this version
+        when a sender calls its address. A version may hold many webhooks; each
+        has a name that is unique on the version (compared without regard to
+        case). The new webhook is owned by the caller, and a run uses the
+        owner's authority: the owner must hold `models.chat.messages.create`,
+        which is checked here and again on every delivery.
+
+        The answer carries the secret ONCE, in `secret` (and `secret_url` for a
+        bearer webhook). No read returns it again. The address is
+        `/api/v2/hooks/{id}`, with the webhook's GUID as the id.
+
+        Before the webhook exists, every connection of the version is checked
+        for the owner. A version with a connection that needs a person to sign
+        in, or that does not resolve, is refused with 422 and the list of
+        connections; nothing is written.
+
+        Gated on `models.applications.version.update` in the project, and on
+        the run permission.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInboundWebhookRequest' }
+            example:
+              name: Alerts
+              description: Runs when the monitor fires.
+              type: github
+              events: [push, pull_request]
+      responses:
+        '201':
+          description: The webhook, WITH its secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+              example:
+                id: 4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10
+                name: Alerts
+                description: Runs when the monitor fires.
+                application_id: "8f629dcb-cc75-479a-a1bb-75051d39cd94"
+                version_id: "3dcfb7c9-4355-4923-882a-98f74d764040"
+                target_kind: agent
+                state: active
+                owner_id: 41
+                address: /api/v2/hooks/4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10/github
+                auth_mode: hmac_sha256
+                provider: github
+                allow_variable_overrides: false
+                on_approval_required: notify_and_wait
+                created_by: 41
+                created_at: '2026-12-23T09:00:00Z'
+                secret: whsec_7Qm2LrT9xV4kPz1w
+        '400':
+          description: The body is not valid (name, type, mode, events or controls)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or the owner may not run the agent (`webhook_run_permission_required`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such version in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: Another webhook of this version has the name (`webhook_name_taken`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: A connection of the version cannot be used by a run with nobody to sign in (`webhook_connections_refused`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookConnectionsRefusal' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    get:
+      operationId: getInboundWebhook
+      summary: Read an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). The webhook, without its secret. A
+        revoked webhook is still readable: its row stays. A webhook of another
+        project, a malformed id and an unknown id all answer 404.
+
+        Gated on `models.applications.version.details` in the project.
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    patch:
+      operationId: updateInboundWebhook
+      summary: Change the name, the description or the controls of an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). Every field is optional. The address,
+        the secret, the version, the owner and the authentication mode do not
+        change here; use Move to version, Rotate and Regenerate. Only the owner
+        may change a webhook (403 `webhook_not_owner`), and a revoked webhook
+        cannot be changed (409 `webhook_revoked`).
+
+        Gated on `models.applications.version.update` in the project.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateInboundWebhookRequest' }
+            example: { name: Nightly, on_approval_required: skip }
+      responses:
+        '200':
+          description: The webhook after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '400':
+          description: The body is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, is not the owner, or the owner may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The name is taken on the version (`webhook_name_taken`), or the webhook is revoked (`webhook_revoked`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: revokeInboundWebhook
+      summary: Revoke an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). Delete is a revoke: the row stays, the
+        address stops working at once, and both vault secrets are removed. The
+        name is free again. The hook route answers a revoked address in the same
+        way as every unknown address. Revoking a revoked webhook is the same
+        answer. Only the owner may revoke (403 `webhook_not_owner`).
+
+        Gated on `models.applications.version.update` in the project.
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook, revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or is not the owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:pause:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: pauseInboundWebhook
+      summary: Pause an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). A paused webhook answers its address
+        like an unknown one and starts nothing. Pausing a paused webhook is the
+        same answer. Owner only; gated on `models.applications.version.update`.
+      tags: [applications]
+      responses:
+        '200':
+          description: The webhook, paused
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or is not the owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked or in a state that cannot be paused (`webhook_state_conflict`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:resume:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: resumeInboundWebhook
+      summary: Resume a paused or suspended inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). A paused webhook becomes active with
+        the same secret. A SUSPENDED webhook is resumed with a NEW secret, shown
+        once in the answer, and the secret it held stops working: a webhook is
+        suspended because its secret may have been exposed. For a GitLab
+        signing token the body carries the new `secret`. Owner only.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateInboundWebhookRequest' }
+      responses:
+        '200':
+          description: The webhook, active. With `secret` when it was suspended.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '400':
+          description: A GitLab signing token needs the `secret` in the body (`webhook_secret_required`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, is not the owner, or the owner may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked or in a state that cannot be resumed (`webhook_state_conflict`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:move_to_version:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: moveInboundWebhookToVersion
+      summary: Bind an inbound webhook to another version of the same agent
+      description: |
+        Client contract 1.153 (ADR-0069). The address and the secret stay. The
+        target version must belong to the same agent and have the same kind
+        (422 `webhook_version_other_application`, `webhook_kind_differs`). The
+        connections of the target version are checked for the owner first
+        (422 `webhook_connections_refused`). When the target version has a
+        different set of tools, or different tools selected, the setting
+        `on_approval_required` goes back to `notify_and_wait`. Owner only.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MoveInboundWebhookRequest' }
+            example: { version_id: "d84cca43-ac29-4c27-8f5b-c6e7bd112b76" }
+      responses:
+        '200':
+          description: The webhook on its new version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '400':
+          description: No `version_id`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, is not the owner, or the owner may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook or version in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked, or the name is taken on the target version
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The target version is of another agent or kind, or a connection is refused
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookConnectionsRefusal' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:rotate:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: rotateInboundWebhookSecret
+      summary: Rotate the secret of an inbound webhook, with an overlap
+      description: |
+        Client contract 1.153 (ADR-0069 decision 10). Makes a new secret, shown
+        once in the answer. The previous secret keeps working for
+        `overlap_hours` (24 by default, 7 days at most) so the sender can be
+        updated without a gap. One rotation runs at a time (409
+        `webhook_rotation_in_progress`). A job ends the overlap and removes the
+        old secret; the read shows the end of the window in
+        `previous_secret_valid_until`.
+
+        The platform cannot make a GitLab signing token: for that webhook the
+        body carries the new `secret`, and a call with none is refused (400
+        `webhook_secret_required`). Owner only.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateInboundWebhookRequest' }
+            example: { overlap_hours: 24 }
+      responses:
+        '200':
+          description: The webhook, WITH the new secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '400':
+          description: The overlap is out of range, or a secret the platform makes was sent, or a needed secret is missing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, is not the owner, or the owner may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: A rotation is running, or the webhook is revoked or suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{id}:regenerate:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: id
+        in: path
+        required: true
+        description: The webhook id (a uuid).
+        schema: { type: string, format: uuid }
+    post:
+      operationId: regenerateInboundWebhookSecret
+      summary: Replace the secret of an inbound webhook and cut the old one at once
+      description: |
+        Client contract 1.153 (ADR-0069 decision 10). Like Rotate, with no
+        overlap: the old secret, and a previous one still in its window, stop
+        working when this returns. Use it when a secret may have been exposed.
+        For a GitLab signing token the body carries the new `secret`. Owner
+        only.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateInboundWebhookRequest' }
+      responses:
+        '200':
+          description: The webhook, WITH the new secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhook' }
+        '400':
+          description: An overlap was sent, or a needed secret is missing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, is not the owner, or the owner may not run the agent
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The webhook is revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /hooks/{webhook_id}:
+    post:
+      operationId: receiveInboundWebhook
+      summary: Deliver an event to an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). The address a sender calls. It has no
+        session: the only credential is the webhook's secret, as a bearer
+        token (`Authorization: Bearer <secret>`, or the `token` query value of
+        `secret_url`) for a bearer webhook, or a signature of the raw body for a
+        signing one (see the provider route below).
+
+        The hook route answers every unknown address in the same way: one
+        status and one body, whatever the reason the address cannot be used. An
+        unusable address is never told apart from another by its answer.
+
+        The body, the run and the answers are those of the legacy inbound
+        trigger (`runPipelineInboundTrigger`): 202 with the run, 204 when the
+        delivery starts no run, and the same limits. The run uses the owner's
+        authority, and the owner's right to run the agent is checked on every
+        delivery.
+      tags: [applications]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/InboundWebhookId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunRequest' }
+      responses:
+        '202':
+          description: The run was admitted; follow it on the events URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunAccepted' }
+        '204':
+          description: The delivery was accepted and starts no run (a `ping`, or an event the webhook does not take)
+        '401':
+          description: This address cannot be used. One answer for every cause.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: The request body is too large
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Too many deliveries; retry after the `Retry-After` seconds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '501':
+          description: The webhook is of a kind this release does not run from a webhook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The webhook could not be checked now, or an equal delivery is still being admitted; retry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /hooks/{webhook_id}/{provider}:
+    post:
+      operationId: receiveInboundWebhookForProvider
+      summary: Deliver a provider-shaped event to an inbound webhook
+      description: |
+        Client contract 1.153 (ADR-0069). The same webhook as above, at the
+        address a provider preset hands out (`/github`, `/gitlab`). The suffix
+        selects nothing; it is compared with the webhook's stored provider, and
+        a mismatch is refused like every other unusable address. Signed
+        deliveries are authenticated as described for
+        `runPipelineInboundTriggerForProvider`. During a rotation, a signature
+        made with the previous secret is accepted until the end of the overlap.
+
+        The hook route answers every unknown address in the same way.
+      tags: [applications]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/InboundWebhookId'
+        - name: provider
+          in: path
+          required: true
+          description: The webhook's stored provider preset.
+          schema: { type: string, enum: [github, gitlab] }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunRequest' }
+      responses:
+        '202':
+          description: The run was admitted; follow it on the events URL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineInboundTriggerRunAccepted' }
+        '204':
+          description: The delivery was accepted and starts no run
+        '401':
+          description: This address cannot be used. One answer for every cause.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '413':
+          description: The request body is too large
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429':
+          description: Too many deliveries; retry after the `Retry-After` seconds
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '501':
+          description: The webhook is of a kind this release does not run from a webhook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The webhook could not be checked now, or an equal delivery is still being admitted; retry
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -1,11 +1,11 @@
 import userEvent from '@testing-library/user-event';
-import { waitFor } from '@testing-library/react';
+import { waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetBackendCapabilitiesForTests, setBackendCapabilityForTests } from '@/shared/config/backendCapabilities';
 import { getGetPipelineScheduleResponseMock } from '@/shared/api/generated/applications/applications.msw';
-import { getGetConversationMockHandler, getGetConversationResponseMock, getListConversationsMockHandler } from '@/shared/api/generated/chat/chat.msw';
+import { getGetConversationMockHandler, getGetConversationResponseMock } from '@/shared/api/generated/chat/chat.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
@@ -13,23 +13,24 @@ import { renderWithRouterAndProject } from '../../__tests__/testUtils';
 import { TriggerTypeSelector } from './TriggerTypeSelector';
 
 const BASE = '/api/v2';
-const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
-const VERSION_ID = '00000007-0000-4000-8001-000000000000';
+const PROJECT_ID = '1';
+const VERSION_ID = 7;
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
-const REVEAL_URL = `${BASE}/pipeline_triggers/secret/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
-
+const LIST_URL = `${BASE}/projects/${PROJECT_ID}/application_versions/${VERSION_ID}/inbound_webhooks`;
 /** The "this pipeline has neither" answer both reads give — a 200, never a 404. */
 function serveNothingConfigured(): void {
   server.use(
     http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
     http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
+    http.get(LIST_URL, () => HttpResponse.json({ items: [], truncated: false })),
   );
 }
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
   setBackendCapabilityForTests('pipelineTriggers', true);
+  server.use(http.get(LIST_URL, () => HttpResponse.json({ items: [], truncated: false })));
 });
 
 afterEach(() => {
@@ -96,6 +97,7 @@ describe('TriggerTypeSelector', () => {
 
   /** The capability now gates only whether this BUILD serves the two facilities (#899). */
   it('offers Chat Message only while the capability is off', async () => {
+    serveNothingConfigured();
     setBackendCapabilityForTests('pipelineTriggers', false);
     const { findByRole } = renderWithRouterAndProject(
       <TriggerTypeSelector
@@ -129,38 +131,10 @@ describe('TriggerTypeSelector', () => {
     expect(await findByText('Schedule settings')).toBeInTheDocument();
   });
 
-  it('creates the inbound trigger and opens the webhook modal when Webhook is selected', async () => {
-    serveNothingConfigured();
-    let rotated = false;
-    server.use(
-      http.post(TRIGGER_URL, () => {
-        rotated = true;
-        return HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', secret: 'sec-123' });
-      }),
-    );
-    const user = userEvent.setup();
-
-    const { findByRole, getByRole, findByText, findByTestId } = renderWithRouterAndProject(
-      <TriggerTypeSelector
-        projectId={PROJECT_ID}
-        versionId={VERSION_ID}
-      />,
-      PROJECT_ID,
-    );
-
-    await user.click(await findByRole('combobox'));
-    await user.click(getByRole('option', { name: 'Webhook' }));
-
-    expect(await findByText('Webhook settings')).toBeInTheDocument();
-    await waitFor(() => expect(rotated).toBe(true));
-    // The credential the create answered is shown, masked until revealed.
-    expect(await findByTestId('pipeline-webhook-secret')).toBeInTheDocument();
-  });
-
   it('lists a configured schedule and a configured webhook side by side', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * 1' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
+      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
     );
 
     const { findByTestId } = renderWithRouterAndProject(
@@ -172,7 +146,74 @@ describe('TriggerTypeSelector', () => {
     );
 
     expect(await findByTestId('pipeline-trigger-row-schedule')).toHaveTextContent('0 9 * * 1');
-    expect(await findByTestId('pipeline-trigger-row-webhook')).toBeInTheDocument();
+    expect(await findByTestId('pipeline-trigger-row-webhook')).toHaveTextContent('old trigger, ends at the switch');
+  });
+
+  /** ADR-0069: the old route no longer makes a trigger, so choosing Webhook opens the window of the webhook routes and posts nothing to it. */
+  it('opens the Webhooks window, and never posts to the old trigger route, when Webhook is selected', async () => {
+    serveNothingConfigured();
+    let posted = false;
+    server.use(
+      http.post(TRIGGER_URL, () => {
+        posted = true;
+        return HttpResponse.json({ error: 'refused', code: 'webhook_legacy_create_refused' }, { status: 409 });
+      }),
+    );
+    const user = userEvent.setup();
+
+    const { findByRole, getByRole, findByTestId } = renderWithRouterAndProject(
+      <TriggerTypeSelector projectId={PROJECT_ID} versionId={VERSION_ID} />,
+      PROJECT_ID,
+    );
+
+    await user.click(await findByRole('combobox'));
+    await user.click(getByRole('option', { name: 'Webhook' }));
+
+    const window = await findByTestId('pipeline-webhooks-modal');
+    expect(await within(window).findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
+    expect(within(window).getByTestId('inbound-webhook-create')).toBeEnabled();
+    expect(posted).toBe(false);
+  });
+
+  it('lists the webhooks of the version and manages them in the window, with no delete button on the row', async () => {
+    server.use(
+      http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
+      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
+      http.get(LIST_URL, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: '4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10',
+              name: 'Alerts',
+              application_id: 3,
+              version_id: VERSION_ID,
+              target_kind: 'pipeline',
+              state: 'active',
+              owner_id: 41,
+              address: '/api/v2/hooks/4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10',
+              auth_mode: 'token',
+              provider: 'custom',
+              on_approval_required: 'notify_and_wait',
+              created_by: 41,
+              created_at: '2026-12-23T09:00:00Z',
+            },
+          ],
+          truncated: false,
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+
+    const { findByTestId, queryByTestId } = renderWithRouterAndProject(
+      <TriggerTypeSelector projectId={PROJECT_ID} versionId={VERSION_ID} />,
+      PROJECT_ID,
+    );
+
+    expect(await findByTestId('pipeline-trigger-row-webhook')).toHaveTextContent('1 webhook(s)');
+    // Revoking a webhook belongs to its owner, one at a time, in the window.
+    expect(queryByTestId('pipeline-trigger-delete-webhook')).toBeNull();
+    await user.click(await findByTestId('pipeline-trigger-edit-webhook'));
+    expect(await findByTestId('inbound-webhook-row-4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10')).toBeInTheDocument();
   });
 
   it('deletes the schedule from its own row', async () => {
@@ -197,33 +238,6 @@ describe('TriggerTypeSelector', () => {
 
     await user.click(await findByTestId('pipeline-trigger-delete-schedule'));
     await waitFor(() => expect(deleted).toBe(true));
-  });
-
-  it('reveals the webhook secret through the dedicated write-permission operation', async () => {
-    server.use(
-      http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
-      http.get(REVEAL_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', secret: 'revealed-secret' })),
-    );
-    const user = userEvent.setup();
-
-    const { findByTestId, getByTestId } = renderWithRouterAndProject(
-      <TriggerTypeSelector
-        projectId={PROJECT_ID}
-        versionId={VERSION_ID}
-      />,
-      PROJECT_ID,
-    );
-
-    await user.click(await findByTestId('pipeline-trigger-edit-webhook'));
-    // The plain read never carries the credential, so nothing is shown yet.
-    expect(document.querySelector('[data-testid="pipeline-webhook-secret"]')).toBeNull();
-
-    await user.click(getByTestId('pipeline-webhook-reveal'));
-    const secret = await findByTestId('pipeline-webhook-secret');
-    expect(secret).toBeInTheDocument();
-    // Masked until the eye is clicked — the reveal is a credential, not a label.
-    expect(secret).toHaveValue('•'.repeat('revealed-secret'.length));
   });
 
   it('surfaces the backend error text (not a fixed generic message) when a write fails', async () => {
@@ -264,7 +278,7 @@ describe('TriggerTypeSelector', () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json(getGetPipelineScheduleResponseMock())),
       http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
-      getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })),
+      getGetConversationMockHandler(getGetConversationResponseMock({ uuid: thread, name: 'Nightly checks' })),
     );
     const { findByTestId } = renderWithRouterAndProject(
       <TriggerTypeSelector
@@ -275,47 +289,5 @@ describe('TriggerTypeSelector', () => {
     );
     const line = await findByTestId('pipeline-trigger-thread-schedule');
     await waitFor(() => expect(line).toHaveTextContent('Runs on Nightly checks'));
-  });
-  /**
-   * Applying a thread target names no mode: a body with no type, provider,
-   * auth_mode or signature_header keeps the stored mode, so a custom-header
-   * HMAC trigger or a custom Standard Webhooks trigger keeps its mode too.
-   */
-  it.each([
-    ['a custom-header HMAC trigger', { auth_mode: 'hmac_sha256', provider: 'custom', signature_header: 'X-My-Sig' }],
-    ['a custom Standard Webhooks trigger', { auth_mode: 'standard_webhooks_hmac', provider: 'custom' }],
-  ])('applies a thread target to %s and sends no mode', async (_name, mode) => {
-    const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
-    const bodies: unknown[] = [];
-    const stored = { configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok', target_kind: 'pipeline', ...mode };
-    server.use(
-      http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-      http.get(TRIGGER_URL, () => HttpResponse.json(stored)),
-      http.post(TRIGGER_URL, async ({ request }) => {
-        bodies.push(await request.json());
-        return HttpResponse.json({ ...stored, secret: 'minted' });
-      }),
-      getListConversationsMockHandler({
-        total: 1,
-        rows: [{ id: thread, name: 'Alert triage', source: 'local_work', workspace_executor: 'cloud', created_at: '2026-11-04T09:00:00Z', updated_at: '2026-11-04T09:00:00Z', duration: -1, message_groups_count: 2, is_pinned: false, is_archived: false }],
-      }),
-    );
-    const user = userEvent.setup();
-    const { findByTestId, findByLabelText, findByRole, getByTestId } = renderWithRouterAndProject(
-      <TriggerTypeSelector
-        projectId={PROJECT_ID}
-        versionId={VERSION_ID}
-      />,
-      PROJECT_ID,
-    );
-    await user.click(await findByTestId('pipeline-trigger-edit-webhook'));
-    await user.click(await findByLabelText('A handed-off workspace thread'));
-    await user.click(await findByRole('combobox', { name: 'Thread' }));
-    await user.click(await findByRole('option', { name: 'Alert triage' }));
-    await user.type(getByTestId('thread-target-prompt'), 'Triage the alert.');
-    await user.click(getByTestId('pipeline-webhook-apply-target'));
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toEqual({ target_kind: 'workspace_thread', conversation_uuid: thread, prompt: 'Triage the alert.' });
-    for (const part of ['type', 'provider', 'auth_mode', 'signature_header']) expect(Object.keys(bodies[0] as object)).not.toContain(part);
   });
 });

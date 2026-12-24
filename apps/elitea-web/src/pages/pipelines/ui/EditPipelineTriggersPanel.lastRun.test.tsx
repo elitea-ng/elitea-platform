@@ -1,5 +1,5 @@
 /**
- * Issue 3552: the schedule and the trigger cards say how the last run ENDED,
+ * Issue 3552: the schedule card says how the last run ENDED,
  * not only that a fire dispatched it, and link to the run's chat. Before it
  * the card read "The last run started." after a run that stopped at an
  * approval step, the same line a finished run shows. The fixtures are raw
@@ -26,15 +26,16 @@ const DISPATCHED = {
   last_execution_id: 'execution-1',
 };
 
-function serve(schedule: Record<string, unknown>, trigger: Record<string, unknown> = { configured: false }): void {
+function serve(schedule: Record<string, unknown>): void {
   server.use(
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json(trigger as JsonBodyType)),
+    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ configured: false })),
+    http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () => HttpResponse.json({ items: [], truncated: false })),
     http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => HttpResponse.json(schedule as JsonBodyType)),
   );
 }
 
 function renderPanel(): void {
-  renderPipelinesRoute(<EditPipelineTriggersPanel projectId={'00000009-0000-4000-8001-000000000000'} versionId={'00000001-0000-4000-8001-000000000000'} isReadOnly={false} />, '/pipelines/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
+  renderPipelinesRoute(<EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={false} />, '/pipelines/all/42', { projectId: '9' });
 }
 
 beforeEach(() => {
@@ -85,29 +86,5 @@ describe('the last run of a schedule (issue 3552)', () => {
 
     expect(await screen.findByTestId('pipeline-schedule-last-result')).toHaveTextContent('The last run started.');
     expect(screen.queryByTestId('pipeline-schedule-last-run')).not.toBeInTheDocument();
-  });
-});
-
-describe('the last run of a trigger (issue 3552)', () => {
-  it('says how the run the last call started ended', async () => {
-    serve(
-      { configured: false, active: false },
-      {
-        configured: true,
-        token_id: 'ab12cd34',
-        url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
-        created_by: 6,
-        created_at: '2026-02-01T10:00:00Z',
-        last_execution_id: 'execution-2',
-        last_run_status: 'failed',
-        last_run_error_code: 'approval_required_unattended',
-        last_run_conversation_uuid: RUN_CHAT,
-      },
-    );
-    renderPanel();
-
-    const line = await screen.findByTestId('pipeline-trigger-last-run');
-    expect(line).toHaveTextContent('The last run stopped: a step needs an approval');
-    expect(within(line).getByTestId('pipeline-trigger-last-run-link')).toHaveAttribute('href', expect.stringContaining(RUN_CHAT));
   });
 });
