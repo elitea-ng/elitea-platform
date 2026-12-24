@@ -265,6 +265,12 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.refuseMalformedAlwaysDraft(w, r, save, toolkitType, settings) {
 		return true
 	}
+	// The allowed-targets list of a repository or project toolkit (ADR-0044
+	// amendment 2), unconditional like the memory rules: a list the worker
+	// cannot read, or a default outside it, is refused here.
+	if h.refuseMalformedAllowedTargets(w, r, save, toolkitType, settings) {
+		return true
+	}
 	// The bucket the file-store toolkits keep their files in and the server
 	// URL of a Remote MCP, which their schemas declare required and nothing
 	// else enforces on save: like the memory rules, unconditional.

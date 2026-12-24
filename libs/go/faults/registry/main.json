@@ -634,6 +634,22 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.allowed_targets_invalid",
+      "sentence": "The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.",
+      "action": "Write each entry in the form this toolkit type shows in the field, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.default_target_outside_allowed_targets",
+      "sentence": "The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved.",
+      "action": "Add the default to the list of allowed targets, or change the default, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.operation_failed",
       "sentence": "The server failed to complete the toolkit request.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",
