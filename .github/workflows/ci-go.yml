@@ -145,6 +145,8 @@ jobs:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - uses: sqlc-dev/setup-sqlc@v5
         with:
           sqlc-version: "1.31.1"
@@ -335,6 +337,8 @@ jobs:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       - uses: actions/setup-go@v7
         with:
           # The cache is .github/actions/go-cache below: setup-go's own
