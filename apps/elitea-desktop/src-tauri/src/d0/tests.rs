@@ -9647,7 +9647,7 @@ async fn two_worktree_turns_run_concurrently() {
 
     let first = h.host.start(request(&one.workspace_id)).await.unwrap();
     let mut other = request(&two.workspace_id);
-    other.conversation_id = json!(43);
+    other.conversation_id = json!(guid_text(43));
     let second = h.host.start(other).await.unwrap();
     // Both reach the model while the other is still running: neither
     // worktree's claim, nor the parent's, holds the other back.
