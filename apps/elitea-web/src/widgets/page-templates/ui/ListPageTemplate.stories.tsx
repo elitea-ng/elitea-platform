@@ -206,19 +206,25 @@ const STATES = {
 type StateName = keyof typeof STATES;
 type VariantName = keyof typeof STORY_VARIANTS;
 
-/** The toolbar's controls stay on one row, the button at its end. */
+/** The toolbar's controls are on one row, and the button is the last of them, at the toolbar's end. */
 async function expectToolbarRow(canvasElement: HTMLElement): Promise<void> {
   const canvas = within(canvasElement);
   const row = canvas.getByTestId('page-toolbar').getBoundingClientRect();
+  const add = canvas.getByRole('button', { name: 'New credential' }).getBoundingClientRect();
+  const middle = (add.top + add.bottom) / 2;
+  const rtl = getComputedStyle(canvasElement).direction === 'rtl';
   for (const control of [
     canvas.getByRole('textbox', { name: 'Search credentials' }),
     canvas.getByRole('button', { name: 'Filters' }),
-    canvas.getByRole('button', { name: 'New credential' }),
   ]) {
     const box = control.getBoundingClientRect();
-    await expect(box.top).toBeGreaterThanOrEqual(row.top);
-    await expect(box.bottom).toBeLessThanOrEqual(row.bottom);
+    // Two pixels of tolerance: the controls have different heights.
+    await expect(Math.abs((box.top + box.bottom) / 2 - middle)).toBeLessThanOrEqual(2);
+    if (rtl) await expect(box.left).toBeGreaterThanOrEqual(add.right);
+    else await expect(box.right).toBeLessThanOrEqual(add.left);
   }
+  // The toolbar's own space at its end is 1.5rem.
+  await expect(rtl ? add.left - row.left : row.right - add.right).toBeLessThanOrEqual(25);
 }
 
 /** What each state shows, so a story fails when its zone is lost. */
