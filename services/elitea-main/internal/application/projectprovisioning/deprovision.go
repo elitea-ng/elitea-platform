@@ -764,7 +764,7 @@ func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.Pr
 	// The lease is stamped with clock_timestamp(), not now(): now() is the
 	// transaction's start, and a decision that waited on a lock would hand the
 	// run a lease that already ran down. The run restamps it when it starts.
-	var journaled int64
+	var journaled objectids.ProjectID
 	switch err := transaction.QueryRow(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup, created_at, next_attempt_at, claimed_until)
 VALUES ($1, $2::jsonb, clock_timestamp(), clock_timestamp(),
