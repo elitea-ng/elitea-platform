@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -47,7 +48,7 @@ func newAuthorizeHarness(t *testing.T) *authorizeHarness {
 func (h *authorizeHarness) grant(projectID, actorID int32, toolkitID int64, resource string) string {
 	h.t.Helper()
 	reference, err := h.tokens.Save(h.t.Context(),
-		mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: toolkitID, Resource: resource},
+		mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), Resource: resource},
 		mcpoauth.AccessToken{AccessToken: "test-only-fu250-marker", TokenType: "Bearer"}, time.Now().Add(time.Hour))
 	if err != nil {
 		h.t.Fatalf("save grant: %v", err)
@@ -106,7 +107,7 @@ func TestAuthorizeAcceptsOnlyTheRunActorsOwnGrantForThisCard(t *testing.T) {
 	otherProject := h.grant(2, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	revoked := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
 	if err := h.tokens.Revoke(t.Context(), revoked, mcpoauth.TokenBinding{
-		ProjectID: 1, ActorID: int32(interruptAsker), ToolkitID: authorizeToolkit, Resource: authorizeResource,
+		ProjectID: 1, ActorID: int32(interruptAsker), ToolkitID: objectids.ToolkitIDFromInt64(authorizeToolkit), Resource: authorizeResource,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -37,7 +37,7 @@ type SinkState struct {
 	ID      string
 	Name    string
 	Origin  string
-	Project int64
+	Project objectids.ProjectID
 	Enabled bool
 	// Target is the receiver; a change of type, target or options (the
 	// private egress names) is a target change.
@@ -301,6 +301,6 @@ func sinkChangeEvent(action string, state SinkState, actor SinkActor, reasons []
 		PrincipalRef:    actor.principal(),
 		ResourceType:    sinkResourceType,
 		ResourceID:      state.ID,
-		TenantProjectID: objectids.ProjectIDFromInt64(state.Project),
+		TenantProjectID: state.Project,
 	}
 }

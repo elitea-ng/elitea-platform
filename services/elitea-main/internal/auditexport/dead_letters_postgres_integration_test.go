@@ -5,6 +5,7 @@ package auditexport
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -35,7 +36,7 @@ func TestEveryRelayStreamHasADeadLetterClass(t *testing.T) {
 func TestDeadLettersCarryTheirStreamAndProject(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	project, platform := int64(42), int64(0)
+	project, platform := objectids.ProjectID(42), objectids.ProjectID(0)
 	events := []Event{
 		{Schema: SchemaVersion, EventID: "e-1", Source: SourceRunStep, Tenant: Tenant{ProjectID: &project}, ref: "run_step:1"},
 		{Schema: SchemaVersion, EventID: "e-2", Source: SourceSecurityAudit, Tenant: Tenant{ProjectID: &platform}, ref: "security_audit:2"},
@@ -52,7 +53,7 @@ VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'
 	}
 	want := map[string]struct {
 		stream  string
-		project *int64
+		project *objectids.ProjectID
 	}{
 		"run_step:1": {StreamRunSteps, &project}, "security_audit:2": {StreamSecurityAudit, nil},
 		"admin_audit:3": {StreamAdminAudit, nil}, "run_step:4": {StreamRunSteps, &project},
@@ -77,7 +78,7 @@ VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'
 			t.Fatalf("unexpected dead letter %s", ref)
 		}
 		seen++
-		if stream != w.stream || (projectID == nil) != (w.project == nil) || (projectID != nil && *projectID != *w.project) {
+		if stream != w.stream || (projectID == nil) != (w.project == nil) || (projectID != nil && *projectID != w.project.Int64()) {
 			t.Errorf("%s: stream %q project %v; want %q %v", ref, stream, projectID, w.stream, w.project)
 		}
 	}

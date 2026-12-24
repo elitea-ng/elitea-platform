@@ -45,7 +45,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -74,12 +73,12 @@ var projectSinkNameRe = regexp.MustCompile(`^p[0-9]+_`)
 func IsProjectSinkName(name string) bool { return projectSinkNameRe.MatchString(name) }
 
 // ProjectSinkStoredName is the stored name of a project sink.
-func ProjectSinkStoredName(projectID int64, name string) string {
-	return "p" + strconv.FormatInt(projectID, 10) + "_" + name
+func ProjectSinkStoredName(projectID objectids.ProjectID, name string) string {
+	return "p" + projectID.String() + "_" + name
 }
 
 // projectSinkPrefix is the stored-name prefix of projectID's sinks.
-func projectSinkPrefix(projectID int64) string { return "p" + strconv.FormatInt(projectID, 10) + "_" }
+func projectSinkPrefix(projectID objectids.ProjectID) string { return "p" + projectID.String() + "_" }
 
 // MaxProjectSinkNameLength bounds a project sink's bare name: its stored
 // name, with the longest project prefix, fits the 64 of the record.
@@ -154,7 +153,7 @@ func (p *ProjectSinkService) ProjectSettings(ctx context.Context) (ProjectSinkSe
 
 // bare answers a stored record with its bare name and the delivery state
 // of the project sink setting.
-func bare(s AdminSink, projectID int64, enabled bool) AdminSink {
+func bare(s AdminSink, projectID objectids.ProjectID, enabled bool) AdminSink {
 	s.Name = strings.TrimPrefix(s.Name, projectSinkPrefix(projectID))
 	if s.Delivery == SinkDeliveryActive && !enabled {
 		s.Delivery = SinkDeliveryProjectSinksDisabled
@@ -190,7 +189,7 @@ func (p *ProjectSinkService) List(ctx context.Context, projectID objectids.Proje
 		return nil, err
 	}
 	for i := range views {
-		views[i] = bare(views[i], projectID.Int64(), settings.Enabled)
+		views[i] = bare(views[i], projectID, settings.Enabled)
 	}
 	return views, nil
 }
@@ -217,7 +216,7 @@ func (p *ProjectSinkService) Get(ctx context.Context, projectID objectids.Projec
 	if err != nil {
 		return AdminSink{}, err
 	}
-	return bare(views[0], projectID.Int64(), settings.Enabled), nil
+	return bare(views[0], projectID, settings.Enabled), nil
 }
 
 // checkNarrowing refuses what a project sink cannot have: a type other
@@ -287,7 +286,7 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID objectids.Pro
 	if err := checkCeilings(settings, mode, level); err != nil {
 		return AdminSink{}, err
 	}
-	in.Name = ProjectSinkStoredName(projectID.Int64(), in.Name)
+	in.Name = ProjectSinkStoredName(projectID, in.Name)
 	// The scope is the project: a projects list is no part of its filter.
 	if in.Filter != nil {
 		f := *in.Filter
@@ -301,11 +300,11 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID objectids.Pro
 	// A project sink starts pseudonymous, whatever the ceiling; identified
 	// is the deliberate change of the identity path (setModeTx).
 	in.IdentityMode = mode
-	created, err := p.Sinks.create(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, in, actor, IdentityPseudonymous)
+	created, err := p.Sinks.create(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, in, actor, IdentityPseudonymous)
 	if err != nil {
 		return AdminSink{}, projectRefusal(err)
 	}
-	return bare(created, projectID.Int64(), settings.Enabled), nil
+	return bare(created, projectID, settings.Enabled), nil
 }
 
 // ProjectSinkPatch is a change of a project sink.
@@ -368,11 +367,11 @@ func (p *ProjectSinkService) Update(ctx context.Context, projectID objectids.Pro
 		}
 		return checkCeilings(settings, checkMode, checkLevel)
 	}
-	updated, err := p.Sinks.update(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, sinkID, patch, actor, check)
+	updated, err := p.Sinks.update(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, sinkID, patch, actor, check)
 	if err != nil {
 		return AdminSink{}, projectRefusal(err)
 	}
-	return bare(updated, projectID.Int64(), settings.Enabled), nil
+	return bare(updated, projectID, settings.Enabled), nil
 }
 
 // Delete deletes a sink of the project. It is allowed while the setting
@@ -381,7 +380,7 @@ func (p *ProjectSinkService) Delete(ctx context.Context, projectID objectids.Pro
 	if err := p.complete(); err != nil {
 		return err
 	}
-	return p.Sinks.delete(ctx, sinkOwner{origin: SinkOriginProject, project: projectID.Int64()}, sinkID, actor, reason)
+	return p.Sinks.delete(ctx, sinkOwner{origin: SinkOriginProject, project: projectID}, sinkID, actor, reason)
 }
 
 // Test sends the test event to a sink of the project. The event names the
@@ -401,7 +400,7 @@ func (p *ProjectSinkService) Test(ctx context.Context, projectID objectids.Proje
 	if !owned {
 		return SinkTestResult{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
-	return p.Tester.test(ctx, sinkID, actor, projectID.Int64())
+	return p.Tester.test(ctx, sinkID, actor, projectID)
 }
 
 // projectRefusal maps the identity guard's ceiling refusal to the
@@ -419,7 +418,7 @@ func projectRefusal(err error) error {
 // ProjectIdentityCeiling is the IdentityService.ProjectCeiling of the
 // deployment: every project has the platform's project sink identity
 // ceiling, read in the transaction of the change.
-func ProjectIdentityCeiling(ctx context.Context, tx pgx.Tx, _ int64) (string, error) {
+func ProjectIdentityCeiling(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID) (string, error) {
 	settings, err := ReadProjectSinkSettings(ctx, tx)
 	if err != nil {
 		return "", err

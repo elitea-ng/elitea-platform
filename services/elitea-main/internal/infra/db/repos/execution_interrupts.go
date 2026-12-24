@@ -919,7 +919,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 		return domain.ErrCredentialRefused
 	}
 	binding := mcpoauth.TokenBinding{
-		ProjectID: int32(selector.ProjectID), ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
+		ProjectID: selector.ProjectID, ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
 	}
 	if _, err := r.tokens.Validate(ctx, *credentialRef, binding); err != nil {
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {

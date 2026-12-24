@@ -500,7 +500,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 		if _, duplicate := tokens[resource]; duplicate {
 			return ErrContentRejected
 		}
-		binding := mcpoauth.TokenBinding{ProjectID: int32(projectID.Int64()), ActorID: actorID, ToolkitID: int64(toolkitID), Resource: resource}
+		binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), Resource: resource}
 		projected, err := m.resolveMCPTokenReference(ctx, binding, reference.GetReference(), int64(reference.GetRevision()))
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {
 			continue
