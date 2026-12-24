@@ -246,7 +246,7 @@ func TestApplicationRelationSeesAndClearsTheLegacyTable(t *testing.T) {
 CREATE TABLE p_00000000000000000000000000000001.application_tools (
     id SERIAL PRIMARY KEY,
     application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    created_at TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'UTC'),
     updated_at TIMESTAMP,
     type VARCHAR NOT NULL,
     name VARCHAR(128) NOT NULL,

@@ -30,6 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -443,9 +444,9 @@ func TestImportReportsAColumnOfTheWrongType(t *testing.T) {
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
 type roundTripSeed struct {
-	applicationID int
-	versionID     int
-	toolID        int
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
+	toolID        objectids.ToolkitID
 }
 
 // seedRoundTripAgent writes one agent with one version, one toolkit, one tool
@@ -461,8 +462,8 @@ func seedRoundTripAgent(t *testing.T, pool *pgxpool.Pool) roundTripSeed {
 	// which the statement below writes.
 	var seed roundTripSeed
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at)
-VALUES ('round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
+VALUES ('round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&seed.applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
@@ -514,12 +515,12 @@ func roundTripExec(t *testing.T, pool *pgxpool.Pool, statement string, args ...a
 // exportRoundTrip serves the export route and requires the status the case
 // expects. It returns the decoded document either way, because a refusal has to
 // be read as well.
-func exportRoundTrip(t *testing.T, handler *eliteacore.Handler, applicationID, wantStatus int) map[string]any {
+func exportRoundTrip(t *testing.T, handler *eliteacore.Handler, applicationID objectids.ApplicationID, wantStatus int) map[string]any {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/elitea_core/export_import/prompt_lib/{projectID}/{entityID}", handler.ExportImportGet)
 
-	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%d", applicationID)
+	target := fmt.Sprintf("/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000001/%s", applicationID)
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
 		auth.User{ID: strconv.Itoa(importLinkPrincipal)}))

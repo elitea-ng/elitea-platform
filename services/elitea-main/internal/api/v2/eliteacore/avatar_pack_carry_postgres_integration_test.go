@@ -15,7 +15,6 @@ import (
 	"image/png"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -242,7 +241,7 @@ UPDATE p_00000000000000000000000000000001.application_versions
 	if answer := decodeImportLink(t, recorder); len(answer.Errors.Agents) != 0 {
 		t.Fatalf("the import reported errors: %s", recorder.Body.String())
 	}
-	pack, icon := storedPackAndIcon(t, pool, "WHERE id <> "+strconv.Itoa(seeded.versionID))
+	pack, icon := storedPackAndIcon(t, pool, "WHERE id <> '"+seeded.versionID.String()+"'")
 	if pack.Slots["still"].URL != still || icon != still {
 		t.Fatalf("still = %q, icon = %q, want %q", pack.Slots["still"].URL, icon, still)
 	}

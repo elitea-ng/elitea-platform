@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
@@ -75,7 +76,7 @@ func TestImportAndForkLandAFrozenSkillCopyOnTheLiveVersion(t *testing.T) {
 			// No frozen copy, and no version named after one, in the target.
 			if count := importLinkCount(t, pool, fmt.Sprintf(`
 SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions
-WHERE skill_id <> %d AND (name LIKE 'frozen-%%' OR status = 'embedded')`, sourceSkillID)); count != 0 {
+WHERE skill_id <> '%s' AND (name LIKE 'frozen-%%' OR status = 'embedded')`, sourceSkillID)); count != 0 {
 				t.Fatalf("the %s wrote %d frozen skill versions into the target", tc.via, count)
 			}
 
@@ -101,12 +102,12 @@ WHERE skill_id <> %d AND (name LIKE 'frozen-%%' OR status = 'embedded')`, source
 // frozen copy of a skill, as a publish leaves it, and optionally a draft
 // version that pins the skill's base. It answers the application, the source
 // skill and the source agent versions.
-func seedFrozenRoundTripAgent(t *testing.T, pool *pgxpool.Pool, withDraft bool) (int, int, []int) {
+func seedFrozenRoundTripAgent(t *testing.T, pool *pgxpool.Pool, withDraft bool) (objectids.ApplicationID, objectids.SkillID, []objectids.ApplicationVersionID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	var applicationID int
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
 VALUES ('frozen round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
@@ -114,7 +115,7 @@ VALUES ('frozen round trip agent', 'seeded', '00000000-0000-0000-0000-0000000000
 	}
 	skillID := seedRoundTripSkill(t, ctx, pool, frozenRoundTripSkillName, map[string]string{"base": frozenRoundTripLiveBody}, 0)
 
-	var frozenID int
+	var frozenID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, parent_version_id, created_at)
 SELECT $1, 'frozen-' || gen_random_uuid()::text, $2, author_id, 'embedded', id, now() AT TIME ZONE 'UTC'
@@ -123,7 +124,7 @@ RETURNING id`, skillID, frozenRoundTripFrozenBody).Scan(&frozenID); err != nil {
 		t.Fatalf("seed the frozen copy: %v", err)
 	}
 
-	var versionIDs []int
+	var versionIDs []objectids.ApplicationVersionID
 	if withDraft {
 		draftID := seedSkillRoundTripVersion(t, ctx, pool, applicationID, "latest", "2 minutes")
 		seedSkillRoundTripAttachment(t, ctx, pool, draftID, skillID, "base")
