@@ -42,6 +42,15 @@ describe('SettingsPageTemplate', () => {
       </SettingsPageTemplate>,
     );
     expect(screen.getByRole('textbox', { name: 'Search' })).toHaveValue('key');
-    expect(screen.getByRole('button', { name: 'Create new secret' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create new secret' })).toBeEnabled();
+  });
+
+  it('turns the add button off when the page says so', () => {
+    renderWithTheme(
+      <SettingsPageTemplate title="Secrets" addButton={{ tooltip: 'Create new secret', disabled: true }}>
+        Table
+      </SettingsPageTemplate>,
+    );
+    expect(screen.getByRole('button', { name: 'Create new secret' })).toBeDisabled();
   });
 });

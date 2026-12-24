@@ -15,9 +15,9 @@ export interface SettingsPageTemplateProps {
   readonly search?: DrawerPageHeaderSlotProps['searchInput'] | undefined;
   /**
    * The round "add" button. Absent for a person who may not create. The header
-   * draws no disabled state and no tour mark, so the type takes neither.
+   * draws no tour mark, so the type does not take one.
    */
-  readonly addButton?: Pick<HeaderAddButton, 'onAdd' | 'tooltip'> | undefined;
+  readonly addButton?: Pick<HeaderAddButton, 'onAdd' | 'tooltip' | 'disabled'> | undefined;
   /** Other controls of the header row, between the search and the add button. */
   readonly actions?: ReactNode;
   /** Lines above the content that do not scroll with it: a notice, a filter row. */
