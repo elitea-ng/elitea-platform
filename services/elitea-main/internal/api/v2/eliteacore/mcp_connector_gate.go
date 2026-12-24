@@ -14,7 +14,6 @@ package eliteacore
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -54,8 +53,8 @@ func (h *Handler) mcpDiscoveryDecision(ctx context.Context, rawProjectID, toolki
 	if h.connectors == nil {
 		return mcpDiscoveryGate{}, nil
 	}
-	projectID, _ := strconv.ParseInt(strings.TrimSpace(rawProjectID), 10, 64)
-	view, err := h.connectors.ForProject(ctx, objectids.ProjectIDFromInt64(projectID), false)
+	projectID, _ := objectids.Param[objectids.ProjectID](strings.TrimSpace(rawProjectID))
+	view, err := h.connectors.ForProject(ctx, projectID, false)
 	if err != nil {
 		return mcpDiscoveryGate{}, err
 	}

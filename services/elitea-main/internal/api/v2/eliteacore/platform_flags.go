@@ -65,11 +65,12 @@ package eliteacore
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
@@ -77,19 +78,17 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
-// parseProjectID turns the URL segment into the integer the whitelist stores.
+// parseProjectID turns the URL segment into the project id the whitelist stores.
 //
-// A segment that is not an integer yields -1, which no whitelist entry can
-// match, so a malformed project id is refused while the guardrail is on rather
-// than falling through to project 0. The alternative — treating an unparseable
-// id as "not blocked" — would make the guardrail bypassable by sending a project
-// id the router accepts and `strconv` does not.
-func parseProjectID(raw string) int64 {
-	parsed, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return -1
-	}
-	return parsed
+// A segment that is not a project GUID yields the zero id, which no whitelist
+// entry can match (the whitelist holds only real ids), so a malformed project
+// id is refused while the guardrail is on rather than falling through to a
+// default. The alternative — treating an unparseable id as "not blocked" —
+// would make the guardrail bypassable by sending a project id the router
+// accepts and the parser does not.
+func parseProjectID(raw string) objectids.ProjectID {
+	id, _ := objectids.Param[objectids.ProjectID](raw)
+	return id
 }
 
 // mcpFlagState is the resolved MCP switch pair.
@@ -181,7 +180,7 @@ func (h *Handler) analyticsFlags(ctx context.Context) analyticsFlagState {
 // publishGuardrailState is the resolved agent-publishing guardrail.
 type publishGuardrailState struct {
 	blocked   bool
-	whitelist []int64
+	whitelist []objectids.ProjectID
 }
 
 // allows answers whether a given project may publish.
@@ -196,12 +195,7 @@ func (g publishGuardrailState) allows(projectID objectids.ProjectID) bool {
 	if !g.blocked {
 		return true
 	}
-	for _, allowed := range g.whitelist {
-		if objectids.ProjectIDFromInt64(allowed) == projectID {
-			return true
-		}
-	}
-	return false
+	return projectID.Valid() && slices.Contains(g.whitelist, projectID)
 }
 
 func (h *Handler) publishGuardrail(ctx context.Context) publishGuardrailState {
@@ -211,7 +205,7 @@ func (h *Handler) publishGuardrail(ctx context.Context) publishGuardrailState {
 	}
 	return publishGuardrailState{
 		blocked:   values.Bool(platformconfig.KeyPublishBlocked, false),
-		whitelist: values.Ints(platformconfig.KeyPublishWhitelistProjectIDs),
+		whitelist: platformconfig.ObjectIDs[objectids.ProjectID](values, platformconfig.KeyPublishWhitelistProjectIDs),
 	}
 }
 
@@ -229,7 +223,7 @@ func (h *Handler) skillPublishGuardrail(ctx context.Context) publishGuardrailSta
 	}
 	return publishGuardrailState{
 		blocked:   values.Bool(platformconfig.KeySkillPublishBlocked, false),
-		whitelist: values.Ints(platformconfig.KeySkillPublishWhitelistProjectIDs),
+		whitelist: platformconfig.ObjectIDs[objectids.ProjectID](values, platformconfig.KeySkillPublishWhitelistProjectIDs),
 	}
 }
 
@@ -237,9 +231,9 @@ func (h *Handler) skillPublishGuardrail(ctx context.Context) publishGuardrailSta
 // rather than `null`. A client that has to distinguish those two — and this one
 // does, because "blocked with an empty whitelist" means blocked everywhere —
 // has been handed the server's problem.
-func projectIDList(ids []int64) []int64 {
+func projectIDList(ids []objectids.ProjectID) []objectids.ProjectID {
 	if ids == nil {
-		return []int64{}
+		return []objectids.ProjectID{}
 	}
 	return ids
 }

@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -412,7 +411,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	}
 	credentials.clientSecret = secret
 
-	toolkitID, present, err := decodeOptionalPositiveInt32(body.ToolkitID)
+	toolkitID, present, err := decodeOptionalToolkitID(body.ToolkitID)
 	if err != nil {
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_toolkit_id"}
 	}
@@ -435,7 +434,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		ctx, projectID, actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)),
+		ctx, projectID, actorID, toolkitID,
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err
@@ -487,7 +486,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	// A secret the toolkit's own settings supplied may follow those settings:
 	// its saved token settings, or discovery from its saved url.
 	if prebuilt.filled.ClientSecret {
-		if failure := h.releaseCatalogueSecret(ctx, prebuilt.entry, objectids.ProjectIDFromInt64(int64(projectID)), objectids.ToolkitIDFromInt64(int64(toolkitID)), tokenEndpoint); failure != nil {
+		if failure := h.releaseCatalogueSecret(ctx, prebuilt.entry, projectID, toolkitID, tokenEndpoint); failure != nil {
 			return mcpOAuthCredentials{}, failure
 		}
 		return credentials, nil
@@ -501,8 +500,8 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	// written by that same owner: the endpoint fields of the configuration it
 	// came from. Never to the toolkit's own token settings, and never to
 	// discovery from the toolkit's url, both of which the editor writes.
-	if !oauthSecretIsProjectOwned(objectids.ProjectIDFromInt64(int64(projectID)), storedSecret, resolved.Settings, resolved.ProjectOwnedSettings) {
-		if owner := oauthForeignConfigurationLayer(objectids.ProjectIDFromInt64(int64(projectID)), resolved.Settings); owner != nil &&
+	if !oauthSecretIsProjectOwned(projectID, storedSecret, resolved.Settings, resolved.ProjectOwnedSettings) {
+		if owner := oauthForeignConfigurationLayer(projectID, resolved.Settings); owner != nil &&
 			oauthTokenEndpointIsBound(tokenEndpoint, []map[string]any{owner}) {
 			return credentials, nil
 		}
@@ -514,7 +513,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	saved, _ := settings["url"].(string)
 	if effectiveType == "mcp" || mcpregistry.IsPrebuiltToolkitType(effectiveType) {
 		failure := h.bindingFailure(h.mcpDiscoveryBindsTokenEndpoint(ctx, mcpBindingRequest{
-			projectID: objectids.ProjectIDFromInt64(int64(projectID)), toolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), startURL: saved,
+			projectID: projectID, toolkitID: toolkitID, startURL: saved,
 			tokenEndpoint: tokenEndpoint, advertised: body.ResourceMetadataURL,
 			confidential: true,
 		}))
@@ -527,45 +526,37 @@ func (h *Handler) resolveMCPOAuthCredentials(
 }
 
 func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, int32, error) {
-	projectID64, err := strconv.ParseInt(projectIDText, 10, 32)
-	if err != nil || projectID64 <= 0 {
-		return 0, 0, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_project_id"}
+	projectID, ok := objectids.Param[objectids.ProjectID](projectIDText)
+	if !ok {
+		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_project_id"}
 	}
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
+		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
 	actorID, ok := principal.OwningUserID()
 	if !ok || actorID <= 0 || actorID > math.MaxInt32 {
-		return 0, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
+		return objectids.ProjectID{}, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
-	return objectids.ProjectIDFromInt64(projectID64), int32(actorID), nil
+	return projectID, int32(actorID), nil
 }
 
-func decodeOptionalPositiveInt32(raw json.RawMessage) (int32, bool, error) {
+// decodeOptionalToolkitID reads the optional toolkit id of a request body: a
+// JSON string holding the GUID. A number, other text or the nil GUID is an
+// invalid request.
+func decodeOptionalToolkitID(raw json.RawMessage) (objectids.ToolkitID, bool, error) {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return 0, false, nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return 0, false, errMCPProxyInvalidRequest
+		return objectids.ToolkitID{}, false, nil
 	}
 	var text string
-	switch typed := value.(type) {
-	case string:
-		text = typed
-	case json.Number:
-		text = typed.String()
-	default:
-		return 0, false, errMCPProxyInvalidRequest
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return objectids.ToolkitID{}, false, errMCPProxyInvalidRequest
 	}
-	id, err := strconv.ParseInt(text, 10, 32)
-	if err != nil || id <= 0 {
-		return 0, false, errMCPProxyInvalidRequest
+	id, ok := objectids.Param[objectids.ToolkitID](text)
+	if !ok {
+		return objectids.ToolkitID{}, false, errMCPProxyInvalidRequest
 	}
-	return int32(id), true, nil
+	return id, true, nil
 }
 
 func normalizeMCPClientSecret(value string) (string, bool, error) {
@@ -673,7 +664,7 @@ func oauthSecretIsProjectOwned(
 		return false
 	}
 	if layerKey != "" {
-		if owner, expanded := oauthConfigurationProjectID(layer); expanded && owner != int64(projectID) {
+		if owner, expanded := oauthConfigurationProjectID(layer); expanded && owner != projectID {
 			return false
 		}
 	}
@@ -691,7 +682,7 @@ func oauthForeignConfigurationLayer(projectID objectids.ProjectID, settings map[
 		return nil
 	}
 	owner, expanded := oauthConfigurationProjectID(layer)
-	if !expanded || owner == int64(projectID) {
+	if !expanded || owner == projectID {
 		return nil
 	}
 	return layer
@@ -699,24 +690,14 @@ func oauthForeignConfigurationLayer(projectID objectids.ProjectID, settings map[
 
 // oauthConfigurationProjectID reads the owner the configuration expansion
 // stamped on a layer.
-func oauthConfigurationProjectID(layer map[string]any) (int64, bool) {
+func oauthConfigurationProjectID(layer map[string]any) (objectids.ProjectID, bool) {
 	switch value := layer["configuration_project_id"].(type) {
-	case int32:
-		return int64(value), true
-	case int64:
-		return value, true
-	case int:
-		return int64(value), true
-	case float64:
-		if value == float64(int64(value)) {
-			return int64(value), true
-		}
-	case json.Number:
-		if parsed, err := value.Int64(); err == nil {
-			return parsed, true
-		}
+	case objectids.ProjectID:
+		return value, value.Valid()
+	case string:
+		return objectids.Param[objectids.ProjectID](value)
 	}
-	return 0, false
+	return objectids.ProjectID{}, false
 }
 
 func firstOAuthText(layers []map[string]any, keys ...string) string {
@@ -996,7 +977,7 @@ func (k mcpBindingKey) owner() string {
 	if k.catalogueKey != "" {
 		return "c/" + k.catalogueKey
 	}
-	return "p/" + strconv.FormatInt(int64(k.projectID), 10) + "/" + strconv.FormatInt(int64(k.toolkitID), 10)
+	return "p/" + k.projectID.String() + "/" + k.toolkitID.String()
 }
 
 type mcpBindingEntry struct {

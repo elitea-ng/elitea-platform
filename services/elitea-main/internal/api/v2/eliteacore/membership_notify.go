@@ -44,7 +44,7 @@ func (h *Handler) notifyInvited(ctx context.Context, projectID objectids.Project
 	rows := make([]notifications.UserAddedToProject, 0, len(userIDs))
 	for _, userID := range userIDs {
 		rows = append(rows, notifications.UserAddedToProject{
-			ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), RecipientUserID: userID, ActorUserID: actorID,
+			ProjectID: projectID, RecipientUserID: userID, ActorUserID: actorID,
 		})
 	}
 	rows = notifications.ProjectAudience(rows)

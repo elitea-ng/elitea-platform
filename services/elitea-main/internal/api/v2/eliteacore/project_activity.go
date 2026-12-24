@@ -53,7 +53,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -76,9 +75,9 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "project_id is required")
 		return
 	}
-	projectID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || projectID <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be a positive integer")
+	projectID, projectOK := objectids.Param[objectids.ProjectID](raw)
+	if !projectOK {
+		apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be a project GUID")
 		return
 	}
 
@@ -88,7 +87,7 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window := defaultAuditWindow(&dateFrom, &dateTo, time.Now())
-	rows, err := h.listProjectUserActivity(r.Context(), objectids.ProjectIDFromInt64(projectID), dateFrom, dateTo)
+	rows, err := h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
 	if err != nil {
 		// Reported as a failure rather than degraded to an empty list: "nobody
 		// was active in this window" and "the query blew up" render identically
