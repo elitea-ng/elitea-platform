@@ -98,6 +98,25 @@ data:
     {{- $runtimes := list }}
     {{- range $index, $profile := $r.sandboxRuntimes }}
     {{- $entry := omit $profile "codeSlots" }}
+    {{- /* sandboxKubernetes.code.pythonRuntime owns the Python policy revision:
+    with cpython the supervisor is rendered with python-native-v1 and
+    python-native-preparation-v1, so this entry must send the same. An empty or
+    default revision follows the setting; any other value is refused. */}}
+    {{- if and (eq (toString (get $profile "language")) "python") (eq (toString ((($.Values.sandboxKubernetes | default dict).code | default dict).pythonRuntime | default "pyodide")) "cpython") }}
+    {{- $current := toString (get $profile "policy_revision") }}
+    {{- if not (has $current (list "" "python-js-v1" "python-native-v1")) }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].policy_revision is %q, but sandboxKubernetes.code.pythonRuntime=cpython renders the supervisor with python-native-v1. Set the entry to python-native-v1 (or leave it out), or set pythonRuntime to pyodide." $index $current) }}
+    {{- end }}
+    {{- $_ := set $entry "policy_revision" "python-native-v1" }}
+    {{- $prepIn := get $profile "preparation" }}
+    {{- if kindIs "map" $prepIn }}
+    {{- $prepCurrent := toString (get $prepIn "policy_revision") }}
+    {{- if not (has $prepCurrent (list "" "python-preparation-v1" "python-native-preparation-v1")) }}
+    {{- fail (printf "worker.runtime.sandboxRuntimes[%d].preparation.policy_revision is %q, but sandboxKubernetes.code.pythonRuntime=cpython renders the preparation supervisor with python-native-preparation-v1. Set it to python-native-preparation-v1 (or leave it out), or set pythonRuntime to pyodide." $index $prepCurrent) }}
+    {{- end }}
+    {{- $_ := set $entry "preparation" (merge (dict "policy_revision" "python-native-preparation-v1") (omit $prepIn "policy_revision")) }}
+    {{- end }}
+    {{- end }}
     {{- if hasKey $profile "codeSlots" }}
     {{- $slots := $profile.codeSlots }}
     {{- if not (or (kindIs "float64" $slots) (kindIs "int" $slots) (kindIs "int64" $slots)) }}

@@ -149,4 +149,15 @@ func TestPolicyCarriesThePythonMirrors(t *testing.T) {
 	if got := Policy(saved, false); got.GetPyodideRegistry() != "" || got.GetPypiRegistry() != "" {
 		t.Fatalf("allowlist carried a Python mirror: %+v", got)
 	}
+	// Native CPython mirror mode carries pypi_registry without pyodide_registry.
+	pypiOnly := platformconfig.CodePackageSettings{
+		Stored:       true,
+		Mode:         platformconfig.CodePackagesMirror,
+		PypiRegistry: "https://pypi.mirror.example/simple/",
+	}
+	got := Policy(pypiOnly, false)
+	if got.GetMode() != runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR ||
+		got.GetPypiRegistry() != pypiOnly.PypiRegistry || got.GetPyodideRegistry() != "" {
+		t.Fatalf("pypi-only mirror = %+v", got)
+	}
 }
