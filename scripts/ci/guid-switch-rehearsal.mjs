@@ -42,16 +42,15 @@ export const KNOWN_DIFFERENCES = Object.freeze([
 
 /**
  * What `elitea-migrate -all-tenants` (the chart's migrate hook and the compose
- * migrate service) does on a converted database. The command reads the project
- * ids as numbers, so it is expected to FAIL until the story that owns the
- * command fixes it. The runbook tells the operator to leave the hook off for the
- * first start while this says "fails". When the command is fixed this job fails
- * until the value is changed to "passes", and the runbook text is read again.
+ * migrate service) does on a converted database. It reads the project ids as
+ * text and builds the schema name of a number or of a GUID, so it passes. The
+ * runbook lets the hook run at the first start; if this value changes, read the
+ * runbook again.
  */
-export const MIGRATE_ON_CONVERTED = "fails";
+export const MIGRATE_ON_CONVERTED = "passes";
 
-/** Keys of the `-check` JSON that this job knows. Any other key with a value stops the switch. */
-export const KNOWN_CHECK_KEYS = Object.freeze(["ready", "started", "check", "guids", "sealing", "counters", "public_project"]);
+/** Keys of the `-check` JSON that this job knows. Any other key with a value fails the job. */
+export const KNOWN_CHECK_KEYS = Object.freeze(["ready", "started", "check", "guids", "sealing", "counters", "streams", "left", "public_project", "notes", "blocking"]);
 
 /** Tables whose row count changes in a correct switch, and by how much. */
 export const EXPECTED_ROW_CHANGES = Object.freeze({
@@ -97,13 +96,13 @@ export function parseStepLog(stderr, startMs) {
   return steps;
 }
 
-/** The mapping file: kind, project number, old number, GUID. */
+/** The mapping file: kind, project number, old number, GUID, and the old and new digest (hexadecimal, empty for most rows). */
 export function parseMapping(csv) {
   const lines = csv.trimEnd().split("\n");
-  if (lines[0] !== "kind,project_number,old_number,guid") throw new Error(`the mapping file has an unexpected header: ${lines[0]}`);
+  if (lines[0] !== "kind,project_number,old_number,guid,old_digest,new_digest") throw new Error(`the mapping file has an unexpected header: ${lines[0]}`);
   return lines.slice(1).map((line) => {
-    const [kind, project, old, guid] = line.split(",");
-    return { kind, project: Number(project), old: Number(old), guid };
+    const [kind, project, old, guid, oldDigest, newDigest] = line.split(",");
+    return { kind, project: Number(project), old: Number(old), guid, oldDigest, newDigest };
   });
 }
 
@@ -117,6 +116,8 @@ export function mappingProblems(rows, sha256File, fileBytes, counts) {
   if (recorded !== sum) problems.push(`the SHA-256 file says ${recorded}, the file has ${sum}`);
   const seen = new Set();
   for (const row of rows) {
+    const hex64 = /^[0-9a-f]{64}$/;
+    if ((row.oldDigest || row.newDigest) && !(hex64.test(row.oldDigest) && hex64.test(row.newDigest) && row.oldDigest !== row.newDigest)) problems.push(`${row.kind} ${row.project}/${row.old}: the old and the new digest must both be 64 hexadecimal digits and differ`);
     if (!UUID_V4.test(row.guid)) problems.push(`${row.kind} ${row.project}/${row.old}: ${row.guid} is not a version 4 GUID`);
     if (row.kind !== "listing_version") {
       if (seen.has(row.guid)) problems.push(`the GUID ${row.guid} is in the file twice`);
@@ -319,23 +320,16 @@ export async function main(env = process.env) {
   const switchFlags = ["-no-budget-counters", "-public-project", "1"];
 
   step("check before the switch", () => {
-    const r = mustRun(["switch", "-check", ...switchFlags], {}, [0, 3]);
+    // The check ends 0 when only the work of the confirmed run is left, and 3 with
+    // the list "blocking" when an operator must act first. -streams-empty because
+    // the rehearsal has no command stream.
+    const r = mustRun(["switch", "-check", "-streams-empty", ...switchFlags], {}, [0]);
     const result = JSON.parse(r.stdout);
-    // The check also lists the columns that a step of the confirmed run converts
-    // (the frozen definitions, the counters of the rules, the legal holds, the
-    // agent-state database); it reports "not ready" for them, exit 3. What stops the
-    // switch is anything else.
-    const stopping = [
-      ...(result.check.problems ?? []).map((p) => `${p.column}: ${p.problem}`),
-      ...(result.sealing ?? []),
-      ...(result.counters ?? []),
-      ...(result.guids && !(result.guids.missing === 0 && (result.guids.duplicates ?? []).length === 0) ? ["the GUIDs of the objects are not complete"] : []),
-    ];
     const unknownKeys = Object.keys(result).filter((k) => !KNOWN_CHECK_KEYS.includes(k) && result[k] != null && !(Array.isArray(result[k]) && result[k].length === 0));
-    if (unknownKeys.length > 0) stopping.push(`the check reports ${unknownKeys.join(", ")}, which this job does not know`);
-    check("the check finds nothing that stops the switch", stopping.length === 0, stopping.slice(0, 3).join("; "));
+    check("the check ends 0 and says ready", result.ready === true && (result.blocking ?? []).length === 0, (result.blocking ?? []).slice(0, 3).join("; "));
+    check("the check knows every key it reports", unknownKeys.length === 0, `the check reports ${unknownKeys.join(", ")}, which this job does not know`);
     check("the public project fits the data", result.public_project && result.public_project.versions_without_twin === 0, JSON.stringify(result.public_project));
-    report.notes.push(`The check reported ${result.check.deferred?.length ?? 0} deferred columns that the confirmed run converts with its own steps (exit ${r.status}).`);
+    report.notes.push(`The check listed ${result.check.deferred?.length ?? 0} columns that the confirmed run converts with its own steps; they do not stop it (exit ${r.status}).`);
   });
 
   step("the switch", () => {
@@ -444,7 +438,7 @@ export async function main(env = process.env) {
     check("the restored database has the rows and the columns of before", restored.columns === before.columns && JSON.stringify(restored.counts) === JSON.stringify(before.counts), "the counts or the columns differ from the snapshot");
     check("the restored database has numbers again (schema p_1, no switch record)", psql(url("prep"), { sql: `SELECT (to_regnamespace('p_1') IS NOT NULL) AND (to_regnamespace('elitea_switch') IS NULL)` }) === "t", "");
     mustRun(["-guid-status"]);
-    const c = mustRun(["switch", "-check", ...switchFlags], {}, [0, 3]);
+    const c = mustRun(["switch", "-check", "-streams-empty", ...switchFlags], {}, [0]);
     const result = JSON.parse(c.stdout);
     check("the check on the restored database is as before the switch", result.started === false && (result.check.problems ?? []).length === 0, `started ${result.started}`);
   });

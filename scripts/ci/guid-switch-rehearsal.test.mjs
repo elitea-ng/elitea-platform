@@ -38,21 +38,32 @@ test("the step log gives the time since the step before", () => {
 
 test("a mapping file with another header is refused", () => {
   assert.throws(() => parseMapping("a,b\n1,2"), /unexpected header/);
-  assert.deepEqual(parseMapping(`kind,project_number,old_number,guid\nagent,2,1,${G1}\n`), [{ kind: "agent", project: 2, old: 1, guid: G1 }]);
+  assert.deepEqual(parseMapping(`kind,project_number,old_number,guid,old_digest,new_digest\nagent,2,1,${G1},,\n`), [{ kind: "agent", project: 2, old: 1, guid: G1, oldDigest: "", newDigest: "" }]);
+  assert.throws(() => parseMapping(`kind,project_number,old_number,guid\nagent,2,1,${G1}\n`), /unexpected header/);
 });
 
 function mapping(rows) {
-  const bytes = Buffer.from(`kind,project_number,old_number,guid\n${rows.join("\n")}\n`);
+  const bytes = Buffer.from(`kind,project_number,old_number,guid,old_digest,new_digest\n${rows.join("\n")}\n`);
   return { bytes, sum: `${crypto.createHash("sha256").update(bytes).digest("hex")}  map.csv\n`, parsed: parseMapping(bytes.toString()) };
 }
 
+test("a digest in the mapping file needs both columns, as 64 hexadecimal digits, and they differ", () => {
+  const h = (c) => c.repeat(64);
+  const sound = mapping([`agent_version,1,1,${G1},${h("a")},${h("b")}`]);
+  assert.deepEqual(mappingProblems(sound.parsed, sound.sum, sound.bytes, {}), []);
+  for (const row of [`agent_version,1,1,${G1},${h("a")},`, `agent_version,1,1,${G1},${h("a")},${h("a")}`, `agent_version,1,1,${G1},xyz,${h("b")}`]) {
+    const m = mapping([row]);
+    assert.ok(mappingProblems(m.parsed, m.sum, m.bytes, {}).some((p) => /digest/.test(p)), row);
+  }
+});
+
 test("a sound mapping file has no problem", () => {
-  const m = mapping([`project,1,1,${G1}`, `agent,1,1,${G2}`]);
+  const m = mapping([`project,1,1,${G1},,`, `agent,1,1,${G2},,`]);
   assert.deepEqual(mappingProblems(m.parsed, m.sum, m.bytes, { project: 1, agent: 1 }), []);
 });
 
 test("a wrong checksum, a repeated GUID, a bad form and a wrong count are each found", () => {
-  const m = mapping([`project,1,1,${G1}`, `agent,1,1,${G1}`, "agent,1,2,not-a-guid"]);
+  const m = mapping([`project,1,1,${G1},,`, `agent,1,1,${G1}`, "agent,1,2,not-a-guid"]);
   const problems = mappingProblems(m.parsed, "0".repeat(64), m.bytes, { project: 1, agent: 3 });
   assert.ok(problems.some((p) => /SHA-256/.test(p)));
   assert.ok(problems.some((p) => /twice/.test(p)));

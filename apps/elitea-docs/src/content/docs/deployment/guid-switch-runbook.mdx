@@ -178,6 +178,7 @@ It must print `writable`. Set `runAsUser` to the user of `main.podSecurityContex
 ```bash
 run_switch '["switch","-check","-public-project","1"]'
 ```
+Add `"-streams-empty"` and `"-no-budget-counters"` when no stream and no gateway counter is in use (as in step 6).
 </Tab>
 <Tab title="compose">
 ```bash
@@ -190,16 +191,20 @@ sw -check -streams-empty -no-budget-counters -public-project 1
 </Tab>
 </Tabs>
 
-Read the result as JSON on the output. `-check` ends with `3` also when nothing stops the switch, because it lists the columns that other steps of the run convert (the frozen definitions of releases, the rule counters, the legal holds, the agent-state database) as `deferred`. What stops the switch is any of these:
+Read the result as JSON on the output. `-check` ends with `0` when only the work of the confirmed run is left. It lists the columns that steps of the run convert by themselves (the frozen definitions of releases, the rule counters, the legal holds, the agent-state database) as `deferred`; they do not stop it. It ends with `3` when you must act first, and `blocking` in the output is the list of what to do. A line in `blocking` is one of these:
 
-- `check.problems` is not empty (an object that two projects share, a constraint that cannot come back, a column without a rule);
-- `sealing` or `counters` is present;
-- `guids.missing` is not `0`, or `guids.duplicates` is not empty;
-- `public_project.versions_without_twin` is not `0`.
+- `problem:` an object that two projects share, a constraint that cannot come back, a column without a rule;
+- `no step converts`: a column that neither the core nor a step of the run converts (for example the agent-state columns without `AGENTSTATE_DATABASE_URL`);
+- `secrets:` a secret that does not open, a store that has no form after the switch, a digest that cannot be computed again, or a public project that does not fit;
+- `counters:` a budget counter above its ledger row, or a counter store that cannot be read;
+- `streams:` commands that wait in the outbox or a stream, or a stream that cannot be read;
+- the GUIDs of the objects are not complete (run `elitea-migrate -guid-status`).
+
+`notes` lists what is worth knowing and does not stop the run. One note says that the guard trigger of the releases is off. A run lifts it and puts it back; it is off only after a run that was stopped, or if someone lifted it by hand. The run puts it back.
 
 ```bash
-# with jq:
-... | jq -e '(.check.problems // []) == [] and (.sealing // []) == [] and (.counters // []) == [] and .guids.missing == 0 and (.guids.duplicates // []) == [] and .public_project.versions_without_twin == 0'
+# with jq: exit 0 is enough; this prints what to do first
+... | jq -r '.blocking[]?'
 ```
 
 **Stop here and do not run the switch** if any of these shows. Fix the cause. Nothing has changed yet; start the servers again if you cannot fix it in the window.
@@ -276,23 +281,20 @@ Restart PgBouncer and every connection pool first: a prepared statement keeps th
 <Tab title="Helm">
 ```bash
 kubectl -n "$NS" rollout restart deploy -l app.kubernetes.io/name=pgbouncer
-helm -n "$NS" upgrade "$RELEASE" "$CHART" -f values.yaml \
-  --set main.migrations.enabled=false                              # the switch release
+helm -n "$NS" upgrade "$RELEASE" "$CHART" -f values.yaml          # the switch release
 kubectl -n "$NS" rollout status deploy -l app.kubernetes.io/instance="$RELEASE" --timeout=15m
 ```
-The migration hook is off for this first start. See the note below.
+The migration hook runs as always. On a converted database it applies nothing that is applied, and it changes no row.
 </Tab>
 <Tab title="compose">
 ```bash
 $COMPOSE restart pgbouncer
-$COMPOSE up -d --no-deps $($COMPOSE config --services | grep -v -x -e elitea-migrate -e elitea-agentstate-migrate)
+$COMPOSE up -d
 $COMPOSE ps
 ```
-The migrate service is left out for this first start. See the note below.
+The migrate service runs as always. On a converted database it applies nothing that is applied, and it changes no row.
 </Tab>
 </Tabs>
-
-**Leave the migrate hook off for the first start.** The hook (the migrate command with its all-tenants option) reads the project ids as numbers. The rehearsal job runs it on a converted database on every change of the switch code, and today it **fails** there (`MIGRATE_ON_CONVERTED` in `scripts/ci/guid-switch-rehearsal.mjs`). A failed hook stops `helm upgrade`, and a failed dependency stops `compose up`. The converted database is already at the schema of the switch release. When the job in your release says the command passes on a converted database, you may leave the hook on. If the names of your compose services differ, leave out the services that run `elitea-migrate`.
 </Step>
 <Step title="10. Checks before you open">
 With maintenance mode still on, sign in as an administrator and check. **Items 5, 6 and 7 depend on server stories (webhook and MCP addresses, the budget counter copy, the new audit chain) that are not in every build.** Run an item only if the release you install has its story; the release notes say which. Leaving out an item for that reason is not a failure:
@@ -360,7 +362,7 @@ The announcement needs the total, and the time of `convert` against the size of 
 
 ## The mapping file
 
-The file written by `-mapping-file` is a CSV with the columns `kind,project_number,old_number,guid`: the kind of the object, the number of its project (for a listing version, the number of its listing), its old number and its GUID. A `.sha256` file stands beside it, in the form that `sha256sum -c` reads.
+The file written by `-mapping-file` is a CSV with the columns `kind,project_number,old_number,guid,old_digest,new_digest`: the kind of the object, the number of its project (for a listing version, the number of its listing), its old number and its GUID. `old_digest` and `new_digest` are the definition digest of the object before and after the switch, in 64 hexadecimal digits. They are set for each version whose digest the run computed again (a version that a release or an identity binding pins, and a version of a Marketplace listing) and empty for every other row, also for a version whose digest did not match before. A `.sha256` file stands beside it, in the form that `sha256sum -c` reads.
 
 - It is written before the helper tables go. After the run the numbers exist nowhere else.
 - Its SHA-256 is also written into the closing events of the old audit chains.
@@ -404,9 +406,9 @@ The digest of a listing version covers its definition. Where the switch changes 
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Done, or nothing stops the switch. |
+| `0` | Done, or nothing stops the switch (`-check` lists only work that the run does itself). |
 | `1` | The run failed. Run it again after you fix the cause. |
 | `2` | The command was used wrongly (a flag or a variable is missing or not valid). |
-| `3` | The check found something that stops the switch, or a start check refused. `-check` also ends with `3` when only deferred columns are listed. |
+| `3` | The check found something that an operator must do first (`blocking` in its output), or a start check refused. |
 | `4` | The converted database differs from a fresh install. |
 | `5` | The run ended, and the helper tables were kept. |
