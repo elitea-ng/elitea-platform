@@ -13,8 +13,8 @@ import { rerouted, THREAD_FLOOR_STALE_MS, threadFloorQuery, withVersion } from '
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const coder = { id: 77, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
-const reviewer = { id: 88, entity_name: 'application', entity_meta: { id: 6, name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' } };
+const coder = { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
+const reviewer = { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' } };
 const detail = { id: 77, uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix it', meta: { floor: { policy: 'lead', lead_participant_id: 88 } }, participants: [coder, reviewer] };
 
 /** Answers the thread's detail (`body`) and counts the reads, per conversation id. */
@@ -58,25 +58,25 @@ describe('threadFloorQuery (#1928)', () => {
   it('reads a thread once per send window, and again when asked for a fresh read', async () => {
     const reads = serveThread(() => detail);
     const client = new QueryClient();
-    const query = threadFloorQuery('00000042-0000-4000-8001-000000000000', '77');
+    const query = threadFloorQuery('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000');
 
     const first = await client.query(query);
     await client.query(query);
-    expect(reads['77']).toBe(1);
-    expect(first.agents.map((agent) => agent.participantId)).toEqual([77, 88]);
+    expect(reads['00000077-0000-4000-8001-000000000000']).toBe(1);
+    expect(first.agents.map((agent) => agent.participantId)).toEqual(['00000077-0000-4000-8001-000000000000', 88]);
     expect(first.meta).toEqual(detail.meta);
     expect(query.staleTime).toBe(THREAD_FLOOR_STALE_MS);
 
     await client.query({ ...query, staleTime: 0 });
-    expect(reads['77']).toBe(2);
+    expect(reads['00000077-0000-4000-8001-000000000000']).toBe(2);
   });
 
   it('keeps one copy per thread', async () => {
     const reads = serveThread(() => detail);
     const client = new QueryClient();
-    await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '77'));
+    await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000'));
     await client.query(threadFloorQuery('00000042-0000-4000-8001-000000000000', '78'));
-    expect(reads).toEqual({ '77': 1, '78': 1 });
+    expect(reads).toEqual({ '00000077-0000-4000-8001-000000000000': 1, '78': 1 });
   });
 });
 
@@ -110,11 +110,11 @@ describe('rerouted (#1931)', () => {
   it('does not resend a start that falls back to the agent the refused one was on', async () => {
     // The thread now reads one agent: the retry would be the composer's agent again, with no participant named.
     serveThread(() => ({ ...detail, meta: {}, participants: [coder] }));
-    await expect(rerouted(new QueryClient(), refused, '00000042-0000-4000-8001-000000000000', '77', base)).resolves.toBeUndefined();
+    await expect(rerouted(new QueryClient(), refused, '00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000', base)).resolves.toBeUndefined();
   });
 
   it('resends on the agent the thread now routes to', async () => {
     serveThread(() => detail);
-    await expect(rerouted(new QueryClient(), refused, '00000042-0000-4000-8001-000000000000', '77', base)).resolves.toMatchObject({ application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000010-0000-4000-8001-000000000000', participant_id: 88, cloud_agent: true });
+    await expect(rerouted(new QueryClient(), refused, '00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000', base)).resolves.toMatchObject({ application_id: '00000006-0000-4000-8001-000000000000', version_id: '00000010-0000-4000-8001-000000000000', participant_id: 88, cloud_agent: true });
   });
 });

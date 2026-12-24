@@ -30,8 +30,8 @@ const BASE = '/api/v2';
 const CONVERSATION = '00000000-0000-4000-8000-000000001625';
 const RESPONSE = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
-const AGENT_A = { id: 901, entity_name: 'application', entity_meta: { id: 143 } };
-const AGENT_B = { id: 902, entity_name: 'application', entity_meta: { id: 144 } };
+const AGENT_A = { id: 901, entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
+const AGENT_B = { id: 902, entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
 const ACCEPTED = { task_id: 'exec-1625', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1625/events', response_message_id: RESPONSE, execution_generation: GENERATION };
 
 let registry: TestEventSourceRegistry;

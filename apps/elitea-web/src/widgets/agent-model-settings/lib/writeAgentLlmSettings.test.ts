@@ -16,7 +16,7 @@ const REASONER = { name: 'o3-mini', projectId: '00000017-0000-4000-8001-00000000
 describe('writeAgentLlmSettings', () => {
   it('coerces the catalogue project id to a number, whichever way the catalogue spelled it', () => {
     expect(writeAgentLlmSettings(GPT, undefined)?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
-    expect(writeAgentLlmSettings(REASONER, undefined)?.model_project_id).toBe(17);
+    expect(writeAgentLlmSettings(REASONER, undefined)?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
   });
 
   it('writes temperature for a model that does not reason', () => {

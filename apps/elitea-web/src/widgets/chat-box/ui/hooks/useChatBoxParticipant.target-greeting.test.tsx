@@ -18,7 +18,7 @@ import { server } from '@/test/setup';
 import { useChatBoxParticipant, type UseChatBoxParticipantParams } from './useChatBoxParticipant';
 
 const STARTERS = ['Say hello', 'Tell me a fact', 'Give me a tip', 'Summarise yourself'];
-const AGENT = { id: 41, entity_name: 'application', entity_meta: { id: 285, project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const AGENT = { id: 41, entity_name: 'application', entity_meta: { id: '00000285-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
 
 function Probe(props: UseChatBoxParticipantParams): ReactElement {
   const { welcomeMessage, participantStarters } = useChatBoxParticipant(props);

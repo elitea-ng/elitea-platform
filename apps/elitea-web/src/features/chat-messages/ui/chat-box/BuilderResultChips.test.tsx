@@ -10,7 +10,7 @@ const apply = (output: unknown, status = 'complete') => ({ id: 'c1', name: 'buil
 describe('BuilderResultChips', () => {
   it('shows a chip that opens the agent the builder created', () => {
     renderWithQueryAndTheme(<BuilderResultChips toolActions={[apply({ entity_type: 'agent', entity_id: '00000102-0000-4000-8001-000000000000', name: 'Reviewer', op: 'create' })]} />);
-    const chip = screen.getByTestId('builder-result-chip-agent-102');
+    const chip = screen.getByTestId('builder-result-chip-agent-00000102-0000-4000-8001-000000000000');
     expect(chip).toHaveTextContent('Agent created');
     expect(screen.getByTestId('builder-result-link')).toHaveTextContent('Reviewer');
     expect(screen.getByTestId('builder-result-link').getAttribute('href')).toMatch(/\/agents\/all\/102$/);
@@ -21,7 +21,7 @@ describe('BuilderResultChips', () => {
     renderWithQueryAndTheme(
       <BuilderResultChips toolActions={[apply({ output: JSON.stringify({ id: 100, entity_type: 'agent', entity_id: '00000100-0000-4000-8001-000000000000', name: 'Parrot', op: 'create' }) })]} />,
     );
-    expect(screen.getByTestId('builder-result-chip-agent-100')).toHaveTextContent('Parrot');
+    expect(screen.getByTestId('builder-result-chip-agent-00000100-0000-4000-8001-000000000000')).toHaveTextContent('Parrot');
   });
 
   // #3936, #4106: the server's own answer gives the new id as a string; the link fields it adds beside it are what the chip reads.
@@ -44,7 +44,7 @@ describe('BuilderResultChips', () => {
         ]}
       />,
     );
-    expect(screen.getByTestId('builder-result-chip-pipeline-7')).toHaveTextContent('Pipeline updated');
+    expect(screen.getByTestId('builder-result-chip-pipeline-00000007-0000-4000-8001-000000000000')).toHaveTextContent('Pipeline updated');
     expect(screen.getByTestId('builder-result-chip-skill-41')).toHaveTextContent('Skill created');
   });
 
@@ -64,8 +64,8 @@ describe('BuilderResultChips', () => {
         ]}
       />,
     );
-    expect(screen.getAllByTestId('builder-result-chip-agent-102')).toHaveLength(1);
-    expect(screen.getByTestId('builder-result-chip-agent-102')).toHaveTextContent('Agent updated');
+    expect(screen.getAllByTestId('builder-result-chip-agent-00000102-0000-4000-8001-000000000000')).toHaveLength(1);
+    expect(screen.getByTestId('builder-result-chip-agent-00000102-0000-4000-8001-000000000000')).toHaveTextContent('Agent updated');
   });
 
   // #4106, #3936: a plain click opens the editor beside the chat, not the page.

@@ -23,9 +23,9 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const PARTICIPANTS: MessageParticipantWire[] = [
   { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Reader' } },
-  { id: '2', entity_name: 'application', kind: 'agent', entity_meta: { id: 41, name: 'release-bot' }, persona: { display_name: 'Mira' } },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' } },
-  { id: '4', entity_name: 'application', kind: 'agent', entity_meta: { id: 43, name: 'Scribe' } },
+  { id: '2', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' } },
+  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
+  { id: '4', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'Scribe' } },
   { id: '5', entity_name: 'system', kind: 'system', entity_meta: {}, meta: { name: 'turn_taking' } },
 ];
 

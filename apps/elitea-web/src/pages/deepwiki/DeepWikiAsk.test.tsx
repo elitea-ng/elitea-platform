@@ -36,10 +36,10 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 let sent: Record<string, unknown>[] = [];
 
-function serveWiki(conversations: readonly { id: number; name: string; key: string }[] = []): void {
+function serveWiki(conversations: readonly { id: string; name: string; key: string }[] = []): void {
   server.use(
     http.get(TOOLKIT_ROUTE, () =>
-      HttpResponse.json({ id: 42, name: 'Notes wiki', type: 'wikis', settings: { repository: 'acme/notes-service', branch: 'main', llm_model: 'gpt-5' } }),
+      HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', name: 'Notes wiki', type: 'wikis', settings: { repository: 'acme/notes-service', branch: 'main', llm_model: 'gpt-5' } }),
     ),
     http.get(LIST_ROUTE, () => HttpResponse.json({ objects: [{ key: MANIFEST_KEY, size_bytes: 1 }] })),
     http.get(OBJECT_ROUTE, ({ params }) =>
@@ -174,7 +174,7 @@ describe('DeepWikiAsk', () => {
         listings += 1;
         const key = window.localStorage.getItem('el.deepwiki.chat.conversation.7.42') ?? '';
         // Before the question and right after the answer: nothing filed yet.
-        const rows = listings <= 2 ? [] : [{ id: 95, name: 'Fresh', meta: { wiki_chat_key: key } }];
+        const rows = listings <= 2 ? [] : [{ id: '00000095-0000-4000-8001-000000000000', name: 'Fresh', meta: { wiki_chat_key: key } }];
         return HttpResponse.json({ total: rows.length, rows });
       }),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, () =>
@@ -191,7 +191,7 @@ describe('DeepWikiAsk', () => {
     expect(await screen.findByText('Filed later.')).toBeVisible();
     await waitFor(
       () => {
-        expect(props.onConversationChange).toHaveBeenCalledWith('95', { replace: true });
+        expect(props.onConversationChange).toHaveBeenCalledWith('00000095-0000-4000-8001-000000000000', { replace: true });
       },
       { timeout: 4000 },
     );
@@ -200,12 +200,12 @@ describe('DeepWikiAsk', () => {
 
   it('resumes the conversation in the URL, and lists it as the open one', async () => {
     serveWiki([
-      { id: 91, name: 'Router questions', key: 'key-91' },
-      { id: 92, name: 'Storage questions', key: 'key-92' },
+      { id: '00000091-0000-4000-8001-000000000000', name: 'Router questions', key: 'key-91' },
+      { id: '00000092-0000-4000-8001-000000000000', name: 'Storage questions', key: 'key-92' },
     ]);
     wideScreen();
     const props = show({ conversationId: '00000092-0000-4000-8001-000000000000' });
-    expect(await screen.findByText('Answer in 92')).toBeVisible();
+    expect(await screen.findByText('Answer in 00000092-0000-4000-8001-000000000000')).toBeVisible();
     const list = screen.getByTestId('wiki-chat-session-list');
     await waitFor(() => {
       expect(within(list).getByText('Storage questions').closest('[data-conversation-id]')).toHaveAttribute('aria-current', 'page');
@@ -215,18 +215,18 @@ describe('DeepWikiAsk', () => {
   });
 
   it('resumes a linked conversation older than the listing reaches, by id', async () => {
-    serveWiki([{ id: 91, name: 'Recent', key: 'key-91' }]);
+    serveWiki([{ id: '00000091-0000-4000-8001-000000000000', name: 'Recent', key: 'key-91' }]);
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/:projectId/:conversationId`, ({ params, request }) => {
         const id = String(params['conversationId']);
         if (new URL(request.url).searchParams.get('messages_limit') === '0') {
           return id === '00000300-0000-4000-8001-000000000000'
             ? HttpResponse.json({
-                id: 300,
+                id: '00000300-0000-4000-8001-000000000000',
                 name: 'From last year',
                 source: 'deepwiki',
                 meta: { wiki_chat_key: 'key-300' },
-                participants: [{ entity_name: 'toolkit', entity_meta: { id: 42 } }],
+                participants: [{ entity_name: 'toolkit', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }],
               })
             : HttpResponse.json({ error: 'not found' }, { status: 404 });
         }
@@ -239,7 +239,7 @@ describe('DeepWikiAsk', () => {
     );
     wideScreen();
     const props = show({ conversationId: '00000300-0000-4000-8001-000000000000' });
-    expect(await screen.findByText('Answer in 300')).toBeVisible();
+    expect(await screen.findByText('Answer in 00000300-0000-4000-8001-000000000000')).toBeVisible();
     await waitFor(() => {
       expect(screen.getByText('From last year').closest('[data-conversation-id]')).toHaveAttribute('aria-current', 'page');
     });
@@ -247,7 +247,7 @@ describe('DeepWikiAsk', () => {
   });
 
   it('puts the conversation the browser holds in the URL, replacing the entry', async () => {
-    serveWiki([{ id: 91, name: 'Router questions', key: 'key-91' }]);
+    serveWiki([{ id: '00000091-0000-4000-8001-000000000000', name: 'Router questions', key: 'key-91' }]);
     const props = show();
     // A browser that has never been here adopts the latest conversation.
     await waitFor(() => {
@@ -257,8 +257,8 @@ describe('DeepWikiAsk', () => {
 
   it('pushes a session chosen from the list, and a new conversation as no session', async () => {
     serveWiki([
-      { id: 91, name: 'Router questions', key: 'key-91' },
-      { id: 92, name: 'Storage questions', key: 'key-92' },
+      { id: '00000091-0000-4000-8001-000000000000', name: 'Router questions', key: 'key-91' },
+      { id: '00000092-0000-4000-8001-000000000000', name: 'Storage questions', key: 'key-92' },
     ]);
     wideScreen();
     const props = show({ conversationId: '00000091-0000-4000-8001-000000000000' });

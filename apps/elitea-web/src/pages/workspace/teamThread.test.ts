@@ -42,10 +42,10 @@ afterEach(() => {
 
 describe('a team thread is created with its lead', () => {
   it('the composer agent leads only a lead team whose lead it is', () => {
-    expect(leadsTheTeam({ team: crew }, '6')).toBe(true);
-    expect(leadsTheTeam({ team: crew }, '5')).toBe(false);
-    expect(leadsTheTeam({ team: { ...crew, lead: false } }, '6')).toBe(false);
-    expect(leadsTheTeam({}, '6')).toBe(false);
+    expect(leadsTheTeam({ team: crew }, '00000006-0000-4000-8001-000000000000')).toBe(true);
+    expect(leadsTheTeam({ team: crew }, '00000005-0000-4000-8001-000000000000')).toBe(false);
+    expect(leadsTheTeam({ team: { ...crew, lead: false } }, '00000006-0000-4000-8001-000000000000')).toBe(false);
+    expect(leadsTheTeam({}, '00000006-0000-4000-8001-000000000000')).toBe(false);
   });
 
   it('writes the lead in a thread it creates or completes, never on a later send', () => {
@@ -62,17 +62,17 @@ describe('a team thread is created with its lead', () => {
   it('writes the floor keeping every other meta key, as Teams → Start writes it', async () => {
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ id: 77, name: 'fix it', meta: { local_work: { folder_name: 'repo' }, internal_tools: ['planner'] }, participants: [] }),
+        HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix it', meta: { local_work: { folder_name: 'repo' }, internal_tools: ['planner'] }, participants: [] }),
       ),
     );
     const edits: unknown[] = [];
-    const meta = await writeThreadLead('00000042-0000-4000-8001-000000000000', '77', 88, (params) => {
+    const meta = await writeThreadLead('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000', 88, (params) => {
       edits.push(params);
       return Promise.resolve();
     });
     const written = { local_work: { folder_name: 'repo' }, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: 88 } };
     expect(meta).toEqual(written);
-    expect(edits).toEqual([{ projectId: '00000042-0000-4000-8001-000000000000', id: '77', meta: written }]);
+    expect(edits).toEqual([{ projectId: '00000042-0000-4000-8001-000000000000', id: '00000077-0000-4000-8001-000000000000', meta: written }]);
   });
 
   it('adds a member without a type of its own, as Teams → Start adds it', () => {
@@ -91,8 +91,8 @@ describe('a team thread is created with its lead', () => {
 describe('cloudRoute: a cloud work thread routes as the chat does', () => {
   const participants = [
     { id: 7, entity_name: 'user', entity_meta: { id: 3 } },
-    { id: 77, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
-    { id: 88, entity_name: 'application', entity_meta: { id: 6, name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } },
+    { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
+    { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } },
   ];
   const lead = { floor: { policy: 'lead', lead_participant_id: 88 } };
 

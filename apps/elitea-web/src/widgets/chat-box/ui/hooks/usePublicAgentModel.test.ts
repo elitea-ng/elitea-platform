@@ -6,12 +6,12 @@ const PUBLIC = '1';
 
 describe('publicAgentRow (#3580)', () => {
   it('takes the composer picker for an agent of the public project', () => {
-    const agent = { id: 25, entity_name: 'application', entity_meta: { id: 131, project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000141-0000-4000-8001-000000000000' } };
+    const agent = { id: 25, entity_name: 'application', entity_meta: { id: '00000131-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000141-0000-4000-8001-000000000000' } };
     expect(publicAgentRow(agent, PUBLIC)).toBe(agent);
   });
 
   it('leaves an agent of the person\'s own project on its chat-model behaviour', () => {
-    const own = { id: 21, entity_name: 'application', entity_meta: { id: 31, project_id: '00000019-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000041-0000-4000-8001-000000000000' } };
+    const own = { id: 21, entity_name: 'application', entity_meta: { id: '00000031-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000041-0000-4000-8001-000000000000' } };
     expect(publicAgentRow(own, PUBLIC)).toBeUndefined();
   });
 

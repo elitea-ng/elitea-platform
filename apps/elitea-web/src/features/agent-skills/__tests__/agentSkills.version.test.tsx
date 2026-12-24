@@ -64,7 +64,7 @@ describe('attached skill version', () => {
     const trigger = await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000');
     expect(trigger).toHaveTextContent('base');
     await user.click(trigger);
-    await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
+    await user.click(await screen.findByTestId('agent-skill-version-option-00000003-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000'));
 
     await waitFor(() => expect(patches).toHaveLength(2));
     expect(patches[0]).toMatchObject({ has_relation: false, entity_version_id: '00000011-0000-4000-8001-000000000000' });
@@ -92,7 +92,7 @@ describe('attached skill version', () => {
     );
     renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
-    await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
+    await user.click(await screen.findByTestId('agent-skill-version-option-00000003-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000'));
 
     expect(await screen.findByTestId('agent-skill-switch-failed')).toHaveTextContent('could not be changed');
     // detach, the refused attach, then the restore of version 30.
@@ -104,7 +104,7 @@ describe('attached skill version', () => {
     const user = userEvent.setup();
     renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
-    const current = await screen.findByTestId('agent-skill-version-option-3-30');
+    const current = await screen.findByTestId('agent-skill-version-option-00000003-0000-4000-8001-000000000000-00000030-0000-4000-8001-000000000000');
     expect(current).toHaveClass('Mui-selected');
     await user.click(current);
     expect(patches).toEqual([]);
@@ -142,7 +142,7 @@ describe('attached skill version', () => {
     );
     renderWithProviders(<AgentSkillsPanel projectId={'00000002-0000-4000-8001-000000000000'} appVersionId={'00000011-0000-4000-8001-000000000000'} />);
     await user.click(await screen.findByTestId('agent-skill-version-00000003-0000-4000-8001-000000000000'));
-    await user.click(await screen.findByTestId('agent-skill-version-option-3-31'));
+    await user.click(await screen.findByTestId('agent-skill-version-option-00000003-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-skill-switch-failed')).toBeInTheDocument();
 
     await user.click(screen.getByTestId('agent-detach-skill-00000003-0000-4000-8001-000000000000'));

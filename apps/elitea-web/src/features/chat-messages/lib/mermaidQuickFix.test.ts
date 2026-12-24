@@ -21,7 +21,7 @@ describe('getMermaidQuickFixModelInfo', () => {
         default_model_name: 'big',
         default_model_project_id: '00000009-0000-4000-8001-000000000000',
       }),
-    ).toEqual({ modelName: 'small', modelProjectId: 7, tooltip: 'Quick Fix: small (low-tier)', isFallback: false });
+    ).toEqual({ modelName: 'small', modelProjectId: '00000007-0000-4000-8001-000000000000', tooltip: 'Quick Fix: small (low-tier)', isFallback: false });
   });
 
   it('falls back to the plain default, then to the first listed model', () => {

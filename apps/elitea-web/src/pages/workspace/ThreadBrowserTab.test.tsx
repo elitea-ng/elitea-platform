@@ -13,7 +13,7 @@ const SESSION = 'elitea-br-0123456789abcdef01234567';
 
 afterEach(() => {
   setNativeTransport(undefined);
-  useBrowserPanes.getState().update('42', { open: false });
+  useBrowserPanes.getState().update('00000042-0000-4000-8001-000000000000', { open: false });
   vi.restoreAllMocks();
 });
 
@@ -48,7 +48,7 @@ describe("a Local work thread's Browser tab", () => {
       </SidePanelHarness>,
     );
     expect(screen.queryByTestId('side-panel-tab-browser')).toBeNull();
-    useBrowserPanes.getState().update('42', { open: true });
+    useBrowserPanes.getState().update('00000042-0000-4000-8001-000000000000', { open: true });
     rerender(
       <SidePanelHarness>
         <ThreadBrowserTab conversationId={'00000042-0000-4000-8001-000000000000'} cloudSession={undefined} subject="Thread" />

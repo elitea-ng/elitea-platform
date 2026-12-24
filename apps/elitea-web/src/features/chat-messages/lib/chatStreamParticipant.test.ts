@@ -38,15 +38,15 @@ describe('the answer participant', () => {
     const frame = { type: 'agent_state', message_id: MESSAGE_ID, participant_id: 4, state: 'thinking' } as const;
     const early = applyChatStreamFrame([pending], frame, CONTEXT);
     expect(early[0]?.authorApplicationId).toBeUndefined();
-    const participants = [{ id: 4, entity_name: 'application', entity_meta: { id: 41 } }] as unknown as ChatStreamContext['participants'];
+    const participants = [{ id: 4, entity_name: 'application', entity_meta: { id: '00000041-0000-4000-8001-000000000000' } }] as unknown as ChatStreamContext['participants'];
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants });
     expect(late[0]).toEqual({ ...pending, authorParticipantId: 4, authorApplicationId: '00000041-0000-4000-8001-000000000000' });
     expect(applyChatStreamFrame(late, frame, { ...CONTEXT, participants })).toBe(late);
   });
 
   const TEAM = [
-    { id: 4, entity_name: 'application', entity_meta: { id: 41, name: 'Scout' } },
-    { id: 5, entity_name: 'application', entity_meta: { id: 42, name: 'Scribe' }, persona: { display_name: 'The Scribe', role: 'Writer' } },
+    { id: 4, entity_name: 'application', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'Scout' } },
+    { id: 5, entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'Scribe' }, persona: { display_name: 'The Scribe', role: 'Writer' } },
     { id: 6, entity_name: 'dummy', entity_meta: {} },
   ] as unknown as ChatStreamContext['participants'];
 
@@ -57,7 +57,7 @@ describe('the answer participant', () => {
 
   it('adds the role when it reaches the participants after the first frame', () => {
     const frame = { type: 'agent_state', message_id: MESSAGE_ID, participant_id: 5, state: 'thinking' } as const;
-    const bare = [{ id: 5, entity_name: 'application', entity_meta: { id: 42 }, persona: { display_name: 'The Scribe' } }] as unknown as ChatStreamContext['participants'];
+    const bare = [{ id: 5, entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000' }, persona: { display_name: 'The Scribe' } }] as unknown as ChatStreamContext['participants'];
     const early = applyChatStreamFrame([pending], frame, { ...CONTEXT, participants: bare });
     expect(early[0]).not.toHaveProperty('authorRole');
     const late = applyChatStreamFrame(early, frame, { ...CONTEXT, participants: TEAM });

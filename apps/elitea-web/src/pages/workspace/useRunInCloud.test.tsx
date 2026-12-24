@@ -25,7 +25,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 
 function selection(overrides: Partial<AgentSelection> = {}): AgentSelection {
   return {
-    agents: [{ id: '6', name: 'Release pipeline' } as Application],
+    agents: [{ id: '00000006-0000-4000-8001-000000000000', name: 'Release pipeline' } as Application],
     versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', agentType: 'pipeline' }],
     conversations: [],
     agentId: '00000006-0000-4000-8001-000000000000',
@@ -56,7 +56,7 @@ describe('isCloudOnlyPick', () => {
   it('is a pipeline version, or an agent listed as a pipeline', () => {
     expect(isCloudOnlyPick(selection())).toBe(true);
     expect(isCloudOnlyPick(selection({ versions: [{ id: '00000011-0000-4000-8001-000000000000', name: 'base', agentType: 'openai' }] }))).toBe(false);
-    expect(isCloudOnlyPick(selection({ versions: [], pipelineIds: new Set(['6']) }))).toBe(true);
+    expect(isCloudOnlyPick(selection({ versions: [], pipelineIds: new Set(['00000006-0000-4000-8001-000000000000']) }))).toBe(true);
     expect(isCloudOnlyPick(selection({ agentId: '' }))).toBe(false);
   });
 });
@@ -68,13 +68,13 @@ describe('useRunInCloud', () => {
       http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.created.push(await request.json());
-        return HttpResponse.json({ id: 88, uuid: UUID, name: 'ship it' });
+        return HttpResponse.json({ id: '00000088-0000-4000-8001-000000000000', uuid: UUID, name: 'ship it' });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.participants.push(await request.json());
         return HttpResponse.json([
           { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-          { id: 31, entity_name: 'application', entity_meta: { id: 6, project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000011-0000-4000-8001-000000000000' } },
+          { id: 31, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000011-0000-4000-8001-000000000000' } },
         ]);
       }),
       http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
@@ -129,7 +129,7 @@ describe('useRunInCloud', () => {
         { entity_name: 'user', entity_meta: { id: 3 } },
         {
           entity_name: 'application',
-          entity_meta: { id: 6, name: 'Release pipeline', project_id: '00000042-0000-4000-8001-000000000000' },
+          entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Release pipeline', project_id: '00000042-0000-4000-8001-000000000000' },
           entity_settings: { version_id: '00000011-0000-4000-8001-000000000000', agent_type: 'pipeline', variables: [], icon_meta: {} },
         },
       ],

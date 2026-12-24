@@ -36,7 +36,7 @@ const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { u
 const PIPELINE = {
   id: '902',
   entity_name: 'application',
-  entity_meta: { id: 144, project_id: '00000002-0000-4000-8001-000000000000', name: 'QA5-pj4-hitl' },
+  entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'QA5-pj4-hitl' },
   entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
 };
 

@@ -25,7 +25,7 @@ const BASE = '/api/v2';
 
 const PARTICIPANTS_BASE = [
   { id: 1, entity_name: 'user', entity_meta: { id: 9 }, meta: { user_name: 'Reader' } },
-  { id: 2, entity_name: 'application', entity_meta: { id: 75, name: 'agent' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } },
+  { id: 2, entity_name: 'application', entity_meta: { id: '00000075-0000-4000-8001-000000000000', name: 'agent' }, entity_settings: { version_id: '00000001-0000-4000-8001-000000000000' } },
 ];
 const PARTICIPANTS_V2 = [PARTICIPANTS_BASE[0], { ...PARTICIPANTS_BASE[1], entity_settings: { version_id: '00000002-0000-4000-8001-000000000000' } }];
 

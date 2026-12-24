@@ -17,7 +17,7 @@ const AGENT_PARTICIPANT: Participant = {
   entityMeta: { id: '42', name: 'My Agent', projectId: 'proj-1' },
   entitySettings: {
     versionId: 'v1',
-    variables: [{ name: 'x', value: '1' }, { name: 'bad' }, 'not-an-object' as unknown as { name?: string }],
+    variables: [{ name: 'x', value: '00000001-0000-4000-8001-000000000000' }, { name: 'bad' }, 'not-an-object' as unknown as { name?: string }],
     llmSettings: { model_name: 'gpt' },
   },
   meta: { id: 'meta-42', name: 'My Agent Meta' },
@@ -31,7 +31,7 @@ describe('toAgentParticipantSnapshot', () => {
       entity_meta: { id: '42', project_id: 'proj-1' },
       entity_settings: {
         version_id: 'v1',
-        variables: [{ name: 'x', value: '1' }, { name: 'bad' }, {}],
+        variables: [{ name: 'x', value: '00000001-0000-4000-8001-000000000000' }, { name: 'bad' }, {}],
         llm_settings: { model_name: 'gpt' },
       },
       meta: { id: 'meta-42', name: 'My Agent Meta' },
@@ -39,8 +39,8 @@ describe('toAgentParticipantSnapshot', () => {
   });
 
   it('omits entity_meta/entity_settings/meta entirely when the Participant has none', () => {
-    const snapshot = toAgentParticipantSnapshot({ id: '1', entityName: 'application' });
-    expect(snapshot).toEqual({ id: '1' });
+    const snapshot = toAgentParticipantSnapshot({ id: '00000001-0000-4000-8001-000000000000', entityName: 'application' });
+    expect(snapshot).toEqual({ id: '00000001-0000-4000-8001-000000000000' });
   });
 });
 
@@ -52,11 +52,11 @@ describe('readAgentParticipantSnapshot', () => {
 
   it('returns undefined for undefined/id-less info', () => {
     expect(readAgentParticipantSnapshot(undefined)).toBeUndefined();
-    expect(readAgentParticipantSnapshot({ entity_meta: { id: '1' } })).toBeUndefined();
+    expect(readAgentParticipantSnapshot({ entity_meta: { id: '00000001-0000-4000-8001-000000000000' } })).toBeUndefined();
   });
 
   it('ignores wrongly-typed fields defensively', () => {
-    expect(readAgentParticipantSnapshot({ id: '1', entity_meta: 'not-an-object', entity_settings: 42, meta: 'nope' })).toEqual({ id: '1' });
+    expect(readAgentParticipantSnapshot({ id: '00000001-0000-4000-8001-000000000000', entity_meta: 'not-an-object', entity_settings: 42, meta: 'nope' })).toEqual({ id: '00000001-0000-4000-8001-000000000000' });
   });
 });
 

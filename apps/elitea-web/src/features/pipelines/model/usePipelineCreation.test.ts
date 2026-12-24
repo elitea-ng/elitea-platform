@@ -39,7 +39,7 @@ describe('usePipelineCreation', () => {
       version_details: { id: 7 },
       participantType: 'pipeline',
       entity_name: 'application',
-      entity_meta: { id: 42 },
+      entity_meta: { id: '00000042-0000-4000-8001-000000000000' },
       meta: { name: 'My Pipeline' },
       entity_settings: { agent_type: 'pipeline', version_id: '00000007-0000-4000-8001-000000000000' },
     };

@@ -30,7 +30,7 @@ describe('toAgentLlmSettings', () => {
 
   it('coerces a stringified model_project_id to a number', () => {
     const settings = toAgentLlmSettings({ model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000' });
-    expect(settings?.model_project_id).toBe(17);
+    expect(settings?.model_project_id).toBe('00000017-0000-4000-8001-000000000000');
     expect(typeof settings?.model_project_id).toBe('number');
   });
 
@@ -182,7 +182,7 @@ describe('toAgentLlmSettings', () => {
 
 describe('toLlmSettingsBody', () => {
   it('sends model_project_id as a JSON number', () => {
-    expect(toLlmSettingsBody(PICKED).model_project_id).toBe(17);
+    expect(toLlmSettingsBody(PICKED).model_project_id).toBe('00000017-0000-4000-8001-000000000000');
     expect(JSON.parse(JSON.stringify(toLlmSettingsBody(PICKED)))).toEqual({
       model_name: 'qwen3.5',
       model_project_id: '00000017-0000-4000-8001-000000000000',

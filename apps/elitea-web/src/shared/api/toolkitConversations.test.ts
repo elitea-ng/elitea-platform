@@ -45,7 +45,7 @@ describe('listToolkitConversations', () => {
     expect(Object.fromEntries(query ?? [])).toMatchObject({
       source: 'inventory',
       entity_name: 'toolkit',
-      entity_meta_id: '42',
+      entity_meta_id: '00000042-0000-4000-8001-000000000000',
       hidden: 'only',
       mine: 'true',
     });
@@ -70,7 +70,7 @@ describe('loadStoredGroups', () => {
         });
       }),
     );
-    const groups = await loadStoredGroups('00000007-0000-4000-8001-000000000000', '5');
+    const groups = await loadStoredGroups('00000007-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
     expect(query?.get('sort_order')).toBe('desc');
     expect(query?.get('messages_limit')).toBe('200');
     expect(groups).toEqual([
@@ -89,7 +89,7 @@ describe('deleteToolkitConversation', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    await deleteToolkitConversation('00000007-0000-4000-8001-000000000000', '5');
+    await deleteToolkitConversation('00000007-0000-4000-8001-000000000000', '00000005-0000-4000-8001-000000000000');
     expect(deleted).toBe(true);
   });
 });
@@ -102,14 +102,14 @@ describe('findToolkitConversation', () => {
       name: 'Old',
       source: 'deepwiki',
       meta: { wiki_chat_key: 'k-300' },
-      participants: [{ entity_name: 'toolkit', entity_meta: { id: 42 } }],
+      participants: [{ entity_name: 'toolkit', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }],
       ...overrides,
     });
 
   it("reads one of this toolkit's conversations by id", async () => {
     server.use(http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () => detail({})));
-    await expect(findToolkitConversation(SCOPE, '300')).resolves.toEqual({
-      id: '300',
+    await expect(findToolkitConversation(SCOPE, '00000300-0000-4000-8001-000000000000')).resolves.toEqual({
+      id: '00000300-0000-4000-8001-000000000000',
       name: 'Old',
       updatedAt: undefined,
       chatKey: 'k-300',
@@ -121,7 +121,7 @@ describe('findToolkitConversation', () => {
     await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000300-0000-4000-8001-000000000000`, () =>
-        detail({ participants: [{ entity_name: 'toolkit', entity_meta: { id: 43 } }] }),
+        detail({ participants: [{ entity_name: 'toolkit', entity_meta: { id: '00000043-0000-4000-8001-000000000000' } }] }),
       ),
     );
     await expect(findToolkitConversation(SCOPE, '300')).resolves.toBeUndefined();

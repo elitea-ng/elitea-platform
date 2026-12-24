@@ -5,9 +5,9 @@ import type { AgentTeam, Application } from '@/shared/api/generated/model';
 import { teamChoice } from './workTeams';
 
 const agents = [
-  { id: '5', name: 'Coder' },
-  { id: '6', name: 'Reviewer' },
-  { id: '7', name: 'Release' },
+  { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' },
+  { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'Release' },
 ] as unknown as Application[];
 
 function team(extra: Partial<AgentTeam>): AgentTeam {
@@ -32,10 +32,10 @@ function team(extra: Partial<AgentTeam>): AgentTeam {
 describe('teamChoice (#3053)', () => {
   it('runs a lead team with the lead as the composer agent and the others as its companions, on the pinned versions', () => {
     expect(teamChoice(team({}), '00000042-0000-4000-8001-000000000000', agents, new Set())).toEqual({
-      id: 3,
+      id: '00000003-0000-4000-8001-000000000000',
       name: 'Review crew',
       team: {
-        id: 3,
+        id: '00000003-0000-4000-8001-000000000000',
         name: 'Review crew',
         lead: true,
         primary: { applicationId: '00000006-0000-4000-8001-000000000000', versionId: '00000010-0000-4000-8001-000000000000', name: 'Reviewer' },
@@ -65,13 +65,13 @@ describe('teamChoice (#3053)', () => {
 
   it('does not run a team with an agent of another project, or one of this project the picker does not list', () => {
     const publicMember = team({ members: [{ application_id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', name: 'Coder' }, { application_id: '00000900-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000901-0000-4000-8001-000000000000', name: 'Helper' }] });
-    expect(teamChoice(publicMember, '00000042-0000-4000-8001-000000000000', agents, new Set())).toEqual({ id: 3, name: 'Review crew', unavailable: 'other_project' });
+    expect(teamChoice(publicMember, '00000042-0000-4000-8001-000000000000', agents, new Set())).toEqual({ id: '00000003-0000-4000-8001-000000000000', name: 'Review crew', unavailable: 'other_project' });
     const gone = team({ members: [{ application_id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', version_id: '00000009-0000-4000-8001-000000000000', name: 'Coder' }, { application_id: '00000099-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', version_id: '00000001-0000-4000-8001-000000000000', name: 'Gone' }] });
     expect(teamChoice(gone, '00000042-0000-4000-8001-000000000000', agents, new Set())).toMatchObject({ unavailable: 'not_listed' });
   });
 
   it('does not run a team with a pipeline (a pipeline never runs on this computer), or with no members', () => {
-    expect(teamChoice(team({}), '00000042-0000-4000-8001-000000000000', agents, new Set(['6']))).toMatchObject({ unavailable: 'pipeline' });
+    expect(teamChoice(team({}), '00000042-0000-4000-8001-000000000000', agents, new Set(['00000006-0000-4000-8001-000000000000']))).toMatchObject({ unavailable: 'pipeline' });
     expect(teamChoice(team({ members: [], lead_position: null }), '00000042-0000-4000-8001-000000000000', agents, new Set())).toMatchObject({ unavailable: 'no_members' });
   });
 });

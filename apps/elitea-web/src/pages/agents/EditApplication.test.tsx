@@ -841,7 +841,7 @@ describe('EditApplication', () => {
     await waitFor(() => expect(screen.getAllByText('Qwen 3.5')).toHaveLength(2));
   });
 
-  it('sends a newly picked model in the version PUT body, with a NUMERIC model_project_id', async () => {
+  it('sends a newly picked model in the version PUT body, with the model project as a GUID', async () => {
     server.use(getGetApplicationMockHandler(detail()));
     const bodies: Record<string, unknown>[] = [];
     captureVersionSave(bodies);
@@ -861,7 +861,7 @@ describe('EditApplication', () => {
     const settings = bodies[0]?.['llm_settings'] as Record<string, unknown> | undefined;
     expect(settings?.['model_name']).toBe('qwen3.5');
     expect(settings?.['model_project_id']).toBe('00000009-0000-4000-8001-000000000000');
-    expect(typeof settings?.['model_project_id']).toBe('number');
+    expect(typeof settings?.['model_project_id']).toBe('string');
   });
 
   it('leaves llm_settings off the PUT body for a version that names no model and was not re-pointed', async () => {
@@ -1085,7 +1085,7 @@ describe('talking to the agent', () => {
     expect(captured.body).toHaveLength(2);
     expect(captured.body[0]).toMatchObject({
       entity_name: 'user',
-      entity_meta: { id: 6 },
+      entity_meta: { id: '00000006-0000-4000-8001-000000000000' },
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',

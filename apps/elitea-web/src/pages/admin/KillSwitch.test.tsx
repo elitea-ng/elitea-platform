@@ -157,7 +157,7 @@ describe('suspensionBody', () => {
     });
     expect(suspensionBody({ ...base, scope: 'project', projectId: '-1' })).toBeUndefined();
     // An old number is not an id: nothing is sent.
-    expect(suspensionBody({ ...base, scope: 'project', projectId: '00000007-0000-4000-8001-000000000000' })).toBeUndefined();
+    expect(suspensionBody({ ...base, scope: 'project', projectId: '7' })).toBeUndefined();
     expect(suspensionBody({ ...base, scope: 'project', projectId: '00000007-0000-4000-8001-000000000000' })).toMatchObject({
       project_id: '00000007-0000-4000-8001-000000000000',
     });

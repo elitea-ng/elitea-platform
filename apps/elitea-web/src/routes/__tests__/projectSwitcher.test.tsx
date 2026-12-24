@@ -144,7 +144,7 @@ describe('findProjectById — ProjectSwitcher.jsx:29-31 parity', () => {
   ];
 
   it('finds a project whose id matches the parsed projectId', () => {
-    expect(findProjectById(list, '29')).toEqual({ id: 29, name: 'Demo' });
+    expect(findProjectById(list, '00000029-0000-4000-8001-000000000000')).toEqual({ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' });
   });
 
   it('returns undefined for an id not in the list', () => {
@@ -412,7 +412,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     overrideLocation('/29/chat', '', '');
     vi.stubEnv('DEV', true);
     renderView('29');
-    await waitFor(() => expect(list.count()).toBe(1));
+    await waitFor(() => expect(list.count()).toBe('00000001-0000-4000-8001-000000000000'));
   });
 
   it('sets the project in the store and hard-replaces when the project resolves', async () => {
@@ -422,7 +422,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
 
     renderView('29');
 
-    await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/chat?x=1']));
+    await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/chat?x=00000001-0000-4000-8001-000000000000']));
     expect(getProjectStore().getState().selectedProject).toEqual({ id: 29, name: 'Demo' });
   });
 
@@ -447,7 +447,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     const queryClient = renderView('29');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
-    await waitFor(() => expect(replaceCalls.length).toBe(1));
+    await waitFor(() => expect(replaceCalls.length).toBe('00000001-0000-4000-8001-000000000000'));
     expect(clearSpy).toHaveBeenCalledOnce();
     // The cache genuinely held the project-list query before the clear —
     // proves this is clearing real data, not an always-empty cache.
@@ -462,7 +462,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     const queryClient = renderView('29');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
-    await waitFor(() => expect(replaceCalls.length).toBe(1));
+    await waitFor(() => expect(replaceCalls.length).toBe('00000001-0000-4000-8001-000000000000'));
     expect(clearSpy).not.toHaveBeenCalled();
   });
 

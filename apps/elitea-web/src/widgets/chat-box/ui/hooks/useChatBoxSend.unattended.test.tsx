@@ -105,25 +105,25 @@ describe('useChatBoxSend pipeline unattended guard', () => {
     const UNTYPED_PIPELINE = {
       id: 46,
       entity_name: 'application',
-      entity_meta: { id: 246, project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000246-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
       entity_settings: { version_id: '00000346-0000-4000-8001-000000000000' },
     };
     const UNTYPED_CONFIRMED_AGENT = {
       id: 47,
       entity_name: 'application',
-      entity_meta: { id: 247, project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
       entity_settings: { version_id: '00000347-0000-4000-8001-000000000000' },
     };
     const UNTYPED_MISSING_AGENT_TYPE = {
       id: 48,
       entity_name: 'application',
-      entity_meta: { id: 248, project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000248-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
       entity_settings: { version_id: '00000348-0000-4000-8001-000000000000' },
     };
     const UNTYPED_FAILED_LOOKUP = {
       id: 49,
       entity_name: 'application',
-      entity_meta: { id: 249, project_id: '00000007-0000-4000-8001-000000000000' },
+      entity_meta: { id: '00000249-0000-4000-8001-000000000000', project_id: '00000007-0000-4000-8001-000000000000' },
       entity_settings: { version_id: '00000349-0000-4000-8001-000000000000' },
     };
 

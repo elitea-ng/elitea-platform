@@ -68,7 +68,7 @@ describe('runWikiQueryTool', () => {
     const seen: Seen = { polls: 0 };
     serve([{ status: 'Completed', result: 'plain' }], seen);
     await runWikiQueryTool({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', llmModel: '', embeddingModel: undefined }, 'search_wiki', { query: 'x' });
-    expect(seen.body).toEqual({ configuration: { parameters: { wikis_toolkit: 42 } }, parameters: { query: 'x' } });
+    expect(seen.body).toEqual({ configuration: { parameters: { wikis_toolkit: '00000042-0000-4000-8001-000000000000' } }, parameters: { query: 'x' } });
   });
 
   it('throws the provider message of a failed run', async () => {

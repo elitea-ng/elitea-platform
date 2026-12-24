@@ -129,7 +129,7 @@ describe('API-159 setProjectDefaultModel', () => {
       }),
     );
     const result = await setProjectDefaultModel({ projectId: '00000007-0000-4000-8001-000000000000', name: 'gpt-4', target_project_id: '00000009-0000-4000-8001-000000000000' });
-    expect(body).toEqual({ name: 'gpt-4', target_project_id: 9, section: 'llm' });
+    expect(body).toEqual({ name: 'gpt-4', target_project_id: '00000009-0000-4000-8001-000000000000', section: 'llm' });
     expect(result.items[0]?.id).toBe('7_gpt-4');
   });
 });

@@ -262,7 +262,7 @@ describe('DesktopFrame context menus', () => {
     fireEvent.contextMenu(thread);
     await waitFor(() => expect(appIpc.calls.contextMenus).toHaveLength(1));
     expect((appIpc.calls.contextMenus[0] ?? []).map((item) => ('label' in item ? item.label : '-'))).toEqual(['Open', 'Open in chat', 'Copy Link', 'Rename…', '-', 'Archive', '-', 'Delete…']);
-    await waitFor(() => expect(router.state.location.pathname).toBe('/42/chat/77'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000077-0000-4000-8001-000000000000'));
   });
 
   it('keeps the rename field open and says so when the server refuses the rename', async () => {
@@ -287,7 +287,7 @@ describe('DesktopFrame context menus', () => {
     server.use(
       http.put('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', async ({ request, params }) => {
         renamed.push({ ...params, body: await request.json() });
-        return HttpResponse.json({ id: 77, name: 'Fix the CI build' });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'Fix the CI build' });
       }),
     );
     const appIpc: FakeAppIpc = createFakeAppIpc(MACOS_PLATFORM);

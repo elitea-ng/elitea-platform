@@ -25,8 +25,8 @@ import { isPeopleOnlyPayload, resolvedTarget } from './useChatBoxSend.floor';
 const BASE = '/api/v2';
 const CONVERSATION = '00000000-0000-4000-8000-000000001970';
 const QUESTION = '00000000-0000-4000-8000-0000000019a0';
-const AGENT = { id: 901, entity_name: 'application', entity_meta: { id: 143 } };
-const OTHER_AGENT = { id: 902, entity_name: 'application', entity_meta: { id: 144 } };
+const AGENT = { id: 901, entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
+const OTHER_AGENT = { id: 902, entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
 const POSTED = { message_id: QUESTION, created: true, turn_started: false };
 const ACCEPTED = { task_id: 'exec-1970', execution_id: 'exec-1970', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1970/events', response_message_id: '00000000-0000-4000-8000-0000000019b0' };
 

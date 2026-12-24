@@ -122,7 +122,7 @@ function params(overrides: Partial<UseCredentialRowsParams> = {}): UseCredential
 describe('useCredentialRows', () => {
   it('lists the project rows, its shared rows and the viewer\'s personal rows', async () => {
     servePages({
-      '1': {
+      '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [{ id: 1, type: 'github', elitea_title: 'Project token', project_id: '00000001-0000-4000-8001-000000000000' }],
         shared: {
@@ -130,13 +130,13 @@ describe('useCredentialRows', () => {
           total: 1,
         },
       },
-      '42': {
+      '00000042-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [{ id: 3, type: 'github', elitea_title: 'My token', project_id: '00000042-0000-4000-8001-000000000000' }],
       },
     });
 
-    const state = renderCredentialRows(params(), '42');
+    const state = renderCredentialRows(params(), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
     expect(state.current?.rows.map((row) => row.eliteaTitle)).toEqual([
@@ -148,36 +148,36 @@ describe('useCredentialRows', () => {
     // settings persist beside the title.
     expect(state.current?.rows.map((row) => row.isPrivate)).toEqual([false, false, true]);
     // The row carries the project it BELONGS to, not the selected one.
-    expect(state.current?.rows.map((row) => row.ownerProjectId)).toEqual(['1', '9', '42']);
+    expect(state.current?.rows.map((row) => row.ownerProjectId)).toEqual(['00000001-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000']);
   });
 
   it('skips the personal query for a public-only picker', async () => {
-    servePages({ '1': EMPTY, '42': EMPTY });
-    const state = renderCredentialRows(params({ onlyPublic: true }), '42');
+    servePages({ '00000001-0000-4000-8001-000000000000': EMPTY, '00000042-0000-4000-8001-000000000000': EMPTY });
+    const state = renderCredentialRows(params({ onlyPublic: true }), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
-    expect(requestedProjects).toEqual(['1']);
+    expect(requestedProjects).toEqual(['00000001-0000-4000-8001-000000000000']);
   });
 
   it('skips the personal query when the personal project IS the selected one', async () => {
     // Otherwise every row would be listed twice, once as shared and once as
     // private — the duplicate the baseline's own branch exists to avoid.
-    servePages({ '42': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'Mine' }] } });
-    const state = renderCredentialRows(params({ projectId: '00000042-0000-4000-8001-000000000000' }), '42');
+    servePages({ '00000042-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'Mine' }] } });
+    const state = renderCredentialRows(params({ projectId: '00000042-0000-4000-8001-000000000000' }), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
-    expect(requestedProjects).toEqual(['42']);
+    expect(requestedProjects).toEqual(['00000042-0000-4000-8001-000000000000']);
     expect(state.current?.rows).toHaveLength(1);
   });
 
   it('skips the personal query for a viewer with no personal project', async () => {
-    servePages({ '1': EMPTY });
+    servePages({ '00000001-0000-4000-8001-000000000000': EMPTY });
     const state = renderCredentialRows(params(), undefined);
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
-    expect(requestedProjects).toEqual(['1']);
+    expect(requestedProjects).toEqual(['00000001-0000-4000-8001-000000000000']);
   });
 
   it('keeps only the accepted configuration types, and accepts every type when none is named', async () => {
     servePages({
-      '1': {
+      '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
           { id: 1, type: 'github', elitea_title: 'gh' },
@@ -195,7 +195,7 @@ describe('useCredentialRows', () => {
 
   it('drops a row with no usable title rather than offering one that clears the field', async () => {
     servePages({
-      '1': {
+      '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
           { id: 1, type: 'github' },
@@ -213,7 +213,7 @@ describe('useCredentialRows', () => {
 
   it('prefers the row\'s own label for the displayed option', async () => {
     servePages({
-      '1': {
+      '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
           { id: 1, type: 'github', elitea_title: 'title', label: 'Displayed' },
@@ -238,7 +238,7 @@ describe('useCredentialRows', () => {
    */
   it("points a row's open-in-new-tab action at its Elitea configuration page, never at the provider", async () => {
     servePages({
-      '1': {
+      '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
           { id: 1, type: 'github', elitea_title: 'has-base-url', project_id: '00000001-0000-4000-8001-000000000000', data: { base_url: 'https://github.example/api' } },
@@ -253,24 +253,24 @@ describe('useCredentialRows', () => {
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
     const hrefs = state.current?.rows.map((row) => row.credentialUrl);
-    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/1', '/credentials/all/2', '/credentials/all/3']);
+    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/00000001-0000-4000-8001-000000000000', '/credentials/all/2', '/credentials/all/3']);
     expect(hrefs?.join(' ')).not.toContain('github.example');
     // Another project's row cannot be opened from this project's editor.
     expect(hrefs?.[3]).toBeUndefined();
   });
 
   it('issue 3389: the open-in-new-tab address carries the router base path of a deployed build', async () => {
-    servePages({ '1': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'mine', project_id: '00000001-0000-4000-8001-000000000000', data: {} }] } });
+    servePages({ '00000001-0000-4000-8001-000000000000': { ...EMPTY, items: [{ id: 1, type: 'github', elitea_title: 'mine', project_id: '00000001-0000-4000-8001-000000000000', data: {} }] } });
 
     const state = renderCredentialRows(params({ onlyPublic: true }), undefined, '/app');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
-    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/1');
+    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/00000001-0000-4000-8001-000000000000');
   });
 
   it('reports no data at all, and issues no request, without a project', async () => {
     servePages({});
-    const state = renderCredentialRows(params({ projectId: undefined }), '42');
+    const state = renderCredentialRows(params({ projectId: undefined }), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(state.current).toBeDefined());
     expect(state.current?.hasFetchedData).toBe(false);
     expect(state.current?.rows).toEqual([]);
@@ -278,18 +278,18 @@ describe('useCredentialRows', () => {
   });
 
   it('refreshes both halves, and only the project half when the personal one is skipped', async () => {
-    servePages({ '1': EMPTY, '42': EMPTY });
-    const both = renderCredentialRows(params(), '42');
+    servePages({ '00000001-0000-4000-8001-000000000000': EMPTY, '00000042-0000-4000-8001-000000000000': EMPTY });
+    const both = renderCredentialRows(params(), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(both.current?.hasFetchedData).toBe(true));
     requestedProjects = [];
     both.current?.refresh();
-    await waitFor(() => expect(requestedProjects).toEqual(expect.arrayContaining(['1', '42'])));
+    await waitFor(() => expect(requestedProjects).toEqual(expect.arrayContaining(['00000001-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000'])));
 
-    const projectOnly = renderCredentialRows(params({ onlyPublic: true }), '42');
+    const projectOnly = renderCredentialRows(params({ onlyPublic: true }), '00000042-0000-4000-8001-000000000000');
     await waitFor(() => expect(projectOnly.current?.hasFetchedData).toBe(true));
     requestedProjects = [];
     projectOnly.current?.refresh();
-    await waitFor(() => expect(requestedProjects).toContain('1'));
-    expect(requestedProjects).not.toContain('42');
+    await waitFor(() => expect(requestedProjects).toContain('00000001-0000-4000-8001-000000000000'));
+    expect(requestedProjects).not.toContain('00000042-0000-4000-8001-000000000000');
   });
 });

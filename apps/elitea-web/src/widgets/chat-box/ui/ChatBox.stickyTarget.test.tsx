@@ -40,8 +40,8 @@ const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a0';
 const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 
 const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
-const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: 143, project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
-const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: 144, project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
+const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 /** A asked first, then B: the history last addressed B. */
 function group(id: number, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {

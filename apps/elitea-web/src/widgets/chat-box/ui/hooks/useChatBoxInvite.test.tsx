@@ -227,7 +227,7 @@ describe('useChatBoxInvite', () => {
     const participants = [
       { id: 10, entity_name: 'user', entity_meta: { id: 'me' } },
       { id: 11, entity_name: 'user', entity_meta: { id: 'u-1' }, meta: { user_name: 'Ida' } },
-      { id: 12, entity_name: 'application', entity_meta: { id: 5 } },
+      { id: 12, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
     ];
     const { result } = renderInvite({ conversationId: '00000055-0000-4000-8001-000000000000', participants });
     await waitFor(() => expect(result.current.menu).toBeDefined());

@@ -22,7 +22,7 @@ describe('toPlusMenuItem', () => {
       data: { id: 'pipe-7', description: 'Summarises the day', type: 'pipeline', version_details: { id: 'v3' } },
     };
 
-    expect(toPlusMenuItem(item, '42', { pipeline: true })).toEqual({
+    expect(toPlusMenuItem(item, '00000042-0000-4000-8001-000000000000', { pipeline: true })).toEqual({
       id: 'pipe-7',
       name: 'Nightly digest',
       description: 'Summarises the day',
@@ -48,7 +48,7 @@ describe('toPlusMenuItem', () => {
       data: { id: '7', project_id: '00000009-0000-4000-8001-000000000000', meta: { source: 'catalog' } },
     };
 
-    expect(toPlusMenuItem(item, '42', { mcp: true })).toMatchObject({
+    expect(toPlusMenuItem(item, '00000042-0000-4000-8001-000000000000', { mcp: true })).toMatchObject({
       id: '7',
       project_id: '00000009-0000-4000-8001-000000000000',
       meta: { source: 'catalog', mcp: true },

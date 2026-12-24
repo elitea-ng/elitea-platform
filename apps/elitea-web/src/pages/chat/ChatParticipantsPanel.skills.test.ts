@@ -17,7 +17,7 @@ describe('the Skills section of the conversation panel', () => {
         { entity_name: 'user', entity_meta: { id: 9, name: 'Alex' } },
         { entity_name: 'user', entity_meta: { id: '4', name: 'Dana' } },
         // An agent is not a person: its id must not answer a user id.
-        { entity_name: 'application', entity_meta: { id: 5, name: 'Release bot' } },
+        { entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Release bot' } },
         { entity_name: 'user', entity_meta: { id: 6 } },
       ],
     });

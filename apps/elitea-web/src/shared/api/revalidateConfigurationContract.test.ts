@@ -30,7 +30,7 @@ describe('RevalidateConfiguration200', () => {
   it('accepts the integer project_id the server sends', () => {
     const parsed = RevalidateConfiguration200.parse({ ...row, project_id: '00000002-0000-4000-8001-000000000000' });
 
-    expect(parsed.project_id).toBe(2);
+    expect(parsed.project_id).toBe('00000002-0000-4000-8001-000000000000');
   });
 
   it('refuses the string the spec used to declare', () => {

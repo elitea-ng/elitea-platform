@@ -36,7 +36,7 @@ describe('useOpenBuilderEntity', () => {
     expect(onShowPipelineEditor).not.toHaveBeenCalled();
     const opened = onShowAgentEditor.mock.calls[0]?.[0] as Participant;
     expect(opened.entityName).toBe('application');
-    expect(opened.entityMeta).toMatchObject({ id: '102', projectId: '00000007-0000-4000-8001-000000000000', name: 'Reviewer' });
+    expect(opened.entityMeta).toMatchObject({ id: '00000102-0000-4000-8001-000000000000', projectId: '00000007-0000-4000-8001-000000000000', name: 'Reviewer' });
     expect(opened.entitySettings?.versionId).toBe('55');
   });
 

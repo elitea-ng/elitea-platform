@@ -187,7 +187,7 @@ describe('ToolMenu Swarm Mode agents (issue 3425)', () => {
     fireEvent.click(disabled);
     expect(calls.relations).toBe(0);
     // The other agent stays selectable.
-    expect(screen.queryByTestId('tool-menu-row-disabled-7')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tool-menu-row-disabled-00000007-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(screen.getByText('Other Bot').closest('li')).not.toHaveAttribute('aria-disabled', 'true');
   });
 });

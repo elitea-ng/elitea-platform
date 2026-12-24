@@ -57,20 +57,20 @@ beforeEach(() => {
   globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '42', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
     http.get(`${BASE}/elitea_core/version/prompt_lib/:project/:app/:version`, ({ params }) => HttpResponse.json({ id: Number(params['version']), name: 'base', llm_settings: { model_name: 'gpt-4o' } })),
     http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: '00000042-0000-4000-8001-000000000000' }], total: 1 })),
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
     http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
     http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
-      HttpResponse.json({ rows: [{ id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
     ),
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
-      HttpResponse.json({ id: '5', name: 'Coder', description: '', icon: '', owner_id: '1', created_at: '2026-01-01T00:00:00Z', versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }] }),
+      HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', description: '', icon: '', owner_id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z', versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }] }),
     ),
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-    http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, name: 'fix the build' })),
+    http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
     http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
   );
   forgetKept();

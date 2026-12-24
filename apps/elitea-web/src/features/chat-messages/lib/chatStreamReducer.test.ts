@@ -1531,7 +1531,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
 
   it('resolves a NUMERIC frame id against STRING participant ids', () => {
     const stringRoster = [
-      { id: '1', entity_meta: { id: 6 }, meta: NUMERIC_ID_AUTHOR },
+      { id: '1', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
       { id: '2', meta: { user_name: 'Support Agent' } },
     ];
     const history = applyChatStreamFrame(
@@ -1550,7 +1550,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
     // The roster spelling the Go payloads actually produce, which
     // `MessageParticipantWire.id: string` does not describe — hence the cast.
     const numericRoster = [
-      { id: 1, entity_meta: { id: 6 }, meta: NUMERIC_ID_AUTHOR },
+      { id: 1, entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
       { id: 2, meta: { user_name: 'Support Agent' } },
     ] as unknown as NonNullable<ChatStreamContext['participants']>;
     const history = applyChatStreamFrame(

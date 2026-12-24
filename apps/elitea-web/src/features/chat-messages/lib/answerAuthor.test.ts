@@ -11,11 +11,11 @@ const participants: MessageParticipantWire[] = [
     id: '2',
     entity_name: 'application',
     kind: 'agent',
-    entity_meta: { id: 41, name: 'release-bot' },
+    entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' },
     entity_settings: { icon_meta: { url: '/api/v2/artifacts/mira.png', name: 'mira.png' } },
     persona: { display_name: 'Mira', role: 'Release manager' },
   },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' } },
+  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
 ];
 
 function group(fields: Partial<MessageGroupWire>): MessageGroupWire {

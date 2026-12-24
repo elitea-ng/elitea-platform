@@ -34,7 +34,7 @@ const user = { id: '00000006-0000-4000-8001-000000000000', name: 'Code test user
 const participant = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'pipeline' } };
 const conversation = { id: '00000501-0000-4000-8001-000000000000', uuid: start['stream_id'] as string, name: 'Code pipeline', source: 'conversation', is_private: true,
-  participants: [{ id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } }, participant] };
+  participants: [{ id: '900', entity_name: 'user', entity_meta: { id: 6 } }, participant] };
 let registry: TestEventSourceRegistry;
 let admissions: number;
 let artifactReads: number;
@@ -52,7 +52,7 @@ beforeEach(() => {
   resetPipelineTestConversationsForTests();
   server.use(
     http.post('*/elitea_core/conversations/prompt_lib/00000002-0000-4000-8001-000000000000', () => HttpResponse.json({ ...conversation, source: 'editor_test',
-      meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '6', project_id: '00000002-0000-4000-8001-000000000000', application_id: '00000143-0000-4000-8001-000000000000', application_version_id: '00000164-0000-4000-8001-000000000000' } } })),
+      meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '00000006-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', application_id: '00000143-0000-4000-8001-000000000000', application_version_id: '00000164-0000-4000-8001-000000000000' } } })),
     http.get('*/elitea_core/conversation/prompt_lib/00000002-0000-4000-8001-000000000000/:id', () => HttpResponse.json(conversation)),
     http.post('*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/:uuid', async ({ request, params }) => {
       expect(params['uuid']).toBe(start['stream_id']);

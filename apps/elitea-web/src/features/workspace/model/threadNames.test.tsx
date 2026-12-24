@@ -63,7 +63,7 @@ describe('thread names', () => {
 
   it('takes a name the conversation got elsewhere when the thread opens', async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
-    server.use(http.get('*/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000', () => HttpResponse.json({ id: 77, name: 'Renamed on the web' })));
+    server.use(http.get('*/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000', () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'Renamed on the web' })));
     renderHook(() => useServerThreadName(REF), { wrapper });
     await waitFor(() => expect(title()).toMatchObject({ title: 'Renamed on the web', named: true }));
   });
@@ -71,7 +71,7 @@ describe('thread names', () => {
   it('does not put a cached older name back after the thread was named', async () => {
     recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'fix the build', updatedAt: 1 });
     server.use(
-      http.get('*/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000', () => HttpResponse.json({ id: 77, name: 'fix the build' })),
+      http.get('*/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000', () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
       http.post('*/elitea_core/conversation_name/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000', () => HttpResponse.json({ name: 'Fix the CI build', renamed: true })),
     );
     const open = renderHook(() => useServerThreadName(REF), { wrapper });

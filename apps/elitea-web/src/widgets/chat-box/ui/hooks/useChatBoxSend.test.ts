@@ -255,7 +255,7 @@ describe('buildStartBody', () => {
     const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000', 8, '00000009-0000-4000-8001-000000000000', 'x', 0, -3] };
     const body = buildStartBody({ ...commonBody, payload, isApplicationTurn: true, participantId: 42 });
     expect(startPayload(body)['skills']).toEqual([
-      { source: 'project', id: 9 },
+      { source: 'project', id: '00000009-0000-4000-8001-000000000000' },
       { source: 'project', id: 8 },
     ]);
   });
@@ -265,7 +265,7 @@ describe('buildStartBody', () => {
     expect(Object.hasOwn(startPayload(none), 'skills')).toBe(false);
     const payload = { ...commonBody.payload, projectSkillIds: ['00000009-0000-4000-8001-000000000000'] };
     const adhoc = buildStartBody({ ...commonBody, payload, isApplicationTurn: false, participantId: undefined });
-    expect(startPayload(adhoc)['skills']).toEqual([{ source: 'project', id: 9 }]);
+    expect(startPayload(adhoc)['skills']).toEqual([{ source: 'project', id: '00000009-0000-4000-8001-000000000000' }]);
   });
 
   it('refuses to build an application body with no addressable participant', () => {

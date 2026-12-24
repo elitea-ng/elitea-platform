@@ -14,8 +14,8 @@ import { leadParticipantOf, resolvedTarget, targetForAddressed } from './useChat
 import { resolveStartContract } from './useChatBoxSend.helpers';
 import { targetParticipant } from './useResolvedTarget';
 
-const coordinator = { id: '41', entity_name: 'application', entity_meta: { id: 7, name: 'Dev Coordinator' } };
-const reviewer = { id: '42', entity_name: 'application', entity_meta: { id: 8, name: 'Reviewer' } };
+const coordinator = { id: '41', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' } };
+const reviewer = { id: '42', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Reviewer' } };
 const model = { id: '43', entity_name: 'dummy', entity_meta: {} };
 const person = { id: '44', entity_name: 'user', entity_meta: { id: 1 } };
 const participants = [coordinator, reviewer, person, model];

@@ -47,7 +47,7 @@ describe('synthesizeSpeech', () => {
     expect(url).toBe(`${ORIGIN}${SPEECH_PATH}`);
     expect(init.method).toBe('POST');
     const headers = new Headers(init.headers);
-    expect(headers.get('x-project-id')).toBe('12');
+    expect(headers.get('x-project-id')).toBe('00000012-0000-4000-8001-000000000000');
     expect(headers.get('content-type')).toBe('application/json');
     expect(JSON.parse(init.body as string)).toEqual({ model: 'tts-1', input: 'Hello.', voice: 'alloy', speed: 1.2 });
     expect(new Uint8Array(result)).toEqual(audio);

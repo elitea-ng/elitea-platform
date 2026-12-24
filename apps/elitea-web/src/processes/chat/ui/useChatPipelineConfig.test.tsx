@@ -186,7 +186,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
 
     await waitFor(() => {
       const { values } = panelProps(result.current.renderConfigurationPanels());
-      expect(values.version_details['id']).toBe(10);
+      expect(values.version_details['id']).toBe('00000010-0000-4000-8001-000000000000');
     });
     const { values, tagValue } = panelProps(result.current.renderConfigurationPanels());
     expect(values.name).toBe('');
@@ -224,7 +224,7 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
 
     await waitFor(() => {
       const { values } = panelProps(result.current.renderConfigurationPanels());
-      expect(values.version_details['id']).toBe(10);
+      expect(values.version_details['id']).toBe('00000010-0000-4000-8001-000000000000');
     });
     const { values } = panelProps(result.current.renderConfigurationPanels());
     expect(values.version_details).toEqual({
@@ -494,7 +494,7 @@ describe('useChatPipelineConfig — onSaveVersion', () => {
       () => useChatPipelineConfig({ participant: { entity_meta: { id: '1', project_id: '00000007-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000' } }, enabled: true }),
       { wrapper },
     );
-    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.version_details['id']).toBe(10));
+    await waitFor(() => expect(panelProps(result.current.renderConfigurationPanels()).values.version_details['id']).toBe('00000010-0000-4000-8001-000000000000'));
 
     await act(async () => {
       result.current.onSaveVersion?.(() => {});

@@ -285,7 +285,7 @@ describe('CreateApplication', () => {
     expect(await screen.findByText('GPT-4o')).toBeVisible();
   });
 
-  it('sends the picked model as llm_settings, with a NUMERIC model_project_id', { timeout: testTimeout(20_000) }, async () => {
+  it('sends the picked model as llm_settings, with the model project as a GUID', { timeout: testTimeout(20_000) }, async () => {
     const user = userEvent.setup({ delay: null });
     const raw: string[] = [];
     server.use(
@@ -303,11 +303,8 @@ describe('CreateApplication', () => {
     await waitFor(() => expect(raw).toHaveLength(1));
     const body = JSON.parse(raw[0] ?? '{}') as { versions?: Record<string, unknown>[] };
     expect(body.versions?.[0]?.['llm_settings']).toMatchObject({ model_name: 'qwen3.5', model_project_id: '00000001-0000-4000-8001-000000000000' });
-    // Asserted on the raw text, not the parsed object: `JSON.parse` turns
-    // `"00000001-0000-4000-8001-000000000000"` and `1` into values that both `toMatchObject` loosely, and the
-    // Rust worker parses this field with `positive_u32`, which hard-fails on
-    // a string.
-    expect(raw[0]).toContain('"model_project_id":1');
+    // Asserted on the raw text: the worker reads this field as GUID text, so a number would be refused.
+    expect(raw[0]).toContain('"model_project_id":"00000001-0000-4000-8001-000000000000"');
   });
 
   it('omits llm_settings entirely when the author never touches the picker', { timeout: testTimeout(20_000) }, async () => {

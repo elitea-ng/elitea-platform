@@ -104,8 +104,8 @@ describe('EditSkill', () => {
   });
 
   it('binds an icon to the route version when it names one, else to the skill default', () => {
-    expect(skillIconVersionId(detail, '9')).toBe('9');
-    // A named (non-numeric) version cannot address a skill_versions row, so the
+    expect(skillIconVersionId(detail, '00000009-0000-4000-8001-000000000000')).toBe('00000009-0000-4000-8001-000000000000');
+    // A named (not a GUID) version cannot address a skill_versions row, so the
     // default version id is used instead of sending the name to the server.
     expect(skillIconVersionId(detail, 'base')).toBe('v1');
     expect(skillIconVersionId(detail, undefined)).toBe('v1');
@@ -247,7 +247,7 @@ describe('EditSkill', () => {
         return HttpResponse.json(detail);
       }),
     );
-    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/12');
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/00000012-0000-4000-8001-000000000000');
     await user.click(await screen.findByRole('button', { name: 'New version' }));
     const input = screen.getByLabelText('Version name');
     await user.clear(input);

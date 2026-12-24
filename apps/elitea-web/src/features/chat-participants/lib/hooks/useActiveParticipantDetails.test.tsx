@@ -18,8 +18,8 @@ import { server } from '@/test/setup';
 
 import { useActiveParticipantDetails } from './useActiveParticipantDetails';
 
-const AGENT_A = { entity_name: 'application', entity_meta: { id: 143, project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
-const AGENT_B = { entity_name: 'application', entity_meta: { id: 144, project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
+const AGENT_A = { entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
+const AGENT_B = { entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 function application(id: number, versionId: string) {
   return { id, name: `Agent ${String(id)}`, versions: [{ id: versionId, name: 'base' }], version_details: { id: versionId, meta: {} } };
@@ -77,7 +77,7 @@ it('keeps the latest target\'s details when the earlier read answers last', asyn
 // version (164), so the chat showed ITS starters and welcome message (#2032).
 function BoundProbe(): ReactElement {
   const { activeParticipantDetails } = useActiveParticipantDetails({
-    activeParticipant: { entity_name: 'application', entity_meta: { id: 143, project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } },
+    activeParticipant: { entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } },
   });
   const details = activeParticipantDetails['version_details'] as { welcome_message?: string } | undefined;
   return <output data-testid="bound">{details?.welcome_message ?? ''}</output>;

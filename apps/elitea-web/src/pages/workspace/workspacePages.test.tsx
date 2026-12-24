@@ -116,7 +116,7 @@ beforeEach(() => {
     http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () =>
       HttpResponse.json([
         { id: PUBLIC_PROJECT_ID, name: 'Public', suspended: false },
-        { id: '42', name: 'Marketing', suspended: false },
+        { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false },
       ]),
     ),
     // What the composer's model chip reads: the agent version's own model, and the project's chat models.
@@ -233,7 +233,7 @@ describe('WorkspacesPage', () => {
     appIpc.chooseFromContextMenu('project:42');
     fireEvent.contextMenu(row);
 
-    await waitFor(async () => expect((await ipc.list())[0]?.project_id).toBe(42));
+    await waitFor(async () => expect((await ipc.list())[0]?.project_id).toBe('00000042-0000-4000-8001-000000000000'));
     await waitFor(() => expect(within(screen.getByTestId('workspace-row')).getByText('Marketing')).toBeInTheDocument());
   });
 
@@ -285,24 +285,24 @@ describe('WorkspaceSessionPage', () => {
       // The project's own skills (the "/" menu's "Project skills"): none unless a test serves some.
       http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 100, total_pages: 0 })),
       http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ rows: [{ id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
+        HttpResponse.json({ rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
       ),
       http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          id: '5',
+          id: '00000005-0000-4000-8001-000000000000',
           name: 'Coder',
           description: '',
           icon: '',
-          owner_id: '1',
+          owner_id: '00000001-0000-4000-8001-000000000000',
           created_at: '2026-01-01T00:00:00Z',
-          versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }],
+          versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }],
         }),
       ),
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
       http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         createdConversations.push(await request.json());
-        return HttpResponse.json({ id: 77, name: 'fix the build' });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
     );
@@ -373,7 +373,7 @@ describe('WorkspaceSessionPage', () => {
     ipc.emit({ ...at(4), kind: 'approval_request', payload: { request_id: 'r1', tool: 'run_command', title: 'Run cargo build', detail: 'Build it', command: ['cargo', 'build'], reason: 'unlisted', can_remember: true } });
     const dialog = await screen.findByRole('dialog', { name: 'Run cargo build' });
     // The inspector's Approvals chip counts it.
-    expect(screen.getByTestId('inspector-chip-attention-approvals')).toHaveTextContent('1');
+    expect(screen.getByTestId('inspector-chip-attention-approvals')).toHaveTextContent('00000001-0000-4000-8001-000000000000');
     expect(screen.getByRole('tab', { name: 'Approvals, 1 waiting', hidden: true })).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Allow once' }));
     expect(ipc.calls.approvals).toEqual([{ requestId: 'r1', decision: 'allow_once' }]);
@@ -423,7 +423,7 @@ describe('WorkspaceSessionPage', () => {
     serveProject();
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
     const stopped = (id: string, resumable: boolean) => recorded(id, { state: 'interrupted', resumable, events: recorded(id).events.slice(0, 2) });
-    ipc.setHistory('w1', '77', [stopped('t1', false), stopped('t2', true)]);
+    ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [stopped('t1', false), stopped('t2', true)]);
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1?conversation=77');
 
@@ -453,7 +453,7 @@ describe('WorkspaceSessionPage', () => {
   it('reopens a thread with every turn recorded on this computer, and every turn\'s changes in the panel', async () => {
     serveProject();
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-    ipc.setHistory('w1', '77', [recorded('t1'), recorded('t2', { live: true, state: 'interrupted', events: recorded('t2').events.slice(0, 2) })]);
+    ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t1'), recorded('t2', { live: true, state: 'interrupted', events: recorded('t2').events.slice(0, 2) })]);
     ipc.setChanges('t2', { files: [{ path: 't2-live.txt', status: 'modified', added: 2, removed: 1, diff: '' }] });
     const user = userEvent.setup();
     mount(ipc, '/workspaces/w1?conversation=77');
@@ -490,7 +490,7 @@ describe('WorkspaceSessionPage', () => {
   it('takes over a turn still running from an earlier visit', async () => {
     serveProject();
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-    ipc.setHistory('w1', '77', [recorded('t9', { state: 'running', live: true, finished_at: null, events: recorded('t9').events.slice(0, 2) })]);
+    ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t9', { state: 'running', live: true, finished_at: null, events: recorded('t9').events.slice(0, 2) })]);
     mount(ipc, '/workspaces/w1?conversation=77');
 
     expect(await screen.findByText('Answer of t9')).toBeInTheDocument();
@@ -584,7 +584,7 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       serveFork();
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
 
@@ -614,7 +614,7 @@ describe('WorkspaceSessionPage', () => {
       expect(screen.queryByText('Prompt of t2')).toBeNull();
       expect(screen.getByTestId('thread-title')).toHaveTextContent('Fix the build (fork)');
       // The source thread is untouched.
-      expect(await ipc.threadHistory('w1', '77')).toHaveLength(2);
+      expect(await ipc.threadHistory('w1', '00000077-0000-4000-8001-000000000000')).toHaveLength(2);
 
       // A fork of the fork, at the copied turn, names the copy's answer: a message of the new conversation.
       appIpc.chooseFromContextMenu('fork');
@@ -626,11 +626,11 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       serveFork();
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1'), answered('t2', 'q2', 'a2')]);
       // The folder as t1 left it is t2's checkpoint.
       ipc.setRestorePoint('t1', 't2');
       ipc.setPreview('t2', { restored: ['src/app.ts'], deleted: ['notes.md'] });
-      recordThread('w1', { id: '77', title: 'Fix the build', updatedAt: 1 });
+      recordThread('w1', { id: '00000077-0000-4000-8001-000000000000', title: 'Fix the build', updatedAt: 1 });
       const appIpc = createFakeAppIpc();
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
@@ -644,10 +644,10 @@ describe('WorkspaceSessionPage', () => {
       expect(await screen.findByTestId('fork-notice')).toHaveTextContent('the earlier attempt is listed under it');
       // The rewound thread takes the source's place; the source is its earlier attempt.
       expect(readThreads('w1').map((thread) => [thread.id, thread.earlierAttemptOf])).toEqual([
-        ['88', undefined],
-        ['77', '88'],
+        ['00000088-0000-4000-8001-000000000000', undefined],
+        ['00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000'],
       ]);
-      expect(await ipc.threadHistory('w1', '77')).toHaveLength(2);
+      expect(await ipc.threadHistory('w1', '00000077-0000-4000-8001-000000000000')).toHaveLength(2);
 
       // Nothing is restored until the person confirms the dry run.
       await user.click(await screen.findByRole('button', { name: 'Restore files' }));
@@ -664,7 +664,7 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       serveFork();
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
 
@@ -686,7 +686,7 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       serveFork();
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       ipc.failNext('forkThreadHistory', 'storage', 'disk full');
       const user = userEvent.setup();
       mount(ipc, '/workspaces/w1?conversation=77');
@@ -712,7 +712,7 @@ describe('WorkspaceSessionPage', () => {
       serveProject();
       serveFork(409);
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [answered('t1', 'q1', 'a1')]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [answered('t1', 'q1', 'a1')]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
 
@@ -740,7 +740,7 @@ describe('WorkspaceSessionPage', () => {
     it('offers no fork point on a turn whose answer is not known', async () => {
       serveProject();
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
-      ipc.setHistory('w1', '77', [recorded('t1', { state: 'interrupted', events: recorded('t1').events.slice(0, 2) })]);
+      ipc.setHistory('w1', '00000077-0000-4000-8001-000000000000', [recorded('t1', { state: 'interrupted', events: recorded('t1').events.slice(0, 2) })]);
       const appIpc = createFakeAppIpc();
       mount(ipc, '/workspaces/w1?conversation=77', undefined, appIpc);
 
@@ -792,7 +792,7 @@ describe('WorkspaceSessionPage', () => {
         http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async () => {
           created += 1;
           await answered;
-          return HttpResponse.json({ id: 77, name: 'fix the build' });
+          return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
         }),
       );
       return { release: () => release(), created: () => created };
@@ -867,10 +867,10 @@ describe('WorkspaceSessionPage', () => {
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
           HttpResponse.json([
             { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-            { id: 31, entity_name: 'application', entity_meta: { id: 5, project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
+            { id: 31, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
           ]),
         ),
-        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, uuid: UUID, name: 'release', participants: [] })),
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'release', participants: [] })),
         http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
           executions.push({ body: await request.json() });
           return HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/e1/events' });
@@ -906,7 +906,7 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           const pipelines = new URL(request.url).searchParams.get('agents_type') === 'pipeline';
-          const row = { id: '5', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false };
+          const row = { id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false };
           return HttpResponse.json(pipelines ? { rows: [row], total: 1 } : { rows: [], total: 0 });
         }),
       );
@@ -929,7 +929,7 @@ describe('WorkspaceSessionPage', () => {
     server.use(
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
         created += 1;
-        return HttpResponse.json({ id: 77, name: 'fix the build' });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
       }),
     );
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
@@ -945,7 +945,7 @@ describe('WorkspaceSessionPage', () => {
     // The message stayed on screen, "Not sent": its Retry sends it again with the same client id.
     await user.click(await screen.findByTestId('pending-first-message-retry'));
     await waitFor(() => expect(ipc.calls.started).toHaveLength(2));
-    expect(ipc.calls.started.map((r) => r.conversation_id)).toEqual(['77', '77']);
+    expect(ipc.calls.started.map((r) => r.conversation_id)).toEqual(['00000077-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000']);
     expect(ipc.calls.started[1]?.submit_id).toBe(ipc.calls.started[0]?.submit_id);
     expect(created).toBe(1);
   });
@@ -957,7 +957,7 @@ describe('WorkspaceSessionPage', () => {
     server.use(
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
         created += 1;
-        return HttpResponse.json({ id: 77, name: 'fix the build' });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => {
         adds += 1;
@@ -977,7 +977,7 @@ describe('WorkspaceSessionPage', () => {
 
     await user.click(retry);
     await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
-    expect(ipc.calls.started[0]?.conversation_id).toBe('77');
+    expect(ipc.calls.started[0]?.conversation_id).toBe('00000077-0000-4000-8001-000000000000');
     expect(created).toBe(1);
     expect(adds).toBe(2);
   });
@@ -1045,7 +1045,7 @@ describe('WorkspaceSessionPage', () => {
   describe('useSendPrompt', () => {
     function selection(picks: string[]): AgentSelection {
       return {
-        agents: [{ id: '5', name: 'Coder' } as Application],
+        agents: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder' } as Application],
         versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', agentType: 'openai' }],
         conversations: [{ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' }],
         agentId: '00000005-0000-4000-8001-000000000000',
@@ -1101,7 +1101,7 @@ describe('WorkspaceSessionPage', () => {
     });
 
     it('selects the conversation the turn runs in once the host started it', async () => {
-      expect(await send(true)).toEqual({ sent: true, picks: ['77'] });
+      expect(await send(true)).toEqual({ sent: true, picks: ['00000077-0000-4000-8001-000000000000'] });
     });
 
     it('sends once when Send is pressed twice while the conversation is being created', async () => {
@@ -1110,7 +1110,7 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => {
           created += 1;
-          return HttpResponse.json({ id: 77, name: 'fix the build' });
+          return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
         }),
       );
       const starts: string[] = [];
@@ -1135,22 +1135,22 @@ describe('WorkspaceSessionPage', () => {
       });
       expect(outcomes).toEqual([true, false]);
       expect(created).toBe(1);
-      expect(starts).toEqual(['77']);
+      expect(starts).toEqual(['00000077-0000-4000-8001-000000000000']);
     });
   });
 
   it('starts a new conversation when the agent or the version changes', async () => {
     serveProject();
     const { result } = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
-    act(() => result.current.selectAgent('5'));
-    await waitFor(() => expect(result.current.versionId).toBe('9'));
+    act(() => result.current.selectAgent('00000005-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(result.current.versionId).toBe('00000009-0000-4000-8001-000000000000'));
 
-    act(() => result.current.selectConversation('77'));
-    act(() => result.current.selectVersion('9'));
+    act(() => result.current.selectConversation('00000077-0000-4000-8001-000000000000'));
+    act(() => result.current.selectVersion('00000009-0000-4000-8001-000000000000'));
     expect(result.current.conversationId).toBe('');
 
-    act(() => result.current.selectConversation('77'));
-    act(() => result.current.selectAgent('5'));
+    act(() => result.current.selectConversation('00000077-0000-4000-8001-000000000000'));
+    act(() => result.current.selectAgent('00000005-0000-4000-8001-000000000000'));
     expect(result.current.conversationId).toBe('');
   });
 
@@ -1159,7 +1159,7 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({
-            rows: rows.map((row) => ({ ...row, tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '1', is_forked: false, meta: null, has_interrupt: false })),
+            rows: rows.map((row) => ({ ...row, tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false })),
             total: rows.length,
           }),
         ),
@@ -1169,7 +1169,7 @@ describe('WorkspaceSessionPage', () => {
             name: rows.find((row) => row.id === params['id'])?.name ?? '',
             description: '',
             icon: '',
-            owner_id: '1',
+            owner_id: '00000001-0000-4000-8001-000000000000',
             created_at: '2026-01-01T00:00:00Z',
             versions: [
               { id: `${String(params['id'])}1`, name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' },
@@ -1201,14 +1201,14 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.post(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
           created.push(await request.json());
-          rows.push({ id: '5', name: 'Local coding agent' });
+          rows.push({ id: '00000005-0000-4000-8001-000000000000', name: 'Local coding agent' });
           return HttpResponse.json({ id: 5, name: 'Local coding agent' }, { status: 201 });
         }),
         http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000051-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 }),
         ),
         http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
-        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 77, name: 'fix the build' })),
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
       );
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
@@ -1265,7 +1265,7 @@ describe('WorkspaceSessionPage', () => {
 
       await user.click(within(empty).getByRole('button', { name: 'Use another project' }));
       await user.click(await screen.findByRole('menuitem', { name: 'Public' }));
-      await waitFor(async () => expect((await ipc.list())[0]?.project_id).toBe(1));
+      await waitFor(async () => expect((await ipc.list())[0]?.project_id).toBe('00000001-0000-4000-8001-000000000000'));
     });
 
     it('creates the agent in the bound project, without creating anything itself', async () => {
@@ -1278,31 +1278,31 @@ describe('WorkspaceSessionPage', () => {
       await screen.findByTestId('thread-title');
       await user.click(within(empty).getByRole('button', { name: 'Create an agent' }));
       expect(await screen.findByText('agent editor')).toBeInTheDocument();
-      expect(useSelectedProjectStore.getState().project).toEqual({ id: '42', name: 'Marketing' });
+      expect(useSelectedProjectStore.getState().project).toEqual({ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing' });
       expect(ipc.calls.started).toEqual([]);
     });
 
     it('preselects the first agent, then the agent and version last used in this workspace', async () => {
       serveAgents([
-        { id: '5', name: 'Coder' },
+        { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' },
         { id: '6', name: 'Reviewer' },
       ]);
       const first = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
-      await waitFor(() => expect(first.result.current.versionId).toBe('51'));
-      expect(first.result.current.agentId).toBe('5');
+      await waitFor(() => expect(first.result.current.versionId).toBe('00000051-0000-4000-8001-000000000000'));
+      expect(first.result.current.agentId).toBe('00000005-0000-4000-8001-000000000000');
       act(() => first.result.current.selectAgent('6'));
       await waitFor(() => expect(first.result.current.versionId).toBe('61'));
-      act(() => first.result.current.selectVersion('62'));
+      act(() => first.result.current.selectVersion('00000062-0000-4000-8001-000000000000'));
       await waitFor(() => expect(window.localStorage.getItem('el.desktop.workspace.w1.agent')).toContain('"versionId":"00000062-0000-4000-8001-000000000000"'));
       first.unmount();
 
       const again = renderHook(() => useAgentSelection('w1', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
-      await waitFor(() => expect(again.result.current.versionId).toBe('62'));
+      await waitFor(() => expect(again.result.current.versionId).toBe('00000062-0000-4000-8001-000000000000'));
       expect(again.result.current.agentId).toBe('6');
       again.unmount();
       // Another workspace keeps its own default.
       const other = renderHook(() => useAgentSelection('w2', '00000042-0000-4000-8001-000000000000'), { wrapper: ({ children }) => <AppProviders>{children}</AppProviders> });
-      await waitFor(() => expect(other.result.current.versionId).toBe('51'));
+      await waitFor(() => expect(other.result.current.versionId).toBe('00000051-0000-4000-8001-000000000000'));
     });
   });
 
@@ -1594,7 +1594,7 @@ describe('WorkspaceSessionPage', () => {
       await user.type(screen.getByTestId('chat-message-input'), 'again{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(2));
       expect(created).toBe(1);
-      expect(ipc.calls.started[1]?.conversation_id).toBe('78');
+      expect(ipc.calls.started[1]?.conversation_id).toBe('00000078-0000-4000-8001-000000000000');
       expect(ipc.calls.started[1]?.compact).toBeUndefined();
     }, testTimeout(30_000));
 
@@ -1604,7 +1604,7 @@ describe('WorkspaceSessionPage', () => {
       // The thread once it exists: Coder is its agent.
       server.use(
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
-          HttpResponse.json({ id: 77, name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
+          HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
         ),
       );
       const input = screen.getByTestId('chat-message-input');
@@ -1612,7 +1612,7 @@ describe('WorkspaceSessionPage', () => {
       expect(within(screen.getByTestId('workspace-composer')).queryByTestId('model-chip')).toBeNull();
       act(() => useDesktopLayout.getState().showInspector('participants'));
       const row = await screen.findByTestId('thread-settings-model');
-      expect(row).toHaveAttribute('data-agent-id', '5');
+      expect(row).toHaveAttribute('data-agent-id', '00000005-0000-4000-8001-000000000000');
       const chip = await within(row).findByTestId('model-chip');
       await waitFor(() => expect(chip).toHaveTextContent('gpt-4o'));
 
@@ -1798,11 +1798,11 @@ describe('WorkspaceSessionPage', () => {
       const row = (id: number, name: string) => ({ id: String(id), project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
       server.use(
         http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
-          const page = new URL(request.url).searchParams.get('page') ?? '1';
+          const page = new URL(request.url).searchParams.get('page') ?? '00000001-0000-4000-8001-000000000000';
           pages.push(page);
           // A full first page, then a short second one holding the skill asked for.
           // bulk-000 shares its id with the agent's "style": the /help rows are keyed by source too.
-          const items = page === '1' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? 7 : 100 + i, `bulk-${String(i).padStart(3, '0')}`)) : [row(300, 'last-page')];
+          const items = page === '00000001-0000-4000-8001-000000000000' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? 7 : 100 + i, `bulk-${String(i).padStart(3, '0')}`)) : [row(300, 'last-page')];
           return HttpResponse.json({ items, total: 101, page: Number(page), page_size: 100, total_pages: 2 });
         }),
       );
@@ -1810,7 +1810,7 @@ describe('WorkspaceSessionPage', () => {
       await user.type(input, '/last');
       const menu = await screen.findByTestId('workspace-command-menu');
       await waitFor(() => expect(within(menu).getAllByRole('option').map((o) => o.getAttribute('aria-label'))).toEqual(['/last-page']));
-      expect(pages).toEqual(['1', '2']);
+      expect(pages).toEqual(['00000001-0000-4000-8001-000000000000', '2']);
       // /help labels a project skill as the project's, beside the agent's of the same id.
       await user.clear(input);
       await user.type(input, '/help{Enter}');

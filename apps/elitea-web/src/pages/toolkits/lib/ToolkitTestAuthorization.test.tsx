@@ -14,7 +14,7 @@ it('uses the existing OAuth action and retries only with its scoped saved refere
   fireEvent.click(screen.getByRole('button', { name: 'Authorize' }));
   expect(mocks.login).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText('Finish OAuth'));
-  expect(mocks.reference).toHaveBeenCalledWith('7', '9', challenge.server_url);
+  expect(mocks.reference).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', challenge.server_url);
   expect(onAuthorized).toHaveBeenCalledWith('R'.repeat(43));
 });
 

@@ -141,7 +141,7 @@ describe('useManualValidateApplicationVersion', () => {
     await act(async () => {
       outcome = await result.current.doValidateVersion();
     });
-    expect(outcome).toEqual({ kind: 'availableToolsPatch', toolId: 1, availableTools: ['a', 'b'] });
+    expect(outcome).toEqual({ kind: 'availableToolsPatch', toolId: '00000001-0000-4000-8001-000000000000', availableTools: ['a', 'b'] });
   });
 
   it('also validates a sub-application (type: application) tool matching toolId', async () => {

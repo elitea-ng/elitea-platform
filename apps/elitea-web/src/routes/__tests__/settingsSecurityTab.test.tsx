@@ -96,7 +96,7 @@ describe('Settings › Security on a direct load', () => {
     servePermissions(['security.signals.project.view']);
     const router = mountSecurityTab();
 
-    expect(await screen.findByTestId('settings-security', undefined, { timeout: 15_000 })).toHaveAttribute('data-project-id', '1');
+    expect(await screen.findByTestId('settings-security', undefined, { timeout: 15_000 })).toHaveAttribute('data-project-id', '00000001-0000-4000-8001-000000000000');
     expect(await screen.findByRole('button', { name: 'Security' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/settings/security');
   }, 30_000);

@@ -29,13 +29,13 @@ const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { u
 const AGENT = {
   id: '901',
   entity_name: 'application',
-  entity_meta: { id: 143, project_id: '00000002-0000-4000-8001-000000000000', name: 'Classic Agent' },
+  entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Classic Agent' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'agent' },
 };
 const PIPELINE = {
   id: '902',
   entity_name: 'application',
-  entity_meta: { id: 144, project_id: '00000002-0000-4000-8001-000000000000', name: 'ETL Pipeline' },
+  entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'ETL Pipeline' },
   entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
 };
 
@@ -206,7 +206,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
   const UNTYPED_TARGET = {
     id: '903',
     entity_name: 'application',
-    entity_meta: { id: 244, project_id: '00000002-0000-4000-8001-000000000000', name: 'Delayed Target' },
+    entity_meta: { id: '00000244-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Delayed Target' },
     entity_settings: { version_id: '00000265-0000-4000-8001-000000000000' },
   };
 

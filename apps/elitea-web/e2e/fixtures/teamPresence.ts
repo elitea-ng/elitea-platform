@@ -20,8 +20,8 @@ const EXECUTION_ID = 'e2e0teampresence000000000000001';
 
 /** Mira (participant 2, a cloud agent in a Local work thread) and CI Doctor (participant 3, this computer's). */
 const AGENTS = [
-  { id: 2, entity_name: 'application', kind: 'agent', entity_meta: { id: 41, name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
-  { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
+  { id: 2, entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' }, entity_settings: { executor: 'cloud', agent_type: 'agent' } },
+  { id: 3, entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' }, entity_settings: { agent_type: 'agent' } },
 ];
 
 /** Mira runs a tool for the answer on the page; CI Doctor waits on Mira in its own answer. */

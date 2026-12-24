@@ -54,7 +54,7 @@ function handlers() {
         id: String(CONVERSATION),
         uuid: 'conversation-uuid-41',
         name: 'Release notes',
-        participants: [{ id: 3, entity_name: 'application', entity_meta: { id: 5, project_id: PROJECT }, meta: { name: 'Coder' } }],
+        participants: [{ id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: PROJECT }, meta: { name: 'Coder' } }],
       }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 })),

@@ -177,7 +177,7 @@ describe('transformParticipant version resolution', () => {
 describe('isSkippedContainerParticipant', () => {
   const agent = (meta: Record<string, unknown>, entityName: string = ChatParticipantType.Applications) => ({
     entity_name: entityName,
-    entity_meta: { id: 7 },
+    entity_meta: { id: '00000007-0000-4000-8001-000000000000' },
     meta: { is_container: true, ...meta },
   });
 

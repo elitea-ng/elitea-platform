@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { sortSkills } from './Skills';
 
 const SKILLS = [
-  { id: '2', name: 'Beta', created_at: '2026-02-01T00:00:00Z' },
-  { id: '3', name: 'Alpha', created_at: '2026-03-01T00:00:00Z' },
-  { id: '1', name: 'Gamma', created_at: '2026-01-01T00:00:00Z' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Beta', created_at: '2026-02-01T00:00:00Z' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Alpha', created_at: '2026-03-01T00:00:00Z' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Gamma', created_at: '2026-01-01T00:00:00Z' },
 ];
 
 describe('sortSkills', () => {

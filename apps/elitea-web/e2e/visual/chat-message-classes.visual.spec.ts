@@ -62,12 +62,12 @@ const PARTICIPANTS = [
     id: '2',
     entity_name: 'application',
     kind: 'agent',
-    entity_meta: { id: 41, name: 'release-bot' },
+    entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' },
     entity_settings: { icon_meta: { url: ICON_PATH, name: 'mira-avatar.png' } },
     persona: { display_name: 'Mira', role: 'Release manager' },
   },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: 42, name: 'CI Doctor' } },
-  { id: '4', entity_name: 'application', kind: 'ephemeral_agent', entity_meta: { id: 43, name: 'CI Sleuth' } },
+  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
+  { id: '4', entity_name: 'application', kind: 'ephemeral_agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'CI Sleuth' } },
   { id: '5', entity_name: 'system', kind: 'system', entity_meta: {}, meta: { name: 'Elitea' } },
 ];
 
