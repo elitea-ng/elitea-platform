@@ -65,7 +65,7 @@ func (g ReferenceGuard) Wrap(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(data))
-		if code, refused := g.refusal(r, int32(project), data); refused {
+		if code, refused := g.refusal(r, int32(project.Int64()), data); refused {
 			WriteError(w, http.StatusConflict, code.String()+": "+code.Sentence()+" "+code.Action())
 			return
 		}

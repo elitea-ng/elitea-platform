@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -33,8 +33,8 @@ func (h *Handler) TestToolResult(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
 		return
 	}
-	projectID, _ := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
-	toolkitID, _ := strconv.ParseInt(chi.URLParam(r, "toolID"), 10, 64)
+	projectID, _ := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
+	toolkitID, _ := objectids.ParseToolkitID(chi.URLParam(r, "toolID"))
 	request := toolkitcalltoolapp.ResultRequest{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID, ExecutionID: chi.URLParam(r, "executionID")}
 	switch r.URL.Query().Get("lookup") {
 	case "", "execution":

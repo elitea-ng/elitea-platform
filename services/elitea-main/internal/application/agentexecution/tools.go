@@ -471,7 +471,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 			// #4028: a deleted or unshared credential leaves THIS toolkit
 			// out, named on the turn's notice; the turn runs without it.
 			if toolkitCredentialUnavailable(ctx, err) {
-				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, toolID, settings)
+				entry, entryErr := service.unavailableToolkitEntry(ctx, request, tool, toolType, objectids.ToolkitIDFromInt64(toolID), settings)
 				if entryErr != nil {
 					return nil, entryErr
 				}

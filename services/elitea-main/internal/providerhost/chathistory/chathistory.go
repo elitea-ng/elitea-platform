@@ -212,7 +212,7 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	invocationID := run.InvocationIDOf(served.Response)
 	if invocationID == "" {
 		h.logger.Warn(h.spec.Source+": accepted invoke carried no invocation id; the question is not recorded",
-			"project", served.ProjectID)
+			"project", served.ProjectID.Int64())
 		return
 	}
 	body := readBody(served.Request)
@@ -220,16 +220,16 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	if question == "" {
 		return
 	}
-	if h.spec.ToolkitInBody && body.ApplicationID != chat.toolkitID.Int64() {
+	if h.spec.ToolkitInBody && body.ToolkitID != chat.toolkitID {
 		h.logger.Warn(h.spec.Source+": chat turn is not recorded",
 			"reason", "the conversation's toolkit is not the toolkit the request invoked",
-			"project", served.ProjectID)
+			"project", served.ProjectID.Int64())
 		return
 	}
 
 	record := providerchat.Question{
 		Source:       h.spec.Source,
-		ProjectID:    objectids.ProjectIDFromInt64(served.ProjectID),
+		ProjectID:    served.ProjectID,
 		UserID:       served.UserID,
 		ChatKey:      chat.key,
 		ToolkitID:    chat.toolkitID,
@@ -314,9 +314,11 @@ func (h *History) record(ctx context.Context, observed run.Observed) {
 // `llm_model` sent as an object, would silently cost the turn its question.
 // Here a field of the wrong type reads as absent and the others still count.
 type invokeBody struct {
-	Question      string
-	Model         string
-	ApplicationID int64
+	Question string
+	Model    string
+	// ToolkitID is the toolkit the client invoked. The envelope sends it as
+	// "application_id".
+	ToolkitID objectids.ToolkitID
 }
 
 func readBody(body []byte) invokeBody {
@@ -330,7 +332,7 @@ func readBody(body []byte) invokeBody {
 	var payload invokeBody
 	_ = json.Unmarshal(envelope.Parameters["question"], &payload.Question)
 	_ = json.Unmarshal(envelope.Parameters["llm_model"], &payload.Model)
-	_ = json.Unmarshal(envelope.Configuration["application_id"], &payload.ApplicationID)
+	_ = json.Unmarshal(envelope.Configuration["application_id"], &payload.ToolkitID)
 	return payload
 }
 

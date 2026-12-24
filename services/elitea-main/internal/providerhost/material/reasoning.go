@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -32,7 +31,7 @@ type Reasoning struct {
 // ModelReasoning reads one model's control form, tool-step rule and
 // off-with-tools rule from the project's catalogue, in one read.
 type ModelReasoning interface {
-	ModelReasoning(ctx context.Context, projectID int64, model string) (Reasoning, error)
+	ModelReasoning(ctx context.Context, projectID objectids.ProjectID, model string) (Reasoning, error)
 }
 
 // ModelCatalog is the project model catalogue (the configurations runtime's).
@@ -59,13 +58,13 @@ type reasoningMinter struct {
 	reasoning ModelReasoning
 }
 
-func (m reasoningMinter) ModelReasoning(ctx context.Context, projectID int64, model string) (Reasoning, error) {
+func (m reasoningMinter) ModelReasoning(ctx context.Context, projectID objectids.ProjectID, model string) (Reasoning, error) {
 	return m.reasoning.ModelReasoning(ctx, projectID, model)
 }
 
 // ModelAvailable answers from the carried reader when it can; a reader that
 // cannot check the catalogue is an error, never an admission.
-func (m reasoningMinter) ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error) {
+func (m reasoningMinter) ModelAvailable(ctx context.Context, projectID objectids.ProjectID, model string) (bool, error) {
 	available, ok := m.reasoning.(ModelAvailability)
 	if !ok {
 		return false, errNoCatalogue
@@ -78,7 +77,7 @@ func (m reasoningMinter) ModelAvailable(ctx context.Context, projectID int64, mo
 // paths apply (configurationapp.FindModelCatalogItem). Settle checks a
 // model a client chose per call with it (#3970).
 type ModelAvailability interface {
-	ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error)
+	ModelAvailable(ctx context.Context, projectID objectids.ProjectID, model string) (bool, error)
 }
 
 // errNoCatalogue is a deployment that wired no catalogue reader: a model
@@ -109,19 +108,19 @@ func reasoningFor(own ModelReasoning, minter Minter) ModelReasoning {
 // models included: the project's own row of the name first.
 type CatalogueReasoning struct {
 	Models          ModelCatalog
-	PublicProjectID int32
+	PublicProjectID objectids.ProjectID
 }
 
 // item is the catalogue row a model name resolves to for the project, or
 // nil when the catalogue has none of that name.
-func (c CatalogueReasoning) item(ctx context.Context, projectID int64, model string) (*configurationapp.CurrentModelCatalogItem, error) {
-	project, ok := NarrowRowID(projectID)
+func (c CatalogueReasoning) item(ctx context.Context, projectID objectids.ProjectID, model string) (*configurationapp.CurrentModelCatalogItem, error) {
+	project, ok := NarrowRowID(projectID.Int64())
 	if !ok {
-		return nil, fmt.Errorf("project %s is out of range", strconv.FormatInt(projectID, 10))
+		return nil, fmt.Errorf("project %s is out of range", projectID)
 	}
 	catalog, err := c.Models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(project)),
-		PublicProjectID: objectids.ProjectIDFromInt64(int64(c.PublicProjectID)), IncludeShared: true,
+		PublicProjectID: c.PublicProjectID, IncludeShared: true,
 	})
 	if err != nil {
 		return nil, err
@@ -130,13 +129,13 @@ func (c CatalogueReasoning) item(ctx context.Context, projectID int64, model str
 }
 
 // ModelAvailable implements ModelAvailability.
-func (c CatalogueReasoning) ModelAvailable(ctx context.Context, projectID int64, model string) (bool, error) {
+func (c CatalogueReasoning) ModelAvailable(ctx context.Context, projectID objectids.ProjectID, model string) (bool, error) {
 	item, err := c.item(ctx, projectID, model)
 	return item != nil, err
 }
 
 // ModelReasoning implements ModelReasoning.
-func (c CatalogueReasoning) ModelReasoning(ctx context.Context, projectID int64, model string) (Reasoning, error) {
+func (c CatalogueReasoning) ModelReasoning(ctx context.Context, projectID objectids.ProjectID, model string) (Reasoning, error) {
 	item, err := c.item(ctx, projectID, model)
 	if err != nil {
 		return Reasoning{}, err
@@ -159,7 +158,7 @@ func (c CatalogueReasoning) ModelReasoning(ctx context.Context, projectID int64,
 // with no model, a nil reader, or a catalogue that cannot be read keeps the
 // block as it is: the engine then sends the reasoning_effort form, as before
 // ADR-0038.
-func SettleReasoning(ctx context.Context, reasoning ModelReasoning, block map[string]any, projectID int64) error {
+func SettleReasoning(ctx context.Context, reasoning ModelReasoning, block map[string]any, projectID objectids.ProjectID) error {
 	model, _ := block["model_name"].(string)
 	if reasoning == nil || model == "" {
 		return nil
@@ -167,7 +166,7 @@ func SettleReasoning(ctx context.Context, reasoning ModelReasoning, block map[st
 	declared, err := reasoning.ModelReasoning(ctx, projectID, model)
 	if err != nil {
 		slog.WarnContext(ctx, "provider callback: model catalogue unavailable; the engine keeps the reasoning_effort form",
-			"project_id", projectID, "model", model, "err", err)
+			"project_id", projectID.Int64(), "model", model, "err", err)
 		return nil
 	}
 	control := declared.Control

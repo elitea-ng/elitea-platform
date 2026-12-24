@@ -4851,5 +4851,5 @@ func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime,
 	if root == nil {
 		return nil
 	}
-	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: int32(publicProjectID.Int64())}
+	return material.CatalogueReasoning{Models: root.ModelCatalog(), PublicProjectID: publicProjectID}
 }

@@ -45,7 +45,7 @@ WHERE j.execution_id=$1 AND j.generation=1
  AND j.capability_id='toolkit.call_tool.v1'
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
  AND j.actor_id=$3 AND j.tenant_id=$4
- AND e.semantic_role='toolkit.call_tool.settings'`, request.ExecutionID, request.ProjectID, strconv.FormatInt(request.ActorUserID, 10), strconv.FormatInt(request.ProjectID, 10)).Scan(&content, &state)
+ AND e.semantic_role='toolkit.call_tool.settings'`, request.ExecutionID, request.ProjectID.Int64(), strconv.FormatInt(request.ActorUserID, 10), strconv.FormatInt(request.ProjectID.Int64(), 10)).Scan(&content, &state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return executiondomain.ToolkitCallToolBinding{}, "", toolkitcalltoolapp.ErrToolRunNotFound
 	}
@@ -59,7 +59,7 @@ WHERE j.execution_id=$1 AND j.generation=1
 	if len(content) > 256*1024 || json.Unmarshal(content, &saved) != nil || saved.ID <= 0 || saved.Type == "" {
 		return executiondomain.ToolkitCallToolBinding{}, "", errors.New("invalid stored tool run identity")
 	}
-	if saved.ID != request.ToolkitID {
+	if objectids.ToolkitIDFromInt64(saved.ID) != request.ToolkitID {
 		return executiondomain.ToolkitCallToolBinding{}, "", toolkitcalltoolapp.ErrToolRunNotFound
 	}
 	return executiondomain.ToolkitCallToolBinding{ToolkitID: objectids.ToolkitIDFromInt64(saved.ID), ToolkitType: saved.Type}, state, nil
@@ -80,7 +80,7 @@ JOIN elitea_runtime.command_outbox o ON o.execution_id=j.execution_id AND o.gene
 JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=j.input_bundle_id
 WHERE j.execution_id=$1 AND j.generation=1 AND j.capability_id='toolkit.call_tool.v1'
  AND j.resource_project_id=$2 AND j.projection_project_id=$2 AND j.actor_id=$3 AND j.tenant_id=$4
- AND e.semantic_role='toolkit.call_tool.arguments'`, request.ExecutionID, request.ProjectID, strconv.FormatInt(request.ActorUserID, 10), strconv.FormatInt(request.ProjectID, 10)).Scan(&envelopeBytes, &arguments)
+ AND e.semantic_role='toolkit.call_tool.arguments'`, request.ExecutionID, request.ProjectID.Int64(), strconv.FormatInt(request.ActorUserID, 10), strconv.FormatInt(request.ProjectID.Int64(), 10)).Scan(&envelopeBytes, &arguments)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return toolkitcalltoolapp.AuthorizationRetry{}, toolkitcalltoolapp.ErrToolRunNotFound
 	}
@@ -94,7 +94,7 @@ WHERE j.execution_id=$1 AND j.generation=1 AND j.capability_id='toolkit.call_too
 		return toolkitcalltoolapp.AuthorizationRetry{}, errors.New("invalid stored tool command")
 	}
 	tool := command.GetToolkitCallTool()
-	if tool == nil || tool.GetToolkitId() != strconv.FormatInt(request.ToolkitID, 10) || command.GetExecutionId() != request.ExecutionID || command.GetGeneration() != 1 {
+	if tool == nil || tool.GetToolkitId() != strconv.FormatInt(request.ToolkitID.Int64(), 10) || command.GetExecutionId() != request.ExecutionID || command.GetGeneration() != 1 {
 		return toolkitcalltoolapp.AuthorizationRetry{}, toolkitcalltoolapp.ErrToolRunNotFound
 	}
 	return toolkitcalltoolapp.AuthorizationRetry{ToolName: tool.GetToolName(), ToolParams: json.RawMessage(arguments)}, nil

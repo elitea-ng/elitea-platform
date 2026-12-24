@@ -11,10 +11,11 @@ import (
 )
 
 type RootSourceCaptureRequest struct {
-	ProjectID                objectids.ProjectID
-	ActorID                  int64
-	ApplicationID, VersionID uint64
-	VersionDetails           json.RawMessage
+	ProjectID      objectids.ProjectID
+	ActorID        int64
+	ApplicationID  objectids.ApplicationID
+	VersionID      objectids.ApplicationVersionID
+	VersionDetails json.RawMessage
 }
 type RootSourceRestoreRequest struct {
 	ProjectID                                              objectids.ProjectID
@@ -59,7 +60,7 @@ func (service *CurrentApplicationStartService) captureApplicationSource(ctx cont
 	if len(raw) == 0 {
 		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
-	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{project, actor, uint64(target.ApplicationID), uint64(target.ApplicationVersionID), raw})
+	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{project, actor, target.ApplicationID, target.ApplicationVersionID, raw})
 	if err != nil {
 		return originalSourceCaptureError(err)
 	}

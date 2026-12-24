@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	codeplatform "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
@@ -60,9 +61,9 @@ var (
 type RunRequest struct {
 	RequestID                 string
 	IdempotencyKey            string
-	ProjectID                 int64
+	ProjectID                 objectids.ProjectID
 	ActorUserID               int64
-	ToolkitID                 int64
+	ToolkitID                 objectids.ToolkitID
 	ToolName                  string
 	Arguments                 json.RawMessage
 	LLMModel                  string
@@ -89,7 +90,7 @@ func (r RunRequest) Validate() error {
 		return ErrInvalidToolRun
 	}
 	if r.ProjectID <= 0 || r.ActorUserID <= 0 || r.ToolkitID <= 0 ||
-		r.ProjectID > math.MaxInt32 || r.ToolkitID > math.MaxInt32 {
+		r.ProjectID.Int64() > math.MaxInt32 || r.ToolkitID.Int64() > math.MaxInt32 {
 		return ErrInvalidToolRun
 	}
 	if r.ToolName == "" || len(r.ToolName) > executiondomain.MaxSafeCommandStringBytes ||
@@ -251,9 +252,9 @@ type admissionSubmitter interface {
 // a durable analytics record must not become a second copy of a tool result
 // nobody deleted.
 type ToolRunRecord struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	ToolkitType string
 	// ToolkitName is the toolkit's runtime name at run time. Before demo
 	// issue 6 the explicit run recorded only the id, and the Analytics Tools
@@ -440,7 +441,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 	if err != nil {
 		return RunOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	admitted, err := s.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			// The current platform has project-local schemas but no independent
@@ -544,7 +545,7 @@ func (s *RunService) record(
 	record := ToolRunRecord{
 		ProjectID:   request.ProjectID,
 		ActorUserID: request.ActorUserID,
-		ToolkitID:   admitted.Binding.ToolkitID.Int64(),
+		ToolkitID:   admitted.Binding.ToolkitID,
 		ToolkitType: toolkitType,
 		ToolkitName: inputs.ToolkitName,
 		ToolName:    toolName,
@@ -577,7 +578,7 @@ func (s *RunService) record(
 	defer cancel()
 	if err := s.recorder.RecordToolRun(writeCtx, record); err != nil {
 		slog.ErrorContext(writeCtx, "tool run was not recorded for analytics",
-			"execution_id", record.ExecutionID, "project_id", record.ProjectID,
+			"execution_id", record.ExecutionID, "project_id", record.ProjectID.Int64(),
 			"tool_name", record.ToolName, "err", err)
 	}
 }
@@ -752,9 +753,9 @@ func (s *RunService) idempotencyKey(request RunRequest, inputs AuthoritativeInpu
 	hash := sha256.New()
 	for _, value := range []string{
 		requestID,
-		strconv.FormatInt(request.ProjectID, 10),
+		strconv.FormatInt(request.ProjectID.Int64(), 10),
 		strconv.FormatInt(request.ActorUserID, 10),
-		strconv.FormatInt(request.ToolkitID, 10),
+		strconv.FormatInt(request.ToolkitID.Int64(), 10),
 		inputs.ToolkitType,
 		inputs.ToolkitVersion,
 		request.ToolName,

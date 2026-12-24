@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	call "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 )
 
@@ -33,5 +32,5 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(ctx context.Context, request
 	if json.Unmarshal(source.Settings, &wrapper) != nil || !validBoundedJSONObject(wrapper.Settings) {
 		return AuthoritativeInputs{}, errors.New("invalid saved toolkit settings")
 	}
-	return AuthoritativeInputs{ToolkitType: source.ToolkitType, ToolkitID: objectids.ToolkitIDFromInt64(source.ToolkitID), ToolkitVersion: source.ToolkitVersion, Settings: append(json.RawMessage(nil), wrapper.Settings...), RuntimeContext: append(json.RawMessage(nil), source.RuntimeContext...)}, nil
+	return AuthoritativeInputs{ToolkitType: source.ToolkitType, ToolkitID: source.ToolkitID, ToolkitVersion: source.ToolkitVersion, Settings: append(json.RawMessage(nil), wrapper.Settings...), RuntimeContext: append(json.RawMessage(nil), source.RuntimeContext...)}, nil
 }

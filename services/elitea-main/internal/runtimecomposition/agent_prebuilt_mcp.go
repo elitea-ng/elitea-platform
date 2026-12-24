@@ -96,7 +96,7 @@ func (resolver currentAgentToolkitSettingsResolver) Resolve(
 
 func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {

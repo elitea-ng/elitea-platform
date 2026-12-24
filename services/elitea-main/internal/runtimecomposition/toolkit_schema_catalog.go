@@ -314,7 +314,7 @@ func (s *CurrentToolkitSchemaSnapshot) findBuiltIn(
 type CurrentActorVisibleToolkitSchemaSource interface {
 	FindCurrentActorVisibleToolkitSchema(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		int32,
 		string,
 	) (configurationapp.CurrentToolkitSchema, bool, error)
@@ -327,7 +327,7 @@ type UnavailableCurrentActorVisibleToolkitSchemas struct{}
 
 func (UnavailableCurrentActorVisibleToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	_ int32,
 	_ string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -380,7 +380,7 @@ func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	}
 	schema, found, err = c.dynamic.FindCurrentActorVisibleToolkitSchema(
 		ctx,
-		int32(projectID.Int64()),
+		projectID,
 		userID,
 		toolkitType,
 	)

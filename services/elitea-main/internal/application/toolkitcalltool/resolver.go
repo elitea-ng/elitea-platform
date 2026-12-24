@@ -200,14 +200,14 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		if err != nil {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: int32(projectID.Int64()), ActorID: actorUserID, ToolkitID: toolkitID.Int64(), Resource: resource})
+		reference, err := r.tokens.Validate(ctx, request.MCPAuthorizationReference, mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorUserID, ToolkitID: toolkitID, Resource: resource})
 		if err != nil {
 			return AuthoritativeInputs{}, settingsResolutionError(ctx, err)
 		}
 		if reference.Reference != request.MCPAuthorizationReference {
 			return AuthoritativeInputs{}, ErrInvalidAuthoritativeToolRunInput
 		}
-		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: toolkitID.Int64(), Resource: resource}
+		frozenContext.MCPTokenReference = &MCPTokenReference{Reference: reference.Reference, Revision: reference.Revision, ToolkitID: toolkitID, Resource: resource}
 	}
 	runtimeContext, err := json.Marshal(frozenContext)
 	if err != nil || !validRuntimeContext(runtimeContext) {
@@ -217,7 +217,7 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 		RuntimeContext: runtimeContext,
 		ToolkitType:    toolkit.Type,
 		ToolkitName:    toolkitName(toolkit.Name, toolkit.Type),
-		ToolkitID:      toolkit.ID.Int64(),
+		ToolkitID:      toolkit.ID,
 		ToolName:       request.ToolName,
 		Settings:       settings,
 		Arguments:      append(json.RawMessage(nil), request.Arguments...),
@@ -225,13 +225,12 @@ func (r *CurrentAuthoritativeInputResolver) Resolve(
 }
 
 func resolverDatabaseIDs(request RunRequest) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
-	for _, source := range []int64{request.ProjectID, request.ActorUserID, request.ToolkitID} {
+	for _, source := range []int64{request.ProjectID.Int64(), request.ActorUserID, request.ToolkitID.Int64()} {
 		if source <= 0 || source > math.MaxInt32 {
 			return 0, 0, 0, false
 		}
 	}
-	return objectids.ProjectIDFromInt64(request.ProjectID), int32(request.ActorUserID),
-		objectids.ToolkitIDFromInt64(request.ToolkitID), true
+	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
 
 // toolkitName is the shared runtime rule — see internal/toolkitnaming. The

@@ -85,7 +85,7 @@ func (n *NativeOperations) Execute(ctx context.Context, a domain.Admission, reco
 			return Outcome{}, domain.ErrUnknown
 		}
 		child, found, err := n.children.ReadCodeToolkitChild(ctx, a, record)
-		if err != nil || !found || !child.Settled || child.ExecutionID != result.ExecutionID || child.ToolkitID != objectids.ToolkitIDFromInt64(call.ToolkitID) || child.Revision != request.Resource["revision"] {
+		if err != nil || !found || !child.Settled || child.ExecutionID != result.ExecutionID || child.ToolkitID != call.ToolkitID || child.Revision != request.Resource["revision"] {
 			return Outcome{}, domain.ErrUnknown
 		}
 		return toolOutcome(result, child.OwnerReceipt)
@@ -99,7 +99,7 @@ func nativeToolRequest(a domain.Admission, record domain.Record, request domain.
 	if err != nil || id < 1 || record.Intent.Operation != "toolkit_call" || record.EffectID != domain.EffectID(a.Job, record.Intent) {
 		return toolkit.RunRequest{}, domain.ErrConflict
 	}
-	call := toolkit.RunRequest{ProjectID: a.Job.ProjectID.Int64(), ActorUserID: a.Job.ActorID, ToolkitID: id, ToolName: request.Resource["tool"], Arguments: append(json.RawMessage(nil), request.Arguments...), IdempotencyKey: "code-platform-" + record.EffectID}
+	call := toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: objectids.ToolkitIDFromInt64(id), ToolName: request.Resource["tool"], Arguments: append(json.RawMessage(nil), request.Arguments...), IdempotencyKey: "code-platform-" + record.EffectID}
 	return call, call.Validate()
 }
 func (n *NativeOperations) Reconcile(ctx context.Context, a domain.Admission, record domain.Record, request domain.Request) (Outcome, bool, error) {
@@ -118,7 +118,7 @@ func (n *NativeOperations) Reconcile(ctx context.Context, a domain.Admission, re
 		return Outcome{}, false, domain.ErrConflict
 	}
 	// ReadToolRun accepts only the stored exact child ID and never calls submission.
-	result, pending, err := n.tools.ReadToolRun(ctx, toolkit.ResultRequest{ProjectID: a.Job.ProjectID.Int64(), ActorUserID: a.Job.ActorID, ToolkitID: child.ToolkitID.Int64(), ExecutionID: child.ExecutionID})
+	result, pending, err := n.tools.ReadToolRun(ctx, toolkit.ResultRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: child.ToolkitID, ExecutionID: child.ExecutionID})
 	if err != nil {
 		return Outcome{}, false, err
 	}

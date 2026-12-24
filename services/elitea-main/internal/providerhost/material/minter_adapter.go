@@ -37,11 +37,12 @@ func NewCallbackMinter(minter *v2auth.CallbackTokenMinter) Minter {
 
 func (a authCallbackMinter) Mint(
 	ctx context.Context,
-	ownerID, projectID int64,
+	ownerID int64,
+	projectID objectids.ProjectID,
 	name string,
 	lifetime time.Duration,
 ) (Grant, error) {
-	token, err := a.minter.Mint(ctx, ownerID, objectids.ProjectIDFromInt64(projectID), name, lifetime)
+	token, err := a.minter.Mint(ctx, ownerID, projectID, name, lifetime)
 	if err != nil {
 		return Grant{}, err
 	}

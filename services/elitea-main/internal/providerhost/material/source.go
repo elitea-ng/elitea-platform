@@ -111,7 +111,7 @@ func (e Expander) Expand(
 	}
 	ownerRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(ownerID)))
 	if err != nil {
-		return nil, nil, toolkitError(err, ownerID)
+		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(ownerID)))
 	}
 	ownerSettings = ObjectOf(ownerRow.Settings)
 	if !admits(ownerSettings[e.SourcesField], sourceID) {
@@ -121,7 +121,7 @@ func (e Expander) Expand(
 
 	sourceRow, err := e.Toolkits.Get(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(sourceID)))
 	if err != nil {
-		return nil, nil, toolkitError(err, sourceID)
+		return nil, nil, toolkitError(err, objectids.ToolkitIDFromInt64(int64(sourceID)))
 	}
 	if e.Confirm != nil {
 		if err := e.Confirm(ctx, sourceID, ownerSettings, sourceRow.Type, ObjectOf(sourceRow.Settings)); err != nil {
@@ -213,13 +213,13 @@ type SourceRewriter struct {
 func (rw SourceRewriter) Rewrite(
 	ctx context.Context,
 	body io.Reader,
-	projectID, userID int64,
+	projectID objectids.ProjectID, userID int64,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	project, projectOK := NarrowRowID(projectID)
+	project, projectOK := NarrowRowID(projectID.Int64())
 	user, userOK := NarrowRowID(userID)
 	if !projectOK || !userOK {
 		return nil, Grant{}, fmt.Errorf("%w: project %d user %d is out of range",
@@ -428,7 +428,7 @@ func firstPresent(values ...json.RawMessage) json.RawMessage {
 	return nil
 }
 
-func toolkitError(err error, toolkitID int32) error {
+func toolkitError(err error, toolkitID objectids.ToolkitID) error {
 	if errors.Is(err, repos.ErrCurrentToolkitNotFound) ||
 		errors.Is(err, repos.ErrInvalidCurrentToolkitRequest) {
 		return fmt.Errorf("%w: toolkit %d", ErrSourceRefused, toolkitID)

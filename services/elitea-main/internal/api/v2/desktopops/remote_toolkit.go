@@ -327,9 +327,9 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	runRequest := toolkitcalltoolapp.RunRequest{
 		RequestID:                 body.RequestID,
 		IdempotencyKey:            request.Header.Get("Idempotency-Key"),
-		ProjectID:                 projectID,
+		ProjectID:                 objectids.ProjectIDFromInt64(projectID),
 		ActorUserID:               actor,
-		ToolkitID:                 toolkitID,
+		ToolkitID:                 objectids.ToolkitIDFromInt64(toolkitID),
 		ToolName:                  call.toolName,
 		Arguments:                 arguments,
 		MCPAuthorizationReference: body.MCPAuthorizationReference,
