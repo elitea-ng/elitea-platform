@@ -100,7 +100,7 @@ var interruptWriteTx = pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pg
 // statement that waited for the lock does not re-read the conversation and
 // participant rows it joined, so the predicate is evaluated again in a new
 // statement while the lock is held.
-func lockOwnedResponse(ctx context.Context, tx sqlExecutor, selector domain.Selector, lock bool) (int64, error) {
+func lockOwnedResponse(ctx context.Context, tx sqlExecutor, selector domain.Selector, lock bool) (objectids.ConversationID, error) {
 	query := ownedResponseSQL
 	if lock {
 		query += "\nFOR UPDATE OF response"
@@ -112,11 +112,11 @@ func lockOwnedResponse(ctx context.Context, tx sqlExecutor, selector domain.Sele
 	return ownedResponse(ctx, tx, ownedResponseSQL, selector)
 }
 
-func ownedResponse(ctx context.Context, tx sqlExecutor, query string, selector domain.Selector) (int64, error) {
+func ownedResponse(ctx context.Context, tx sqlExecutor, query string, selector domain.Selector) (objectids.ConversationID, error) {
 	var conversationID objectids.ConversationID
 	err := tx.QueryRow(ctx, query, selector.ResponseMessageID, selector.ActorUserID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, domain.ErrNotAllowed
+		return objectids.ConversationID{}, domain.ErrNotAllowed
 	}
 	return conversationID, err
 }
@@ -195,7 +195,7 @@ SELECT EXISTS (
   SELECT 1 FROM elitea_runtime.agent_execution_jobs binding
   JOIN elitea_runtime.execution_jobs j USING (execution_id, generation)
   WHERE binding.execution_id = $1 AND binding.generation = $2 AND binding.client_message_id = $3
-   AND j.resource_project_id = $4 AND j.projection_project_id = $4 AND j.tenant_id = $4::text
+   AND j.resource_project_id = $4 AND j.projection_project_id = $4 AND j.tenant_id = j.resource_project_id::text
    AND j.capability_id IN ('agent.execute.application.v1', 'agent.execute.adhoc.v1') AND binding.capability_id = j.capability_id)`,
 		input.ExecutionID, input.Generation, input.RootResponseID, input.ProjectID).Scan(&bound)
 	if err != nil {
@@ -204,7 +204,8 @@ SELECT EXISTS (
 	if !bound {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
-	var storedProject, storedConversation int64
+	var storedProject objectids.ProjectID
+	var storedConversation objectids.ConversationID
 	err = tx.QueryRow(ctx, `
 INSERT INTO elitea_runtime.execution_interrupt_responses (root_response_id, project_id, conversation_id)
 VALUES ($1::uuid, $2, $3)
