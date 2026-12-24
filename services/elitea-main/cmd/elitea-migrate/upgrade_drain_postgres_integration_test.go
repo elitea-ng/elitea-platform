@@ -95,13 +95,19 @@ func (f *drainFixture) maintenance() (string, bool) {
 	return raw, true
 }
 
-// sessions counts the sessions on the database other than the test's own.
+// sessions counts the sessions on the database other than the test's own. A
+// session that its client closed is listed until its server process ended, so a
+// count above zero is read again for a moment before it is believed.
 func (f *drainFixture) sessions() int {
 	f.t.Helper()
 	var n int
-	require.NoError(f.t, f.conn.QueryRow(context.Background(),
-		`SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, f.db).Scan(&n))
-	return n
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		require.NoError(f.t, f.conn.QueryRow(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, f.db).Scan(&n))
+		if n == 0 || time.Now().After(deadline) {
+			return n
+		}
+	}
 }
 
 func TestMaintenanceIsSetAndPutBackToWhatItWas(t *testing.T) {
