@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The two version reads the compare-versions modal makes.
@@ -31,7 +31,7 @@ async function fetchVersionDetail(
   versionId: VersionId,
   signal?: AbortSignal,
 ): Promise<ApplicationVersionDetail> {
-  const response = await getApplicationVersionDetail(projectId, wireId(applicationId), wireId(versionId), signal ? { signal } : {});
+  const response = await getApplicationVersionDetail(projectId, applicationId, versionId, signal ? { signal } : {});
   return response.data as ApplicationVersionDetail;
 }
 
@@ -45,8 +45,8 @@ export interface UseVersionDetailOptions {
 export function useVersionDetail(options: UseVersionDetailOptions) {
   const { projectId, applicationId, versionId, enabled } = options;
   return useQuery({
-    queryKey: versionComparisonQueryKeys.detail(projectId ?? '', applicationId, versionId ?? 0),
-    queryFn: ({ signal }) => fetchVersionDetail(projectId ?? '', applicationId, versionId ?? 0, signal),
+    queryKey: versionComparisonQueryKeys.detail(projectId ?? '', applicationId, versionId ?? ''),
+    queryFn: ({ signal }) => fetchVersionDetail(projectId ?? '', applicationId, versionId ?? '', signal),
     enabled: enabled && projectId !== undefined && projectId !== '' && versionId !== undefined,
   });
 }

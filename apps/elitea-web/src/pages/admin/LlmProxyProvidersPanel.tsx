@@ -213,7 +213,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
         )}
       </Typography>
 
-      <SharedScopeWarning publicProjectID={data?.public_project_id ?? 0} />
+      <SharedScopeWarning publicProjectID={data?.public_project_id ?? ''} />
 
       <ProviderAlerts
         loadError={error}

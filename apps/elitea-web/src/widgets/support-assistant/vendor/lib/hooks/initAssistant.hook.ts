@@ -24,7 +24,7 @@ type TInitAssistantResult = {
   title: string;
   welcomeMessage: string;
   placeholder: string;
-  supportProjectId: number | null;
+  supportProjectId: string | null;
   history: TConversationListItem[];
   lastConversation: TRawConversation | null;
   isLoading: boolean;

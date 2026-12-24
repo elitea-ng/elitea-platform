@@ -10,7 +10,7 @@ import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/g
 
 import { EMPTY_FORM_VALUES, toFormValues, toPipelineVersionSaveBody } from './editPipelineMappers';
 import type { EditPipelineVersionFieldsState } from './useEditPipelineVersionFields';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface EditPipelineFormState {
   readonly form: ReturnType<typeof useForm<ApplicationCreationInput>>;
@@ -95,7 +95,7 @@ export function useEditPipelineForm(
       if (activeVersion === undefined || projectId === undefined || applicationId === undefined) {
         return;
       }
-      const versionId = wireId(activeVersion.id);
+      const versionId = activeVersion.id;
       // The save path's OWN admission check — see `admissionRefused` above for
       // why the disabled button is not enough. Judged on the exact string
       // about to be stored (`PipelineGraphDraft.admission`), not on the

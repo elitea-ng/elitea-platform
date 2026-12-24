@@ -12,7 +12,7 @@ import type { ApplicationVersionDetail as ApplicationVersionDetailWire } from '@
 import type { AgentToolAssociation } from '../lib/types';
 
 import { buildVersionValidationKey, useApplicationsStore, type VersionValidationEntry } from './applicationsStore';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`.
@@ -70,7 +70,7 @@ export function useValidateApplicationVersion(
 ): ReturnType<UseValidateVersion> {
   const { projectId, applicationId, versionId } = args;
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
-  const queryOptions = getValidateApplicationVersionQueryOptions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
+  const queryOptions = getValidateApplicationVersionQueryOptions(projectId ?? '', applicationId ?? '', versionId ?? '', {
     query: { enabled },
   });
   const query = useQuery(queryOptions);
@@ -106,12 +106,12 @@ export type ManualValidateOutcome =
 async function validateSubApplicationIfPresent(
   subApplication: AgentToolAssociation | undefined,
   projectId: string,
-  validateOne: (pid: string, appId: number, verId: number) => Promise<void>,
+  validateOne: (pid: string, appId: string, verId: string) => Promise<void>,
 ): Promise<void> {
   const appId = subApplication?.settings?.application_id;
   const verId = subApplication?.settings?.application_version_id;
   if (appId === undefined || verId === undefined) return;
-  await validateOne(projectId, wireId(appId), wireId(verId));
+  await validateOne(projectId, appId, verId);
 }
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
@@ -159,14 +159,14 @@ export function useManualValidateApplicationVersion(
   const subApplication = useMemo(() => findSubApplication(tools, toolId), [tools, toolId]);
 
   const recordValidation = useCallback(
-    (pid: string | undefined, appId: number | string | undefined, verId: number | string | undefined, entries: readonly VersionValidationEntry[]) => {
+    (pid: string | undefined, appId: string | undefined, verId: string | undefined, entries: readonly VersionValidationEntry[]) => {
       setVersionValidationInfo(buildVersionValidationKey(pid, appId, verId), entries);
     },
     [setVersionValidationInfo],
   );
 
   const validateOne = useCallback(
-    async (pid: string, appId: number, verId: number): Promise<void> => {
+    async (pid: string, appId: string, verId: string): Promise<void> => {
       try {
         const response = await queryClient.query({ ...getValidateApplicationVersionQueryOptions(pid, appId, verId), staleTime: 0 });
         recordValidation(pid, appId, verId, response.status === 200 ? (response.data.toolkit_errors ?? []) : []);
@@ -191,14 +191,14 @@ export function useManualValidateApplicationVersion(
       return { kind: 'skipped' };
     }
 
-    await validateOne(projectId, wireId(applicationId), wireId(versionId));
+    await validateOne(projectId, applicationId, versionId);
     await validateSubApplicationIfPresent(subApplication, projectId, validateOne);
 
     if (!needValidateTheWholeAgent) {
       return { kind: 'skipped' };
     }
 
-    const versionOptions = getGetApplicationVersionDetailQueryOptions(projectId, wireId(applicationId), wireId(versionId));
+    const versionOptions = getGetApplicationVersionDetailQueryOptions(projectId, applicationId, versionId);
     const response = await queryClient.query(versionOptions);
     const detail = (response as { data: ApplicationVersionDetailWire }).data;
     const detailTools = (detail.tools ?? []) as readonly AgentToolAssociation[];

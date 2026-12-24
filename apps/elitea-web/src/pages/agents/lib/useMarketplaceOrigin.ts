@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getMarketplaceOrigin } from '@/shared/api/generated/marketplace/marketplace';
 import type { MarketplaceOrigin } from '@/shared/api/generated/model';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /** The version-meta keys main writes when an agent is hired, installed or forked from the Marketplace. */
 const ORIGIN_META_KEYS = ['origin_kind', 'origin_listing_id', 'parent_entity_id'] as const;
@@ -37,7 +37,7 @@ export function useMarketplaceOrigin(
   const query = useQuery({
     queryKey: ['marketplace', 'origin', projectId, applicationId],
     queryFn: async ({ signal }) => {
-      const envelope = await getMarketplaceOrigin(projectId ?? '', wireId(applicationId ?? 0), { signal });
+      const envelope = await getMarketplaceOrigin(projectId ?? '', applicationId ?? '', { signal });
       return envelope.data as MarketplaceOrigin;
     },
     enabled: projectId !== undefined && projectId !== '' && applicationId !== undefined && versions.some(hasMarketplaceOriginMeta),

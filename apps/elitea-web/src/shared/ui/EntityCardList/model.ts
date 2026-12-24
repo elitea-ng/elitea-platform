@@ -21,7 +21,7 @@ export interface EntityListAuthor {
 
 /** One tag chip on a card's bottom row (`components/CardTagSection.jsx`). */
 export interface EntityListTag {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name: string;
 }
 

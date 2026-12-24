@@ -14,14 +14,13 @@ import { listArtifacts, listBuckets } from '@/shared/api/artifacts';
 
 import { envelopeMessage } from '../lib/uploadFailure';
 import type { ArtifactStorageConfiguration } from '../model/types';
-import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 interface BucketListWire {
   readonly buckets: readonly BucketWire[];
 }
 
 interface ConfigurationWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uid?: string;
   readonly title?: string;
   readonly elitea_title?: string;
@@ -88,27 +87,14 @@ export async function fetchArtifacts(
 
 /**
  * MIGRATION NOTE (Phase 1c) — this module was written against the LEGACY
- * runtime's artifacts plugin (`legacy/plugins/artifacts`, routes
- * `/artifacts/buckets/default/{project}`, `/artifacts/artifact(s)/...`).
- * elitea-main serves a different, newer API (S11): `/api/v2/artifacts/
- * {buckets,objects,grants}`. The legacy operation names survived here only
- * because the checked-in orval client was stale and still exported them —
- * regenerating removed them and surfaced that these four calls had no
- * endpoint on either side. Mapping applied:
+ * runtime's artifacts plugin; elitea-main serves a different, newer API
+ * (S11): `/api/v2/artifacts/{buckets,objects,grants}`. Mapping applied:
  *
  *   editBucket      (PUT, retention)  -> updateBucket  { retention_days }
  *   updateBucketPin (PATCH, is_pinned)-> updateBucket  { is_pinned }
  *   deleteArtifact                    -> deleteObject
  *   deleteArtifacts (URL-chunked)     -> batchDeleteObjects (body, one call)
- *
- * `projectId` is a numeric path segment in the new client, so it is parsed
- * once here rather than threaded as a string through every call site.
  */
-function toProjectID(projectId: string): number {
-  const id = parseObjectId(projectId);
-  if (id === null) throw new Error(`Project id "${projectId}" is not numeric.`);
-  return wireId(id);
-}
 
 /**
  * An error whose message is the server's own explanation of a 4xx refusal, so a page may show it as
@@ -136,10 +122,8 @@ export async function createArtifactBucket(
 ): Promise<void> {
   // `retention_days` is omitted (not sent as null) when unset, so the project's
   // default retention still applies server-side.
-  // Converted outside the try: a non-numeric id is a caller bug and must surface as such.
-  const id = toProjectID(projectId);
   try {
-    await createBucket(id, {
+    await createBucket(projectId, {
       name,
       ...(retentionDays === undefined || retentionDays === null ? {} : { retention_days: retentionDays }),
     });
@@ -161,9 +145,8 @@ export async function setArtifactBucketRetention(
   name: string,
   retentionDays: number | null,
 ): Promise<void> {
-  const id = toProjectID(projectId);
   try {
-    await updateBucket(id, name, { retention_days: retentionDays });
+    await updateBucket(projectId, name, { retention_days: retentionDays });
   } catch (cause) {
     throwServerRefusal(cause);
     throw new Error('Failed to update the bucket.');
@@ -171,15 +154,15 @@ export async function setArtifactBucketRetention(
 }
 
 export async function setArtifactBucketPinned(projectId: string, name: string, isPinned: boolean): Promise<void> {
-  await updateBucket(toProjectID(projectId), name, { is_pinned: isPinned });
+  await updateBucket(projectId, name, { is_pinned: isPinned });
 }
 
 export async function removeArtifactBucket(projectId: string, name: string): Promise<void> {
-  await deleteBucket(toProjectID(projectId), name);
+  await deleteBucket(projectId, name);
 }
 
 export async function removeArtifact(projectId: string, bucket: string, key: string): Promise<void> {
-  await deleteObject(toProjectID(projectId), bucket, key);
+  await deleteObject(projectId, bucket, key);
 }
 
 /**
@@ -190,7 +173,7 @@ export async function removeArtifact(projectId: string, bucket: string, key: str
  */
 export async function removeArtifacts(projectId: string, bucket: string, keys: readonly string[]): Promise<void> {
   if (keys.length === 0) return;
-  await batchDeleteObjects(toProjectID(projectId), bucket, { keys: [...keys] });
+  await batchDeleteObjects(projectId, bucket, { keys: [...keys] });
 }
 
 /**
@@ -201,7 +184,7 @@ export async function removeArtifacts(projectId: string, bucket: string, keys: r
  */
 export async function renameArtifact(projectId: string, bucket: string, from: string, to: string): Promise<void> {
   try {
-    await moveObject(toProjectID(projectId), bucket, { from, to });
+    await moveObject(projectId, bucket, { from, to });
   } catch (cause) {
     if (cause instanceof EliteaApiError && cause.failure.kind === 'http') {
       if (cause.failure.status === 409) throw new Error('A file with that name already exists.');

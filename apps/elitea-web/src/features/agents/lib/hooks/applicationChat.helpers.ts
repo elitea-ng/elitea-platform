@@ -147,8 +147,8 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
  * so the FIRST version is never mistaken for a "switch" — matching the
  * baseline's own `prevVersionId` seeding from the version present at mount.
  */
-function numericConversationId(activeConversation: ChatConversation | null): number {
-  return typeof activeConversation?.id === 'number' ? activeConversation.id : 0;
+function conversationIdOf(activeConversation: ChatConversation | null): string {
+  return activeConversation?.id ?? '';
 }
 
 function numericParticipantId(activeParticipant: Participant | null): number {
@@ -159,7 +159,7 @@ function switchVersionId(
   activeConversation: ChatConversation | null,
   activeParticipant: Participant | null,
   applicationVersionDetails: ChatApplicationVersionDetails | undefined,
-): string | number | undefined {
+): string | undefined {
   const conversationReady = activeConversation?.id !== undefined && activeParticipant?.id !== undefined;
   return conversationReady ? applicationVersionDetails?.id : undefined;
 }
@@ -172,7 +172,7 @@ export function buildSwitchVersionInput(
 ): ApplicationChatSwitchVersionInput {
   return {
     projectId: projectId ?? '',
-    conversationId: numericConversationId(activeConversation),
+    conversationId: conversationIdOf(activeConversation),
     participantId: numericParticipantId(activeParticipant),
     activeEntitySettings: activeParticipant?.entitySettings as Readonly<Record<string, unknown>> | undefined,
     versionId: switchVersionId(activeConversation, activeParticipant, applicationVersionDetails),

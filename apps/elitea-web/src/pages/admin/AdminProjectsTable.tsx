@@ -47,7 +47,7 @@ import { PROJECT_STATUS_COLOUR, projectStatusLabel } from './adminProjectsStatus
 import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdminProjectRow } from './api/adminProjectsApi';
-import { wireId } from '@elitea/client-core/ids';
+
 
 export interface AdminProjectsTableProps {
   projects: readonly AdminProjectRow[];
@@ -63,11 +63,11 @@ export interface AdminProjectsTableProps {
   /** The project's Send to cloud switch. Absent ⇒ no control (callers that only pick projects). */
   onOpenCloudExecutor?: ((project: AdminProjectRow) => void) | undefined;
   /** Ids whose mutation is in flight — their per-row controls are disabled. */
-  pendingIds: ReadonlySet<number>;
+  pendingIds: ReadonlySet<string>;
   /** The currently selected ids. Meaningless without `onSelectionChange`. */
-  selectedIds: readonly number[];
+  selectedIds: readonly string[];
   /** Absent ⇒ no checkbox column at all (this user may not delete). */
-  onSelectionChange: ((ids: number[]) => void) | undefined;
+  onSelectionChange: ((ids: string[]) => void) | undefined;
 }
 
 /** The admin list is joined for display; the tooltip carries the whole set. */
@@ -306,7 +306,7 @@ export const AdminProjectsTable = memo(function AdminProjectsTable({
       isRowSelectable={() => !deleteDisabled}
       rowSelectionModel={selectionModel}
       onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-        onSelectionChange?.(Array.from(model.ids).map((id) => wireId(id)));
+        onSelectionChange?.(Array.from(model.ids).map((id) => String(id)));
       }}
       sortingMode="server"
       sortModel={sortModel}

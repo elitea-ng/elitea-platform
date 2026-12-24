@@ -31,7 +31,7 @@ export type TAssistantConfig = {
   title?: string | undefined;
   welcome_message?: string | undefined;
   placeholder?: string | undefined;
-  support_project_id?: number | undefined;
+  support_project_id?: string | undefined;
   user?:
     | {
         id?: number | undefined;

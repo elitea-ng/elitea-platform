@@ -23,7 +23,7 @@ import {
   toAgentReasoningEffort,
   type AgentLlmSettings,
 } from '@/shared/api/agentLlmSettings';
-import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The three facts about the chosen catalogue row that decide the profile. */
 export interface ChosenCatalogueModel {
@@ -113,7 +113,7 @@ export function writeAgentLlmSettings(
   model: ChosenCatalogueModel,
   tunables: AgentLlmTunables | undefined,
 ): AgentLlmSettings | undefined {
-  const projectId = wireIdOrNone(model.projectId);
+  const projectId = idOrNone(model.projectId);
   if (model.name === '' || projectId === undefined) return undefined;
   return {
     model_name: model.name,

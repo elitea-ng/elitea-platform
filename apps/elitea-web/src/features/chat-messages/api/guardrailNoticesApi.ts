@@ -14,6 +14,7 @@
  * first. A failed read is an empty list: a notice is a courtesy and must never
  * break the answer it sits under.
  */
+import { isObjectId } from '@elitea/client-core/ids';
 import { blockedNoticesOf, type BlockedNotice } from '@elitea/client-core/stream';
 
 import { listRunGuardrailNotices } from '@/shared/api/generated/chat/chat';
@@ -28,7 +29,6 @@ export interface GuardrailNoticesAnswer {
 /** An answer with nothing in it. */
 export const NO_GUARDRAIL_NOTICES: GuardrailNoticesAnswer = { notices: [], blockedNotices: [] };
 
-const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 const RUN_ID = /^[A-Za-z0-9._-]{1,128}$/u;
 
 /** How long a turn's verdicts may take to reach the table (the gateway flushes once a second). */
@@ -41,7 +41,7 @@ export async function fetchGuardrailNotices(
   settleMs: number = GUARDRAIL_NOTICE_SETTLE_MS,
   signal?: AbortSignal,
 ): Promise<GuardrailNoticesAnswer> {
-  if (!PROJECT_ID.test(projectId) || !RUN_ID.test(runId)) return NO_GUARDRAIL_NOTICES;
+  if (!isObjectId(projectId) || !RUN_ID.test(runId)) return NO_GUARDRAIL_NOTICES;
   if (settleMs > 0) {
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, settleMs);

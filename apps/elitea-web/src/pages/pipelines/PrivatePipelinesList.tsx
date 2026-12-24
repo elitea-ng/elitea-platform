@@ -1,3 +1,4 @@
+import { parseObjectId } from '@elitea/client-core/ids';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -35,7 +36,7 @@ function applicationName(application: Application): string {
 function forkedFromId(application: Application): string | undefined {
   if (!application.is_forked) return undefined;
   const parentEntityId = application.meta?.['parent_entity_id'];
-  return typeof parentEntityId === 'string' || typeof parentEntityId === 'number' ? String(parentEntityId) : undefined;
+  return parseObjectId(parentEntityId) ?? undefined;
 }
 
 function toRow(application: Application, onSelectForkedFrom: (id: string) => void): PipelineListRow {

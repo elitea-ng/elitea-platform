@@ -11,7 +11,7 @@ import { describeWorkspaceError } from '@/features/workspace';
 import type { WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 
 import type { ComposerSkill } from './useAgentSkills';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /** What the "/" menu needs to pin and unpin. The actions reject with the host's refusal. */
 export interface SkillPinControls {
@@ -58,7 +58,7 @@ export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, proje
   const pin = useCallback(
     async (skill: ComposerSkill): Promise<void> => {
       try {
-        await ipc.pinThreadSkill(workspaceId, conversationId, { projectId, skillId: wireId(skill.id) });
+        await ipc.pinThreadSkill(workspaceId, conversationId, { projectId, skillId: skill.id });
       } finally {
         await refresh();
       }
@@ -68,7 +68,7 @@ export function useThreadSkillPins(ipc: WorkspaceIpc, workspaceId: string, proje
   const unpin = useCallback(
     async (skill: Pick<ComposerSkill, 'id'>): Promise<void> => {
       try {
-        await ipc.unpinThreadSkill(workspaceId, conversationId, wireId(skill.id));
+        await ipc.unpinThreadSkill(workspaceId, conversationId, skill.id);
       } finally {
         await refresh();
       }

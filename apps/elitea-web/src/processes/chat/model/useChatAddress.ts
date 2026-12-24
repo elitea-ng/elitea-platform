@@ -6,21 +6,18 @@
  *   selected, with no reload. When the person is not a member, the page says so.
  * - The person selects another project while a chat is open: the address would
  *   put the old project straight back, so a new chat of the new project opens.
- * - The address names the chat by its number, or names no project: it is
- *   replaced once the chat is loaded, without a history entry and with its
- *   query and hash.
+ * - The address names no project: it is replaced once the chat is loaded,
+ *   without a history entry and with its query and hash.
  *
- * A chat is shown and cached under its GUID only. One that was read by its
- * number hands its row over to the GUID's entry first, so nothing is read or
- * kept twice.
+ * A chat is shown and cached under its GUID only. An address that holds
+ * anything else (an old chat number) names no chat, and the page says so.
  */
 import { useEffect, useRef, useState } from 'react';
 
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
 
 import { conversationApi } from '@/entities/conversation';
-import { chatRoute, isWholeNumberId } from '@/shared/lib/chatAddress';
+import { chatRoute } from '@/shared/lib/chatAddress';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { readPersistedProject } from '@/shared/lib/selectedProjectPersistence';
 import { useSelectedProject } from '@/widgets/app-shell';
@@ -114,44 +111,32 @@ export function useChatAddress(personalProjectId: string | undefined): ChatAddre
   const { projectId: addressedProject, conversationId } = useParams({ strict: false }) as ChatParams;
   const { state, projectId } = useAddressedProject(addressedProject, personalProjectId);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const isEnabled = state.kind === 'ready' && projectId !== undefined && conversationId !== undefined;
   const details = conversationApi.useDetails({ projectId: projectId ?? '', id: conversationId ?? '' }, { enabled: isEnabled });
   const row = isEnabled ? details.data : undefined;
-  // A row without a GUID stays under the number it was read by.
-  const guid = row === undefined ? undefined : (row.uuid ?? conversationId);
-  const isFullForm = guid === conversationId && addressedProject !== undefined;
+  const isLoaded = row !== undefined;
+  const isFullForm = addressedProject !== undefined;
 
   useEffect(() => {
-    if (guid === undefined || projectId === undefined || isFullForm) return;
-    if (guid !== conversationId) queryClient.setQueryData(conversationApi.detailsKey({ projectId, id: guid }), row);
+    if (!isLoaded || projectId === undefined || conversationId === undefined || isFullForm) return;
     void navigate({
-      ...chatRoute(projectId, guid),
+      ...chatRoute(projectId, conversationId),
       search: true,
       hash: true,
       replace: true,
       ignoreBlocker: true,
       resetScroll: false,
     });
-  }, [row, guid, conversationId, projectId, isFullForm, navigate, queryClient]);
-
-  const previous = useRef<{ readonly projectId: string; readonly id: string } | undefined>(undefined);
-  useEffect(() => {
-    const last = previous.current;
-    previous.current = projectId === undefined || conversationId === undefined ? undefined : { projectId, id: conversationId };
-    if (last === undefined || last.id === conversationId || !isWholeNumberId(last.id)) return;
-    queryClient.removeQueries({ queryKey: conversationApi.detailsKey({ projectId: last.projectId, id: last.id }), exact: true });
-  }, [projectId, conversationId, queryClient]);
+  }, [isLoaded, conversationId, projectId, isFullForm, navigate]);
 
   if (state.kind !== 'ready' || !isEnabled) return state;
-  return chatState({ conversationId, guid, error: details.isError ? details.error : undefined, retry: () => void details.refetch() });
+  return chatState({ isLoaded, error: details.isError ? details.error : undefined });
 }
 
-function chatState(chat: { readonly conversationId: string; readonly guid: string | undefined; readonly error: unknown; readonly retry: () => void }): ChatAddressState {
-  if (chat.guid !== undefined) return chat.guid === chat.conversationId ? READY : PENDING;
+function chatState(chat: { readonly isLoaded: boolean; readonly error: unknown }): ChatAddressState {
+  if (chat.isLoaded) return READY;
   if (isRefusal(chat.error)) return { kind: 'noChat' };
   // A GUID is the final address: the page loads it, and shows its own error.
-  if (!isWholeNumberId(chat.conversationId)) return READY;
-  return chat.error === undefined ? PENDING : { kind: 'failed', retry: chat.retry };
+  return READY;
 }

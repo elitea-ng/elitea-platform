@@ -1,4 +1,4 @@
-import type { ProjectId, VersionId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 /**
  * Pure derivations extracted from `pages/NewChat/PipelineEditor.jsx`'s
  * top-level component body (baseline lines 48-51, 152-154, 211-213,
@@ -11,9 +11,9 @@ import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 
 export interface PipelineEditorPipelineLike {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: { readonly version_id?: VersionId };
-  readonly meta?: { readonly id?: string | number; readonly name?: string };
+  readonly meta?: { readonly id?: string; readonly name?: string };
   readonly name?: string;
 }
 
@@ -24,8 +24,8 @@ export interface PipelineEditorPipelineLike {
  * shape), `id` (a bare application row), or `meta.id` (a legacy/alternate
  * shape the baseline's own comment calls out).
  */
-export function getPipelineId(pipeline: PipelineEditorPipelineLike | null | undefined): string | number | undefined {
-  return pipeline?.entity_meta?.id ?? pipeline?.id ?? pipeline?.meta?.id;
+export function getPipelineId(pipeline: PipelineEditorPipelineLike | null | undefined): string | undefined {
+  return idOrNone(pipeline?.entity_meta?.id) ?? idOrNone(pipeline?.id) ?? idOrNone(pipeline?.meta?.id);
 }
 
 /** The baseline's `ViewMode.Owner`/`ViewMode.Public` string literals (`common/constants.js`) — `PipelineEditor.jsx:154`. */

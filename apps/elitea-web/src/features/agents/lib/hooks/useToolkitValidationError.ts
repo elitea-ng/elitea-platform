@@ -19,7 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { getValidateApplicationVersionQueryOptions } from '@/shared/api/generated/applications/applications';
 import type { VersionToolkitError } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 interface ToolkitValidationScope {
   readonly projectId: string | undefined;
@@ -49,7 +49,7 @@ export function useToolkitValidationError(
   const { projectId, applicationId, versionId } = scope;
   const enabled = projectId !== undefined && applicationId !== undefined && versionId !== undefined;
   const query = useQuery(
-    getValidateApplicationVersionQueryOptions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0), {
+    getValidateApplicationVersionQueryOptions(projectId ?? '', applicationId ?? '', versionId ?? '', {
       query: { enabled },
     }),
   );

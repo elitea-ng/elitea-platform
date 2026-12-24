@@ -17,7 +17,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
 
 import { fetchAllPages } from '../adminCsv';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 
 /** The table's filters as typed; blank means "any". */
@@ -30,14 +30,20 @@ export type AgentRegistryFilters = {
 
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
-function adminProjectId(value: string): number | undefined {
-  const id = parseObjectId(value.trim());
-  return id === null ? undefined : wireId(id);
+function adminProjectId(value: string): string | undefined {
+  return parseObjectId(value.trim()) ?? undefined;
 }
 
-/** The query parameters of a filter set; an id that is not a positive integer is left out. */
+function adminOwnerId(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
+  const id = Number(trimmed);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+/** The query parameters of a filter set; an id that is not valid is left out. */
 function registryParams(filters: AgentRegistryFilters): ListAdminAgentRegistryParams {
-  const ownerId = adminProjectId(filters.ownerId);
+  const ownerId = adminOwnerId(filters.ownerId);
   const projectId = adminProjectId(filters.projectId);
   return {
     ...(filters.tier === '' ? {} : { tier: filters.tier }),

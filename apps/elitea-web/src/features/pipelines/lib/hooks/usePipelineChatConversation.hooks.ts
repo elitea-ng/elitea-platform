@@ -41,7 +41,7 @@ import type { ChatId } from '@elitea/client-core/ids';
  * and fixes the loop; not a stylistic deviation.
  */
 export interface UsePipelineChatConversationParams {
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly pipelineName: string | undefined;
   readonly pipelineVersionDetails: ChatPipelineVersionDetails | undefined;
   readonly projectId: string | undefined;

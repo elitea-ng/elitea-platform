@@ -59,8 +59,8 @@ function PermissionTrimmingPage(): ReactNode {
     setRemovingKey(trimmingItemKey(item));
     remove.mutate(
       {
-        project_id: item.project_id,
-        application_id: item.application_id,
+        project_id: item.project_id ?? undefined,
+        application_id: item.application_id ?? undefined,
         kind: item.kind,
         key: item.key,
       },

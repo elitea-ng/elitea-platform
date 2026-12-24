@@ -70,7 +70,7 @@ export function useAdminWebProviders(): UseQueryResult<WebProviderList, Error> {
       const body = unwrapBody(await eliteaFetch<unknown>(WEB_PROVIDERS_URL)) as
         | { items?: WebProvider[]; public_project_id?: ProjectId }
         | undefined;
-      return { items: body?.items ?? [], public_project_id: body?.public_project_id ?? 0 };
+      return { items: body?.items ?? [], public_project_id: body?.public_project_id ?? '' };
     },
   });
 }

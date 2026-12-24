@@ -17698,7 +17698,7 @@ export const getRunPipelineInboundTriggerResponseMock =
     conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
     project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
     version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
+    events_url: "/api/v2/executions/00000001-0000-4000-8001-000000000000/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
   });
 
 export const getRunPipelineInboundTriggerForProviderResponseMock =
@@ -17707,7 +17707,7 @@ export const getRunPipelineInboundTriggerForProviderResponseMock =
     conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
     project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
     version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
+    events_url: "/api/v2/executions/00000001-0000-4000-8001-000000000000/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
   });
 
 export const getListEvalDatasetsMockHandler = (

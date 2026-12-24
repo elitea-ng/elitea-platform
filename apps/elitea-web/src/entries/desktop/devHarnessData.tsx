@@ -11,7 +11,7 @@ import { floorAnswer } from './devHarnessFloor';
 import { telemetryAnswer } from './devHarnessTelemetry';
 
 export const FOLDERS: Workspace[] = [
-  { id: 'w1', path: '/Users/me/code/elitea-platform', name: 'elitea-platform', project_id: 42, is_git: true },
+  { id: 'w1', path: '/Users/me/code/elitea-platform', name: 'elitea-platform', project_id: '00000042-0000-4000-8001-000000000000', is_git: true },
   { id: 'w2', path: '/Users/me/notes/docs', name: 'docs', project_id: null, is_git: false },
 ];
 
@@ -46,7 +46,7 @@ const GROUPED_CHATS = {
       ],
     },
     { name: 'Yesterday', total: 2, offset: 2, conversations: [chat('75', 'Postgres connection math', 26, { state: 'idle', unread: true }), chat('76', 'Explain ADR-0034', 28)] },
-    { name: 'This week', total: 1, offset: 1, conversations: [chat('77', 'Helm values for staging', 80)] },
+    { name: 'This week', total: 1, offset: 1, conversations: [chat('00000077-0000-4000-8001-000000000000', 'Helm values for staging', 80)] },
     { name: 'This month', total: 0, offset: 0, conversations: [] },
     { name: 'Older', total: 1, offset: 1, conversations: [chat('78', 'Onboarding notes', 900)] },
   ],
@@ -66,8 +66,8 @@ const HARNESS_CONVERSATION = {
   id: '72',
   name: 'quick overview',
   participants: [
-    { id: 3, entity_name: 'application', entity_meta: { id: 5, project_id: 42 }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Coder' } },
-    { id: 4, entity_name: 'application', entity_meta: { id: 6, project_id: 42 }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Reviewer' } },
+    { id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Coder' } },
+    { id: 4, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Reviewer' } },
     { id: 7, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } },
   ],
 };
@@ -79,7 +79,7 @@ export function HarnessChat({ title }: { title: string }): React.JSX.Element {
       <ChatParticipantsPanel
         activeConversation={HARNESS_CONVERSATION}
         activeParticipant={undefined}
-        projectId="42"
+        projectId="00000042-0000-4000-8001-000000000000"
         isMcpVisible={false}
         handlers={{ onSelectParticipant: () => undefined, onDeleteParticipant: () => undefined, onEditParticipant: () => undefined, onAddParticipants: () => undefined }}
       />
@@ -88,30 +88,30 @@ export function HarnessChat({ title }: { title: string }): React.JSX.Element {
 }
 
 const API: [string, RegExp, unknown][] = [
-  ['GET', /\/elitea_core\/folder\/prompt_lib\/42$/, GROUPED_CHATS],
-  ['PUT', /\/elitea_core\/conversation_archive\/prompt_lib\/42\/\d+$/, { ok: true }],
-  ['DELETE', /\/elitea_core\/conversation_archive\/prompt_lib\/42\/\d+$/, { ok: true }],
-  ['PUT', /\/elitea_core\/conversation\/prompt_lib\/42\/\d+$/, { id: 72 }],
-  ['DELETE', /\/elitea_core\/conversation\/prompt_lib\/42\/\d+$/, {}],
+  ['GET', /\/elitea_core\/folder\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, GROUPED_CHATS],
+  ['PUT', /\/elitea_core\/conversation_archive\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { ok: true }],
+  ['DELETE', /\/elitea_core\/conversation_archive\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { ok: true }],
+  ['PUT', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { id: '00000072-0000-4000-8001-000000000000' }],
+  ['DELETE', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, {}],
   ['POST', /\/social\/pin\//, { ok: true }],
   ['DELETE', /\/social\/pin\//, { ok: true }],
-  ['GET', /\/projects\/project\/default\//, [{ id: '1', name: 'Public', suspended: false }, { id: '42', name: 'Platform team', suspended: false }]],
-  ['GET', /\/elitea_core\/applications\/prompt_lib\/42/, { rows: [{ id: '5', name: 'Coder', tags: [] }, { id: '6', name: 'Reviewer', tags: [] }], total: 2 }],
+  ['GET', /\/projects\/project\/default\//, [{ id: '00000001-0000-4000-8001-000000000000', name: 'Public', suspended: false }, { id: '00000042-0000-4000-8001-000000000000', name: 'Platform team', suspended: false }]],
+  ['GET', /\/elitea_core\/applications\/prompt_lib\/00000042-0000-4000-8001-000000000000/, { rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [] }, { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', tags: [] }], total: 2 }],
   [
     'GET',
-    /\/elitea_core\/application\/prompt_lib\/42\/\d+/,
+    /\/elitea_core\/application\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}/,
     { id: '5', name: 'Coder', description: '', versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai' }] },
   ],
-  ['POST', /\/elitea_core\/conversations\/prompt_lib\/42$/, { id: 77, name: 'quick overview' }],
-  ['GET', /\/elitea_core\/conversation\/prompt_lib\/42\/\d+$/, { id: 72, uuid: 'c0ffee00-0000-4000-8000-000000000072', name: 'quick overview', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {} }] }],
-  ['POST', /\/elitea_core\/continue_predict\/prompt_lib\/42\/c0ffee00-0000-4000-8000-000000000072$/, { events_url: '/api/v2/executions/42/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
+  ['POST', /\/elitea_core\/conversations\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, { id: '00000077-0000-4000-8001-000000000000', name: 'quick overview' }],
+  ['GET', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { id: '00000072-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000072', name: 'quick overview', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {} }] }],
+  ['POST', /\/elitea_core\/continue_predict\/prompt_lib\/00000042-0000-4000-8001-000000000000\/c0ffee00-0000-4000-8000-000000000072$/, { events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
   // The cloud copy's messages (`&cloud`), and the start route a message to it goes through.
-  ['GET', /\/elitea_core\/messages\/prompt_lib\/42\/72$/, { items: [{ id: 'm1', uid: 'm1', role: 'user', content: 'Give me a quick overview of the repo', conversation_id: '72', created_at: '2026-10-20T08:00:00Z' }, { id: 'm2', uid: 'm2', role: 'assistant', content: 'The repository is a **Go monorepo** with the desktop app in `apps/elitea-desktop`.', conversation_id: '72', created_at: '2026-10-20T08:00:05Z' }], total: 2, page: 1, page_size: 100, total_pages: 1 }],
-  ['POST', /\/elitea_core\/messages\/prompt_lib\/42\/c0ffee00-0000-4000-8000-000000000072$/, { task_id: 'exec-1', events_url: '/api/v2/executions/42/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
-  ['GET', /\/elitea_core\/conversations\/prompt_lib\/42/, { rows: [], total: 0 }],
+  ['GET', /\/elitea_core\/messages\/prompt_lib\/00000042-0000-4000-8001-000000000000\/00000072-0000-4000-8001-000000000000$/, { items: [{ id: 'm1', uid: 'm1', role: 'user', content: 'Give me a quick overview of the repo', conversation_id: '00000072-0000-4000-8001-000000000000', created_at: '2026-10-20T08:00:00Z' }, { id: 'm2', uid: 'm2', role: 'assistant', content: 'The repository is a **Go monorepo** with the desktop app in `apps/elitea-desktop`.', conversation_id: '00000072-0000-4000-8001-000000000000', created_at: '2026-10-20T08:00:05Z' }], total: 2, page: 1, page_size: 100, total_pages: 1 }],
+  ['POST', /\/elitea_core\/messages\/prompt_lib\/00000042-0000-4000-8001-000000000000\/c0ffee00-0000-4000-8000-000000000072$/, { task_id: 'exec-1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
+  ['GET', /\/elitea_core\/conversations\/prompt_lib\/00000042-0000-4000-8001-000000000000/, { rows: [], total: 0 }],
   ['POST', /\/elitea_core\/participants\//, []],
   ['GET', /\/social\/author/, { id: 3, name: 'Alex K', email: 'alex@example.com' }],
-  ['GET', /\/auth\/permissions\/prompt_lib\/42$/, ['get', 'create', 'update', 'delete'].map((verb) => ({ name: `models.chat.folders.${verb}`, enabled: true }))],
+  ['GET', /\/auth\/permissions\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, ['get', 'create', 'update', 'delete'].map((verb) => ({ name: `models.chat.folders.${verb}`, enabled: true }))],
 ];
 
 /**
@@ -126,7 +126,7 @@ export function setGuardrailNotices(answer: unknown): void {
   guardrailNotices = answer;
 }
 
-const GUARDRAIL_NOTICES = /\/elitea_core\/guardrail_notices\/prompt_lib\/42\/([^/]+)$/;
+const GUARDRAIL_NOTICES = /\/elitea_core\/guardrail_notices\/prompt_lib\/00000042-0000-4000-8001-000000000000\/([^/]+)$/;
 
 export function installApiStub(): void {
   const answer = (method: string, url: string, body?: unknown): Response => {

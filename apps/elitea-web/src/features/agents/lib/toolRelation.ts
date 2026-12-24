@@ -90,6 +90,6 @@ export async function setToolkitRelation({
  * the separate `updateApplicationRelation` path instead, so the fallback is
  * defensive rather than load-bearing).
  */
-export function resolveToolkitId(tool: AgentToolAssociation): string | number | undefined {
-  return tool.tool_id ?? tool.id;
+export function resolveToolkitId(tool: AgentToolAssociation): string | undefined {
+  return tool.tool_id;
 }

@@ -1,3 +1,4 @@
+import { type EntityId } from '@elitea/client-core/ids';
 import { useMemo } from 'react';
 
 import { useSearch } from '@tanstack/react-router';
@@ -23,7 +24,7 @@ interface SortFields {
 export interface FolderOrder {
   readonly folderId: string;
   /** The entity ids on screen, top to bottom. */
-  readonly ids: readonly number[];
+  readonly ids: readonly EntityId[];
 }
 
 interface FolderOrderInput<TRow> {
@@ -35,7 +36,7 @@ interface FolderOrderInput<TRow> {
   readonly sortFields: SortFields;
   /** The rows as the server sorted them. */
   readonly rows: readonly TRow[];
-  readonly idOf: (row: TRow) => number;
+  readonly idOf: (row: TRow) => EntityId;
 }
 
 interface FolderOrderResult<TRow> {
@@ -48,7 +49,7 @@ interface FolderOrderResult<TRow> {
 }
 
 /** `rows` in the order of `itemIds`; a row the folder does not list yet (a refetch in flight) keeps its place after them. */
-function inFolderOrder<TRow>(rows: readonly TRow[], itemIds: readonly number[], idOf: (row: TRow) => number): TRow[] {
+function inFolderOrder<TRow>(rows: readonly TRow[], itemIds: readonly EntityId[], idOf: (row: TRow) => EntityId): TRow[] {
   const rank = new Map(itemIds.map((id, index) => [id, index]));
   const last = itemIds.length;
   return rows

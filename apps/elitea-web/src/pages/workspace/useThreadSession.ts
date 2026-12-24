@@ -168,7 +168,7 @@ export interface ThreadSession extends Pick<SendPrompt, 'canSend' | 'sendError' 
   shown: ReadonlySet<string>;
   changeSets: ChangeSet[];
   projects: ReturnType<typeof useBindableProjects>;
-  rebind: UseMutationResult<void, Error, number>;
+  rebind: UseMutationResult<void, Error, ProjectId>;
   createAgent: () => void;
   /** The new thread's first message, on screen before its turn starts (#3127). */
   first: FirstMessageSlot;
@@ -268,7 +268,7 @@ export function useThreadSession({ ipc, workspace, projectId, conversationId, on
 
   // Re-binding re-keys the session (see `Session`): the new project's agents, a fresh turn.
   const rebind = useMutation({
-    mutationFn: (next: number) => ipc.bindProject(workspace.id, next),
+    mutationFn: (next: ProjectId) => ipc.bindProject(workspace.id, next),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST_KEY }),
   });
 

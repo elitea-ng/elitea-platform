@@ -40,7 +40,7 @@ function isPipelineSource(source: PickerToolEntry | ApplicationListRow): boolean
 
 export interface ProjectAgentPickerContext {
   readonly attachedTools?: readonly PickerToolEntry[] | undefined;
-  readonly excludeId?: number | string | undefined;
+  readonly excludeId?: string | undefined;
   readonly versionStatus?: string | undefined;
   readonly projectId?: string | undefined;
   readonly yamlJsonObject?: PipelineYamlDocument;

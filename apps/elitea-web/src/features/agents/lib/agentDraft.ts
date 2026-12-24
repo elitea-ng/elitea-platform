@@ -35,7 +35,7 @@
  * field's inferred type is `T | undefined`, not merely an optional key.
  */
 export interface SuggestedResource {
-  readonly id: number | string;
+  readonly id: string;
   readonly name: string;
   /** Toolkit-only: the toolkit type string (`item.type` in the baseline's `SuggestionItem.jsx`). */
   readonly type?: string | undefined;

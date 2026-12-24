@@ -9,7 +9,7 @@ import { useSelectedProjectId } from '../../api/useSelectedProjectId';
 import { resolveToolkitId, setToolkitRelation } from '../toolRelation';
 import type { AgentToolAssociation } from '../types';
 import { useSetRefetchDetails } from './useRefetchAgentDetails.hooks';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from
@@ -305,8 +305,8 @@ export function useDisassociateToolkit(params: UseDisassociateToolkitParams): Us
         setIsLoading(true);
         const options = getUpdateApplicationRelationQueryOptions(
           projectId,
-          wireId(tool.settings.application_id),
-          wireId(tool.settings.application_version_id),
+          tool.settings.application_id,
+          tool.settings.application_version_id,
           { application_id: applicationId, version_id: versionId, has_relation: false },
         );
         await queryClient.query(options);

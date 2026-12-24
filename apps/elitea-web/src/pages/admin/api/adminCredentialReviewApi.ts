@@ -27,7 +27,7 @@ import type {
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
-import { parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId } from '@elitea/client-core/ids';
 
 
 /** The inventory filters as typed; blank means "any". */
@@ -43,12 +43,19 @@ export const EMPTY_INVENTORY_FILTERS: InventoryFilters = {
   stale: 'any',
 };
 
-function adminProjectId(value: string): number | undefined {
-  const id = parseObjectId(value.trim());
-  return id === null ? undefined : wireId(id);
+function adminProjectId(value: string): string | undefined {
+  return parseObjectId(value.trim()) ?? undefined;
 }
 
-/** The query parameters of a filter set; a project id that is not a positive integer is left out. */
+/** A whole number of days as typed, or `undefined`. */
+function adminDays(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
+  const days = Number(trimmed);
+  return Number.isSafeInteger(days) ? days : undefined;
+}
+
+/** The query parameters of a filter set; a project id that is not a GUID is left out. */
 function inventoryParams(filters: InventoryFilters): ListCredentialInventoryParams {
   const projectId = adminProjectId(filters.projectId);
   return {
@@ -120,7 +127,7 @@ export const EMPTY_TRIMMING_FILTERS: AdminTrimmingFilters = {
 
 function trimmingParams(filters: AdminTrimmingFilters): ListAdminPermissionTrimmingParams {
   const projectId = adminProjectId(filters.projectId);
-  const window = adminProjectId(filters.windowDays);
+  const window = adminDays(filters.windowDays);
   return {
     ...(projectId === undefined ? {} : { project_id: projectId }),
     ...(window === undefined || window > 365 ? {} : { window_days: window }),

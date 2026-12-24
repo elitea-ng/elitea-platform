@@ -6,7 +6,7 @@ import { getReplaceParticipantSettingsQueryOptions } from '@/shared/api/generate
 import type { ParticipantSettingsRequest } from '@/shared/api/generated/model';
 
 import { applicationErrorMessage } from '../lib/errorMessage';
-import { wireId, type ChatId, type VersionId } from '@elitea/client-core/ids';
+import { type ChatId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of
@@ -65,7 +65,7 @@ export interface ApplicationChatSwitchVersionInput {
   readonly conversationId: ChatId;
   readonly participantId: number;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
-  readonly versionId: VersionId | string | undefined;
+  readonly versionId: VersionId | undefined;
   readonly variables: readonly unknown[] | undefined;
   readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
   readonly iconMeta: unknown;
@@ -114,7 +114,7 @@ export function useApplicationChatSwitchVersion(): UseApplicationChatSwitchVersi
         const entitySettings = buildEntitySettings(input);
         const options = getReplaceParticipantSettingsQueryOptions(
           input.projectId,
-          wireId(input.conversationId),
+          input.conversationId,
           input.participantId,
           entitySettings as ParticipantSettingsRequestWire,
         );

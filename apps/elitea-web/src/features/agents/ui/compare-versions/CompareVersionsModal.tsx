@@ -94,7 +94,7 @@ function VersionSelection(props: {
         fullWidth
         label={t('features.agents.compareVersions.compareWith', 'Compare with')}
         value={rightVersionId ?? ''}
-        onChange={(event) => onChange(Number(event.target.value))}
+        onChange={(event) => onChange(event.target.value)}
         slotProps={{ htmlInput: { 'data-testid': 'compare-versions-select' } }}
       >
         {availableVersions.map((version) => (

@@ -32,7 +32,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { chatRoute } from '@/shared/lib/chatAddress';
 
 import { publishErrorMessage } from '../api/skillPublishApi';
-import { wireId, type SkillId } from '@elitea/client-core/ids';
+import { type SkillId } from '@elitea/client-core/ids';
 
 /** The value of the "new chat" choice; a conversation's own value is its id. */
 const NEW_CHAT = 'new';
@@ -57,7 +57,7 @@ export interface SkillToChatDialogProps {
 }
 
 interface ConversationRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uuid?: string;
   readonly name?: string;
 }
@@ -96,7 +96,7 @@ function useConversationChoices(projectId: string | undefined, open: boolean): r
  */
 async function checkTarget(projectId: string, choice: string): Promise<void> {
   if (choice === NEW_CHAT) return;
-  if ((await findLocalThreadPin(choice, wireId(projectId))) !== null) return;
+  if ((await findLocalThreadPin(choice, projectId)) !== null) return;
   // A list that cannot be read leaves the answer to the pin itself, which says why it was refused.
   const pins = await listConversationSkills(projectId, choice).then(
     (page) => unwrapListPage(page, 'conversationSkills').rows,
@@ -143,7 +143,7 @@ export function SkillToChatDialog({
           onClose();
           return;
         }
-        const local = await findLocalThreadPin(choice, wireId(projectId));
+        const local = await findLocalThreadPin(choice, projectId);
         if (local === null) {
           await pinConversationSkill(projectId, choice, pin);
         } else {

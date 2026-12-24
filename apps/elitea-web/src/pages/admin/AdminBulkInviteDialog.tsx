@@ -104,11 +104,11 @@ function useRoleOptions(projects: readonly AdminProjectRow[]): {
   readonly names: readonly string[];
   readonly isLoading: boolean;
 } {
-  const firstProjectId = projects[0]?.id ?? 0;
+  const firstProjectId = projects[0]?.id ?? '';
   const rolesQuery = useProjectRoles(firstProjectId);
   return {
     names: (rolesQuery.data ?? []).map((role) => role.name),
-    isLoading: firstProjectId !== 0 && rolesQuery.isFetching,
+    isLoading: firstProjectId !== '' && rolesQuery.isFetching,
   };
 }
 

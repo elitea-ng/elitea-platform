@@ -48,7 +48,7 @@ export function rememberConversationDraftIds(params: {
   if (canonical !== undefined && alias !== undefined) rememberDraftAlias(alias, canonical);
 }
 
-type Created = { readonly id?: string | number; readonly uuid?: string };
+type Created = { readonly id?: string; readonly uuid?: string };
 
 /**
  * `onCreated` that first carries the composer's text to the new conversation's

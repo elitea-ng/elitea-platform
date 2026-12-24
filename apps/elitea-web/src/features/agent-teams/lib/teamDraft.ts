@@ -96,6 +96,6 @@ export function draftProblem(draft: TeamDraft): TeamDraftProblem | undefined {
  * server flags `is_default` (derived from the agent's `meta.default_version_id`),
  * else its `base`, else its first. The rule lives here so the dialog states none.
  */
-export function defaultVersionOf(versions: readonly ApplicationVersionSummary[]): number | undefined {
+export function defaultVersionOf(versions: readonly ApplicationVersionSummary[]): string | undefined {
   return defaultRunVersionId(versions, versions.find((version) => version.is_default === true)?.id);
 }

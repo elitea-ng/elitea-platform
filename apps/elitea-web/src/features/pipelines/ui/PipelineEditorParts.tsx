@@ -22,7 +22,7 @@ import { useValidatePipelineVersion } from '../lib/useValidatePipelineVersion';
 export type { EditorPanelHandle } from './EditorPanel';
 import type { usePipelineEditorCreate } from '../lib/usePipelineEditorCreate';
 import type { PipelineDraftValues, PipelineFieldChange } from '../model/types';
-import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `PipelineEditor.tsx`'s presentational sub-components — split into this
@@ -108,12 +108,6 @@ export interface PipelineEditorDeps {
 
 function noopSave(): void {}
 
-/** `pipelineId`/`versionId` arrive as `string | number | undefined`; `ApplicationValidator` wants a real `number`. */
-function asValidatorId(value: string | number | undefined): number | undefined {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : undefined;
-}
-
 interface SaveButtonSlotProps {
   readonly isCreateMode: boolean;
   readonly onCreateSave: () => void;
@@ -177,7 +171,7 @@ export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreatin
 interface ConfigurationTabProps {
   readonly viewMode: 'Owner' | 'Public';
   readonly isPublic: boolean;
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly projectId: string | undefined;
   readonly entityProjectId: ProjectId | undefined;
   readonly onAttachmentToolChange: (() => void) | undefined;
@@ -246,7 +240,7 @@ export function PipelineEditorTabs({ isCreateMode, activeTab, onTabChange }: Pip
 
 /** The pipeline/version identifiers `PipelineEditorBody` and its children thread through to the validator, the Configuration tab, and (eventually) a save payload — grouped into one object purely to keep `PipelineEditorBody`'s own prop count under the §3.5 budget (12), same "group into one option object" convention `BasicAccordion`/`InputBase` already established in this codebase. */
 interface PipelineEditorIdentity {
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly projectId: string | undefined;
   readonly entityProjectId: ProjectId | undefined;
   readonly validateProjectId: string | undefined;
@@ -298,15 +292,15 @@ export function PipelineEditorBody({
   const triggerScope: PipelineTriggerScope = {
     // The pipeline's OWN project (issue 3962), not the selected one: ids are per project.
     projectId: validateProjectId,
-    versionId: versionId === undefined ? undefined : wireId(versionId),
+    versionId: versionId === undefined ? undefined : versionId,
     versionInstructions: versionDetails?.instructions ?? undefined,
   };
   return (
     <>
       <ApplicationValidator
-        applicationId={asValidatorId(pipelineId)}
+        applicationId={pipelineId}
         projectId={validateProjectId}
-        versionId={asValidatorId(versionId)}
+        versionId={versionId}
         tools={undefined}
         isCreateMode={isCreateMode}
         useValidate={useValidatePipelineVersion}

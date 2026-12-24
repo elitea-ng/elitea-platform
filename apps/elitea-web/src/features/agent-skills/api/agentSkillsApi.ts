@@ -1,5 +1,5 @@
 import { eliteaFetch } from '@/shared/api/generated/mutator';
-import { idOrNone, wireId, type SkillId, type VersionId, parseObjectId, type ObjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ObjectId, parseObjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The agent↔skill link, as the Go service already serves it.
@@ -100,7 +100,7 @@ export function selectAttachedSkills(envelope: unknown): readonly AgentSkill[] {
 
 /** One version of a skill, as the skill's detail lists it. */
 export interface SkillVersionOption {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -108,10 +108,10 @@ export interface SkillVersionOption {
 export async function fetchSkillVersions(projectId: string, skillId: SkillId): Promise<readonly SkillVersionOption[]> {
   // The server writes a version's id as a string; the attached row's version id is a number.
   const envelope = await eliteaFetch<
-    Envelope<{ readonly versions?: readonly { readonly id: number | string; readonly name: string }[] }>
+    Envelope<{ readonly versions?: readonly { readonly id: string; readonly name: string }[] }>
   >(`/elitea_core/skill/prompt_lib/${projectId}/${String(skillId)}`, { method: 'GET' });
   return (envelope.data.versions ?? [])
-    .map((version) => ({ id: wireId(version.id), name: version.name }))
+    .map((version) => ({ id: version.id, name: version.name }))
     .filter((version) => Number.isFinite(version.id));
 }
 

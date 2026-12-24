@@ -17,7 +17,7 @@ import type { AdminDangerousRequest } from './useAdminDangerousConfirm';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { retentionFailureReason, useSetProjectOverride } from './api/adminRetentionApi';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export function classLabel(dataClass: string): string {
   switch (dataClass) {
@@ -103,9 +103,9 @@ export function OverrideForm({
   }
 
   const onSubmit = () => {
-    const parsedProject = parseDays(projectId);
+    const parsedProject = parseObjectId(projectId.trim());
     const parsedMax = parseDays(maxDays);
-    if (parsedProject === null || parsedProject === 'invalid' || parsedProject < 1 || parsedMax === 'invalid') {
+    if (parsedProject === null || parsedMax === 'invalid') {
       onError(t('pages.admin.retention.error.override', 'Enter a project id and a whole number of days.'));
       return;
     }

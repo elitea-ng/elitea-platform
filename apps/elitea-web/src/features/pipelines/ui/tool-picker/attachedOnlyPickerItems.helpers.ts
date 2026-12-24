@@ -25,8 +25,8 @@ function dedupeAndSortInUseFirst<T extends PickerItem>(items: readonly T[], quer
 }
 
 function isExcludedId(
-  resolvedId: number | string | undefined,
-  excludeId: number | string | undefined,
+  resolvedId: string | undefined,
+  excludeId: string | undefined,
 ): boolean {
   return excludeId !== undefined && resolvedId !== undefined && String(resolvedId) === String(excludeId);
 }
@@ -79,7 +79,7 @@ export interface BuildAttachedApplicationPickerItemsParams {
   readonly attachedTools?: readonly PickerToolEntry[] | undefined;
   readonly usedNames?: ReadonlySet<string> | undefined;
   readonly query?: string | undefined;
-  readonly excludeId?: number | string | undefined;
+  readonly excludeId?: string | undefined;
   readonly pipelineGroup: boolean;
 }
 

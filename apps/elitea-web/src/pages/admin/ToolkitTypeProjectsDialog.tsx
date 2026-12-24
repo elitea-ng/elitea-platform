@@ -37,7 +37,7 @@ import {
   type AdminToolkitType,
   type ToolkitTypeGrantAvailability,
 } from './api/adminToolkitTypesApi';
-import { type ProjectId, parseObjectId, wireId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface ToolkitTypeProjectsDialogProps {
   /** `null` closes it. */
@@ -83,7 +83,7 @@ export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeP
     try {
       await saveGrant.mutateAsync({
         type: toolkitType.type,
-        projectId: wireId(parsedProjectId),
+        projectId: parsedProjectId,
         availability,
         reason: trimmedReason,
       });

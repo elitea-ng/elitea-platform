@@ -21,11 +21,11 @@ import { hasId, type AgentId, type ProjectId, type VersionId } from '@elitea/cli
  */
 export function modelAgents(selection: AgentSelection, floor: ThreadFloor | undefined): ModelAgent[] {
   const joined = floor?.agents ?? [];
-  const versionOf = (applicationId: AgentId, versionId: VersionId): VersionId => (!hasId(versionId) && String(applicationId) === selection.agentId && hasId(selection.versionId) ? selection.versionId : versionId);
+  const versionOf = (applicationId: AgentId, versionId: VersionId | null): VersionId => (!hasId(versionId) && String(applicationId) === selection.agentId && hasId(selection.versionId) ? selection.versionId : (versionId ?? ''));
   const rows: ModelAgent[] = joined.map((agent) => ({ applicationId: agent.applicationId, versionId: versionOf(agent.applicationId, agent.versionId), name: agent.name, cloud: agent.cloud }));
   for (const pending of pendingAgents(selection, joined)) {
     const companion = selection.companions?.find((c) => c.agentId === pending.agentId && c.cloud === pending.cloud);
-    const versionId = pending.agentId === selection.agentId ? (hasId(selection.versionId) ? selection.versionId : 0) : (companion?.versionId ?? 0);
+    const versionId = pending.agentId === selection.agentId ? (hasId(selection.versionId) ? selection.versionId : '') : (companion?.versionId ?? '');
     rows.push({ applicationId: pending.agentId, versionId, name: pending.name, cloud: pending.cloud });
   }
   // One row per agent: a participant listed twice (or joined and pending) is one model choice.
@@ -74,7 +74,7 @@ export function useModelCommands({ workspaceId, projectId, models, agents, targe
   const panel = useSidePanelSlot();
   const open = (): void => panel?.show(participantsTabId(agents.length));
   const agentForModel = local && target !== undefined && !target.cloud ? target : undefined;
-  const options = useAgentModelOptions(workspaceId, projectId, agentForModel?.applicationId ?? 0, agentForModel?.versionId ?? 0);
+  const options = useAgentModelOptions(workspaceId, projectId, agentForModel?.applicationId ?? '', agentForModel?.versionId ?? '');
   const [notice, setNotice] = useState<string | null>(null);
   useDropOnRefusal(models, refusalCode);
   const offered = agentForModel !== undefined && options.offered;

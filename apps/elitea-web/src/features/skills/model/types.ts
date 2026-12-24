@@ -20,7 +20,7 @@ export interface SkillRunSettings {
 }
 
 export interface SkillVersion {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name: string;
   readonly instructions: string;
   readonly tags: readonly string[];
@@ -57,13 +57,10 @@ export interface SkillVersion {
  *
  *  - `versions` is generated MUTABLE; a `readonly` array is not assignable to
  *    a mutable one, so narrowing it in an `extends` clause is an error.
- *  - `version_details.id` is generated `string | undefined`, while
- *    `SkillVersion.id` is `string | number | undefined` — the wire carries
- *    numeric ids for some versions, so widening here is deliberate.
+ *  - `version_details` is declared with this slice's own `SkillVersion`.
  *
  * Omitting first keeps the readonly-by-default convention without weakening
- * it. If the spec later tightens `version_details.id` to a single type, drop
- * it from the Omit and delete this note.
+ * it.
  */
 export interface SkillRecord extends Omit<GeneratedSkill, 'versions' | 'version_details'> {
   readonly versions?: readonly SkillVersion[];

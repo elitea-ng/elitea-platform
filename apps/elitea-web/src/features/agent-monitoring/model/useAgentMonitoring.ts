@@ -18,7 +18,7 @@ import type {
 } from '@/shared/api/generated/model';
 
 import { decideConsent, fetchNotice, fetchOverview, fetchRun, fetchTurn, runNow, unwatchAgent, watchAgent } from '../api/agentMonitoringApi';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 /**
  * The overview, read again every few seconds while a run is going (or just
@@ -50,7 +50,7 @@ export function useMonitoringNotice(projectId: string | undefined) {
 /** One run as figures. */
 export function useMonitoringRun(projectId: string, applicationId: AgentId, runId: number) {
   return useQuery<MonitoringRunFigures>({
-    queryKey: getGetMonitoringRunQueryKey(projectId, wireId(applicationId), runId),
+    queryKey: getGetMonitoringRunQueryKey(projectId, applicationId, runId),
     queryFn: () => fetchRun(projectId, applicationId, runId),
     retry: false,
   });
@@ -62,7 +62,7 @@ export function useMonitoringRun(projectId: string, applicationId: AgentId, runI
  */
 export function useMonitoringTurn(projectId: string, applicationId: AgentId, runId: number, turnId: number) {
   return useQuery<MonitoringTurnReading>({
-    queryKey: getGetMonitoringTurnQueryKey(projectId, wireId(applicationId), runId, turnId),
+    queryKey: getGetMonitoringTurnQueryKey(projectId, applicationId, runId, turnId),
     queryFn: () => fetchTurn(projectId, applicationId, runId, turnId),
     retry: false,
     gcTime: 0,
@@ -78,7 +78,7 @@ export function useMonitoringActions(projectId: string) {
     mutationFn: ({ applicationId, body }) => watchAgent(projectId, applicationId, body),
     onSuccess: invalidate,
   });
-  const unwatch = useMutation<void, Error, number>({
+  const unwatch = useMutation<void, Error, string>({
     mutationFn: (applicationId) => unwatchAgent(projectId, applicationId),
     onSuccess: invalidate,
   });
@@ -92,7 +92,7 @@ export function useMonitoringActions(projectId: string) {
       ]);
     },
   });
-  const run = useMutation<MonitoringRunStarted, Error, number>({
+  const run = useMutation<MonitoringRunStarted, Error, string>({
     mutationFn: (applicationId) => runNow(projectId, applicationId),
     onSuccess: invalidate,
   });

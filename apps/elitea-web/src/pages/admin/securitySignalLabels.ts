@@ -179,7 +179,7 @@ export function confidenceLabel(confidence: string | null | undefined): string {
   }
 }
 
-export function signalProjectLabel(projectId: ProjectId): string {
+export function signalProjectLabel(projectId: ProjectId | null | undefined): string {
   return !hasId(projectId)
     ? t('pages.admin.securitySignals.top.platform', 'Platform')
     : t('pages.admin.securitySignals.top.project', 'Project {{id}}', { id: projectId });
@@ -197,7 +197,7 @@ const AUDIT_WINDOW_MS = 60 * 60_000;
 const AUDIT_TRAIL_PATH = `${SECURITY_SIGNALS_CONSOLE.base}/audit`;
 
 export interface AuditLinkInput {
-  readonly project_id: ProjectId;
+  readonly project_id: ProjectId | null;
   readonly time: string;
   readonly correlation: { readonly trace_id: string | null };
 }

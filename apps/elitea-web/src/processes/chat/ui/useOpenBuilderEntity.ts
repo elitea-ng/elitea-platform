@@ -18,7 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { BuilderEntity, BuilderEntityOpener } from '@/features/chat-messages';
 import type { Participant } from '@/entities/participant';
 import { getApplication, getGetApplicationQueryKey } from '@/shared/api/generated/applications/applications';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** The fields of the stored agent this opener reads. */
 interface StoredApplication {
@@ -55,8 +55,8 @@ export function useOpenBuilderEntity({ projectId, onShowAgentEditor, onShowPipel
       if (projectId === undefined || entity.type === 'skill') return false;
       // Fresh, not cached: the builder may have just written this version.
       const response = await queryClient.query({
-        queryKey: getGetApplicationQueryKey(projectId, wireId(entity.id)),
-        queryFn: ({ signal }) => getApplication(projectId, wireId(entity.id), { signal }),
+        queryKey: getGetApplicationQueryKey(projectId, entity.id),
+        queryFn: ({ signal }) => getApplication(projectId, entity.id, { signal }),
         staleTime: 0,
       });
       const participant = participantOf(entity, projectId, response.data as StoredApplication | undefined);

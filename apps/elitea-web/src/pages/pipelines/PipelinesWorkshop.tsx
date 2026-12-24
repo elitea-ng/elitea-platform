@@ -1,3 +1,4 @@
+import { parseObjectId } from '@elitea/client-core/ids';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
@@ -18,12 +19,12 @@ import { usePermissionSet } from '@/widgets/sidebar';
 
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { PipelineListPanel, type PipelineListRow } from './ui/PipelineListPanel';
-import { wireId } from '@elitea/client-core/ids';
+
 
 function forkedFromId(application: Application): string | undefined {
   if (!application.is_forked) return undefined;
   const parentEntityId = application.meta?.['parent_entity_id'];
-  return typeof parentEntityId === 'string' || typeof parentEntityId === 'number' ? String(parentEntityId) : undefined;
+  return parseObjectId(parentEntityId) ?? undefined;
 }
 
 function toRow(application: Application, onSelectForkedFrom: (id: string) => void): PipelineListRow {
@@ -61,8 +62,8 @@ function emptyCopy(filtered: boolean): { readonly title: string; readonly descri
 }
 
 
-/** A pipeline's id as the folders know it (a number on the wire, a string in the list rows). */
-const entityIdOf = (application: Application): number => wireId(application.id);
+/** A pipeline's id as the folders know it. */
+const entityIdOf = (application: Application): string => application.id;
 
 /** The sidebar's pipeline-list action: Import, only with `export_import.import`; a Viewer holds only `export` (issue 3465). */
 function PipelineListActions({ projectId, canImport }: { readonly projectId: string | undefined; readonly canImport: boolean }): ReactNode {

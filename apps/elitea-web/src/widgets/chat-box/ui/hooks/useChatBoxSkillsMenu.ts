@@ -19,7 +19,7 @@ import type { PlusChatButtonSkills } from '@/widgets/chat';
 import { usePinToNewConversation } from '@/entities/conversation-skill';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
-import { wireId } from '@elitea/client-core/ids';
+
 
 /** The part of the composer's skill state the submenu reads (`useChatSkillMention`'s result). */
 export interface ChatBoxPinnableSkills {
@@ -38,7 +38,7 @@ function pinRefusalText(error: unknown): string {
   return t('chat.skills.failed', 'The skills could not be changed. Try again.');
 }
 
-type CreatedConversation = { readonly id?: string | number; readonly uuid?: string };
+type CreatedConversation = { readonly id?: string; readonly uuid?: string };
 
 /** How a new chat gets its conversation: the send's own create, and the page's callback that opens it. */
 export interface NewChatConversation {
@@ -56,7 +56,7 @@ function useNewChatPin(projectId: string | undefined, newChat: NewChatConversati
       const conversationId = created?.uuid ?? created?.id;
       if (created === undefined || conversationId === undefined) throw new Error('The conversation was not created.');
       try {
-        await mutateAsync({ conversationId: String(conversationId), request: { skill_id: wireId(skillId) } });
+        await mutateAsync({ conversationId: String(conversationId), request: { skill_id: skillId } });
       } finally {
         newChat.onCreated(created);
       }

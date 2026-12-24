@@ -43,7 +43,7 @@ const TEAM_PAGE_SIZE = 200;
 /** Where a page starts: after the last team held (name and id), or at the top. */
 export interface TeamCursor {
   readonly after_name: string;
-  readonly after_id: number;
+  readonly after_id: string;
 }
 
 /**
@@ -67,7 +67,7 @@ function nextTeamCursor(pages: readonly AgentTeamList[]): TeamCursor | undefined
 
 /** Every team the pages hold, once each (a team renamed between pages can come back under its new name). */
 function uniqueTeams(pages: readonly AgentTeamList[]): AgentTeam[] {
-  const seen = new Set<number>();
+  const seen = new Set<string>();
   return pages.flatMap((page) => page.rows).filter((team) => (seen.has(team.id) ? false : (seen.add(team.id), true)));
 }
 
@@ -126,7 +126,7 @@ export function useAgentTeamWrites(projectId: string) {
     mutationFn: ({ teamId, team }) => replaceAgentTeam(projectId, teamId, team),
     onSuccess: () => void invalidate(),
   });
-  const remove = useMutation<void, unknown, number>({
+  const remove = useMutation<void, unknown, string>({
     mutationFn: (teamId) => removeAgentTeam(projectId, teamId),
     onSuccess: () => void invalidate(),
   });
@@ -139,7 +139,7 @@ export function useAgentTeamWrites(projectId: string) {
       saveConversationAsTeam(projectId, conversationId, { name: name.trim(), description: description.trim() }),
     onSuccess: () => void invalidate(),
   });
-  const start = useMutation<CreatedConversation, unknown, number>({
+  const start = useMutation<CreatedConversation, unknown, string>({
     mutationFn: (teamId) => startTeamConversation(projectId, teamId, {}),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey(projectId).slice(0, 1) }),
   });

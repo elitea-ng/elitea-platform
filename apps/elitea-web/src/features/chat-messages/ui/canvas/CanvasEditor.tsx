@@ -541,7 +541,7 @@ export const CanvasEditor = forwardRef<CanvasEditorHandle, CanvasEditorProps>(
         setCodeLanguage(newLanguage);
         if (editCanvas && selectedCodeBlockInfo?.canvasId) {
           void editCanvas({
-            projectId: projectId ?? 0,
+            projectId: projectId ?? '',
             canvasUUID: selectedCodeBlockInfo.canvasId,
             code_language: newLanguage,
             canvas_type: 'code',

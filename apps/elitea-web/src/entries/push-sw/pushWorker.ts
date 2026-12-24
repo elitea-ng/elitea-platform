@@ -1,4 +1,4 @@
-import type { ProjectId } from '@elitea/client-core/ids';
+import { parseObjectId, type ProjectId } from '@elitea/client-core/ids';
 /**
  * The web push service worker (ADR-0045 decision 6, U3 contract §4).
  *
@@ -168,8 +168,10 @@ function securityTag(payload: PushPayload): string {
 // `/<project>/chat/<uuid>`, the address of a chat (`shared/lib/chatAddress.ts`), which selects the project itself.
 function targetUrl(scope: string, payload: PushPayload): string {
   if (isSecuritySignal(payload)) return `${scope}${(securitySignalLink(payload) ?? '/settings/notifications').slice(1)}`;
-  if (!present(payload.project_id) || !present(payload.conversation_uuid)) return scope;
-  return `${scope}${encodeURIComponent(String(payload.project_id))}/chat/${encodeURIComponent(payload.conversation_uuid)}`;
+  // A push from an older server may carry a project number: it names no project now, so it opens no chat.
+  const project = parseObjectId(payload.project_id);
+  if (project === null || !present(payload.conversation_uuid)) return scope;
+  return `${scope}${encodeURIComponent(project)}/chat/${encodeURIComponent(payload.conversation_uuid)}`;
 }
 
 function showsConversation(clientUrl: string, conversationUuid: string | undefined): boolean {
@@ -221,14 +223,18 @@ export function installPushWorker(sw: PushWorkerScope, product: string): void {
   }
 
   // The worker URL carries the REST base and a project the person can read (`webPushPlace`).
-  function subscriptionsUrl(): string {
+  // A worker an older page registered may carry a project number: it names no project now, so nothing is sent.
+  function subscriptionsUrl(): string | null {
     const params = new URL(sw.location.href).searchParams;
     const api = (params.get('api') ?? '/api/v2').replace(/\/+$/, '');
-    return `${api}/notifications/push_subscriptions/prompt_lib/${encodeURIComponent(params.get('project') ?? '')}`;
+    const project = parseObjectId(params.get('project'));
+    return project === null ? null : `${api}/notifications/push_subscriptions/prompt_lib/${encodeURIComponent(project)}`;
   }
 
   function send(method: 'POST' | 'DELETE', body: unknown): Promise<unknown> {
-    return sw.fetch(subscriptionsUrl(), {
+    const url = subscriptionsUrl();
+    if (url === null) return Promise.resolve(undefined);
+    return sw.fetch(url, {
       method,
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

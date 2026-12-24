@@ -33,7 +33,7 @@ import type { AgentSelection } from './useAgentSelection';
 import { takeRetry, type PendingConversation } from './sendRetry';
 import { modeFields } from './turnModeFields';
 import { threadAgentsOf, useEnsureConversation, type CompanionAgent, type ThreadAgent } from './useEnsureConversation';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** The images a message carries: the tokens the host holds them by, and what the transcript shows of them. */
 export interface SentImages {
@@ -96,19 +96,28 @@ function shownOf(images: SentImages | undefined): SentImages['shown'] {
 }
 
 /** The start fields that run the turn as `agent`: its participant (#1927), application and version, and where it runs. */
-function startedOn(agent: ThreadAgent): Pick<TurnStartRequest, 'cloud_agent' | 'application_id' | 'version_id' | 'participant_id'> {
+function startedOn(agent: ThreadAgent): Omit<FloorFields, 'addressed_to'> {
   return { application_id: agent.applicationId, version_id: agent.versionId, participant_id: agent.participantId, ...(agent.cloud ? { cloud_agent: true } : {}) };
 }
 
 /** The fields `floorFields` sets: the address, and the agent the turn starts on. */
-export type FloorFields = Pick<TurnStartRequest, 'addressed_to' | 'cloud_agent' | 'application_id' | 'version_id' | 'participant_id'>;
+export type FloorFields = Pick<TurnStartRequest, 'addressed_to' | 'cloud_agent' | 'application_id' | 'participant_id'> & {
+  version_id: VersionId | null; // `null`: the agent is unpinned, and `withVersion` reads its default version before the start
+};
+
+function isFloor(fields: FloorFields | Record<string, never>): fields is FloorFields {
+  return 'application_id' in fields; // `floorFields` found an agent to start on
+}
+
+/** The floor fields once the version is known. */
+type RunFloor = Omit<FloorFields, 'version_id'> & Pick<TurnStartRequest, 'version_id'>;
 
 /**
  * Who a message is for, in a thread of several agents, as Main routes it (client-core `firstAnswerer`, the one copy of
  * `turntaking.Route` the clients share, #1932): the agents it names are its `addressed_to`, and the first of them answers
  * first. A composer pick is not an address (ADR-0050 decision 7c, #1917): a message that names no agent carries no
  * `addressed_to`, and in a thread with a lead (`meta.floor`) the lead answers it, so the turn starts on the lead. One
- * agent, or no address and no lead: the composer's agent, as before. An unpinned agent's `version_id` is 0 here:
+ * agent, or no address and no lead: the composer's agent, as before. An unpinned agent's `version_id` is `null` here:
  * `withVersion` reads its default version before the start (#1926).
  */
 export function floorFields(prompt: string, agents: readonly ThreadAgent[], meta?: unknown): FloorFields | Record<string, never> {
@@ -122,29 +131,30 @@ export function floorFields(prompt: string, agents: readonly ThreadAgent[], meta
 /**
  * An agent's default version, from its detail (`GET application`): `meta.default_version_id`, else the one named
  * `base`, else its first (`defaultRunVersionId`, the one rule; the host reads a later unpinned agent's the same way).
- * 0 when it has none.
+ * `undefined` when it has none.
  */
-export function defaultVersionOf(detail: unknown): number {
+export function defaultVersionOf(detail: unknown): VersionId | undefined {
   const record = (detail ?? {}) as { versions?: unknown; meta?: { default_version_id?: unknown } | null };
   const versions = Array.isArray(record.versions) ? (record.versions as { id?: unknown; name?: unknown }[]) : [];
-  return defaultRunVersionId(versions, record.meta?.default_version_id) ?? 0;
+  return defaultRunVersionId(versions, record.meta?.default_version_id);
 }
 
 /** What a start sends of the floor: the fields that run the routed agent, or only the address (or nothing). */
-type StartFloor = FloorFields | Pick<TurnStartRequest, 'addressed_to'>;
+type StartFloor = RunFloor | Pick<TurnStartRequest, 'addressed_to'>;
 
 /**
- * The floor fields with a version to run: an unpinned agent (version 0) runs its agent's default version, read here
+ * The floor fields with a version to run: an unpinned agent runs its agent's default version, read here
  * (#1926). Unreadable or versionless: the message keeps its address, so Main still routes it to the agents it names,
  * and starts on the composer's agent; the host refuses that start (`floor_routed_elsewhere`) and says why.
  */
 export async function withVersion(projectId: ProjectId, fields: FloorFields | Record<string, never>): Promise<StartFloor> {
-  if (fields.version_id !== 0 || fields.application_id === undefined) return fields;
-  const floor = fields as FloorFields;
+  if (!isFloor(fields)) return {};
+  if (fields.version_id !== null) return { ...fields, version_id: fields.version_id };
+  const floor = fields;
   const addressOnly: StartFloor = floor.addressed_to === undefined ? {} : { addressed_to: floor.addressed_to };
   try {
-    const version = defaultVersionOf(unwrapBody(await getApplication(String(projectId), wireId(floor.application_id))));
-    return version > 0 ? { ...floor, version_id: version } : addressOnly;
+    const version = defaultVersionOf(unwrapBody(await getApplication(String(projectId), floor.application_id)));
+    return version !== undefined ? { ...floor, version_id: version } : addressOnly;
   } catch {
     return addressOnly;
   }
@@ -181,7 +191,7 @@ export function routedRequest(request: TurnStartRequest): TurnStartRequest {
 function companionsOf(selection: AgentSelection, agentId: string): CompanionAgent[] {
   return (selection.companions ?? [])
     .filter((c) => c.agentId !== agentId)
-    .map((c) => ({ applicationId: wireId(c.agentId), applicationName: c.name, versionId: c.versionId, agentType: c.agentType, cloud: c.cloud }));
+    .map((c) => ({ applicationId: c.agentId, applicationName: c.name, versionId: c.versionId, agentType: c.agentType, cloud: c.cloud }));
 }
 
 /** Shows the started thread; one this send created keeps the team and companions picked for it (`markCreated`). */
@@ -325,7 +335,7 @@ export function useSendPrompt(
           if (startsNew) pending.current = { key, id, ready: false };
         },
         prompt,
-        applicationId: wireId(agent.id),
+        applicationId: agent.id,
         applicationName: agent.name,
         versionId: version.id,
         agentType: version.agentType,
@@ -342,7 +352,7 @@ export function useSendPrompt(
         workspace_id: workspace.id,
         project_id: projectId,
         conversation_id: conversationId,
-        application_id: wireId(agent.id),
+        application_id: agent.id,
         version_id: version.id,
         prompt,
         ...modeFields(mode),
@@ -380,7 +390,7 @@ export function useSendPrompt(
     if (agent === undefined || version === undefined) return;
     turn.prewarm({
       project_id: projectId,
-      application_id: wireId(agent.id),
+      application_id: agent.id,
       version_id: version.id,
       ...(selection.conversationId === '' ? {} : { conversation_id: selection.conversationId }),
     });

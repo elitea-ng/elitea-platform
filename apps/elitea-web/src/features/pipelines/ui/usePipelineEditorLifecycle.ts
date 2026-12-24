@@ -15,7 +15,7 @@ import type { FlowEdge, FlowNode } from '../lib/flow-editor/reactFlowTypes';
 import type { usePipelineEditorCreate } from '../lib/usePipelineEditorCreate';
 import { usePipelineEditorStore } from '../model/pipelineEditorStore';
 import { usePipelineYamlStore } from '../model/pipelineYamlStore';
-import { wireId, type EntityId, type VersionId } from '@elitea/client-core/ids';
+import { type EntityId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `PipelineEditor.jsx`'s top-level `useEffect`/data-fetching plumbing,
@@ -81,7 +81,7 @@ function readSavedLayoutVersion(pipelineSettings: Readonly<Record<string, unknow
 
 export interface UsePipelineVersionQueryArgs {
   readonly projectId: string | undefined;
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly versionId: VersionId | undefined;
   readonly isVisible: boolean;
   readonly isCreateMode: boolean;
@@ -123,11 +123,11 @@ function selectVersionDetails(
 export function usePipelineVersionQuery(args: UsePipelineVersionQueryArgs): UsePipelineVersionQueryResult {
   const { projectId, pipelineId, versionId, isPublishedPipeline } = args;
 
-  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(pipelineId ?? 0), wireId(versionId ?? 0), {
+  const privateQuery = useGetApplicationVersionDetail(projectId ?? '', pipelineId ?? '', versionId ?? '', {
     query: { enabled: isPrivateVersionQueryEnabled(args) },
   });
   // The newest published version: a published version has the name its publisher chose, not a fixed one.
-  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : wireId(pipelineId), isPublicVersionQueryEnabled(args));
+  const publicQuery = usePublicApplicationLatest(pipelineId === undefined ? undefined : pipelineId, isPublicVersionQueryEnabled(args));
 
   const publicVersionDetails = publicQuery.data?.version_details;
   const privateVersionDetails = privateQuery.data?.data as ApplicationVersionDetail | undefined;
@@ -219,7 +219,7 @@ export interface PipelineEditorHandleLike {
 
 export interface UsePipelineEditorHandleArgs<TEditorPanelHandle extends { readonly onRcvAgentEvent: (event: unknown) => void; readonly deleteAllRunNodes: () => void; readonly onStopRun: () => void }> {
   readonly editorPanelRef: { readonly current: TEditorPanelHandle | null };
-  readonly pipelineId: string | number | undefined;
+  readonly pipelineId: string | undefined;
   readonly activeParticipantId: string | number | undefined;
   readonly stopRunOnNodeStop: ((stop: boolean) => void) | undefined;
 }
@@ -259,7 +259,7 @@ export interface UsePipelineEditorActionsArgs {
   readonly create: ReturnType<typeof usePipelineEditorCreate>;
   readonly onPipelineCreated: ((result: ApplicationCreatedResponse) => void) | undefined;
   readonly onPipelineSaved: ((savedFormData: unknown) => void) | undefined;
-  readonly onAttachmentToolChange: ((pipelineId: string | number | undefined) => void) | undefined;
+  readonly onAttachmentToolChange: ((pipelineId: string | undefined) => void) | undefined;
   readonly refetchPrivate: () => void;
   readonly setIsDirty: (dirty: boolean) => void;
   readonly setIsYamlDirty: (dirty: boolean) => void;

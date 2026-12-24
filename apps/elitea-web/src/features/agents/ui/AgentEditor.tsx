@@ -167,13 +167,7 @@ function noopConversationStartersSync(_onChange: ((starters: readonly string[]) 
   // No-op default — see `AgentEditorDeps.useConversationStartersSync`'s doc comment.
 }
 
-/** `theAgentId`/`versionId` arrive as `string | number | undefined`; `ApplicationValidator` wants a real `number`. Extracted purely to keep `AgentEditor` under the complexity budget. */
-function asValidatorId(value: string | number | undefined): number | undefined {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : undefined;
-}
-
-/** `isCreateMode ? value : fallback` — this component only owns CREATE-mode state (module doc comment), so several values are only real in that mode. Extracted purely to keep `AgentEditor` under the complexity budget, same reason as `asValidatorId` above. */
+/** `isCreateMode ? value : fallback` — this component only owns CREATE-mode state (module doc comment), so several values are only real in that mode. Extracted purely to keep `AgentEditor` under the complexity budget. */
 function whenCreateMode<T>(isCreateMode: boolean, value: T, fallback: T): T {
   return isCreateMode ? value : fallback;
 }
@@ -210,9 +204,9 @@ function AgentEditorBody({ state, onAttachmentToolChange, onAssociationWarning, 
   return (
     <>
       <ApplicationValidator
-        applicationId={asValidatorId(theAgentId)}
+        applicationId={theAgentId}
         projectId={validateProjectId}
-        versionId={asValidatorId(versionId)}
+        versionId={versionId}
         tools={undefined}
         isCreateMode={isCreateMode}
         useValidate={useValidateAgentVersion}

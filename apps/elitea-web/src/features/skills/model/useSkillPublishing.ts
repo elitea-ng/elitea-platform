@@ -41,7 +41,7 @@ import {
 } from '../api/skillPublishApi';
 import type { SkillCategory, SkillValidationReport } from './publishTypes';
 import { skillQueryKeys } from './useSkills';
-import { sameId, wireId, type ProjectId, type SkillId, type VersionId } from '@elitea/client-core/ids';
+import { type ProjectId, sameId, type SkillId, type VersionId } from '@elitea/client-core/ids';
 
 /** Where the publish dialog is in its three steps. */
 type PublishStep = 'preparation' | 'validation' | 'publishing';
@@ -171,7 +171,7 @@ export function useSkillPublishing(
 
   const validateMutation = useMutation({
     mutationFn: () =>
-      validateSkillForPublish(projectId ?? '', target.skillId ?? 0, wireId(target.versionId) ?? 0, {
+      validateSkillForPublish(projectId ?? '', target.skillId ?? '', target.versionId ?? '', {
         versionName: versionName.trim(),
         category,
       }),
@@ -179,7 +179,7 @@ export function useSkillPublishing(
 
   const publishMutation = useMutation({
     mutationFn: () =>
-      publishSkill(projectId ?? '', target.skillId ?? 0, wireId(target.versionId) ?? 0, {
+      publishSkill(projectId ?? '', target.skillId ?? '', target.versionId ?? '', {
         versionName: versionName.trim(),
         category,
         ...(releaseNotes.trim() ? { releaseNotes: releaseNotes.trim() } : {}),
@@ -189,7 +189,7 @@ export function useSkillPublishing(
   });
 
   const unpublishMutation = useMutation({
-    mutationFn: () => unpublishSkill(projectId ?? '', target.skillId ?? 0, wireId(target.versionId) ?? 0),
+    mutationFn: () => unpublishSkill(projectId ?? '', target.skillId ?? '', target.versionId ?? ''),
     onSuccess: invalidate,
   });
 

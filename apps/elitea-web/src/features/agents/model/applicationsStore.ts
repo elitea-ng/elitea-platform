@@ -100,8 +100,8 @@ export const useApplicationsStore = Object.assign(useApplicationsStoreHook, {
  */
 export function buildVersionValidationKey(
   projectId: string | undefined,
-  applicationId: AgentId | string | undefined,
-  versionId: VersionId | string | undefined,
+  applicationId: AgentId | undefined,
+  versionId: VersionId | undefined,
 ): string {
   return `${String(projectId)}_${String(applicationId)}_${String(versionId)}`;
 }

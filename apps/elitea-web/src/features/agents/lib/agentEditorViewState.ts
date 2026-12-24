@@ -1,4 +1,4 @@
-import type { ProjectId, VersionId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 /**
  * Pure derivations extracted from `pages/NewChat/AgentEditor.jsx`'s
  * top-level component body (lines 128-143) so `ui/AgentEditor.tsx` can stay
@@ -8,15 +8,15 @@ import type { ProjectId, VersionId } from '@elitea/client-core/ids';
 
 export interface AgentEditorAgentLike {
   readonly id?: string | number;
-  readonly entity_meta?: { readonly id?: string | number; readonly project_id?: ProjectId };
+  readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: { readonly version_id?: VersionId };
-  readonly meta?: { readonly id?: string | number; readonly name?: string };
+  readonly meta?: { readonly id?: string; readonly name?: string };
   readonly name?: string;
 }
 
 /** `getAgentId` — `agent?.entity_meta?.id || agent?.id || agent?.meta?.id` — `AgentEditor.jsx:25-28`. */
-export function agentId(agent: AgentEditorAgentLike | null | undefined): string | number | undefined {
-  return agent?.entity_meta?.id || agent?.id || agent?.meta?.id;
+export function agentId(agent: AgentEditorAgentLike | null | undefined): string | undefined {
+  return idOrNone(agent?.entity_meta?.id) ?? idOrNone(agent?.id) ?? idOrNone(agent?.meta?.id);
 }
 
 /** The baseline's `ViewMode.Owner`/`ViewMode.Public` string literals (`common/constants.js`) — `AgentEditor.jsx:134`. */

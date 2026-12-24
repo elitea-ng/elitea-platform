@@ -30,7 +30,7 @@ import {
   getGetApplicationQueryKey,
   getGetApplicationVersionDetailQueryKey,
 } from '@/shared/api/generated/applications/applications';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * @param versionId The version the URL explicitly names, or `undefined` on the
@@ -62,10 +62,10 @@ export function useRefetchPipelineAfterSave(
     wasSavingRef.current = isSaving;
     if (!wasSaving || isSaving || saveError !== undefined) return;
     if (projectId === undefined || applicationId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(applicationId)) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, applicationId) });
     if (versionId === undefined) return;
     void queryClient.invalidateQueries({
-      queryKey: getGetApplicationVersionDetailQueryKey(projectId, wireId(applicationId), wireId(versionId)),
+      queryKey: getGetApplicationVersionDetailQueryKey(projectId, applicationId, versionId),
     });
   }, [isSaving, saveError, projectId, applicationId, versionId, queryClient]);
 }

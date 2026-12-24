@@ -7,7 +7,7 @@ export type PickerKind = 'toolkit' | 'mcp' | 'agent' | 'pipeline';
 export type ToolRefKind = 'toolkit' | 'application';
 
 export interface PickerToolAuthor {
-  readonly id?: number | string | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly email?: string | undefined;
 }
@@ -22,8 +22,8 @@ export interface PickerToolSettings {
 }
 
 export interface PickerToolEntry {
-  readonly id?: number | string | undefined;
-  readonly tool_id?: ToolkitId | string | undefined;
+  readonly id?: string | undefined;
+  readonly tool_id?: ToolkitId | undefined;
   readonly type?: string | undefined;
   readonly name?: string | undefined;
   readonly toolkit_name?: string | undefined;
@@ -41,7 +41,7 @@ export interface PickerToolEntry {
   readonly variables?: readonly { readonly name: string; readonly value: string }[] | undefined;
   readonly version_details?: {
     /** The contract serves it as a numeric string; read it with `toObjectId`. */
-    readonly id?: number | string | undefined;
+    readonly id?: string | undefined;
     readonly agent_type?: string | undefined;
     readonly icon_meta?: Readonly<Record<string, unknown>> | undefined;
     readonly author?: PickerToolAuthor | undefined;
@@ -54,7 +54,7 @@ export interface PickerToolEntry {
 }
 
 export interface ApplicationListRow {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly description?: string | undefined;
   readonly agent_type?: string | undefined;
@@ -67,7 +67,7 @@ export interface ApplicationListRow {
 }
 
 export interface ToolkitListRow {
-  readonly id: number | string;
+  readonly id: string;
   readonly name: string;
   readonly type?: string | undefined;
   readonly toolkit_name?: string | undefined;
@@ -81,7 +81,7 @@ export interface ToolkitListRow {
 
 export interface PickerItem<TSource = PickerToolEntry | ApplicationListRow | ToolkitListRow> {
   readonly key: string;
-  readonly id: number | string | undefined;
+  readonly id: string | undefined;
   readonly name: string;
   readonly label: string;
   readonly description: string;

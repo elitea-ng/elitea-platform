@@ -34,7 +34,7 @@ import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /** One `version_details.variables[]` entry — `apps/elitea-ui/src/components/VariableList.jsx:7-24`. */
 export interface AgentVariable {
-  readonly id?: string | number | undefined;
+  readonly id?: string | undefined;
   readonly name: string;
   readonly value: string;
 }

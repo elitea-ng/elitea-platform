@@ -79,9 +79,9 @@ export interface ApplicationToolsProps {
   readonly tools: readonly AgentToolAssociation[];
   readonly internalTools: readonly string[];
   readonly onInternalToolsChange: (next: readonly string[]) => void;
-  readonly applicationId?: AgentId | string | undefined;
+  readonly applicationId?: AgentId | undefined;
   /** The version being edited; the toolkit menu attaches to it, not to the default version (#2130). */
-  readonly versionId?: VersionId | string | undefined;
+  readonly versionId?: VersionId | undefined;
   /** Renders one `markedDuplicateTools` entry — see the module doc comment for why this is injected rather than a direct `ToolCard` render. */
   readonly renderToolCard: (tool: AgentToolAssociation, index: number, isDuplicate: boolean) => ReactNode;
   /**

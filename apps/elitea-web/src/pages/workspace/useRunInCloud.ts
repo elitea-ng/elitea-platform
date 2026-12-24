@@ -28,7 +28,7 @@ import { chatRoute } from '@/shared/lib/chatAddress';
 import { isCloudOnlyPick, type AgentSelection } from './useAgentSelection';
 import { agentParticipants, useSignedInUserId } from './useEnsureConversation';
 import type { WorkspaceComposerProps } from './WorkspaceComposer';
-import { hasId, wireId, type ProjectId } from '@elitea/client-core/ids';
+import { hasId, type ProjectId } from '@elitea/client-core/ids';
 
 const MAX_NAME = 80;
 
@@ -68,7 +68,7 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
         const added = await addParticipants({
           projectId,
           conversationId,
-          participants: agentParticipants(userId, { projectId, applicationId: wireId(agent.id), applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
+          participants: agentParticipants(userId, { projectId, applicationId: agent.id, applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
         });
         const participant = added.find((p) => p.entityName !== 'user');
         const uuid = conversation.uuid ?? (await conversationApi.details({ projectId, id: conversationId })).uuid;

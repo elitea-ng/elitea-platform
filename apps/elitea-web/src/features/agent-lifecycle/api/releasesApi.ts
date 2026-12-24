@@ -13,7 +13,7 @@ import type {
   VersionRevisionList,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Agent releases and draft revisions (ADR-0040 decision 2, #1492), as the
@@ -39,7 +39,7 @@ export function useApplicationReleases(projectId: string | undefined, applicatio
     enabled: enabled && projectId !== undefined && applicationId !== undefined,
     queryFn: async () =>
       rowsBody<ApplicationReleaseList>(
-        await listApplicationReleases(projectId ?? '', wireId(applicationId ?? 0)),
+        await listApplicationReleases(projectId ?? '', applicationId ?? ''),
         'agent releases',
       ),
   });
@@ -56,7 +56,7 @@ export function useApplicationRelease(
     enabled: projectId !== undefined && applicationId !== undefined && releaseId !== undefined,
     queryFn: async () =>
       unwrapBody(
-        await getApplicationRelease(projectId ?? '', wireId(applicationId ?? 0), releaseId ?? 0),
+        await getApplicationRelease(projectId ?? '', applicationId ?? '', releaseId ?? 0),
       ) as ApplicationReleaseDetail,
   });
 }
@@ -73,7 +73,7 @@ export function useVersionRevisions(
     enabled: enabled && projectId !== undefined && applicationId !== undefined && versionId !== undefined,
     queryFn: async () =>
       rowsBody<VersionRevisionList>(
-        await listVersionRevisions(projectId ?? '', wireId(applicationId ?? 0), wireId(versionId ?? 0)),
+        await listVersionRevisions(projectId ?? '', applicationId ?? '', versionId ?? ''),
         'version revisions',
       ),
   });
@@ -85,7 +85,7 @@ export function useRollbackRelease(projectId: string | undefined, applicationId:
   return useMutation({
     mutationFn: async ({ releaseId, reason }: { releaseId: number; reason: string }) =>
       unwrapBody(
-        await rollbackApplicationRelease(projectId ?? '', wireId(applicationId ?? 0), releaseId, reason === '' ? {} : { reason }),
+        await rollbackApplicationRelease(projectId ?? '', applicationId ?? '', releaseId, reason === '' ? {} : { reason }),
       ) as ApplicationReleaseRollback,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [...KEY, projectId, applicationId] });

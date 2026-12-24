@@ -56,7 +56,7 @@ import {
   undeliveredText,
 } from "./useChatBoxHandlers.turns";
 import { createRegenerateAnswer } from "./useChatBoxHandlers.regenerate";
-import { wireIdOrNone } from '@elitea/client-core/ids';
+import { idOrNone } from '@elitea/client-core/ids';
 
 /*
  * [#71] `UpdatedMessageItem` and `UploadedAttachmentOutcome` were dropped from
@@ -116,7 +116,7 @@ export function useChatBoxHandlers(
       ),
     );
     setStreamingInfo(message.questionId ?? messageId);
-    const projectId = wireIdOrNone(deps.projectId);
+    const projectId = idOrNone(deps.projectId);
     if (deps.continueStreamedExecution && deps.conversationUuid && projectId !== undefined) {
       const outcome = await deps.continueStreamedExecution({
         conversationUuid: deps.conversationUuid,

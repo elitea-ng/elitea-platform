@@ -89,7 +89,7 @@ interface AgentModelRowProps {
  * only. Its row's "Model in this thread…" in the Participants list (and `/model`) opens its menu here.
  */
 function AgentModelRow({ agent, models, workspaceId, projectId }: AgentModelRowProps): React.JSX.Element {
-  const options = useAgentModelOptions(workspaceId, projectId, agent.cloud ? 0 : agent.applicationId, agent.versionId);
+  const options = useAgentModelOptions(workspaceId, projectId, agent.cloud ? '' : agent.applicationId, agent.versionId);
   const box = useRef<HTMLDivElement>(null);
   const editing = models.editing === agent.applicationId;
   const { edit } = models;

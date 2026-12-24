@@ -29,7 +29,7 @@ import { useMemo } from 'react';
 
 import { useGetPublicApplication } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
-import { wireId } from '@elitea/client-core/ids';
+
 
 export interface UseAgentVersionDetailResult {
   readonly versionDetails: ApplicationVersionDetail | undefined;
@@ -37,7 +37,7 @@ export interface UseAgentVersionDetailResult {
 }
 
 export function useAgentVersionDetail(applicationId: string, versionName: string): UseAgentVersionDetailResult {
-  const numericId = wireId(applicationId);
+  const numericId = applicationId;
   const query = useGetPublicApplication(numericId, versionName, {
     query: { enabled: Number.isFinite(numericId) && versionName !== '' },
   });

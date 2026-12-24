@@ -26,7 +26,9 @@
  */
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
-import { bulkInviteMembers } from '@/shared/api/generated/admin/admin';
+import { getBulkInviteMembersUrl } from '@/shared/api/generated/admin/admin';
+import type { BulkInviteRequest } from '@/shared/api/generated/model';
+import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
@@ -71,9 +73,16 @@ export interface BulkInviteReport {
   readonly results: readonly BulkInviteResultRow[];
 }
 
+/**
+ * The request body with the project ids as GUIDs, as every other admin project id is. The generated
+ * `BulkInviteRequest` still lists them as integers (`v2.yaml` has not been changed for this route), so the body is
+ * typed here and sent through the same fetch the generated caller uses.
+ */
+type BulkInviteBody = Omit<BulkInviteRequest, 'projects'> & { readonly projects: readonly ProjectId[] };
+
 export interface BulkInviteInput {
   readonly users: readonly number[];
-  readonly projects: readonly number[];
+  readonly projects: readonly string[];
   readonly role: string;
   /** The reason of the dangerous action (ADR-0059 R3.8b). */
   readonly reason: AdminReason;
@@ -107,11 +116,15 @@ export function useBulkInviteMembers(): UseMutationResult<BulkInviteReport, Erro
   return useMutation({
     mutationFn: async (input: BulkInviteInput): Promise<BulkInviteReport> =>
       readReport(
-        await bulkInviteMembers({
-          users: [...input.users],
-          projects: [...input.projects],
-          role: input.role,
-          ...reasonFields('POST /api/v2/admin/invites_bulk/administration', input.reason),
+        await eliteaFetch<unknown>(getBulkInviteMembersUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            users: [...input.users],
+            projects: [...input.projects],
+            role: input.role,
+            ...reasonFields('POST /api/v2/admin/invites_bulk/administration', input.reason),
+          } satisfies BulkInviteBody),
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminProjectsKeys.all }),

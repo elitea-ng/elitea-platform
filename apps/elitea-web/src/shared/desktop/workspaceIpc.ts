@@ -22,7 +22,7 @@ import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type 
 import type { FloorDoneFields, UnattendedEvent, UnattendedStatusFields } from './unattendedIpc';
 import type { UsagePayload, UsageTotalPayload } from './turnUsage';
 import type { Workspace } from './workspace';
-import type { AgentId, ProjectId, VersionId } from '@elitea/client-core/ids';
+import { parseObjectId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 export type { ContextMeter } from './contextMeter';
 export type { AttachedImage, CustomCommand, TurnCommand, TurnImagePick, TurnMode, TurnModeChoice, TurnStartRequest } from './turnStart';
@@ -309,14 +309,22 @@ interface TauriEnvelope {
 /** The event-plugin half of the seam: register a callback, get back an unsubscribe. */
 export type ListenFn = (channel: string, handler: (payload: unknown) => void) => Promise<() => void>;
 
+/** A folder bound to a project by an older version holds that project's number; it reads as bound to none. */
+function withReadableProject(workspace: Workspace): Workspace {
+  return { ...workspace, project_id: parseObjectId(workspace.project_id) };
+}
+
 export function createWorkspaceIpc(hostInvoke: HostInvoke, listen: ListenFn): WorkspaceIpc {
   const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
     (args === undefined ? hostInvoke<T>(command) : hostInvoke<T>(command, args)).catch((error: unknown) => {
       throw toWorkspaceIpcError(error);
     });
   return {
-    open: () => invoke<Workspace | null>('workspace_open'),
-    list: () => invoke<Workspace[]>('workspace_list'),
+    open: async () => {
+      const opened = await invoke<Workspace | null>('workspace_open');
+      return opened === null ? null : withReadableProject(opened);
+    },
+    list: async () => (await invoke<Workspace[]>('workspace_list')).map(withReadableProject),
     remove: (id) => invoke<void>('workspace_remove', { id }),
     bindProject: (id, projectId) => invoke<void>('workspace_bind_project', { id, project_id: projectId }),
     files: (workspaceId, query, limit) =>

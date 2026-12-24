@@ -95,8 +95,8 @@ function TopList({ title, rows, testId }: { readonly title: string; readonly row
   );
 }
 
-function projectLabel(projectId: ProjectId): string {
-  return projectId === 0
+function projectLabel(projectId: ProjectId | null): string {
+  return projectId === null
     ? t('pages.admin.securitySignals.top.platform', 'Platform')
     : t('pages.admin.securitySignals.top.project', 'Project {{id}}', { id: projectId });
 }
@@ -108,7 +108,7 @@ export function SecurityTopLists({ aggregates }: { readonly aggregates: Security
       <TopList
         title={t('pages.admin.securitySignals.top.projects', 'Top projects')}
         testId="security-top-projects"
-        rows={aggregates.top_projects.map((row) => ({ key: String(row.project_id), label: projectLabel(row.project_id), count: row.count }))}
+        rows={aggregates.top_projects.map((row) => ({ key: row.project_id ?? 'platform', label: projectLabel(row.project_id), count: row.count }))}
       />
       <TopList
         title={t('pages.admin.securitySignals.top.agents', 'Top agents')}

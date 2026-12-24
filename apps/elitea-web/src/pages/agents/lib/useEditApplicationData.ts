@@ -5,7 +5,7 @@ import type {
   ApplicationVersionDetail,
   ApplicationVersionSummary,
 } from '@/shared/api/generated/model';
-import { wireId, type AgentId, type VersionId, hasId, parseObjectId } from '@elitea/client-core/ids';
+import { type AgentId, hasId, parseObjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** Stable empty array — `detail?.versions ?? []` would otherwise create a fresh array reference every render (`react-hooks/exhaustive-deps`: a `useMemo` depending on it would never actually memoize). */
 const EMPTY_VERSIONS: readonly ApplicationVersionSummary[] = [];
@@ -72,8 +72,8 @@ function isDetailQueryEnabled(projectId: string | undefined, applicationId: Agen
 
 /** Split out purely to keep `useEditApplicationData`'s own branch count under the oxlint complexity budget. */
 function resolveExplicitVersionId(needsExplicit: boolean, requestedVersionId: string | undefined): VersionId {
-  if (!needsExplicit || requestedVersionId === undefined) return 0;
-  return parseObjectId(requestedVersionId) ?? 0;
+  if (!needsExplicit || requestedVersionId === undefined) return '';
+  return parseObjectId(requestedVersionId) ?? '';
 }
 
 /** Split out purely to keep `useEditApplicationData`'s own branch count under the oxlint complexity budget. */
@@ -99,7 +99,7 @@ export function useEditApplicationData(
   applicationId: AgentId | undefined,
   requestedVersionId: string | undefined,
 ): EditApplicationData {
-  const detailQuery = useGetApplication(projectId ?? '', wireId(applicationId ?? 0), {
+  const detailQuery = useGetApplication(projectId ?? '', applicationId ?? '', {
     query: { enabled: isDetailQueryEnabled(projectId, applicationId) },
   });
   // `.data.data`'s declared type includes the error-envelope variant — never
@@ -110,7 +110,7 @@ export function useEditApplicationData(
 
   const needsExplicit = needsExplicitVersionFetch(requestedVersionId, defaultVersion?.id);
   const explicitVersionId = resolveExplicitVersionId(needsExplicit, requestedVersionId);
-  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', wireId(applicationId ?? 0), wireId(explicitVersionId), {
+  const versionQuery = useGetApplicationVersionDetail(projectId ?? '', applicationId ?? '', explicitVersionId, {
     query: { enabled: isVersionQueryEnabled(needsExplicit, projectId, applicationId, explicitVersionId) },
   });
   const explicitVersion = versionQuery.data?.data as ApplicationVersionDetail | undefined;

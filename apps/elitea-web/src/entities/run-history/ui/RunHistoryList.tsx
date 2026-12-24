@@ -28,7 +28,7 @@ export interface RunHistoryListProps {
   /** Needed to read each run's first message (#1981); without it a row shows its title. */
   readonly projectId?: string | undefined;
   readonly rows: readonly ConversationSummary[];
-  readonly selectedId: number | undefined;
+  readonly selectedId: string | undefined;
   readonly onSelect: (row: ConversationSummary) => void;
   readonly onRestoreConversation?: ((conversationId: string) => void) | undefined;
   /**

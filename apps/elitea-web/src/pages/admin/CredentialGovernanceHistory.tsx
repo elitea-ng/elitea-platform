@@ -27,9 +27,9 @@ import { SecurityPanel } from './SecurityPanel';
 
 interface WouldDenyRow {
   readonly id: string;
-  readonly project: number;
-  readonly version: number;
-  readonly toolkit: number | undefined;
+  readonly project: string;
+  readonly version: string;
+  readonly toolkit: string | undefined;
   readonly reasons: readonly string[];
   readonly lastSeen: string;
   readonly occurrences: number;
@@ -228,10 +228,10 @@ export function CredentialGovernanceWouldDeny({
   const title = t('pages.admin.credentialGovernance.wouldDeny.title', 'Would-deny events');
   const rows: WouldDenyRow[] =
     query.data?.would_deny.map((row) => ({
-      id: `${row.project_id}:${row.application_version_id}:${row.toolkit_id ?? 0}:${row.reasons.join(',')}`,
+      id: `${row.project_id}:${row.application_version_id}:${row.toolkit_id ?? ''}:${row.reasons.join(',')}`,
       project: row.project_id,
       version: row.application_version_id,
-      toolkit: row.toolkit_id === undefined || row.toolkit_id === 0 ? undefined : row.toolkit_id,
+      toolkit: row.toolkit_id ?? undefined,
       reasons: row.reasons,
       lastSeen: row.last_seen,
       occurrences: row.occurrences,

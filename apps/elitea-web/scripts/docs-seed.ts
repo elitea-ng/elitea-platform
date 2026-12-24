@@ -80,8 +80,6 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { wireId } from "../../../libs/ts/client-core/src/ids/index";
-
 import {
   chromium,
   type APIRequestContext,
@@ -92,10 +90,15 @@ import {
 
 import { BASE_URL, STORAGE_STATE } from "../playwright.config";
 
-/** An id for a SQL literal: digits only, so nothing but a number can reach the statement. */
+/** An id for a SQL literal: a GUID, so nothing but one can reach the statement. */
 function sqlId(id: string): string {
-  if (!/^[1-9][0-9]*$/.test(id)) throw new Error(`not a numeric id: ${id}`);
-  return id;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error(`not a GUID: ${id}`);
+  return `'${id.toLowerCase()}'`;
+}
+
+/** The schema of a project: `p_` and the 32 hexadecimal digits of its GUID. */
+function tenantSchema(projectId: string): string {
+  return `p_${sqlId(projectId).slice(1, -1).replace(/-/g, "")}`;
 }
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -451,11 +454,8 @@ async function getOrCreateProject(
   );
   const matches = rows.filter((row) => (row as { name?: unknown }).name === name);
   if (matches.length > 0) {
-    const lowestId = matches.reduce((min, row) => {
-      const id = Number((row as { id: unknown }).id);
-      return id < min ? id : min;
-    }, Number((matches[0] as { id: unknown }).id));
-    return String(lowestId);
+    // The listing is oldest first: the first match is the earliest project of that name.
+    return String((matches[0] as { id: unknown }).id);
   }
   const created = requireOk(
     `create project ${name}`,
@@ -619,8 +619,8 @@ async function attachToolkitToAgent(
     "PATCH",
     `/elitea_core/tool/prompt_lib/${PROJECT_ID}/${toolkitId}`,
     {
-      entity_id: wireId(agentId),
-      entity_version_id: wireId(agentVersionId),
+      entity_id: agentId,
+      entity_version_id: agentVersionId,
       entity_type: "agent",
       has_relation: true,
     },
@@ -824,7 +824,7 @@ async function mintProjectScopedToken(
     await api(request, baseUrl, "POST", "/auth/token/", {
       name,
       expires: null,
-      project_id: wireId(projectId),
+      project_id: projectId,
     }),
     [200, 201],
   );
@@ -1110,18 +1110,18 @@ function createWikiToolkit(
   // user id; this follows the same convention rather than inventing a
   // second one.
   const sql = `
-    INSERT INTO p_${projectId}.elitea_tools (name, type, description, owner_id, author_id, settings)
+    INSERT INTO ${tenantSchema(projectId)}.elitea_tools (name, type, description, owner_id, author_id, settings)
     SELECT '${name.replace(/'/g, "''")}', 'wikis',
            'Seeded by scripts/docs-seed.ts (embedded-docs unit W4b)',
            ${sqlId(projectId)}, ${Number(ownerUserId)},
            '${settings.replace(/'/g, "''")}'::jsonb
     WHERE NOT EXISTS (
-      SELECT 1 FROM p_${projectId}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}'
+      SELECT 1 FROM ${tenantSchema(projectId)}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}'
     );
-    UPDATE p_${projectId}.elitea_tools
+    UPDATE ${tenantSchema(projectId)}.elitea_tools
        SET settings = '${settings.replace(/'/g, "''")}'::jsonb
      WHERE name = '${name.replace(/'/g, "''")}' AND type = 'wikis';
-    SELECT id FROM p_${projectId}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}' AND type = 'wikis';
+    SELECT id FROM ${tenantSchema(projectId)}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}' AND type = 'wikis';
   `;
   try {
     const out = execFileSync(

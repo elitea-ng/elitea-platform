@@ -24,7 +24,7 @@ import type { AgentId, ToolkitId } from '@elitea/client-core/ids';
  * client-side before a save round-trip.
  */
 export interface FilterableToolRef {
-  /** The attachment row's own id (`entity_tool_mapping.id`) — NOT the toolkit's. */
+  /** The attachment row's own id (`entity_tool_mapping.id`, a number) — NOT the toolkit's. */
   readonly id?: string | number | undefined;
   /** The toolkit instance id (`elitea_tools.id`), the one the menu's rows are keyed by (#3776). */
   readonly tool_id?: ToolkitId | undefined;
@@ -39,27 +39,27 @@ export interface FilterableToolkitMenuItem {
 
 /** A menu entry addressable by a nested `data.id` field (the baseline's `filterAgents`/`filterPipelines` input shape). */
 export interface FilterableEntityMenuItem {
-  readonly data?: { readonly id?: string | number | undefined } | undefined;
+  readonly data?: { readonly id?: string | undefined } | undefined;
 }
 
 /** Extracts the IDs of already-added REGULAR toolkits (any tool whose `type` isn't `'agent'`/`'pipeline'` — matches the baseline's literal check byte-for-byte, even though real agent/pipeline tools use `type: 'application'`, not those two literals). */
-export function addedToolkitIds(tools: readonly FilterableToolRef[]): ReadonlySet<string | number> {
+export function addedToolkitIds(tools: readonly FilterableToolRef[]): ReadonlySet<string> {
   return new Set(
     tools
       .filter((tool) => tool.type !== 'agent' && tool.type !== 'pipeline')
       .map((tool) => tool.tool_id ?? tool.id)
-      .filter((id): id is string | number => id !== undefined && id !== null && id !== '')
+      .filter((id): id is string => id !== undefined && id !== null && id !== '')
       .map(String),
   );
 }
 
 /** Extracts the IDs of already-added agents/pipelines — both use `type: 'application'` with the referenced application's id under `settings.application_id`. */
-export function addedApplicationToolIds(tools: readonly FilterableToolRef[]): ReadonlySet<string | number> {
+export function addedApplicationToolIds(tools: readonly FilterableToolRef[]): ReadonlySet<string> {
   return new Set(
     tools
       .filter((tool) => tool.type === 'application')
       .map((tool) => tool.settings?.application_id)
-      .filter((id): id is string | number => id !== undefined && id !== null && id !== ''),
+      .filter((id): id is string => id !== undefined && id !== null && id !== ''),
   );
 }
 
@@ -85,7 +85,7 @@ export interface UseFilterAddedItemsResult {
   readonly filterPipelines: <T extends FilterableEntityMenuItem>(pipelines: readonly T[] | undefined) => readonly T[];
   readonly addedToolkitIds: ReadonlySet<ToolkitId>;
   readonly addedAgentIds: ReadonlySet<AgentId>;
-  readonly addedPipelineIds: ReadonlySet<string | number>;
+  readonly addedPipelineIds: ReadonlySet<string>;
 }
 
 /**

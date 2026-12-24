@@ -21,7 +21,7 @@ type TUseChatProps = {
    * full chat" link, say) would need it — and because removing it would make the
    * config field look unused end to end when it is not.
    */
-  supportProjectId: number | null;
+  supportProjectId: string | null;
   initialHistory: TConversationListItem[];
   initialConversation: TRawConversation | null;
   isInitLoading: boolean;

@@ -7185,7 +7185,7 @@
   "pages.admin.microsoftApps.dialog.clientIdHelp": "From the Entra app registration, Overview.",
   "pages.admin.microsoftApps.dialog.authority": "Authority",
   "pages.admin.microsoftApps.dialog.authorityHelp": "https://login.microsoftonline.com/ followed by the tenant ID, a verified domain, organizations or common.",
-  "pages.admin.microsoftApps.dialog.projectIdsInvalid": "Enter numeric project IDs separated by commas.",
+  "pages.admin.microsoftApps.dialog.projectIdsInvalid": "Enter project IDs separated by commas.",
   "pages.admin.microsoftApps.dialog.editTitle": "Edit Microsoft app",
   "pages.admin.microsoftApps.dialog.createTitle": "Register Microsoft app",
   "pages.admin.microsoftApps.dialog.autoRefresh": "Ask for offline_access, so a sign-in can be refreshed",
@@ -7250,7 +7250,7 @@
   "pages.admin.microsoftApps.dialog.projectsAll": "Every project",
   "pages.admin.microsoftApps.dialog.projectsSelected": "Selected projects",
   "pages.admin.microsoftApps.dialog.projectIds": "Project IDs",
-  "pages.admin.microsoftApps.dialog.projectIdsHelp": "Numeric project IDs separated by commas.",
+  "pages.admin.microsoftApps.dialog.projectIdsHelp": "Project IDs separated by commas.",
   "pages.admin.microsoftApps.dialog.secret": "Client secret",
   "pages.admin.microsoftApps.dialog.secretSet": "A secret is stored and cannot be shown. Leave empty to keep it, or enter a new one to replace it.",
   "pages.admin.microsoftApps.dialog.secretNew": "The value of the client secret from Entra. Without it the app stays a draft. It is sealed and never shown again.",
@@ -10768,5 +10768,8 @@
   "chat.address.noProject.title": "You do not have access to this project",
   "chat.address.opening": "Opening the chat…",
   "widgets.chatBox.toolkitDeleted": "Deleted from the project: {{names}}. Agents answer without the deleted toolkits. You can remove them in Participants.",
-  "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name"
+  "widgets.chatBox.toolkitDeleted.unnamed": "a toolkit without a name",
+  "pages.admin.securitySignals.filter.platform": "Platform signals",
+  "pages.admin.securitySignals.filter.platformDefault": "By the project field",
+  "pages.admin.securitySignals.filter.platformInclude": "Include (alone with no project)"
 }

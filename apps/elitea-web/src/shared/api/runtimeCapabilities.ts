@@ -4,7 +4,7 @@ import { QueryClient, QueryClientContext } from '@tanstack/react-query';
 
 import { useGetRuntimeCapabilities } from '@/shared/api/generated/toolkits/toolkits';
 import type { RuntimeCapabilities } from '@/shared/api/generated/model';
-import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
+import { idOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 const standaloneClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -32,7 +32,7 @@ export function useRuntimeCapabilities(projectId?: ProjectId): RuntimeCapabiliti
   //
   // Client contract 1.147: with a project the answer is about that project of the caller (an image model the
   // project holds itself turns image generation on). A project that is not a positive whole number is no project.
-  const project = wireIdOrNone(projectId);
+  const project = idOrNone(projectId);
   const params = project === undefined ? undefined : { project_id: project };
   const client = useContext(QueryClientContext) ?? standaloneClient;
   const projectQuery = useGetRuntimeCapabilities(params, { query: { enabled: params !== undefined } }, client);

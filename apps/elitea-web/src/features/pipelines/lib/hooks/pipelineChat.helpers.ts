@@ -43,7 +43,7 @@ export function getInitialChatHistory(
 
 /** `usePipelineChat.hooks.js`'s `pipelineParticipant` `useMemo` body, extracted as a standalone pure function. */
 export function buildPipelineParticipant(
-  pipelineId: string | number | undefined,
+  pipelineId: string | undefined,
   pipelineName: string | undefined,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
   projectId: string | undefined,
@@ -97,7 +97,7 @@ export function buildLlmSettingsFallback(
 
 /** The `activeParticipantDetails` return-value ternary, extracted so `usePipelineChat`'s own return statement stays a flat object literal. */
 export function buildActiveParticipantDetails(
-  pipelineId: string | number | undefined,
+  pipelineId: string | undefined,
   pipelineName: string | undefined,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
   projectId: string | undefined,
@@ -119,8 +119,8 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
   return Boolean(msg.isStreaming || msg.isLoading || msg.isRegenerating);
 }
 
-function numericConversationId(activeConversation: ChatConversation | null): number {
-  return typeof activeConversation?.id === 'number' ? activeConversation.id : 0;
+function conversationIdOf(activeConversation: ChatConversation | null): string {
+  return activeConversation?.id ?? '';
 }
 
 function numericParticipantId(activeParticipant: Participant | null): number {
@@ -131,7 +131,7 @@ function switchVersionId(
   activeConversation: ChatConversation | null,
   activeParticipant: Participant | null,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
-): string | number | undefined {
+): string | undefined {
   const conversationReady = activeConversation?.id !== undefined && activeParticipant?.id !== undefined;
   return conversationReady ? pipelineVersionDetails?.id : undefined;
 }
@@ -174,7 +174,7 @@ export function buildSwitchVersionInput(
 ): PipelineChatSwitchVersionInput {
   return {
     projectId: projectId ?? '',
-    conversationId: numericConversationId(activeConversation),
+    conversationId: conversationIdOf(activeConversation),
     participantId: numericParticipantId(activeParticipant),
     activeEntitySettings: activeParticipant?.entitySettings as Readonly<Record<string, unknown>> | undefined,
     versionId: switchVersionId(activeConversation, activeParticipant, pipelineVersionDetails),

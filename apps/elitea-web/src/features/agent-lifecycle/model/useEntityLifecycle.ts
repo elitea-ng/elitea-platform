@@ -31,7 +31,7 @@ import {
   type NormalizedPublishValidation,
   type PublishCategory,
 } from '../lib/publishValidation';
-import { wireId, type EntityId, type VersionId } from '@elitea/client-core/ids';
+import { type EntityId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The write half of the lifecycle plane.
@@ -126,7 +126,7 @@ export function useEntityLifecycle(projectId: string | undefined, entityId: stri
 
   const invalidate = useCallback(() => {
     if (projectId === undefined || entityId === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, wireId(entityId)) });
+    void queryClient.invalidateQueries({ queryKey: getGetApplicationQueryKey(projectId, entityId) });
   }, [queryClient, projectId, entityId]);
 
   const validate = useMutation<NormalizedPublishValidation, Error, ValidateVariables>({

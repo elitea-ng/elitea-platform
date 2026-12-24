@@ -24,7 +24,7 @@ import {
 import { unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
-import { wireId, type ProjectId } from '@elitea/client-core/ids';
+import { type ProjectId } from '@elitea/client-core/ids';
 
 /** The kinds the server serves and filters on. */
 export const TASK_KINDS = ['index', 'agent', 'toolkit', 'execution', 'schedule', 'eval'] as const;
@@ -113,7 +113,7 @@ export function useCancelAdminTask() {
         input.kind,
         input.taskId,
         input.kind === 'eval' && input.projectId !== null
-          ? { project_id: wireId(input.projectId) }
+          ? { project_id: input.projectId }
           : undefined,
       );
     },

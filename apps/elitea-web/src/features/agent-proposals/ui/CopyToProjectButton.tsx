@@ -34,7 +34,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { copyMemoryInto, fetchCopyableMemory, forkAgentInto } from '../api/agentProposalsApi';
 import { AgentMadeError } from '../lib/proposalErrors';
-import { wireId, type AgentId } from '@elitea/client-core/ids';
+import { type AgentId } from '@elitea/client-core/ids';
 
 export interface CopyTargetProject {
   readonly id: string;
@@ -109,7 +109,7 @@ function CopyToProjectDialog({
       const copyId = made?.target === targetProjectId ? made.copyId : await forkAgentInto(projectId, applicationId, targetProjectId);
       if (copyId === undefined) throw new Error('fork answered no agent');
       try {
-        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, wireId(projectId), applicationId, entryIds);
+        const copied = entryIds.length === 0 ? 0 : await copyMemoryInto(targetProjectId, copyId, projectId, applicationId, entryIds);
         return { copyId, copied };
       } catch (cause) {
         setMade({ target: targetProjectId, copyId });

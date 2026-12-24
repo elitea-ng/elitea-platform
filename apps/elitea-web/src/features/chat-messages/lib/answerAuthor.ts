@@ -9,7 +9,7 @@
 import { avatarPackOf, classifyMessage, participantKindOf, type AvatarPack, type MessageClass } from '@elitea/client-core/conversation';
 
 import type { MessageGroupWire, MessageParticipantWire } from '@/entities/message/lib/wire';
-import type { AgentId } from '@elitea/client-core/ids';
+import { idOrNone, type AgentId } from '@elitea/client-core/ids';
 
 export interface AnswerAuthor {
   readonly authorParticipantId?: number;
@@ -78,10 +78,10 @@ export function participantIconUrl(participant: MessageParticipantWire | undefin
  * memory a "remembered" chip addresses (ADR-0050 decision 1b); `undefined`
  * for a person, a system row or an unknown participant.
  */
-function participantApplicationId(participants: readonly MessageParticipantWire[], participantId: unknown): number | undefined {
+function participantApplicationId(participants: readonly MessageParticipantWire[], participantId: unknown): AgentId | undefined {
   const id = participantIdOf(participantId);
   const row = id === undefined ? undefined : participants.find((candidate) => participantIdOf(candidate.id) === id);
-  return row?.entity_name === 'application' ? participantIdOf(row.entity_meta?.id) : undefined;
+  return row?.entity_name === 'application' ? idOrNone(row.entity_meta?.id) : undefined;
 }
 
 /** The author fields of an answer, read from the roster row of the participant that answers. */

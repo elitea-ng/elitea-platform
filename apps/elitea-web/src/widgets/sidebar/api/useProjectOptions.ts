@@ -17,7 +17,7 @@ import type { ProjectWithGroups as GeneratedProject } from '@/shared/api/generat
 import type { Project } from '@/entities/project';
 
 import { orderedProjectOptions } from '../lib/projectOptions';
-import { wireId, hasId } from '@elitea/client-core/ids';
+import { hasId } from '@elitea/client-core/ids';
 
 export interface ProjectOptionsResult {
   readonly projects: readonly Project[];
@@ -48,7 +48,7 @@ function toEntityProject(project: GeneratedProject): Project {
 }
 
 export function useProjectOptions(publicProjectId: string, personalProjectId?: string): ProjectOptionsResult {
-  const numericPublicProjectId = wireId(publicProjectId);
+  const numericPublicProjectId = publicProjectId;
   const query = useListProjects(numericPublicProjectId, undefined, {
     query: { enabled: hasId(publicProjectId) },
   });

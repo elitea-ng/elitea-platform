@@ -42,6 +42,7 @@
  * (`usePipelineEditorCreate.ts`'s own comment), so a free-text field over it
  * lets prose replace a graph no runtime can then compile.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -138,12 +139,6 @@ function unsavedYamlMessage(kind: 'refused' | 'stale'): string {
     : t('processes.chat.pipelineConfig.yamlRefused', 'The YAML was not saved: the runtime would not run it. The nodes and the YAML editor say what to fix.');
 }
 
-function numericId(value: string | number | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-}
-
 type ConfigNotice = { readonly variant: 'error' | 'info'; readonly message: string };
 
 /** What the form says above (or instead of) its fields: a failed read, or why nothing can be saved. */
@@ -167,6 +162,9 @@ function withNotice(notice: ConfigNotice | undefined, form: ReactNode): ReactNod
   return notice.variant === 'error' ? banner : <>{banner}{form}</>;
 }
 
+/** A participant's id of an object, or nothing when it is not a GUID. */
+const guidOrNone = (value: unknown): string | undefined => parseObjectId(value) ?? undefined;
+
 export function useChatPipelineConfig({
   participant,
   conversationProjectId,
@@ -175,8 +173,8 @@ export function useChatPipelineConfig({
 }: UseChatPipelineConfigParams): UseChatPipelineConfigResult {
   const access = useChatEntityAccess(participant, conversationProjectId);
   const { projectId } = access;
-  const applicationId = numericId(participant?.entity_meta?.id);
-  const versionId = numericId(participant?.entity_settings?.version_id);
+  const applicationId = guidOrNone(participant?.entity_meta?.id);
+  const versionId = guidOrNone(participant?.entity_settings?.version_id);
   const { active, version, application, loadError, refetch } = useChatEntityStored({ access, applicationId, versionId, enabled });
 
   const [draft, setDraft] = useState<ChatPipelineDraft>(EMPTY_DRAFT);

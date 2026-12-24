@@ -77,7 +77,7 @@ export function useServicePromptByKey(
     queryKey: ['pipelines', 'aiAssistant', 'servicePrompt', projectId, key],
     queryFn: ({ signal }) =>
       getConfigurationsList(
-        { projectId: projectId as string | number, section: 'service_prompts', includeShared: true, pageSize: 100 },
+        { projectId: projectId as string, section: 'service_prompts', includeShared: true, pageSize: 100 },
         signal,
       ),
     enabled: projectId !== undefined && projectId !== null && key !== null && key !== '',
