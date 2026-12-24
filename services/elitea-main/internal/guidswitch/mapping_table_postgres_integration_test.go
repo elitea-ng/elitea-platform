@@ -150,3 +150,34 @@ func TestEveryUnitRecordsItsDuration(t *testing.T) {
 	require.Contains(t, names, "convert")
 	require.Contains(t, names, "verify")
 }
+
+// The row counts of the copy before the conversion and after it: a correct run
+// loses rows only where a rule of the list removes them (and where a cascade
+// follows), and a table that loses rows without a rule is a problem.
+func TestRowCountsFindARowThatNoRuleRemoves(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, realRows)
+	before, err := guidswitch.CountRows(ctx, pool)
+	require.NoError(t, err)
+	require.Positive(t, before["p_*.applications"], "the project schemas are counted together")
+	may, err := guidswitch.RowsThatMayShrink(ctx, pool, platformmigrations.IDColumns)
+	require.NoError(t, err)
+	require.True(t, may["p_*.application_versions"], "a remove-row table")
+
+	runCore(t, pool, 1)
+	after, err := guidswitch.CountRows(ctx, pool)
+	require.NoError(t, err)
+	require.Empty(t, guidswitch.CompareRowCounts(before, after, may), "a correct run loses no row that a rule does not remove")
+	require.Equal(t, before["p_*.applications"], after["p_*.applications"])
+
+	// A row that goes without a rule.
+	lost := guidswitch.RowCounts{}
+	for k, v := range after {
+		lost[k] = v
+	}
+	lost["centry.platform_config"] = after["centry.platform_config"] - 1
+	problems := guidswitch.CompareRowCounts(after, lost, may)
+	require.Len(t, problems, 1)
+	require.Contains(t, problems[0], "centry.platform_config")
+}
