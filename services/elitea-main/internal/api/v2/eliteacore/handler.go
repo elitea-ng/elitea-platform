@@ -6180,12 +6180,13 @@ func (h *Handler) PatchCollection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get entity ID
-	var entityID int
+	var entityID objectids.ApplicationID
 	switch eid := entityRef["id"].(type) {
 	case float64:
-		entityID = int(eid)
+		entityID = objectids.ApplicationIDFromInt64(int64(eid))
 	case string:
-		entityID, _ = strconv.Atoi(eid)
+		parsed, _ := strconv.ParseInt(eid, 10, 64)
+		entityID = objectids.ApplicationIDFromInt64(parsed)
 	}
 
 	// Read current applications JSON
@@ -6205,18 +6206,18 @@ func (h *Handler) PatchCollection(w http.ResponseWriter, r *http.Request) {
 		// Add entity to list (avoiding duplicates)
 		found := false
 		for _, a := range apps {
-			if aid, ok := a["id"].(float64); ok && int(aid) == entityID {
+			if aid, ok := a["id"].(float64); ok && objectids.ApplicationIDFromInt64(int64(aid)) == entityID {
 				found = true
 				break
 			}
 		}
 		if !found {
-			apps = append(apps, map[string]any{"id": entityID, "owner_id": entityRef["owner_id"]})
+			apps = append(apps, map[string]any{"id": entityID.Int64(), "owner_id": entityRef["owner_id"]})
 		}
 	case "remove":
 		kept := apps[:0]
 		for _, a := range apps {
-			if aid, ok := a["id"].(float64); ok && int(aid) == entityID {
+			if aid, ok := a["id"].(float64); ok && objectids.ApplicationIDFromInt64(int64(aid)) == entityID {
 				continue
 			}
 			kept = append(kept, a)
