@@ -84,7 +84,7 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 	}
 	sc := sqlCtx{project: project, shared: t.Scope == ScopeShared}
 	detail := map[string]any{}
-	var alters, sequences, identities []string
+	var alters, defaults, sequences, identities []string
 	var own *Column
 	for _, c := range t.Columns {
 		ident := pgx.Identifier{c.Column}.Sanitize()
@@ -132,7 +132,14 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
 				using = fmt.Sprintf(`COALESCE(%s, CASE WHEN %s = 0 THEN %s END)`, using, ident, nilGUID)
 			}
+			value, err := convertedDefault(ctx, tx, qualified, c)
+			if err != nil {
+				return nil, err
+			}
 			alters = append(alters, fmt.Sprintf(`ALTER COLUMN %[1]s DROP DEFAULT, ALTER COLUMN %[1]s TYPE %[2]s USING %[3]s`, ident, convertedType(c.Type), using))
+			if value != "" {
+				defaults = append(defaults, fmt.Sprintf(`ALTER COLUMN %s SET DEFAULT %s`, ident, value))
+			}
 		case ClassJSON:
 			counts, err := rewriteJSON(ctx, tx, qualified, c, sc)
 			if err != nil {
@@ -162,6 +169,11 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s %s`, qualified, strings.Join(alters, ", "))); err != nil {
 		return nil, fmt.Errorf("change the types in %s: %w", qualified, err)
 	}
+	if len(defaults) > 0 {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s %s`, qualified, strings.Join(defaults, ", "))); err != nil {
+			return nil, fmt.Errorf("put back the defaults of %s: %w", qualified, err)
+		}
+	}
 	for _, sequence := range sequences {
 		if _, err := tx.Exec(ctx, "DROP SEQUENCE IF EXISTS "+sequence); err != nil {
 			return nil, err
@@ -174,6 +186,28 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 		}
 	}
 	return detail, nil
+}
+
+// convertedDefault is the default of a column after the switch: an empty list
+// stays an empty list, and 0 ("no object") becomes the empty GUID. A default of
+// a sequence goes with the numbers. Without it, an insert that leaves the column
+// out would fail on a NOT NULL column, so any other default is an error.
+func convertedDefault(ctx context.Context, tx pgx.Tx, qualified string, c *Column) (string, error) {
+	var expr string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+ WHERE a.attrelid = $1::regclass AND a.attname = $2 AND NOT a.attisdropped), '')`, qualified, c.Column).Scan(&expr); err != nil {
+		return "", err
+	}
+	value, _, _ := strings.Cut(expr, "::")
+	switch {
+	case expr == "", strings.HasPrefix(expr, "NULL"), strings.HasPrefix(expr, "nextval("):
+		return "", nil
+	case c.Class == ClassArray && value == "'{}'":
+		return `'{}'::uuid[]`, nil
+	case c.Class == ClassScalar && strings.Trim(value, "()'") == "0":
+		return nilGUID, nil
+	}
+	return "", fmt.Errorf("%s.%s has the default %s, and the switch does not know its GUID form", qualified, c.Column, expr)
 }
 
 func ownedSequences(ctx context.Context, tx pgx.Tx, qualified, column string) ([]string, error) {

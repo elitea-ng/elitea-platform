@@ -254,6 +254,15 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.Equal(t, otherLedger, scalar[string](t, pool, ledgerOfOthers), "the history of the shared part keeps its name")
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_id ~ '^[0-9]+$'`))
 
+	// An insert that leaves a moved column out still gets the empty value.
+	const defaultOf = `SELECT COALESCE((SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+ WHERE a.attrelid = $1::regclass AND a.attname = $2), '')`
+	const none = `'00000000-0000-0000-0000-000000000000'::uuid`
+	require.Equal(t, `'{}'::uuid[]`, scalar[string](t, pool, defaultOf, "elitea_runtime.execution_jobs", "memory_toolkit_ids"))
+	require.Equal(t, `'{}'::uuid[]`, scalar[string](t, pool, defaultOf, "elitea_runtime.vector_claim_tokens", "memory_toolkit_ids"))
+	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_identity.credential_would_deny", "toolkit_id"))
+	require.Equal(t, none, scalar[string](t, pool, defaultOf, "elitea_identity.credential_would_deny", "application_version_id"))
+
 	// The catalog is a fresh install after the changes that the list allows, and
 	// what differs is only what the report called deferred.
 	have, err := guidswitch.ReadSignature(ctx, pool)

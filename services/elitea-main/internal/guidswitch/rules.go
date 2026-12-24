@@ -171,9 +171,12 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"project chat_participants.entity_meta $.id": object("entity_name"),
 			// The participant that a chat was started for: its kind is in the same document.
 			"project chat_conversations.meta $.single_participant.entity_meta.id": object(`meta #>> '{single_participant,entity_name}'`),
-			"shared elitea_lifecycle.attestations.subject_id":                     `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' END`,
-			"shared elitea_runtime.execution_suspensions.scope_key":               `CASE scope WHEN 'project' THEN 'project' WHEN 'agent' THEN 'agent' END`,
-			"shared elitea_runtime.schema_migrations.target_id":                   `CASE target_kind WHEN 'tenant' THEN 'project' END`,
+			// What a chat template adds to a new chat. The entity is in the project of
+			// its row (entity_project_id), which is the only project column.
+			"shared elitea_chat.chat_template_participants.entity_id": object("kind"),
+			"shared elitea_lifecycle.attestations.subject_id":         `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' END`,
+			"shared elitea_runtime.execution_suspensions.scope_key":   `CASE scope WHEN 'project' THEN 'project' WHEN 'agent' THEN 'agent' END`,
+			"shared elitea_runtime.schema_migrations.target_id":       `CASE target_kind WHEN 'tenant' THEN 'project' END`,
 
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noKind,
 			"shared elitea_runtime.external_condition_targets.credential_key":      noKind,
