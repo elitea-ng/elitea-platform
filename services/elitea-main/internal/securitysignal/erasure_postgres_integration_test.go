@@ -184,6 +184,7 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 
 // chainVerifies runs the verifier of E0.2 on every epoch of the partition.
 func chainVerifies(t *testing.T, pool *pgxpool.Pool, partition string) {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})

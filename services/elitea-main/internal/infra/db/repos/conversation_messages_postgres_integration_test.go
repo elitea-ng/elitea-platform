@@ -154,7 +154,7 @@ func TestDeleteMessagesClearsTheTranscriptByConversationUUID(t *testing.T) {
 	// The conversation itself survives; only its messages go.
 	var conversations int
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, conversationUUID).
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversationUUID).
 		Scan(&conversations); err != nil {
 		t.Fatalf("count conversations: %v", err)
 	}

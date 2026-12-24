@@ -132,7 +132,7 @@ func writeWake(t *testing.T, pool *pgxpool.Pool, response, parked, wake string) 
 INSERT INTO elitea_runtime.execution_interrupt_wakes (
     root_response_id, decision_revision, project_id, parked_execution_id, parked_generation,
     idempotency_key, state, wake_execution_id)
-VALUES ($1::uuid, 1, 1, $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $3)`, response, parked, wake)
+VALUES ($1::uuid, 1, '00000000-0000-0000-0000-000000000001', $2, 1, 'continue-interrupt/' || $1 || '/1', 'ADMITTED', $3)`, response, parked, wake)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestPostgresRunFinishedAnnouncesAParkedRunAsWaiting(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES (1, $1::uuid, 'schedule', 41, 4712, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4712, 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	execution := strings.Repeat("a5", 16)

@@ -597,10 +597,8 @@ const (
 func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) authorRecords {
 	t.Helper()
 	ctx := context.Background()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, "p_"+strconv.FormatInt(projectID, 10)); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
+	dbtest.On(pool).CreateProject(t, testProjectOf(projectID), "authors-"+strconv.FormatInt(projectID, 10))
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	participant := func(entity string, meta string) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ($1, $2::jsonb) RETURNING id`, schema),
@@ -637,7 +635,7 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 	r.agentMessage = group(agent)
 	var skillID int64
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
-		projectID, authorUploaderUserID).Scan(&skillID); err != nil {
+		testProjectOf(projectID), authorUploaderUserID).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),

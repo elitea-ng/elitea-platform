@@ -7,13 +7,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-// The snapshot carries int32 ids because id, project_id and author_id are
-// INTEGER columns. The project id reaches configurationAdmissionSnapshot from
-// the request path through strconv.Atoi, which accepts every value an `int`
-// holds, so a value above math.MaxInt32 truncates in the int32 conversion
-// (CodeQL go/incorrect-integer-conversion). snapshot.ProjectID is the
-// project_id the status write compares in its WHERE clause, so a truncated
-// value points that write at another project.
+// The snapshot carries int32 ids because id and author_id are INTEGER columns.
+// An id above math.MaxInt32 truncates in the int32 conversion (CodeQL
+// go/incorrect-integer-conversion); the project id is a GUID since ADR-0068
+// and cannot truncate, so only the nil project id is refused. The snapshot's
+// project_id is what the status write compares in its WHERE clause.
 func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 	t.Parallel()
 
@@ -22,8 +20,7 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 		id        int
 		projectID int
 	}{
-		{name: "a project id above the column", id: 7, projectID: math.MaxInt32 + 1},
-		{name: "a project id below the column", id: 7, projectID: 0},
+		{name: "the nil project id", id: 7, projectID: 0},
 		{name: "a row id above the column", id: math.MaxInt32 + 1, projectID: 3},
 		{name: "a row id below the column", id: 0, projectID: 3},
 	} {

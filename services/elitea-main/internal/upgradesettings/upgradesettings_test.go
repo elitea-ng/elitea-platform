@@ -180,3 +180,24 @@ func TestTheSupportProjectIsTranslatedAndNoStop(t *testing.T) {
 	require.Equal(t, projectGUID, got)
 	require.Len(t, notes, 1)
 }
+
+func TestAnOverlayUsesTheStoredDefaultOfAnEmptySettingAndSaysItIsFine(t *testing.T) {
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "1", Default: true}}
+	over, notes, err := Overlay(lookupOf(nil), stored)
+	require.NoError(t, err)
+	v, ok := over("ELITEA_AI_PROJECT_ID")
+	require.True(t, ok)
+	require.Equal(t, projectGUID, v)
+	require.Len(t, notes, 1)
+	require.True(t, notes[0].Info, "nothing is wrong, so it is no warning")
+	require.NotContains(t, notes[0].Message, "can be removed")
+	require.NotContains(t, notes[0].Message, "Remove")
+
+	// A GUID in the environment always wins over the default.
+	other := "9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b"
+	over, notes, err = Overlay(lookupOf(map[string]string{"PUBLIC_PROJECT_ID": other}), stored)
+	require.NoError(t, err)
+	_, set := over("ELITEA_AI_PROJECT_ID")
+	require.False(t, set, "the deprecated name holds the GUID of a person; the canonical one stays unset")
+	require.Empty(t, notes)
+}

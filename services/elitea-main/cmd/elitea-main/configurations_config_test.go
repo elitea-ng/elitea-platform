@@ -195,3 +195,41 @@ func TestDisabledCurrentConfigurationsIgnoresTheSecretsMasterKey(t *testing.T) {
 		t.Fatalf("config=%+v error=%v", got, err)
 	}
 }
+
+// The stored default of the public project is put into the environment of the
+// process by upgradesettings.Apply. With the plane off it is no setting of a
+// person: the refusal looks at what the operator wrote.
+func TestTheStoredPublicProjectDefaultIsNotRefusedWithThePlaneOff(t *testing.T) {
+	applied := map[string]string{"ELITEA_AI_PROJECT_ID": publicOneText}
+	lookup := func(k string) (string, bool) { v, ok := applied[k]; return v, ok }
+	declared := func(string) (string, bool) { return "", false }
+
+	cfg, err := currentConfigurationsConfigFrom(lookup, declared)
+	if err != nil || cfg.Enabled {
+		t.Fatalf("plane off, nothing declared: cfg=%+v err=%v", cfg, err)
+	}
+	// What an operator wrote is still refused with the plane off.
+	declaredSet := func(k string) (string, bool) { v, ok := applied[k]; return v, ok }
+	if _, err := currentConfigurationsConfigFrom(lookup, declaredSet); err == nil {
+		t.Fatal("a declared ELITEA_AI_PROJECT_ID with the plane off must still be refused")
+	}
+	// With the plane on, the applied value is the one that is read.
+	applied["ELITEA_CONFIGURATIONS_ENABLED"] = "true"
+	cfg, err = currentConfigurationsConfigFrom(lookup, declared)
+	if err != nil || !cfg.Enabled {
+		t.Fatalf("plane on, default applied: cfg=%+v err=%v", cfg, err)
+	}
+}
+
+func TestTheSnapshotOfTheDeclaredSettingIgnoresWhatApplyPutInLater(t *testing.T) {
+	env := map[string]string{}
+	lookup := func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	declared := snapshotLookup(lookup, publicProjectVariables())
+	env["ELITEA_AI_PROJECT_ID"] = publicOneText
+	if v, ok := declared("ELITEA_AI_PROJECT_ID"); ok || v != "" {
+		t.Fatalf("the snapshot saw the applied value: %q", v)
+	}
+	if v, ok := lookup("ELITEA_AI_PROJECT_ID"); !ok || v == "" {
+		t.Fatal("the live lookup lost the value")
+	}
+}

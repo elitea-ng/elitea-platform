@@ -19,12 +19,13 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // groupUUIDOf is the uuid of a seeded message group.
 func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) string {
 	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	var u string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE id = $1`, schema), groupID).Scan(&u); err != nil {
 		t.Fatalf("group uuid: %v", err)
@@ -35,7 +36,7 @@ func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) str
 // groupOfAttachment is the message group an attachment item hangs on.
 func groupOfAttachment(t *testing.T, pool *pgxpool.Pool, projectID, attachmentID int64) int64 {
 	t.Helper()
-	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	var id int64
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT message_group_id FROM %s.chat_message_items WHERE id = $1`, schema), attachmentID).Scan(&id); err != nil {
 		t.Fatalf("attachment group: %v", err)

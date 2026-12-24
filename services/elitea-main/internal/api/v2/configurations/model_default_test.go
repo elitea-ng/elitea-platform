@@ -149,7 +149,7 @@ func TestCurrentModelDefaultRouteRejectsInvalidInputAndPermissionBeforeWrite(t *
 		"missing name":      `{"target_project_id":"00000000-0000-0000-0000-000000000002"}`,
 		"numeric name":      `{"name":2,"target_project_id":"00000000-0000-0000-0000-000000000002"}`,
 		"missing target":    `{"name":"gpt"}`,
-		"number as target":  `{"name":"gpt","target_project_id":"00000000-0000-0000-0000-000000000002"}`,
+		"number as target":  `{"name":"gpt","target_project_id":2}`,
 		"number as text":    `{"name":"gpt","target_project_id":"2"}`,
 		"fractional target": `{"name":"gpt","target_project_id":2.1}`,
 		"exponent string":   `{"name":"gpt","target_project_id":"2e0"}`,

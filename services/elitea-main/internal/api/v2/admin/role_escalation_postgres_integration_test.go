@@ -459,6 +459,12 @@ func TestAGroupBindingAssignsOnlyARoleTheCallerHolds(t *testing.T) {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
+	// 0098 makes the project of a binding a number; after the switch it is a
+	// GUID (the table is empty in a fixture, so the change of the column is the
+	// type alone).
+	if _, err := env.pool.Exec(ctx, `ALTER TABLE elitea_auth.scim_group_bindings ALTER COLUMN project_id TYPE uuid USING NULL`); err != nil {
+		t.Fatalf("convert the group bindings to a GUID project: %v", err)
+	}
 	bindingsAs := func(email string) chi.Router {
 		id := fmt.Sprint(env.ids[email])
 		handler := admin.NewHandler(env.pool,

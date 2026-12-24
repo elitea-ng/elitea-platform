@@ -30,10 +30,36 @@ func localNoonUTC() time.Time {
 	return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location()).UTC()
 }
 
+// seedFolderFive makes the folder the tests move conversations into: the
+// column is a foreign key, and a converted catalog enforces it.
+func seedFolderFive(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversation_folders (id, name, owner_id, created_at)
+		VALUES (5, 'autotest folder', 1, now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatalf("seed the folder: %v", err)
+	}
+}
+
+// seedMessageAt writes a message group at the given time. A real message bumps
+// the activity of its conversation to now (tenant 0145); the cascade setting
+// keeps the bump off, so the fixture's own times stay the times the listing
+// reads.
 func seedMessageAt(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, at time.Time) {
 	t.Helper()
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
+	ctx := context.Background()
+	transaction, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = transaction.Rollback(ctx) }()
+	if _, err := transaction.Exec(ctx, `SELECT set_config('elitea.sync_cascade', 'conversation', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transaction.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, created_at) VALUES ($1, $2)`, conversationID, at); err != nil {
 		t.Fatalf("seed a message in %s: %v", conversationID, err)
+	}
+	if err := transaction.Commit(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -83,6 +109,7 @@ func TestGroupedListingKeepsAFolderConversationInItsFolder(t *testing.T) {
 	old := noon.AddDate(0, 0, -20)
 	first := seedPinnedListingConversationAt(t, pool, "autotest_folder_first", old.Add(time.Hour), nil)
 	second := seedPinnedListingConversationAt(t, pool, "autotest_folder_second", old, nil)
+	seedFolderFive(t, pool)
 	for _, id := range []objectids.ConversationID{first, second} {
 		if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
 			t.Fatal(err)

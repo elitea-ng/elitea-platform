@@ -485,7 +485,7 @@ func TestListMessagesPreservesContinuationSeams(t *testing.T) {
 			_, err := pool.Exec(ctx, `
 WITH grp AS (
  UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = $2::jsonb
- WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid)
+ WHERE conversation_id = (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)
  RETURNING id
 ), item AS (
  INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)

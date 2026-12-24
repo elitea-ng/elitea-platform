@@ -6,6 +6,7 @@ package repos
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -31,8 +32,8 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		id   int
 		text string
 	}{{1101, "Reviewed steps"}, {1103, "Old steps"}} {
-		if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ($1, $2, 2, 7, 'user')`,
-			row.id, skilltrust.Revision(row.text)); err != nil {
+		if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000002', 7, 'user')`,
+			fmt.Sprintf("00000000-0000-0000-0000-%012d", row.id), skilltrust.Revision(row.text)); err != nil {
 			t.Fatal(err)
 		}
 	}

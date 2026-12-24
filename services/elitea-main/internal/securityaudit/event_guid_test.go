@@ -57,16 +57,16 @@ func TestAnEventOnAGUIDChainHasItsOwnCanonicalForm(t *testing.T) {
 	}
 }
 
-// An event that names a number and a GUID, or a GUID that is not version 4, is
-// refused.
-func TestAnEventOnAGUIDChainRefusesAMixedOrBadProject(t *testing.T) {
+// An event that names a number and a GUID is refused; a project may have a GUID
+// of any version.
+func TestAnEventOnAGUIDChainRefusesAMixedProjectAndTakesAnyGUID(t *testing.T) {
 	mixed := sampleEvent().InProject(uuid.New())
 	mixed.TenantProjectID = 7
 	if err := mixed.Validate(); err == nil {
 		t.Fatal("a number next to a GUID was accepted")
 	}
 	v7 := sampleEvent().InProject(uuid.Must(uuid.NewV7()))
-	if err := v7.Validate(); err == nil {
-		t.Fatal("a GUID that is not version 4 was accepted")
+	if err := v7.Validate(); err != nil {
+		t.Fatalf("a project may have any GUID, also one that is not version 4: %v", err)
 	}
 }

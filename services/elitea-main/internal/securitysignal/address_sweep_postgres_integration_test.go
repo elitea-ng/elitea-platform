@@ -56,6 +56,7 @@ func setClientKey(t *testing.T, pool *pgxpool.Pool, id int64, key string) {
 }
 
 func backdateRows(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, hours int) {
+	partition = part(partition)
 	t.Helper()
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET recorded_at = recorded_at - make_interval(hours => $3)
@@ -65,6 +66,7 @@ func backdateRows(t *testing.T, pool *pgxpool.Pool, partition string, epoch int6
 // clientKeysOf maps row id to client key ("" for NULL) for a partition's
 // rows that are not epoch links.
 func clientKeysOf(t *testing.T, pool *pgxpool.Pool, partition string) map[int64]string {
+	partition = part(partition)
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT id, coalesce(client_key, '') FROM elitea_runtime.security_signals
@@ -88,6 +90,7 @@ SELECT id, coalesce(client_key, '') FROM elitea_runtime.security_signals
 }
 
 func rowIDs(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) []int64 {
+	partition = part(partition)
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT id FROM elitea_runtime.security_signals

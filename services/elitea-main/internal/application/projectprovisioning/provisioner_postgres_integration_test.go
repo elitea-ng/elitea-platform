@@ -30,6 +30,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -935,9 +936,9 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 	// Keep another project's complete definition and source rows unchanged.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length)
-VALUES(1,1,1,repeat('c',64),'bystander-definition'::bytea,octet_length('bystander-definition'::bytea));
+VALUES('00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-definition'::bytea,octet_length('bystander-definition'::bytea));
 INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire)
-VALUES(repeat('d',64),1,repeat('c',64),1,1,1,1,repeat('c',64),'bystander-source'::bytea)`); err != nil {
+VALUES(repeat('d',64),1,repeat('c',64),'00000000-0000-0000-0000-000000000001'::uuid,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('c',64),'bystander-source'::bytea)`); err != nil {
 		t.Fatal(err)
 	}
 	const bystanderSQL = `SELECT to_jsonb(d)::text,to_jsonb(r)::text
@@ -1041,7 +1042,7 @@ func TestDeprovisionKeepsTheTenantSchemaWhenTheProjectRowCannotGo(t *testing.T) 
 	// is the shape of all seven real ones.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE centry.delete_blocker (
-    project_id INTEGER NOT NULL REFERENCES centry.project(id)
+    project_id UUID NOT NULL REFERENCES centry.project(id)
 )`); err != nil {
 		t.Fatalf("create the blocking table: %v", err)
 	}
@@ -1191,7 +1192,7 @@ ORDER BY 1`, removed)
 // test those packages instead of the delete.
 func seedExecutionGraph(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) string {
 	t.Helper()
-	execution := fmt.Sprintf("%032x", projectID)
+	execution := strings.ReplaceAll(projectID.String(), "-", "")
 	bundle := fmt.Sprintf("bundle-delete-%s", projectID)
 	claim := fmt.Sprintf("claim-delete-%s", projectID)
 	record := fmt.Sprintf("storage-record-%s", projectID)
@@ -1288,7 +1289,7 @@ INSERT INTO elitea_runtime.execution_replay_state (
 		{"index generation counter", `
 INSERT INTO elitea_runtime.index_generation_counters (
     resource_project_id, toolkit_id, index_name, last_generation
-) VALUES ($1, 1, 'index', 1)`,
+) VALUES ($1, '00000000-0000-0000-0000-000000000001'::uuid, 'index', 1)`,
 			[]any{projectID}},
 	} {
 		if _, err := pool.Exec(ctx, seed.statement, seed.arguments...); err != nil {
@@ -1312,12 +1313,12 @@ func seedCodeRecoveryDeleteGraph(ctx context.Context, t *testing.T, pool *pgxpoo
 		{"workspace snapshot", `INSERT INTO elitea_runtime.code_workspace_snapshots(execution_id,generation,visit_id,visit_digest_sha256,activation_id,tenant_id,resource_project_id,actor_id,base_prepared_sha256,selection_sha256,policy_sha256) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('e',64),project::text,project,1,repeat('a',64),repeat('a',64),repeat('a',64) FROM fixture`},
 		{"broker binding", `INSERT INTO elitea_runtime.original_code_broker_bindings(execution_id,original_generation,visit_id,prepared_sha256,prepared_fingerprint,policy_sha256,dependency_bundle_sha256,broker_json) SELECT execution,1,repeat('b',64),repeat('a',64),repeat('a',64),repeat('a',64),'','{}'::bytea FROM fixture`},
 		{"Code debug artifact", `INSERT INTO elitea_runtime.code_debug_artifacts(tenant_id,project_id,execution_id,original_visit_id,original_visit_revision,original_visit_digest,attempt,activation_id,actor_id,original_generation,admission_json,object_key,state) SELECT project::text,project,execution,decode(repeat('bb',32),'hex'),1,decode(repeat('aa',32),'hex'),1,decode(repeat('ee',32),'hex'),1,1,'{}'::bytea,repeat('f',64)||'.json','staging' FROM fixture`},
-		{"captured definition", `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) SELECT project,1,1,repeat('a',64),'{}'::bytea,2 FROM fixture`},
-		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,1,1,1,repeat('a',64),'{}'::bytea FROM fixture`},
+		{"captured definition", `INSERT INTO elitea_runtime.execution_captured_definitions(resource_project_id,application_id,version_id,definition_sha256,definition_bytes,byte_length) SELECT project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea,2 FROM fixture`},
+		{"definition source", `INSERT INTO elitea_runtime.execution_definition_source_refs(source_id,revision,digest_sha256,resource_project_id,actor_id,application_id,version_id,definition_sha256,canonical_wire) SELECT md5(project::text)||md5('source'||project::text),1,repeat('a',64),project,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),'{}'::bytea FROM fixture`},
 		{"parent child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('c',64),1,repeat('a',64),'{}'::bytea,'retired',claim,1 FROM fixture`},
 		{"nested child scope", `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,parent_scope_id,state,registration_claim_id,registration_lease_epoch) SELECT execution,1,repeat('d',64),1,repeat('a',64),'{}'::bytea,repeat('c',64),'retired',claim,1 FROM fixture`},
-		{"saved child definition", `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) SELECT execution,1,repeat('d',64),'member','nested-thread',project,1,1,repeat('a',64),repeat('a',64) FROM fixture`},
-		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,1,1,repeat('a',64),repeat('a',64),project,1,md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
+		{"saved child definition", `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) SELECT execution,1,repeat('d',64),'member','nested-thread',project,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64) FROM fixture`},
+		{"saved child capture", `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) SELECT execution,1,'00000000-0000-0000-0000-000000000001'::uuid,'00000000-0000-0000-0000-000000000001'::uuid,repeat('a',64),repeat('a',64),project,1,md5(project::text)||md5('source'||project::text),repeat('a',64) FROM fixture`},
 		{"saved child HTTP effect", `INSERT INTO elitea_runtime.execution_http_effects(execution_id,generation,activation_id,effect_id,request_digest,request_bytes,credential_revision,dispatch_claim_id,dispatch_lease_epoch,state,frozen_binding_digest,policy_digest,output_bucket,saved_child_scope_id,saved_child_scope_revision,saved_child_scope_digest,saved_child_graph_thread) SELECT execution,1,repeat('e',64),md5(execution)||md5('effect'||execution),repeat('a',64),'{}'::bytea,'',claim,1,'dispatching',repeat('a',64),repeat('a',64),'outputs',repeat('d',64),1,repeat('a',64),'nested-thread' FROM fixture`},
 	} {
 		const fixture = `WITH fixture AS (SELECT $1::uuid AS project,$2::text AS execution,$3::text AS claim) `

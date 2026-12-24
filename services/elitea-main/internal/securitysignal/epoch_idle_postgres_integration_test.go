@@ -32,6 +32,7 @@ func newIdleRotator(t *testing.T, pool *pgxpool.Pool, signer LinkSigner, now tim
 }
 
 func headOf(t *testing.T, pool *pgxpool.Pool, partition string) (epoch, lastSeq int64) {
+	partition = part(partition)
 	t.Helper()
 	if err := pool.QueryRow(context.Background(), `SELECT epoch, last_seq FROM elitea_runtime.security_signal_heads WHERE partition = $1`,
 		partition).Scan(&epoch, &lastSeq); err != nil {
@@ -113,7 +114,7 @@ func TestIdleRotationTwoReplicasRotateOnce(t *testing.T) {
 		row := linkedAppend(t, pool, linkKey, p, 0, time.Now())
 		latest = row.RecordedAt
 	}
-	at := EpochBoundary("61", latest).Add(time.Hour)
+	at := EpochBoundary(part("61"), latest).Add(time.Hour)
 	results := make([]IdleRotation, 2)
 	var wg sync.WaitGroup
 	for i := range results {
@@ -149,7 +150,7 @@ func TestIdleRotationRacesAWrite(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	first := linkedAppend(t, pool, linkKey, 71, 0, time.Now())
-	at := EpochBoundary("71", first.RecordedAt)
+	at := EpochBoundary(part("71"), first.RecordedAt)
 
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -182,7 +183,7 @@ func TestIdleRotationRacesAWrite(t *testing.T) {
 	// fresh epoch and writes after the link, with no second rotation.
 	pool = newLedgerPool(t, 4)
 	first = linkedAppend(t, pool, linkKey, 72, 0, time.Now())
-	at = EpochBoundary("72", first.RecordedAt)
+	at = EpochBoundary(part("72"), first.RecordedAt)
 	if res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at)); res.Rotated != 1 {
 		t.Fatalf("idle rotation first: %+v", res)
 	}
@@ -230,7 +231,7 @@ func TestIdleRotatedEpochIsSweptOnceExpired(t *testing.T) {
 		t.Fatalf("swept %d rows of the open epoch", n)
 	}
 	// Rows moved 500 days back: the boundary passed long ago.
-	at := EpochBoundary("81", first.RecordedAt.AddDate(0, 0, -500))
+	at := EpochBoundary(part("81"), first.RecordedAt.AddDate(0, 0, -500))
 	if res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at)); res.Rotated != 1 {
 		t.Fatalf("idle rotation: %+v", res)
 	}
@@ -255,8 +256,8 @@ func TestIdleRotationMonthEnd(t *testing.T) {
 	linkedAppend(t, pool, linkKey, 91, 0, time.Now())
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET recorded_at = '2027-01-31T12:00:00Z' WHERE partition = '00000000-0000-0000-0000-000000000091'`)
 	start := time.Date(2027, 1, 31, 12, 0, 0, 0, time.UTC)
-	if want := time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC); !EpochBoundary("91", start).Equal(want) {
-		t.Fatalf("boundary %v, want %v", EpochBoundary("91", start), want)
+	if want := time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC); !EpochBoundary(part("91"), start).Equal(want) {
+		t.Fatalf("boundary %v, want %v", EpochBoundary(part("91"), start), want)
 	}
 	for _, at := range []time.Time{time.Date(2027, 2, 28, 12, 0, 0, 0, time.UTC), time.Date(2027, 3, 3, 11, 59, 59, 0, time.UTC)} {
 		if res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at)); res.Rotated != 0 || res.Skipped != 0 {
@@ -286,7 +287,7 @@ func TestIdleRotationPagesPastASkippedHead(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000101' FOR UPDATE`); err != nil {
 		t.Fatal(err)
 	}
-	at := EpochBoundary("101", latest).Add(time.Hour)
+	at := EpochBoundary(part("101"), latest).Add(time.Hour)
 	res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at, func(c *IdleRotatorConfig) { c.Batch = 1 }))
 	if res.Rotated != 3 || res.Skipped != 1 {
 		t.Fatalf("pass with a held head: %+v", res)

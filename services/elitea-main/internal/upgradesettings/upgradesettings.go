@@ -96,6 +96,11 @@ type Entry struct {
 	Reason string `json:"reason,omitempty"`
 	// Run is the id of the upgrade run that made the entry.
 	Run string `json:"run,omitempty"`
+	// Default says that no variable held the setting when the entry was made: the
+	// GUID is the object that an empty setting always meant (the first project,
+	// old number 1, for the public project). A variable that holds a GUID wins
+	// over it.
+	Default bool `json:"default,omitempty"`
 }
 
 // ReasonNoObject is the reason of an entry whose number named no object.

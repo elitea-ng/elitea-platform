@@ -131,11 +131,22 @@ func TestAFreshInstallGivesTheFirstProjectTheGUIDOfTheSetting(t *testing.T) {
 	}
 }
 
-func TestAFreshInstallWithoutTheSettingKeepsTheRandomGUIDAndLogsIt(t *testing.T) {
+func TestAFreshInstallWithoutTheSettingMakesTheFirstProjectThePublicProjectByDefault(t *testing.T) {
 	w := newFreshWorld(t)
 	require.NoError(t, w.install(w.translator(nil)))
 	require.Equal(t, freshRandom, w.firstProject())
 	require.Contains(t, w.log.String(), freshRandom, "the log names the GUID of the first project")
+	require.Contains(t, w.log.String(), "nothing needs to be done")
+	entry, ok := w.stored()["public_project"]
+	require.True(t, ok, "an empty setting keeps its meaning: the first project; the server must not stop for it")
+	require.Equal(t, freshRandom, entry.GUID)
+	require.Equal(t, "1", entry.Old)
+	require.True(t, entry.Default, "it is marked as the default, so a GUID in the environment wins")
+}
+
+func TestAFreshInstallWithAGUIDStoresNoDefault(t *testing.T) {
+	w := newFreshWorld(t)
+	require.NoError(t, w.install(w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": freshNamed})))
 	require.Empty(t, w.stored())
 }
 
@@ -147,6 +158,7 @@ func TestAFreshInstallTranslatesTheOldNumberOneLikeAnUpgrade(t *testing.T) {
 	require.True(t, ok, "the translation is stored, so the server starts with the old value")
 	require.Equal(t, freshRandom, entry.GUID)
 	require.Equal(t, "1", entry.Old)
+	require.False(t, entry.Default, "the setting was set, to the old number")
 }
 
 func TestAFreshInstallRefusesASettingThatIsNoGUIDBeforeAnythingIsWritten(t *testing.T) {

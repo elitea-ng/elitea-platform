@@ -192,7 +192,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, password_hash,
 				 created_by, expires_at)
-			VALUES ($1, 1, 4242, 'all', $2, '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '1', now() + interval '1 hour')`,
 			hash("half-password"), []byte("hash-with-no-salt"))
 		if err == nil {
 			t.Fatal("a password hash with no salt was accepted")
@@ -207,7 +207,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		_, err := pool.Exec(ctx, `
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, created_by, expires_at)
-			VALUES ($1, 1, 4242, 'everything', '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '1', now() + interval '1 hour')`,
 			hash("bad-scope"))
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {

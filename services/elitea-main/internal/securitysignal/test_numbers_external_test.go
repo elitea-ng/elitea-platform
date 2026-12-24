@@ -5,6 +5,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // numberOfTestProject reads back the number a test gave to
@@ -36,4 +37,17 @@ func numberOfTestGUID(guid string) int64 {
 		panic("not a test project guid: " + guid)
 	}
 	return n
+}
+
+// part is the ledger partition a test names by a small number (see the
+// internal test package).
+func part(partition string) string {
+	if partition == "0" {
+		return securitysignal.PlatformPartition
+	}
+	n, err := strconv.ParseUint(partition, 10, 64)
+	if err != nil {
+		return partition
+	}
+	return objectids.ProjectIDFromTestNumber(n).String()
 }

@@ -715,10 +715,10 @@ func TestDeleteConversationRemovesItsMemoryTaint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid)`, raw); err != nil {
+DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)`, raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversations AS conversation WHERE conversation.uuid = $1::uuid`, raw); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversations AS conversation WHERE conversation.id = $1::uuid`, raw); err != nil {
 		t.Fatalf("raw delete: %v", err)
 	}
 	var left []string

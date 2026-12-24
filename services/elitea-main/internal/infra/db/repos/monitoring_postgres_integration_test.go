@@ -297,7 +297,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), projectOneText, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
+	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,11 +314,11 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		}
 		results = append(results, result)
 	}
-	if err := store.RecordResults(t.Context(), projectOneText, runID, results); err != nil {
+	if err := store.RecordResults(t.Context(), projectOneV4Text, runID, results); err != nil {
 		t.Fatal(err)
 	}
 	headline := 80.0
-	if err := store.FinishRun(t.Context(), projectOneText, runID, MonitoringRunEnd{Status: "finished", Counts: sample.Counts, Judged: len(results), Headline: &headline}); err != nil {
+	if err := store.FinishRun(t.Context(), projectOneV4Text, runID, MonitoringRunEnd{Status: "finished", Counts: sample.Counts, Judged: len(results), Headline: &headline}); err != nil {
 		t.Fatal(err)
 	}
 

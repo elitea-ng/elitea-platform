@@ -52,7 +52,7 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 	// The run start checks the agent is a row of the project (#3455).
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id uuid PRIMARY KEY);
-		INSERT INTO p_00000000000000000000000000000001.applications (id, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT DO NOTHING`); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	for _, target := range []struct {

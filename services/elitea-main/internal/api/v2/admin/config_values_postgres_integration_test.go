@@ -1221,7 +1221,11 @@ CREATE SCHEMA IF NOT EXISTS elitea_lifecycle;
 CREATE TABLE elitea_lifecycle.permission_trimming_observed (
     tenant_project_id uuid NOT NULL, application_id uuid NOT NULL, item_kind text NOT NULL,
     item_key text NOT NULL, first_seen_at timestamptz NOT NULL, last_seen_at timestamptz NOT NULL,
-    PRIMARY KEY (tenant_project_id, application_id, item_kind, item_key));
+    PRIMARY KEY (tenant_project_id, application_id, item_kind, item_key));`); err != nil {
+		t.Fatal(err)
+	}
+	// One statement per Exec: pgx prepares a statement that carries arguments.
+	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
     ('00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 'egress_host', 'platform:kept.example', now() - interval '40 days', now()),
     ('00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000', 'egress_host', 'platform:dropped.example', now() - interval '40 days', now()),

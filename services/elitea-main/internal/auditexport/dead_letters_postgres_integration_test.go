@@ -40,7 +40,7 @@ func TestDeadLettersCarryTheirStreamAndProject(t *testing.T) {
 	project, platform := objectids.V4FromTestNumber[objectids.ProjectID](42), objectids.ProjectID{}
 	events := []Event{
 		{Schema: SchemaVersion, EventID: "e-1", Source: SourceRunStep, Tenant: Tenant{ProjectID: &project}, ref: "run_step:1"},
-		{Schema: SchemaVersion, EventID: "e-2", Source: SourceSecurityAudit, Tenant: Tenant{ProjectID: &platform}, ref: "security_audit:2"},
+		{Schema: SchemaVersion, EventID: "e-2", Source: SourceSecurityAudit, Tenant: TenantOf(platform), ref: "security_audit:2"},
 		{Schema: SchemaVersion, EventID: "e-3", Source: SourceAdminAudit, ref: "admin_audit:3"},
 	}
 	if err := (DeadLetterRecorder{DB: pool}).RecordDeadLetters(ctx, "webhook", events, "422", 5); err != nil {

@@ -86,7 +86,7 @@ func newExcerptFixture(content string) *excerptFixture {
 }
 
 func (f *excerptFixture) event(id int64, signalType string, start, end int) Event {
-	e := signalEvent(id, objectids.ProjectIDFromTestNumber(3), "exec-1", stepStored.String()+":outputs")
+	e := signalEvent(id, testProject(3), "exec-1", stepStored.String()+":outputs")
 	e.Signal.Type = signalType
 	e.Signal.Locator.ByteStart, e.Signal.Locator.ByteEnd = &start, &end
 	e.Signal.Evidence = &SignalEvidence{Ref: "token"}
@@ -94,7 +94,7 @@ func (f *excerptFixture) event(id int64, signalType string, start, end int) Even
 }
 
 func (f *excerptFixture) excerpter(on bool) SignalExcerpter {
-	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[objectids.ProjectID]bool{objectids.ProjectIDFromTestNumber(3): on}}, Content: f.objects}
+	return SignalExcerpter{Steps: f.steps, Switches: fakeSwitches{on: map[objectids.ProjectID]bool{testProject(3): on}}, Content: f.objects}
 }
 
 func markerContent() (string, int) {

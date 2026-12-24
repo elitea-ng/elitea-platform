@@ -28,7 +28,7 @@ import (
 // The roles fixture's personal project is `project_user_9` (id 3). A SECOND one
 // is added here: with only one, a write that touched just the project the GET
 // reads would pass every assertion.
-var secondPersonalProjectID = objectids.ProjectIDFromTestNumber(6)
+var secondPersonalProjectID = projectOf(6)
 
 func userProjectPermissionsRouter(handler *admin.Handler) chi.Router {
 	router := chi.NewRouter()

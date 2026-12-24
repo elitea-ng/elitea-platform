@@ -370,10 +370,10 @@ func TestPostgresCallToolAdmissionGivesOnlyTheResolvedMemoryToolkit(t *testing.T
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	admittedToolkits := func(executionID string) []int64 {
+	admittedToolkits := func(executionID string) []string {
 		t.Helper()
-		var ids []int64
-		if err := pool.QueryRow(ctx, `SELECT memory_toolkit_ids FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, executionID).Scan(&ids); err != nil {
+		var ids []string
+		if err := pool.QueryRow(ctx, `SELECT memory_toolkit_ids::text[] FROM elitea_runtime.execution_jobs WHERE execution_id = $1`, executionID).Scan(&ids); err != nil {
 			t.Fatal(err)
 		}
 		return ids
@@ -397,7 +397,7 @@ func TestPostgresCallToolAdmissionGivesOnlyTheResolvedMemoryToolkit(t *testing.T
 	if err != nil || !memory.Outcome.Created {
 		t.Fatalf("admit memory: %+v %v", memory.Outcome, err)
 	}
-	if got := admittedToolkits(memory.Outcome.ExecutionID); !slices.Equal(got, []int64{23}) {
-		t.Fatalf("a memory toolkit call gave %v, want [23]", got)
+	if got := admittedToolkits(memory.Outcome.ExecutionID); !slices.Equal(got, []string{"00000000-0000-0000-0000-000000000023"}) {
+		t.Fatalf("a memory toolkit call gave %v, want toolkit 23", got)
 	}
 }

@@ -310,7 +310,7 @@ func TestPostgresSpendCapGivesOneSignalPerRun(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 UPDATE elitea_runtime.execution_jobs SET run_caps = '{"max_spend": 0.01}'::jsonb WHERE execution_id = 'sig-spend';
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, operation, cost_usd, execution_id)
-VALUES (1, 'search', 'web', 'tool', 0.02, 'sig-spend')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 'search', 'web', 'tool', 0.02, 'sig-spend')`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

@@ -106,7 +106,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 		t.Fatalf("seed a token lifecycle row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.callback_token_grant
-(token_id, provider, tool, project_id, owner_toolkit_id) VALUES ($1, 'inventory', 'investigate', $2, 1)`, tokenID, projectID); err != nil {
+(token_id, provider, tool, project_id, owner_toolkit_id) VALUES ($1, 'inventory', 'investigate', $2, '00000000-0000-0000-0000-000000000001')`, tokenID, projectID); err != nil {
 		t.Fatalf("seed a callback token grant: %v", err)
 	}
 	dependents := func() (count int) {

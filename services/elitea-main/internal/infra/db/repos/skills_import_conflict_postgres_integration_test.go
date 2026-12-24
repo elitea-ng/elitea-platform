@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -420,11 +420,14 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	if err := tx.Commit(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	id, _ := strconv.ParseInt(foreign.ID, 10, 64)
+	id, ok := objectids.Param[objectids.SkillID](foreign.ID)
+	if !ok {
+		t.Fatalf("the skill id %q is not a GUID", foreign.ID)
+	}
 	projects := NewProjectSkillsRepo(f.pool)
 	untrusted := func() bool {
 		t.Helper()
-		got, err := projects.ResolveCurrentProjectSkills(f.ctx, trustProject, skillIDs([]int64{id}))
+		got, err := projects.ResolveCurrentProjectSkills(f.ctx, trustProject, []objectids.SkillID{id})
 		if err != nil || len(got) != 1 {
 			t.Fatalf("resolve: %v %+v", err, got)
 		}

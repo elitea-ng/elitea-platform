@@ -313,7 +313,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// Written behind the route, the way a person's upload would be: the read
 	// cap is about what reaches a prompt, not about who put the file there.
-	bigRef, err := storage.NewObjectRef("90411", bucketName, bigName)
+	bigRef, err := storage.NewObjectRef(project.String(), bucketName, bigName)
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
@@ -386,7 +386,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	}
 	// Bytes with no metadata row (an upload whose row step failed) are still
 	// a file the delete removes, and it says so.
-	orphanRef, err := storage.NewObjectRef("90411", bucketName, "reports/orphan.txt")
+	orphanRef, err := storage.NewObjectRef(project.String(), bucketName, "reports/orphan.txt")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}

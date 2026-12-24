@@ -11,11 +11,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -36,9 +38,14 @@ RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 func participantIDOf(t *testing.T, repo *ConversationsRepo, entityName string, id int) int {
 	t.Helper()
 	var participantID int
+	// A user is named by its number, every other participant by its GUID.
+	want := strconv.Itoa(id)
+	if entityName != "user" {
+		want = objectids.ObjectIDFromTestNumber(uint64(id)).String()
+	}
 	if err := repo.pool.QueryRow(context.Background(), tq(`
-SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2::int::text`),
-		entityName, id).Scan(&participantID); err != nil {
+SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name = $1 AND entity_meta->>'id' = $2`),
+		entityName, want).Scan(&participantID); err != nil {
 		t.Fatalf("participant %s %d: %v", entityName, id, err)
 	}
 	return participantID

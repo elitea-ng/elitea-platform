@@ -97,7 +97,7 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err !
 		t.Fatalf("before the re-anchor: %v, want one break every hour", got)
 	}
 	plant := func(brk, ack int64, forged bool) {
-		keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: PlatformPartition,
 			Break: chainlink.Position{Sequence: brk}, Ack: chainlink.Position{Sequence: ack}, Forge: forged})
 	}
 	// A forged link, or one of another sequence: still alerting.
@@ -190,7 +190,7 @@ func TestALedgerReanchorAcrossAnEpochStopsAlerting(t *testing.T) {
 	for n := 1; n <= 3; n++ {
 		rows = append(rows, appendAt(t, pool, 21, n, first.RecordedAt.Add(time.Duration(n)*time.Second)))
 	}
-	boundary := EpochBoundary("21", first.RecordedAt)
+	boundary := EpochBoundary(part("21"), first.RecordedAt)
 	var next []Row
 	for n := 4; n <= 7; n++ {
 		next = append(next, appendAt(t, pool, 21, n, boundary.Add(time.Duration(n)*time.Second)))

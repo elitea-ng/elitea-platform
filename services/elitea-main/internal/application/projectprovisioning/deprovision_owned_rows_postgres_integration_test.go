@@ -178,8 +178,8 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_storage.attachment_chunks (project_id, conversation_id, file_id, chunk_index, total_chunks, file_name, bytes)
 		 VALUES ($1, 'c', 'f', 0, 1, 'f.txt', '\x00')`,
 		`INSERT INTO public.pipeline_runs (execution_id, project_id, application_id, version_id, conversation_uuid, origin)
-		 VALUES ('exec-' || ($1::uuid)::text, ($1::uuid)::text, 1, 1, gen_random_uuid()::text, 'manual')`,
-		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', 1, $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		 VALUES ('exec-' || ($1::uuid)::text, ($1::uuid)::text, '00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, gen_random_uuid()::text, 'manual')`,
+		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', 1, $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end)
 		 VALUES ($1::uuid, 'project', ($1::uuid)::text, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month')`,
 		`INSERT INTO elitea_runtime.tool_call_records (project_id, source, source_ref, tool_name, started_at)
@@ -203,7 +203,7 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
 		`INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
 		 SELECT id, tenant_project_id, 1 FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
-		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, 5, 'live')`,
+		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, '00000000-0000-0000-0000-000000000005'::uuid, 'live')`,
 		// The directory row of an inbound webhook of the project (shared 0419).
 		`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`,
 		// Two export dead letters of the project (shared 0310): the insert
@@ -259,10 +259,10 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	schema := projectSchemaName(projectID)
 	for _, statement := range []string{
 		`INSERT INTO ` + schema + `.monitoring_runs (application_id, application_version_id, mode, status, judged_count)
-		 VALUES (5, 9, 'history', 'finished', 1)`,
+		 VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'finished', 1)`,
 		`INSERT INTO ` + schema + `.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid,
 		        text_digest, answering_version_id, label, status, score, rationale)
-		 SELECT id, 1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 9, 'User 1', 'ok', 80, 'on topic'
+		 SELECT id, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009'::uuid, 'User 1', 'ok', 80, 'on topic'
 		   FROM ` + schema + `.monitoring_runs`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -545,7 +545,7 @@ func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T)
 		schema := projectSchemaName(projectID)
 		var run int64
 		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
-VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 			t.Fatalf("seed the run: %v", err)
 		}
 		watch, err := repos.NewMonitoringWatch(pool)

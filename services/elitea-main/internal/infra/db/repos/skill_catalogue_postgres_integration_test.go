@@ -45,7 +45,7 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 		t.Fatal("an anonymous write must fail")
 	}
 	// The row goes with its conversation.
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, f.conversation); err != nil {
 		t.Fatal(err)
 	}
 	var rows int

@@ -194,7 +194,7 @@ func TestRunStepsPersistChainAndVerify(t *testing.T) {
 	if first.Inputs.Filtered || string(content.objects[first.Inputs.ObjectKey]) != `{"query":"q"}` {
 		t.Fatalf("inputs: %+v", first.Inputs)
 	}
-	if first.Inputs.ObjectKey != "3/runs/exec-rs-1/"+stepToolA+"/inputs" {
+	if first.Inputs.ObjectKey != runStepsProject.String()+"/runs/exec-rs-1/"+stepToolA+"/inputs" {
 		t.Fatalf("object key %q", first.Inputs.ObjectKey)
 	}
 	if records[2].Retrieval == nil || !bytes.Contains(records[2].Retrieval, []byte(`"d2"`)) {
@@ -240,7 +240,7 @@ SELECT event_type, partition_key, event->'data'->>'chain_head', (event->'data'->
 		t.Fatalf("anchor row: %v", err)
 	}
 	head, _ := store.Head(ctx, runStepsProject, "exec-rs-1")
-	if eventType != string(securityaudit.TypeRunStepsAnchored) || partition != "3" || chainLength != 4 || head.AnchoredSeq != 4 {
+	if eventType != string(securityaudit.TypeRunStepsAnchored) || partition != runStepsProject.String() || chainLength != 4 || head.AnchoredSeq != 4 {
 		t.Fatalf("anchor: %s %s %d anchored=%d", eventType, partition, chainLength, head.AnchoredSeq)
 	}
 	if len(chainHead) != 64 {
@@ -292,7 +292,8 @@ func TestRunStepsRetentionRespectsLegalHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'litigation', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'litigation', 1)`,
+		runStepsProject, objectids.ApplicationIDFromTestNumber(32)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -313,7 +314,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 		t.Fatal(err)
 	}
 	if expired.Status(runevidence.SideInputs) != runevidence.ContentExpired || expired.ContentExpiredPolicy != "retention.step_content:1d" ||
-		content.has("3/runs/exec-rs-old/"+stepToolA+"/inputs") {
+		content.has(runStepsProject.String()+"/runs/exec-rs-old/"+stepToolA+"/inputs") {
 		t.Fatalf("expired step: %+v", expired)
 	}
 	held, _ := store.Step(ctx, runStepsProject, "exec-rs-held", stepToolA)
@@ -361,7 +362,7 @@ func TestConversationDeleteExpiresItsStepContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := expireConversationStepContent(ctx, tx, "3", conversation); err != nil {
+	if err := expireConversationStepContent(ctx, tx, runStepsProject.String(), conversation); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {

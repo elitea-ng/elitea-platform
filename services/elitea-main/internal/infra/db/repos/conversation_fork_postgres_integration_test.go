@@ -543,7 +543,7 @@ func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing
 	}
 
 	// Make the fork public: user 9 then sees the fork, not the private source.
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = FALSE WHERE uuid = $1::uuid`, forkUUID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = FALSE WHERE id = $1::uuid`, forkUUID); err != nil {
 		t.Fatal(err)
 	}
 	code, detail, raw := f.do(t, http.MethodGet, "9", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
@@ -620,7 +620,7 @@ func TestForkAnswersTheCopiedMessagesAndAForkOfTheForkTakesThem(t *testing.T) {
 	for from, to := range mapped {
 		var inFork bool
 		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group g
-			JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = g.conversation_id WHERE g.uuid = $1::uuid AND c.uuid = $2::uuid)`,
+			JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = g.conversation_id WHERE g.uuid = $1::uuid AND c.id = $2::uuid)`,
 			to, forkUUID).Scan(&inFork); err != nil {
 			t.Fatal(err)
 		}

@@ -39,18 +39,18 @@ func TestARuntimeRefusalNeverAttachesTheRunItNames(t *testing.T) {
 	}
 	var (
 		partition       string
-		project         int64
+		project         *string
 		clientKey, conv *string
 	)
 	if err := pool.QueryRow(context.Background(),
-		`SELECT partition, project_id, client_key, conversation_id::text FROM elitea_runtime.security_signals WHERE id = $1`, row.ID,
+		`SELECT partition, project_guid::text, client_key, conversation_id::text FROM elitea_runtime.security_signals WHERE id = $1`, row.ID,
 	).Scan(&partition, &project, &clientKey, &conv); err != nil {
 		t.Fatal(err)
 	}
-	if partition != "0" || project != 0 || conv != nil || clientKey == nil || *clientKey != r.ClientKey() {
+	if partition != PlatformPartition || project == nil || *project != PlatformPartition || conv != nil || clientKey == nil || *clientKey != r.ClientKey() {
 		t.Fatalf("partition %s project %d conversation %v client key %v", partition, project, conv, clientKey)
 	}
-	if n := countSignals(t, pool, `project_id = 7`); n != 0 {
+	if n := countSignals(t, pool, `project_guid = '`+testProjectOf(7).String()+`'`); n != 0 {
 		t.Fatalf("%d signals in the named run's project", n)
 	}
 }
@@ -101,7 +101,7 @@ SELECT count(*), COALESCE((SELECT sum(w.count) FROM elitea_runtime.security_sign
 			if rows != 1 || rows+inWindows < n-1 || rig.accepted("access.authn_failed") != n {
 				t.Fatalf("%d rows, %d folded, %d counted of %d", rows, inWindows, rig.accepted("access.authn_failed"), n)
 			}
-			if n := countSignals(t, rig.pool, `project_id <> 0`); n != 0 {
+			if n := countSignals(t, rig.pool, `project_guid <> '00000000-0000-0000-0000-000000000000'`); n != 0 {
 				t.Fatalf("%d refusals left the platform partition", n)
 			}
 		})
@@ -129,7 +129,7 @@ func TestAReportedPrefixKeySummaryIsStoredAsSent(t *testing.T) {
 			`SELECT client_key, partition FROM elitea_runtime.security_signals WHERE id = $1`, row.ID).Scan(&stored, &partition); err != nil {
 			t.Fatal(err)
 		}
-		if stored == nil || *stored != key || partition != "0" {
+		if stored == nil || *stored != key || partition != PlatformPartition {
 			t.Fatalf("%s: stored %v in partition %s", key, stored, partition)
 		}
 		if c := canonicalOf(t, row); c.ClientKeyDigest == "" || c.Signal.Count != 40 {

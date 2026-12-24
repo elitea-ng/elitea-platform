@@ -67,7 +67,7 @@ WHERE c.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = 
 	store.DiscardConversation(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
 	var left int
 	require.NoError(t, store.pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, conversation).Scan(&left))
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation).Scan(&left))
 	require.Zero(t, left)
 }
 
@@ -82,7 +82,7 @@ func TestEvalRuntimeStoreReadsTheProjectedTurn(t *testing.T) {
 		var groupID int64
 		require.NoError(t, store.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, conversation_id, author_participant_id, meta, is_streaming, created_at)
-VALUES ($1::uuid, (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $2::uuid), $5, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+VALUES ($1::uuid, (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $2::uuid), $5, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid, conversation, meta, streaming, participant).Scan(&groupID))
 		for index, chunk := range chunks {
 			var itemID int64

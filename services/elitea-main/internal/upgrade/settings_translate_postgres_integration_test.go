@@ -21,6 +21,7 @@ import (
 const (
 	guidSeven = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
 	guidNine  = "9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b"
+	guidOne   = "3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01"
 	guidKept  = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
 )
 
@@ -248,4 +249,35 @@ func TestAMissingDatabaseURLIsAUsageError(t *testing.T) {
 	}}
 	err := tr.Translate(context.Background(), w.env())
 	require.ErrorIs(t, err, upgrade.ErrUsage)
+}
+
+func TestAnUpgradeWithoutThePublicProjectSettingStoresTheFirstProjectAsTheDefault(t *testing.T) {
+	w := newSettingsWorld(t)
+	w.helperMapping()
+	_, err := w.copy.Exec(context.Background(), `INSERT INTO elitea_switch.guid_map VALUES ('project', 1, 1, $1)`, guidOne)
+	require.NoError(t, err)
+	require.NoError(t, w.translator(nil).Translate(context.Background(), w.env()))
+	e, ok := w.stored()["public_project"]
+	require.True(t, ok, "a platform that never set the variable used project 1; it keeps it")
+	require.Equal(t, guidOne, e.GUID)
+	require.Equal(t, "1", e.Old)
+	require.True(t, e.Default)
+
+	// A GUID in the environment of a later run is the person's choice: the
+	// default of the first run stays stored, and the server prefers the variable.
+	require.NoError(t, w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": guidSeven}).Translate(context.Background(), w.env()))
+}
+
+func TestAnUpgradeWithAGUIDOrWithNoFirstProjectStoresNoDefault(t *testing.T) {
+	w := newSettingsWorld(t)
+	w.helperMapping()
+	_, err := w.copy.Exec(context.Background(), `INSERT INTO elitea_switch.guid_map VALUES ('project', 1, 1, $1)`, guidOne)
+	require.NoError(t, err)
+	require.NoError(t, w.translator(map[string]string{"ELITEA_AI_PROJECT_ID": guidSeven}).Translate(context.Background(), w.env()))
+	require.Empty(t, w.stored(), "a GUID in the environment names the project")
+
+	w = newSettingsWorld(t)
+	w.helperMapping()
+	require.NoError(t, w.translator(nil).Translate(context.Background(), w.env()))
+	require.Empty(t, w.stored(), "there is no project number 1: nothing to default to")
 }

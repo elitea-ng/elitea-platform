@@ -98,6 +98,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("existing exact email is linked", func(t *testing.T) {
+		noGlobalAdministrator(t, ctx, pool)
 		var userID int64
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('existing@example.com', NULL) RETURNING id`).Scan(&userID); err != nil {
 			t.Fatal(err)
@@ -326,6 +327,7 @@ WHERE ur.user_id = $1 AND role.mode = 'administration' AND role.name = 'super_ad
 	})
 
 	t.Run("concurrent provider references converge on the unique exact email", func(t *testing.T) {
+		noGlobalAdministrator(t, ctx, pool)
 		const callers = 12
 		initialAdmins := make([]string, callers)
 		for caller := range callers {
@@ -548,4 +550,14 @@ WHERE user_role.user_id = $1 AND user_role.project_id = $2`, userID, projectID)
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("project roles = %v, want %v", got, want)
 	}
+}
+
+// noGlobalAdministrator clears the administration grants of the catalogue, so a
+// listed account is the bootstrap's again: the list applies only while the
+// deployment has no global administrator, and an earlier case made one.
+func noGlobalAdministrator(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	mustExec(t, ctx, pool, `
+DELETE FROM public.auth_core__user_role
+ WHERE role_id IN (SELECT id FROM public.auth_core__role WHERE mode = 'administration')`)
 }

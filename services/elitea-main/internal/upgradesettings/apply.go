@@ -28,6 +28,10 @@ func Apply(ctx context.Context, log *slog.Logger, q Querier, lookup Lookup, set 
 		return err
 	}
 	for _, n := range notes {
+		if n.Info {
+			log.Info("a setting is not set; the platform uses the default that the upgrade stored", "setting", n.Setting, "message", n.Message)
+			continue
+		}
 		log.Warn("a setting was translated by the upgrade to GUIDs", "setting", n.Setting, "variable", n.Name, "message", n.Message)
 	}
 	for _, s := range Catalog() {

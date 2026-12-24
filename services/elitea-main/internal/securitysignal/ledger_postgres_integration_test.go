@@ -163,6 +163,7 @@ func appendMany(t *testing.T, pool *pgxpool.Pool, projectID int64, n, batch int)
 }
 
 func verifyEpoch(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) Report {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -198,6 +199,7 @@ func asSuperuser(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 // it as shared 0306 would have for a partition upgraded then (with the
 // triggers off: the cutover table is frozen).
 func rotateEpoch(t *testing.T, pool *pgxpool.Pool, partition string) {
+	partition = part(partition)
 	t.Helper()
 	asSuperuser(t, pool, `
 INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch)
@@ -334,7 +336,7 @@ func TestVerifierNamesTheBrokenRow(t *testing.T) {
 	})
 	t.Run("a removed row", func(t *testing.T) {
 		var saved []any
-		values := make([]any, 23) // every column of the ledger, trace_id (0323) included
+		values := make([]any, 26) // every column of the ledger, trace_id (0323) and the GUID columns (0433) included
 		pointers := make([]any, len(values))
 		for i := range values {
 			pointers[i] = &values[i]

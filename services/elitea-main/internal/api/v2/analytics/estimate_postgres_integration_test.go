@@ -374,6 +374,11 @@ func TestEstimateMoneyIsNotAFloat(t *testing.T) {
 // (internal/infra/db/repos/analytics.go).
 func TestEstimateReportsAgentAndToolDimensionsUnavailableWithoutTheRuntimeSchema(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
+	// A converted catalog carries the runtime schema; the shape under test is a
+	// database that does not, so the tool-call table goes.
+	if _, err := pool.Exec(context.Background(), `DROP TABLE IF EXISTS elitea_runtime.tool_call_records CASCADE`); err != nil {
+		t.Fatalf("drop the tool call table: %v", err)
+	}
 	from, to := estimateWindow()
 	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
 

@@ -506,7 +506,7 @@ func TestConcurrentDeletesOnASmallPool(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.WithoutCancel(ctx)) }()
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM centry.project WHERE id = $1 FOR UPDATE`, projectSchemaName(projectID)); err != nil {
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM centry.project WHERE id = $1 FOR UPDATE`, projectID); err != nil {
 		t.Fatal(err)
 	}
 

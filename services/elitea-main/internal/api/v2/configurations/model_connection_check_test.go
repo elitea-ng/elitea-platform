@@ -75,7 +75,7 @@ func resolvedOpenAICredential() map[string]any {
 			"api_key":                  "sk-resolved-on-the-server",
 			"configuration_type":       "open_ai",
 			"configuration_uuid":       "c0ffee",
-			"configuration_project_id": int32(7),
+			"configuration_project_id": "00000000-0000-0000-0000-000000000007",
 		},
 	}
 }

@@ -62,10 +62,10 @@ func TestCreateProjectSecretsSealsTheHeaderValue(t *testing.T) {
 	if err := createProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
 	}
-	if len(vault.ensured) != 1 || vault.ensured[0] != "7" {
-		t.Fatalf("EnsureProjectVault calls = %v, want one for project 7", vault.ensured)
+	if len(vault.ensured) != 1 || vault.ensured[0] != objectids.ProjectIDFromTestNumber(7).String() {
+		t.Fatalf("EnsureProjectVault calls = %v, want one for project 00000000-0000-0000-0000-000000000007", vault.ensured)
 	}
-	if len(vault.headerValued) != 1 || vault.headerValued[0] != "7" {
+	if len(vault.headerValued) != 1 || vault.headerValued[0] != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("EnsureProjectSecretsHeaderValue calls = %v; without one the project "+
 			"accepts the literal \"secret\"", vault.headerValued)
 	}
@@ -122,8 +122,8 @@ func TestRemoveProjectSecretsCompensatesTheHeaderValue(t *testing.T) {
 	if err := removeProjectSecrets(context.Background(), provisioner, state); err != nil {
 		t.Fatalf("removeProjectSecrets: %v", err)
 	}
-	if len(vault.removed) != 1 || vault.removed[0] != "7" {
-		t.Fatalf("RemoveProjectVault calls = %v, want one for project 7", vault.removed)
+	if len(vault.removed) != 1 || vault.removed[0] != objectids.ProjectIDFromTestNumber(7).String() {
+		t.Fatalf("RemoveProjectVault calls = %v, want one for project 00000000-0000-0000-0000-000000000007", vault.removed)
 	}
 }
 

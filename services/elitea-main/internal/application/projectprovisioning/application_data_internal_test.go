@@ -196,7 +196,7 @@ func TestAPermanentFailureClosesTheStepWithTheReasonsClass(t *testing.T) {
 				t.Fatalf("%v: note %q carries the engine's message (%q)", cause, closed.note, leak)
 			}
 		}
-		if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "project_id=7") {
+		if !strings.Contains(log.String(), "10.0.7.3:9443") || !strings.Contains(log.String(), "project_id=00000000-0000-0000-0000-000000000007") {
 			t.Fatalf("%v: the raw error and the project id are not in the log: %s", cause, log.String())
 		}
 	}

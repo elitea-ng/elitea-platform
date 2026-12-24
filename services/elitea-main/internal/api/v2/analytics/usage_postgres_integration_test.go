@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -374,7 +375,7 @@ func TestMembershipSurvivesAnAbsentUserTable(t *testing.T) {
 
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}, 8: {"viewer"}, 9: {"viewer"}})
 	// The user table goes, the role tables stay.
-	if _, err := pool.Exec(context.Background(), "DROP TABLE public.auth_core__user"); err != nil {
+	if _, err := pool.Exec(context.Background(), "DROP TABLE public.auth_core__user CASCADE"); err != nil {
 		t.Fatalf("drop user table: %v", err)
 	}
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 5, 5)
@@ -444,6 +445,10 @@ func TestAdoptionIgnoresACollidingCentralRoleGrant(t *testing.T) {
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.auth_core__user_role (
 		id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL)`); err != nil {
 		t.Fatalf("create central role table: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name)
+VALUES (90, 'user90@example.com', 'User 90') ON CONFLICT (id) DO NOTHING`); err != nil {
+		t.Fatalf("plant the non-member: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
@@ -668,7 +673,7 @@ func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID objectids.Project
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.tool_call_records
     (project_id, source, source_ref, toolkit_id, tool_name, started_at, finished_at, actor_user_id)
-VALUES ($1, 'explicit_run', $2, 3, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
+VALUES ($1, 'explicit_run', $2, '00000000-0000-4000-8000-000000000003'::uuid, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
 		projectID, ref, tool, at, actor); err != nil {
 		t.Fatalf("plant tool call: %v", err)
 	}
@@ -755,13 +760,21 @@ func TestUserDetailAgentsUnrecordedWithoutTheChatProjection(t *testing.T) {
 	for _, ddl := range []string{
 		`ALTER TABLE gateway.llm_request_logs ADD COLUMN IF NOT EXISTS execution_id TEXT`,
 		`CREATE SCHEMA IF NOT EXISTS elitea_runtime`,
-		`CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
+		// The real table has many required columns; this test needs the
+		// four it reads, so it swaps in a lean one.
+		`DROP TABLE IF EXISTS elitea_runtime.execution_jobs CASCADE`,
+		`CREATE TABLE elitea_runtime.execution_jobs (
 			execution_id TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 1,
-			capability_id TEXT NOT NULL, resource_project_id BIGINT, projection_project_id BIGINT)`,
+			capability_id TEXT NOT NULL, resource_project_id UUID, projection_project_id UUID)`,
 	} {
 		if _, err := pool.Exec(ctx, ddl); err != nil {
 			t.Fatalf("schema: %v", err)
 		}
+	}
+	// A converted catalog has the chat projection; the shape under test is a
+	// project whose tenant has none.
+	if _, err := pool.Exec(ctx, "DROP TABLE p_"+strings.ReplaceAll(usageProjectID.String(), "-", "")+".chat_message_group CASCADE"); err != nil {
+		t.Fatalf("drop the chat projection: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_jobs (execution_id, capability_id, resource_project_id, projection_project_id)
@@ -796,10 +809,17 @@ VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-
 // has already decided it cannot give.
 func TestAgentsAndToolsRefuseFinally(t *testing.T) {
 	pool, router := newUsageEnvironment(t)
+	// A converted catalog carries the runtime tables that feed both tabs; the
+	// shape under test is a deployment without them.
+	for _, table := range []string{"elitea_runtime.execution_jobs", "elitea_runtime.tool_call_records"} {
+		if _, err := pool.Exec(context.Background(), "DROP TABLE IF EXISTS "+table+" CASCADE"); err != nil {
+			t.Fatalf("drop %s: %v", table, err)
+		}
+	}
 	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
 	for _, path := range []string{"analytics_agents", "analytics_tools"} {
-		status, body := usageGet(t, router, fmt.Sprintf("/%s/prompt_lib/%d", path, usageProjectID))
+		status, body := usageGet(t, router, fmt.Sprintf("/%s/prompt_lib/%s", path, usageProjectID))
 		if status != http.StatusNotImplemented {
 			t.Errorf("%s answered %d, want 501", path, status)
 		}
@@ -812,21 +832,19 @@ func TestAgentsAndToolsRefuseFinally(t *testing.T) {
 	}
 }
 
-// A project id that cannot name a project is the CALLER's mistake, and must be
-// answered as one. It reached writeRepoFailure as a plain error first, matched
-// no branch, and came back `500 {"code":"query_failed"}` — the server taking
-// the blame for a value it was handed, on a request no retry can fix.
-// /analytics_costs has always answered 400 for the same input.
-func TestMalformedProjectIDIsABadRequest(t *testing.T) {
+// A number where a project GUID belongs answers like an unknown project: an
+// empty answer, never a 400 of its own (ADR-0068). The caller learns nothing
+// about which ids exist.
+func TestANumberAsProjectIDAnswersLikeAnUnknownProject(t *testing.T) {
 	_, router := newUsageEnvironment(t)
 
 	for _, target := range []string{"/analytics/prompt_lib/0", "/analytics_users/prompt_lib/0"} {
 		status, body := usageGet(t, router, target)
-		if status != http.StatusBadRequest {
-			t.Errorf("%s answered %d, want 400 (body %v)", target, status, body)
+		if status != http.StatusOK && status != http.StatusNotFound {
+			t.Errorf("%s answered %d, want 200 with nothing in it or 404 (body %v)", target, status, body)
 		}
-		if body["code"] != "bad_project_id" {
-			t.Errorf("%s carries code %v, want bad_project_id", target, body["code"])
+		if body["code"] == "bad_project_id" {
+			t.Errorf("%s answered with its own bad-id code: %v", target, body)
 		}
 	}
 }

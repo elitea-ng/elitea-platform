@@ -420,7 +420,7 @@ VALUES ($1::uuid, 1, $2::uuid, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() 
 INSERT INTO elitea_runtime.unattended_approval_actions (
     execution_id, interrupt_id, project_id, response_message_id, conversation_uuid, path, action,
     owner_user_id, trigger_origin, state, expires_at)
-VALUES ($1, 'i1', 1, '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81', $2::uuid, 'root', 'notify_and_wait', 4709, 'schedule',
+VALUES ($1, 'i1', '00000000-0000-0000-0000-000000000001', '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81', $2::uuid, 'root', 'notify_and_wait', 4709, 'schedule',
         'WAITING', clock_timestamp() + interval '1 hour')`, notified, conversation); err != nil {
 		t.Fatal(err)
 	}

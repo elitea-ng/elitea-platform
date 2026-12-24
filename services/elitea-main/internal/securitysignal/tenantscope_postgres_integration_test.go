@@ -442,7 +442,7 @@ func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projec
 		switch {
 		case mode == auth.PermissionModeAdministration && p.central:
 			res.Permissions = []string{v2security.PermissionView, v2security.PermissionReview}
-		case mode == auth.PermissionModeDefault && p.project != 0 && projectID == strconv.FormatInt(p.project, 10):
+		case mode == auth.PermissionModeDefault && p.project != 0 && projectID == tsID(p.project).String():
 			res.Permissions = []string{v2security.PermissionProjectView}
 		}
 		return res, nil
@@ -456,7 +456,7 @@ func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projec
 func (a tsAuth) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
 	for _, p := range tsPrincipals {
 		if strconv.FormatInt(p.userID, 10) == user.ID && p.project != 0 {
-			return a.ResolvePermissions(ctx, user, mode, strconv.FormatInt(p.project, 10))
+			return a.ResolvePermissions(ctx, user, mode, tsID(p.project).String())
 		}
 	}
 	return a.ResolvePermissions(ctx, user, mode, "")
@@ -742,7 +742,7 @@ var tenantScopeSurfaces = []tsSurface{
 func tsListQueries(*tsFixture) []url.Values {
 	out := []url.Values{{"limit": {"200"}}}
 	for _, p := range tsPartitions {
-		out = append(out, url.Values{"limit": {"200"}, "project_id": {strconv.FormatInt(p, 10)}})
+		out = append(out, url.Values{"limit": {"200"}, "project_id": {tsID(p).String()}})
 	}
 	return out
 }
@@ -761,7 +761,7 @@ func tsAggregateQueries(f *tsFixture) []url.Values {
 		for k, v := range window {
 			q[k] = v
 		}
-		q.Set("project_id", strconv.FormatInt(p, 10))
+		q.Set("project_id", tsID(p).String())
 		out = append(out, q)
 	}
 	return out
@@ -868,8 +868,8 @@ func tsExpectAggregate(f *tsFixture, c tsCall) []string {
 		var want int64
 		if err := f.pool.QueryRow(context.Background(), `
 SELECT count(*) FROM elitea_runtime.security_signals
- WHERE project_id = $1 AND signal_type <> 'chain.epoch_link' AND occurred_at >= $2 AND occurred_at < $3`,
-			*scope, agg.Since, agg.Until).Scan(&want); err != nil {
+ WHERE partition = $1 AND signal_type <> 'chain.epoch_link' AND occurred_at >= $2 AND occurred_at < $3`,
+			part(strconv.FormatInt(*scope, 10)), agg.Since, agg.Until).Scan(&want); err != nil {
 			return []string{fmt.Sprintf("%s: count the ledger: %v", c, err)}
 		}
 		if total != want {
@@ -910,7 +910,7 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 	values := func(name string) ([]string, error) {
 		switch name {
 		case "projectID":
-			return []string{strconv.FormatInt(tsProjectA, 10), strconv.FormatInt(tsProjectB, 10)}, nil
+			return []string{tsID(tsProjectA).String(), tsID(tsProjectB).String()}, nil
 		case "signal_id":
 			out := []string{uuid.NewString()}
 			for _, r := range f.rows {

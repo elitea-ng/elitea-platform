@@ -48,14 +48,15 @@ func provisionAtHighID(ctx context.Context, t *testing.T, pool *pgxpool.Pool, pr
 	for _, statement := range []string{
 		`CREATE SCHEMA IF NOT EXISTS elitea_audit`,
 		`CREATE TABLE IF NOT EXISTS elitea_audit.guid_number_map (
-			kind text NOT NULL, guid uuid NOT NULL, old_number bigint NOT NULL, PRIMARY KEY (kind, guid))`,
+			kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL,
+			old_digest bytea, new_digest bytea, run_id text NOT NULL, PRIMARY KEY (kind, old_project_number, old_number))`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO elitea_audit.guid_number_map (kind, guid, old_number) VALUES ('project', $1, $2)`,
+		`INSERT INTO elitea_audit.guid_number_map (kind, old_project_number, old_number, guid, run_id) VALUES ('project', 0, $2, $1, 'test')`,
 		created.ProjectID, number); err != nil {
 		t.Fatal(err)
 	}
@@ -106,20 +107,20 @@ SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1),
 	return database, role
 }
 
-func legacyDropper(t *testing.T) *legacypgvector.Dropper {
+func legacyDropper(t *testing.T, pool *pgxpool.Pool) *legacypgvector.Dropper {
 	t.Helper()
 	dropper, err := legacypgvector.NewDropper(provisioningDatabaseURL())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return dropper
+	return dropper.WithNumbers(legacypgvector.NewNumbers(pool))
 }
 
 func TestADeleteDropsTheLegacyPgvectorDatabaseThroughTheAdminURL(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
-	provisioner := newApplicationProvisioner(pool, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t)))
+	provisioner := newApplicationProvisioner(pool, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t, pool)))
 	projectID := provisionAtHighID(ctx, t, pool, provisioner)
 	createLegacyDatabase(ctx, t, pool, projectID)
 
@@ -228,12 +229,12 @@ func TestTheTenantsLegacyConfigurationRowIsEvidence(t *testing.T) {
 	defer cancel()
 	provisioner := newApplicationProvisioner(pool)
 	projectID := provisionAtHighID(ctx, t, pool, provisioner)
-	schema := pgx.Identifier{"p_" + projectID.String(), "configuration"}.Sanitize()
+	schema := pgx.Identifier{projectSchemaName(projectID), "configuration"}.Sanitize()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO `+schema+` (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), $1, 'elitea-pgvector', 'PgVector ', 'vectorstorage',
         '{"connection_string":"{{secret.pgvector_project_connstr}}"}'::jsonb, '{}'::jsonb,
-        false, true, 'system', now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)); err != nil {
+        false, true, 'system', now() AT TIME ZONE 'UTC')`, projectID); err != nil {
 		t.Fatalf("seed the legacy configuration row: %v", err)
 	}
 

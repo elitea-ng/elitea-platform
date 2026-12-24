@@ -268,7 +268,7 @@ func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	secondApproverSetting(t, pool, false)
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, author_id) VALUES ('00000000-0000-0000-0000-000000000002', 12)`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 12, now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	grant := proposeFor(t, ctx, store, na(2))

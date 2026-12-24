@@ -266,7 +266,7 @@ func TestAJournalRowFromBeforeThePgvectorRetirementStillOwesTheDrop(t *testing.T
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	unwired := newReview2Provisioner(t, pool, nil, nil, nil)
-	wired := newReview2Provisioner(t, pool, nil, nil, nil, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t)))
+	wired := newReview2Provisioner(t, pool, nil, nil, nil, projectprovisioning.WithLegacyVectorDatabases(legacyDropper(t, pool)))
 
 	t.Run("only the drop was left", func(t *testing.T) {
 		id := objectids.ProjectIDFromTestNumber(9400)
@@ -290,7 +290,7 @@ func TestAJournalRowFromBeforeThePgvectorRetirementStillOwesTheDrop(t *testing.T
 		if !entry.Completed || entry.LastError != nil || entry.Leased || !entry.done(projectprovisioning.StepProjectPgvectorDrop) {
 			t.Fatalf("journal = %+v, want completed with the drop done, no error, unleased", entry)
 		}
-		if note := journalNotes(entry)[projectprovisioning.StepProjectPgvectorDrop]; note != "no legacy PgVector database or role to drop" {
+		if note := journalNotes(entry)[projectprovisioning.StepProjectPgvectorDrop]; note != "no legacy PgVector database: the project had no number before the switch to GUIDs" {
 			t.Fatalf("note = %v", note)
 		}
 	})

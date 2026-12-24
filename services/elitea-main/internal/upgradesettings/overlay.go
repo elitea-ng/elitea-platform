@@ -16,6 +16,9 @@ type Note struct {
 	Name string
 	// Message is plain text for the log.
 	Message string
+	// Info says that nothing is wrong and nothing needs to be done: the log says
+	// it at the info level.
+	Info bool
 }
 
 // Overlay makes the lookup that the server reads its settings through. A setting
@@ -23,7 +26,8 @@ type Note struct {
 //
 //   - a variable that still holds the old number reads as the GUID, and the
 //     note says that it can be removed;
-//   - when no variable of the setting is set, the canonical one reads as the GUID;
+//   - when no variable of the setting is set, the canonical one reads as the GUID
+//     (for a default entry, the object that an empty setting always meant);
 //   - a variable that holds a GUID was set after the upgrade by a person: it
 //     wins and nothing is said;
 //   - a variable that holds another number is an error. Since the upgrade a
@@ -61,6 +65,10 @@ func Overlay(base Lookup, stored map[string]Entry) (Lookup, []Note, error) {
 		}
 		if !anySet && e.GUID != "" && s.Form == "" {
 			over[s.Names[0]] = overlaid{value: e.GUID, set: true}
+			if e.Default {
+				notes = append(notes, Note{Setting: s.Key, Info: true, Message: "the setting " + s.Names[0] + " is not set, so the server uses the first project of the platform, GUID " + e.GUID + ", as it always did. Nothing needs to be done. Set " + s.Names[0] + " to another GUID to name another project"})
+				continue
+			}
 			notes = append(notes, Note{Setting: s.Key, Message: "the setting " + s.Names[0] + " is not set; the server uses the GUID " + e.GUID + " that the upgrade stored. Set " + s.Names[0] + " to it: the LLM gateway and the web app read the setting themselves"})
 		}
 	}

@@ -177,8 +177,8 @@ func TestTheLegacyDropStepRunsDropsClosesRetiredOrRefuses(t *testing.T) {
 	}
 
 	_, err = cleanupLegacyVectorDatabase(ctx, New(nil, nil, nil), objectids.ProjectIDFromTestNumber(7), evidence)
-	if err == nil || !strings.Contains(err.Error(), LegacyPgvectorAdminURLEnv) || !strings.Contains(err.Error(), "project_7") {
-		t.Fatalf("no URL, not retired: err=%v, want a failure naming the database and %s", err, LegacyPgvectorAdminURLEnv)
+	if err == nil || !strings.Contains(err.Error(), LegacyPgvectorAdminURLEnv) || !strings.Contains(err.Error(), objectids.ProjectIDFromTestNumber(7).String()) {
+		t.Fatalf("no URL, not retired: err=%v, want a failure naming the project and %s", err, LegacyPgvectorAdminURLEnv)
 	}
 }
 

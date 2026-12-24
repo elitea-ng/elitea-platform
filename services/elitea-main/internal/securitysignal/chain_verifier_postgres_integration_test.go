@@ -99,7 +99,7 @@ func TestAChangedLedgerRowRaisesChainBrokenWithinOnePass(t *testing.T) {
 			t.Fatalf("pass at hour %d after the change: %s, want one break raised", hour, p)
 		}
 	}
-	labels := []string{"chain:signal_ledger", "partition:9", "epoch:1", fmt.Sprintf("sequence:%d", victim.PartitionSeq)}
+	labels := []string{"chain:signal_ledger", "partition:" + part("9"), "epoch:1", fmt.Sprintf("sequence:%d", victim.PartitionSeq)}
 	if n := chainBreakSignals(t, pool, labels...); n == 0 {
 		t.Fatalf("no platform.chain_broken with %v", labels)
 	}
@@ -233,15 +233,9 @@ func TestTheVerifierListsAndWalksTheChainTheAuditTrailIsClosedTo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, statement := range []string{
-		`UPDATE elitea_runtime.audit_events_chain_heads SET closed_to = '` + nilGUID + `' WHERE partition_key = '0'`,
-		`INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key, last_hash, pruned_hash)
-SELECT '` + nilGUID + `', last_hash, last_hash FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`,
-	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// The catalogue is the converted one: the switch closed chain '0' to the nil
+	// GUID chain (its closing event, the opening event of the new chain) and the
+	// rows above went to the new chain.
 	var ids []int64
 	for i := range 3 {
 		var id int64
@@ -363,7 +357,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	appendAt(t, pool, 9, 1, time.Now().UTC())
-	hour := chainSliceOf(ChainSignalLedger, "9")
+	hour := chainSliceOf(ChainSignalLedger, part("9"))
 	inSlice := time.Date(2026, 12, 9, hour, 5, 0, 0, time.UTC)
 	if p := passAt(t, pool, inSlice); p.Full == 0 {
 		t.Fatalf("pass in the slice hour: %s, want a full check", p)
@@ -373,7 +367,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 	if err != nil || !present {
 		t.Fatalf("LastFull: present %v err %v", present, err)
 	}
-	if at := last["9"]; !at.Equal(inSlice) {
+	if at := last[part("9")]; !at.Equal(inSlice) {
 		t.Fatalf("recorded %s, want the pass start %s", at, inSlice)
 	}
 	// Later the same day: the partition is not due.
@@ -382,7 +376,7 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 		t.Fatalf("later pass: %s %v", p, err)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(inSlice) {
+	if at := last[part("9")]; !at.Equal(inSlice) {
 		t.Fatalf("a pass outside the slice changed the record to %s", at)
 	}
 	// An old record (a missed slice hour) makes it due on the next pass.
@@ -395,15 +389,15 @@ func TestThePassRecordsItsFullChecks(t *testing.T) {
 		t.Fatalf("pass after a missed slice hour: %s, want the full check made up", p)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(catchUp) {
+	if at := last[part("9")]; !at.Equal(catchUp) {
 		t.Fatalf("made-up check recorded at %s, want %s", at, catchUp)
 	}
 	// Seeding keeps an existing record.
-	if err := state.Seed(ctx, ChainSignalLedger, "9", inSlice.AddDate(0, 0, -5)); err != nil {
+	if err := state.Seed(ctx, ChainSignalLedger, part("9"), inSlice.AddDate(0, 0, -5)); err != nil {
 		t.Fatal(err)
 	}
 	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
-	if at := last["9"]; !at.Equal(catchUp) {
+	if at := last[part("9")]; !at.Equal(catchUp) {
 		t.Fatalf("a seed overwrote the record: %s", at)
 	}
 }

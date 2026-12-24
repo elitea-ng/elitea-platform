@@ -54,7 +54,8 @@ func applySecurityAuditOutbox(t *testing.T, ctx context.Context, pool *pgxpool.P
 
 // securityLedgerGUIDMigration is the migration of the switch for the signal
 // ledger (ADR-0068): it adds the head column closed_to that a signal append
-// locks, and the GUID columns. signaltest.ApplyLedger applies the ledger as it
+// locks, and the GUID columns; the table of closures it reads is in the tail of
+// the audit migration. signaltest.ApplyLedger applies the ledger as it
 // was before the switch.
 const securityLedgerGUIDMigration = "shared/0433_ledger_guid_chains.sql"
 
@@ -63,6 +64,21 @@ const securityLedgerGUIDMigration = "shared/0433_ledger_guid_chains.sql"
 func applySignalLedger(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	signaltest.ApplyLedger(t, pool)
+	// The ledger's own table of closures is made by the tail of the audit
+	// migration, after its statements on the audit tables.
+	audit, err := fs.ReadFile(migrations.Files, securityAuditGUIDMigration)
+	if err != nil {
+		t.Fatalf("read %s: %v", securityAuditGUIDMigration, err)
+	}
+	const ledgerPart = "-- ── The ledger of security signals: the position at the switch"
+	text := string(audit)
+	start := strings.Index(text, ledgerPart)
+	if start < 0 {
+		t.Fatalf("%s has no ledger part", securityAuditGUIDMigration)
+	}
+	if _, err := pool.Exec(context.Background(), text[start:]); err != nil {
+		t.Fatalf("apply the ledger part of %s: %v", securityAuditGUIDMigration, err)
+	}
 	body, err := fs.ReadFile(migrations.Files, securityLedgerGUIDMigration)
 	if err != nil {
 		t.Fatalf("read %s: %v", securityLedgerGUIDMigration, err)
