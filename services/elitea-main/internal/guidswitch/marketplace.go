@@ -149,10 +149,16 @@ UPDATE `+listingVersionsTable+` AS v SET `+VersionNumberColumn+` = v.version_id
 	if err != nil {
 		return nil, err
 	}
-	if public, err = choosePublic(public, found); err != nil {
+	public, tie, err := choosePublic(public, found)
+	if err != nil {
 		return nil, err
 	}
 	detail["public project"] = public
+	if tie {
+		// Two projects held the same number of twins. The lowest number was taken,
+		// and the record of the run says so.
+		detail["public project tie"] = true
+	}
 	if public > 0 {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_switch.scope_snapshot (name, k, project) VALUES ($1, 'project', $2)

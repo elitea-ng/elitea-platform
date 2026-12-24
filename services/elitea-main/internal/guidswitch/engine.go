@@ -93,6 +93,16 @@ type Options struct {
 	MappingFile string
 	// NoMappingFile lets a run finish without the file. For tests and rehearsals.
 	NoMappingFile bool
+	// MappingTable keeps the mapping in the table elitea_audit.guid_number_map of the
+	// converted database instead of a file (the upgrade does). The SHA-256 of its
+	// rows goes into the closing events of the old audit chains. A run with the
+	// table needs no file.
+	MappingTable bool
+	// MappingTableRevoke names the roles that lose every right on that table: the
+	// app role, the gateway role and the scheduler role. PUBLIC always does.
+	MappingTableRevoke []string
+	// RunID is written into every row of the mapping table.
+	RunID string
 	// Before and After are the plug-in steps of other stories. They run before the
 	// file is written and the helper tables go, so they may read elitea_switch.guid_map.
 	Before, After []Step
@@ -176,7 +186,7 @@ func RunWithSummary(ctx context.Context, pool *pgxpool.Pool, rawList []byte, opt
 	if options.Parallel <= 0 {
 		options.Parallel = defaultWorkers
 	}
-	if options.MappingFile == "" && !options.NoMappingFile {
+	if options.MappingFile == "" && !options.NoMappingFile && !options.MappingTable {
 		return summary, ErrNoMappingFile
 	}
 	if options.MappingFile != "" {

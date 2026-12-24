@@ -236,9 +236,10 @@ func schemaOf(t *testing.T, guid string) string {
 	return pgx.Identifier{name}.Sanitize()
 }
 
-// Two projects fit the twins equally well: the run stops and says so, and
-// nothing is converted.
-func TestTheSwitchAsksForThePublicProjectWhenTwoFitEqually(t *testing.T) {
+// Two projects fit the twins equally well: no one is asked. The lowest project
+// number is the public project, the run says so, and a given project that holds
+// fewer twins than another is still refused.
+func TestTheSwitchTakesTheLowestProjectWhenTwoFitTheTwinsEqually(t *testing.T) {
 	pool := realDatabase(t)
 	ctx := context.Background()
 	exec(t, pool, `
@@ -248,6 +249,12 @@ INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1
 INSERT INTO p_2.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 1, 1, 1, 'l');
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}');`)
+
+	fit, err := guidswitch.CheckPublicProject(ctx, pool, 0)
+	require.NoError(t, err, "a tie is not a refusal")
+	require.EqualValues(t, 1, fit.Project, "the lowest project number")
+	require.True(t, fit.Tie)
+
 	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
 	require.NoError(t, err)
 	var keys []string
@@ -256,11 +263,29 @@ INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, d
 	}
 	options := guidswitch.Options{Confirm: true, AllowDeferred: true, Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
 		NoMappingFile: true, After: []guidswitch.Step{claimStep{keys: keys}}}
-	err = guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options)
-	require.ErrorContains(t, err, "-public-project")
-	// With the number, the same database converts.
-	options.PublicProject = 2
-	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, options))
+	summary, err := guidswitch.RunWithSummary(ctx, pool, platformmigrations.IDColumns, options)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, scalar[int](t, pool, `SELECT (detail ->> 'public project')::int FROM elitea_switch.progress WHERE step = 'map' AND unit = 'marketplace'`))
+	require.True(t, scalar[bool](t, pool, `SELECT (detail ->> 'public project tie')::boolean FROM elitea_switch.progress WHERE step = 'map' AND unit = 'marketplace'`),
+		"the record of the run names the tie")
+	require.Contains(t, strings.Join(summary.Notes, " "), "lowest project number")
+}
+
+// A project that is given and holds fewer twins than another is a refusal: the
+// setting is stale, and a silent change would unlink the listings.
+func TestAGivenPublicProjectThatHoldsFewerTwinsIsStillRefused(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	exec(t, pool, `
+INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1);
+INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1);
+INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 1, 1, 1, 'l');
+INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}');`)
+	_, err := guidswitch.CheckPublicProject(ctx, pool, 2)
+	require.ErrorIs(t, err, guidswitch.ErrBlocked)
+	fit, err := guidswitch.CheckPublicProject(ctx, pool, 1)
+	require.NoError(t, err)
+	require.False(t, fit.Tie)
 }
 
 // The check of a finished database reads the catalog and the data, and finds

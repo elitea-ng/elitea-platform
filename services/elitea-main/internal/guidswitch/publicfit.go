@@ -39,13 +39,22 @@ type PublicProjectFit struct {
 	// WithoutTwin is how many of them have no twin in Project. Each gets a GUID
 	// of its own.
 	WithoutTwin int64 `json:"versions_without_twin"`
+	// Tie says that two projects held the same number of twins and the lowest
+	// project number was taken.
+	Tie bool `json:"tie,omitempty"`
 }
 
 // choosePublic settles the public project from the candidates, which are sorted
-// by count (largest first). A project that is given wins, unless another project
-// holds more twins: then the given one is probably wrong or stale. Nothing given
-// and a tie at the top is a refusal too.
-func choosePublic(given int64, found []twinCandidate) (int64, error) {
+// by count (largest first, then the lowest project number). The rule has no
+// question in it:
+//
+//   - A project that is given wins, unless another project holds more twins: then
+//     the given one is probably wrong or stale, and that is a refusal.
+//   - Nothing given: the project that holds the most twins.
+//   - A tie at the top: the lowest project number. tie says so, so the log and the
+//     record of the run can name it.
+//   - No candidate: no public project (0).
+func choosePublic(given int64, found []twinCandidate) (chosen int64, tie bool, err error) {
 	if given > 0 {
 		var have int64
 		for _, c := range found {
@@ -54,19 +63,15 @@ func choosePublic(given int64, found []twinCandidate) (int64, error) {
 			}
 		}
 		if len(found) > 0 && found[0].project != given && found[0].count > have {
-			return 0, fmt.Errorf("%w: the public project %d holds the twins of %d listed versions, but project %d holds %d; check -public-project and ELITEA_AI_PROJECT_ID",
+			return 0, false, fmt.Errorf("%w: the public project %d holds the twins of %d listed versions, but project %d holds %d; check ELITEA_AI_PROJECT_ID",
 				ErrBlocked, given, have, found[0].project, found[0].count)
 		}
-		return given, nil
+		return given, false, nil
 	}
-	switch {
-	case len(found) == 0:
-		return 0, nil
-	case len(found) > 1 && found[0].count == found[1].count:
-		return 0, fmt.Errorf("%w: the versions of the listings fit project %d and project %d equally well; name the public project with -public-project",
-			ErrBlocked, found[0].project, found[1].project)
+	if len(found) == 0 {
+		return 0, false, nil
 	}
-	return found[0].project, nil
+	return found[0].project, len(found) > 1 && found[0].count == found[1].count, nil
 }
 
 func sortCandidates(found []twinCandidate) {
@@ -149,7 +154,7 @@ SELECT count(*) FROM `+listingVersionsTable+` AS v
 		}
 	}
 	sortCandidates(found)
-	if fit.Project, err = choosePublic(given, found); err != nil {
+	if fit.Project, fit.Tie, err = choosePublic(given, found); err != nil {
 		return fit, err
 	}
 	matched := int64(0)
@@ -169,11 +174,20 @@ func marketplaceNotes(ctx context.Context, pool interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }) []string {
 	var public, lost int64
+	var tie bool
 	err := pool.QueryRow(ctx, `
-SELECT COALESCE((detail ->> 'public project')::bigint, 0), COALESCE((detail ->> 'versions of a listed entity without a twin')::bigint, 0)
-  FROM `+StateSchema+`.progress WHERE step = 'map' AND unit = 'marketplace'`).Scan(&public, &lost)
-	if err != nil || lost == 0 {
+SELECT COALESCE((detail ->> 'public project')::bigint, 0), COALESCE((detail ->> 'versions of a listed entity without a twin')::bigint, 0),
+       COALESCE((detail ->> 'public project tie')::boolean, false)
+  FROM `+StateSchema+`.progress WHERE step = 'map' AND unit = 'marketplace'`).Scan(&public, &lost, &tie)
+	if err != nil {
 		return nil
 	}
-	return []string{fmt.Sprintf("%d versions of listed agents or skills have no twin in the public project (project %d). Each got a GUID of its own, so it no longer points to an agent. Check that the public project is the right one.", lost, public)}
+	var notes []string
+	if tie {
+		notes = append(notes, fmt.Sprintf("two projects held the same number of twins of the listed versions; the lowest project number was taken as the public project (project %d). Set ELITEA_AI_PROJECT_ID if another project is the public one.", public))
+	}
+	if lost > 0 {
+		notes = append(notes, fmt.Sprintf("%d versions of listed agents or skills have no twin in the public project (project %d). Each got a GUID of its own, so it no longer points to an agent. Check that the public project is the right one.", lost, public))
+	}
+	return notes
 }

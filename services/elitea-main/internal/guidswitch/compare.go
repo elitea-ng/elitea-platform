@@ -23,6 +23,7 @@ WITH rel AS (
     FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
    WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname NOT IN ('information_schema', 'elitea_switch')
      AND c.relkind IN ('r', 'p', 'v', 'm')
+     AND NOT (n.nspname = '` + MappingSchema + `' AND c.relname = '` + MappingTable + `')
 )
 SELECT 'table ' || schema_name || '.' || relname, relkind::text FROM rel
 UNION ALL

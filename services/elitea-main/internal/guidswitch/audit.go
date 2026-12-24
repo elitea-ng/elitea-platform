@@ -273,11 +273,12 @@ func (auditClosingStep) Units(context.Context, *Env) ([]Unit, error) {
 	}, nil
 }
 
-// MappingSHA256 is the SHA-256 of the mapping file, as the export step recorded
-// it. It is "" when the run wrote no file.
+// MappingSHA256 is the SHA-256 of the mapping (the table of the upgrade, else
+// the file of the switch command), as the export step recorded it. It is "" when
+// the run kept none.
 func MappingSHA256(ctx context.Context, db rowQuerier) (string, error) {
 	var sum *string
-	err := db.QueryRow(ctx, `SELECT detail->>'sha256' FROM elitea_switch.progress WHERE step = 'export' AND unit = 'file'`).Scan(&sum)
+	err := db.QueryRow(ctx, `SELECT detail->>'sha256' FROM elitea_switch.progress WHERE step = 'export' AND unit IN ('table', 'file') ORDER BY unit DESC LIMIT 1`).Scan(&sum)
 	if errors.Is(err, pgx.ErrNoRows) || sum == nil {
 		return "", nil
 	}
