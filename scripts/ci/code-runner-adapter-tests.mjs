@@ -51,11 +51,23 @@ export const BUNDLE_SOURCE = "import micropip\nawait micropip.install('humanize=
  * directory (the image's /workspace). `net: true` lets the file reach registries: only the native preparation
  * tests, which resolve packages absent from every profile.
  */
+/** Pure Node 26 adapter modules that Deno's frozen cache must not inspect. */
+const NODE_ONLY_ADAPTERS = new Set([
+  "hydrate_node_job.mjs",
+  "node_bundle.mjs",
+  "node_native.mjs",
+  "node_native_test.mjs",
+  "node_prepare_test.mjs",
+  "prepare_node_job.mjs",
+]);
+
 export const TESTS = {
   "author_lock_job_test.mjs": {},
   "javascript_packages_test.mjs": { lock: (f) => f.javascriptLock },
   "javascript_test.mjs": {},
   "native_dependency_test.mjs": {},
+  "node_native_test.mjs": { runner: "node" },
+  "node_prepare_test.mjs": { runner: "node" },
   "platform_adapter_test.mjs": {},
   "prepare_javascript_code_test.mjs": { net: true, args: () => ["--native"] },
   "prepare_javascript_test.mjs": {},
@@ -123,9 +135,36 @@ export const PROCESS_TIMEOUT_MS = 6 * 60 * 1000;
 /** Fixture preparation reaches public registries: a transient error there is retried, a lasting one fails. */
 export const PREPARE_ATTEMPTS = 3;
 
+/** Parses `node --test`'s summary lines (`ℹ tests N`, `ℹ pass N`, `ℹ fail N`, `ℹ skipped N`, `ℹ todo N`). */
+export function parseNodeSummary(output) {
+  const clean = String(output).replace(/\x1b\[[0-9;]*m/g, "");
+  const match = (label) => clean.match(new RegExp(`^[ℹ#] ${label} (\\d+)$`, "m"));
+  const pass = match("pass");
+  const fail = match("fail");
+  if (!pass || !fail) return null;
+  const skipped = match("skipped");
+  const todo = match("todo");
+  return {
+    passed: Number(pass[1]),
+    failed: Number(fail[1]),
+    skipped: Number(skipped?.[1] ?? 0) + Number(todo?.[1] ?? 0),
+  };
+}
+
+/** Verdict for a `node --test` adapter file: clean exit, >= 1 passed, 0 failed/skipped/todo. */
+export function nodeVerdict(name, status, output) {
+  const summary = parseNodeSummary(output);
+  if (status !== 0) return `${name}: node --test exited ${status}`;
+  if (!summary) return `${name}: no node --test summary in the output`;
+  if (summary.failed > 0) return `${name}: ${summary.failed} failed`;
+  if (summary.passed === 0) return `${name}: no test passed`;
+  if (summary.skipped > 0) return `${name}: ${summary.skipped} skipped (a skipped test is not a pass)`;
+  return null;
+}
+
 /** Runs deno to completion or to PROCESS_TIMEOUT_MS. The command is logged before it starts. */
 export function run(deno, args, env, log, spawn = spawnSync, timeout = PROCESS_TIMEOUT_MS) {
-  log(`$ deno ${args.join(" ")}`);
+  log(`$ ${path.basename(deno)} ${args.join(" ")}`);
   const result = spawn(deno, args, { encoding: "utf8", env, maxBuffer: 1 << 28, timeout, killSignal: "SIGKILL" });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
   if (result.error?.code === "ETIMEDOUT" || (result.signal === "SIGKILL" && result.status === null)) {
@@ -168,7 +207,7 @@ export function prepare(deno, root, env, log) {
   };
   for (const dir of [f.wheels, f.profileWheels, f.bundle, f.scratch, path.dirname(f.javascriptLock)]) fs.mkdirSync(dir, { recursive: true });
   const net = "--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org";
-  const files = fs.readdirSync(ADAPTERS).filter((name) => name.endsWith(".mjs")).map((name) => path.join(ADAPTERS, name));
+  const files = fs.readdirSync(ADAPTERS).filter((name) => name.endsWith(".mjs") && !NODE_ONLY_ADAPTERS.has(name)).map((name) => path.join(ADAPTERS, name));
   must(deno, ["cache", "--no-config", "--frozen", `--lock=${lock}`, ...files], env, log, "deno cache of the adapters", retry);
   const preload = (cache, profile) =>
     must(deno, ["run", "--no-config", "--frozen", `--lock=${lock}`, "--no-prompt", "--allow-read", `--allow-write=${cache}`, "--allow-env=NODE_DEBUG", net, path.join(ADAPTERS, "preload.mjs"), cache, profile], env, log, `preload into ${cache}`, { ...retry, output: cache });
@@ -234,10 +273,17 @@ function runAll(deno, root, env, log, err) {
   const failures = [];
   for (const [name, entry] of Object.entries(TESTS)) {
     log(`::group::${name}`);
-    const { status, output, timedOut } = run(deno, testArgs(name, entry, fixtures, lock), { ...childEnv, ...(entry.env ? entry.env(fixtures) : {}) }, log);
+    const isNode = entry.runner === "node";
+    const { status, output, timedOut } = isNode
+      ? run(process.execPath, ["--test", path.join(ADAPTERS, name)], env, log)
+      : run(deno, testArgs(name, entry, fixtures, lock), { ...childEnv, ...(entry.env ? entry.env(fixtures) : {}) }, log);
     log(output);
     log("::endgroup::");
-    const why = timedOut ? `${name}: timed out after ${PROCESS_TIMEOUT_MS / 60000} min` : verdict(name, status, output);
+    const why = timedOut
+      ? `${name}: timed out after ${PROCESS_TIMEOUT_MS / 60000} min`
+      : isNode
+        ? nodeVerdict(name, status, output)
+        : verdict(name, status, output);
     if (why) failures.push(why);
   }
   for (const f of failures) err(`::error::${f}`);

@@ -420,6 +420,31 @@ The adapter itself is not a boundary. Treat Code on native Python like any other
 
 **Small differences from Pyodide.** A last expression that ends with a semicolon gives no result, as in Pyodide (`df.describe();` returns nothing; a semicolon inside a string or a comment does not count). `sys.exit()` ends the node without a result and is a failure. An error in the node's code shows its Python traceback. Numbers in the node's input keep their type: `1.0` stays a float and a large integer stays exact, where Pyodide turned them into JavaScript numbers.
 
+### Native Node.js (opt-in)
+
+By default JavaScript and TypeScript Code runs in Deno. On Kubernetes you can switch it to Node.js 26 with `sandboxKubernetes.code.jsRuntime: node` (default `deno`). It needs `sandboxKubernetes.code.denoNative.enabled: true`, because Node.js runs on that same profile. Docker Compose and the native install have no switch; they stay on Deno.
+
+**What changes for protection.** Node.js runs under its own permission model. The code can read only the runner's adapter files, its request, its prepared packages and its scratch folder, and write only the scratch folder and the result file. It cannot start processes or workers, load native addons or WASI, use the inspector or open the network. Node.js documents this model as a guard against mistakes, not as a defence against hostile code, so treat it as one layer. What also protects the node:
+
+- the container itself: no network (the `elitea-code-deny-network` policy), a read-only root file system, no added capabilities, a cleared environment with no tokens, and the CPU, memory and time limits;
+- the runtime class (gVisor by default);
+- the same platform bridge, package allowlist, mirror and package lock checks as before.
+
+**Process limit.** Set `podPidsLimit` in the kubelet configuration of the nodes that run Code pods (128 matches Docker) before you turn native Node.js on, as for native Python.
+
+**One setting for both sides.** `jsRuntime` sets the policy revision of the Code supervisor (`node-native-v1`) and of the JavaScript and TypeScript preparation supervisors (`node-preparation-v1`). The Worker's JavaScript and TypeScript entries in `worker.runtime.sandboxRuntimes` follow it; a hand-written revision that disagrees stops the render with a message that names both values.
+
+**Order.** Upgrade elitea-main, the Worker and the runner images first, with `jsRuntime: deno`. An older elitea-main refuses the `node` dependency kind. Turn on `node` last.
+
+**Going back.** Set `jsRuntime: deno` (or remove the setting) and upgrade the release. Prepared copies of nodes are bound to their runtime, so affected nodes prepare again on their next run. Nothing in the database changes.
+
+**Differences from Deno.**
+
+- TypeScript is run by removing the types only. Enums, namespaces and constructor parameter properties do not work; use plain objects and fields. Write `import type` for imports that are only types, and write the `.ts` extension in relative imports.
+- JSX is not supported.
+- Packages are named as before (`npm:name@version`). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared.
+- Anything the code or a package prints goes to the node's log; it cannot change the result.
+
 ## Object storage and artifacts
 
 `main.env.STORAGE_BACKEND` / `STORAGE_CONTAINER` point at an S3-compatible bucket. It must **exist before the first sync** — the readiness probe tolerates a missing bucket, but the very next boot step (setting the bucket's retention lifecycle) does not, so a missing bucket looks like a green install that then crash-loops. `objectInit.enabled: true` creates it for a self-hosted S3-compatible endpoint you administer directly (RustFS, MinIO); a managed cloud object store almost always withholds `CreateBucket` from an application-scoped credential, so create it out of band there.

@@ -86,6 +86,10 @@ read-only at `/workspace/wheels` in the Code container. `terminate_code_job`
 and `remove_code_job` remove it again, and removal ignores a volume that is already
 gone. Its tests are not among the opt-in real-container tests yet. When you re-sync
 the crate from upstream, keep this volume code with the rest of `docker_code_jobs.rs`.
+Its native bundle transfer (`docker_dependency_content.rs`) admits the bundle
+kind `node` next to `deno` and `cargo` for native Node.js Code, through the
+helper `native_kind_admitted`, which has a test. When you re-sync the crate,
+keep that kind.
 Its receipt check admits the runner's optional `signal` field (the signal that
 ended the program, #2381) and still refuses any other unknown field.
 Each package includes the upstream Apache 2.0 license.

@@ -210,7 +210,7 @@ impl KubernetesClient {
         reader: &mut (dyn AsyncRead + Unpin + Send),
         writer: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<(), ControlError> {
-        if !matches!(kind, "deno" | "cargo")
+        if !matches!(kind, "deno" | "cargo" | "node")
             || !valid_digest(root)
             || bytes > 128 * 1024 * 1024
             || !(name == "elitea-native-bundle-v2.json"

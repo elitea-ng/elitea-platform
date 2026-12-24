@@ -452,7 +452,7 @@ fn native_identity(
     preparation: bool,
 ) -> io::Result<serde_json::Value> {
     if header.revision != 2
-        || !matches!(header.kind.as_str(), "deno" | "cargo")
+        || !matches!(header.kind.as_str(), "deno" | "cargo" | "node")
         || !is_digest(&header.root)
     {
         return Err(invalid());
@@ -517,7 +517,7 @@ fn native_content(
         || header.bytes
             > if metadata || ready {
                 128 * 1024
-            } else if header.kind == "cargo" {
+            } else if matches!(header.kind.as_str(), "cargo" | "node") {
                 128 * 1024 * 1024
             } else {
                 32 * 1024 * 1024
@@ -642,6 +642,23 @@ async fn finalize_native(
                 "--deny-net",
                 "--deny-ffi",
                 "/opt/elitea-code/javascript_hydration_job.mjs",
+            ]);
+        command
+    } else if header.kind == "node" {
+        let tmp = root.join("tmp");
+        if !tmp.exists() {
+            fs::create_dir(&tmp)?;
+        }
+        regular_directory(&tmp)?;
+        let mut command = std::process::Command::new("/usr/local/bin/node");
+        command
+            .env_clear()
+            .env("HOME", "/workspace/tmp")
+            .env("TMPDIR", "/workspace/tmp")
+            .args([
+                "--no-addons",
+                "--disable-proto=throw",
+                "/opt/elitea-code/hydrate_node_job.mjs",
             ]);
         command
     } else {
@@ -1626,7 +1643,7 @@ mod native_tests {
     fn native_execution_hydrates_plain_workspace_and_broker_revisions() {
         let digest = "a".repeat(64);
         let request_digest = "9".repeat(64);
-        for kind in ["deno", "cargo"] {
+        for kind in ["deno", "cargo", "node"] {
             for (revision, workspace) in [(3, false), (4, true), (5, false), (5, true)] {
                 let dir = tempfile::tempdir().unwrap();
                 let mut request = execution_request(revision, kind, &digest);
@@ -1773,5 +1790,73 @@ mod native_tests {
                 assert!(!dir.path().join("native-bundle").exists());
             }
         }
+    }
+
+    #[test]
+    fn native_node_kind_mismatch_and_blob_limit_are_enforced() {
+        let digest = "a".repeat(64);
+        let request_digest = "9".repeat(64);
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(".elitea-code.json"),
+            serde_json::to_vec(&execution_request(3, "node", &digest)).unwrap(),
+        )
+        .unwrap();
+        for wrong_kind in ["deno", "cargo"] {
+            let mut frame = execution_frame(wrong_kind, &digest, "original", &request_digest);
+            frame.extend_from_slice(b"abc");
+            let mut output = Vec::new();
+            assert!(
+                native_content(
+                    "--native-dependency-write",
+                    dir.path(),
+                    Some(("original", request_digest.as_str())),
+                    &mut frame.as_slice(),
+                    &mut output,
+                )
+                .is_err()
+            );
+            assert!(output.is_empty());
+        }
+        let mut oversized = serde_json::to_vec(&serde_json::json!({
+            "revision": 2,
+            "kind": "node",
+            "root": digest,
+            "name": format!("{}.blob", "b".repeat(64)),
+            "bytes": 128 * 1024 * 1024 + 1,
+            "pod_uid": "original",
+            "request_digest": request_digest,
+        }))
+        .unwrap();
+        oversized.push(b'\n');
+        assert!(
+            native_content(
+                "--native-dependency-write",
+                dir.path(),
+                Some(("original", request_digest.as_str())),
+                &mut oversized.as_slice(),
+                &mut Vec::new(),
+            )
+            .is_err()
+        );
+        // Deno request rejects kind node.
+        let deno_dir = tempfile::tempdir().unwrap();
+        fs::write(
+            deno_dir.path().join(".elitea-code.json"),
+            serde_json::to_vec(&execution_request(3, "deno", &digest)).unwrap(),
+        )
+        .unwrap();
+        let mut frame = execution_frame("node", &digest, "original", &request_digest);
+        frame.extend_from_slice(b"abc");
+        assert!(
+            native_content(
+                "--native-dependency-write",
+                deno_dir.path(),
+                Some(("original", request_digest.as_str())),
+                &mut frame.as_slice(),
+                &mut Vec::new(),
+            )
+            .is_err()
+        );
     }
 }

@@ -958,6 +958,7 @@ mod tests {
                         preparation_sha256: "c".repeat(64),
                         source_sha256: sha256(source.as_bytes()),
                         dependencies_toml: None,
+                        dependencies_manifest: None,
                     },
                 )
                 .unwrap();
