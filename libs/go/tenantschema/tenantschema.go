@@ -16,16 +16,14 @@ package tenantschema
 
 import (
 	"errors"
-	"strconv"
 	"strings"
 )
 
 const (
 	prefix = "p_"
 
-	// maxDigits bounds a project id above any real BIGSERIAL value and refuses
-	// pathological input outright.
-	maxDigits = 19
+	// guidLength is the length of the canonical text of a project GUID.
+	guidLength = 36
 
 	// InvalidQuoted is a quoted identifier that no tenant schema can have. A
 	// caller without an error path uses it for an id that names no project: the
@@ -36,36 +34,40 @@ const (
 // ErrInvalidProjectID is the refusal of an id that names no project.
 var ErrInvalidProjectID = errors.New("invalid project id")
 
-// Valid reports whether projectID is a project id: ASCII digits that start
-// with a non-zero one. "0" identifies no project, and a leading zero would
-// give two spellings of one schema name.
+// Valid reports whether projectID is a project id: the canonical text of a
+// GUID (36 characters, lower case, dashes in place) that is not the nil GUID.
+// Upper case, no dashes and an old number name no project, so the schema of a
+// project has one spelling only.
 func Valid(projectID string) bool {
-	if projectID == "" || len(projectID) > maxDigits {
+	if len(projectID) != guidLength {
 		return false
 	}
-	if projectID[0] < '1' || projectID[0] > '9' {
-		return false
-	}
-	for i := 1; i < len(projectID); i++ {
-		if projectID[i] < '0' || projectID[i] > '9' {
+	nonZero := false
+	for i := 0; i < guidLength; i++ {
+		c := projectID[i]
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case c >= '1' && c <= '9', c >= 'a' && c <= 'f':
+			nonZero = true
+		case c == '0':
+		default:
 			return false
 		}
 	}
-	return true
+	return nonZero
 }
 
-// Name returns the UNQUOTED schema name, to compare with a catalogue column.
-// Bind it as a parameter; do not interpolate it.
+// Name returns the UNQUOTED schema name, to compare with a catalogue column:
+// "p_" and the 32 hexadecimal digits of the GUID. Bind it as a parameter; do
+// not interpolate it.
 func Name(projectID string) (string, error) {
 	if !Valid(projectID) {
 		return "", ErrInvalidProjectID
 	}
-	return prefix + projectID, nil
-}
-
-// NameInt is Name for a project id that is already an integer.
-func NameInt(projectID int64) (string, error) {
-	return Name(strconv.FormatInt(projectID, 10))
+	return prefix + strings.ReplaceAll(projectID, "-", ""), nil
 }
 
 // Quote returns the schema as a quoted PostgreSQL identifier. A valid id holds
@@ -78,53 +80,49 @@ func Quote(projectID string) (string, error) {
 	return `"` + name + `"`, nil
 }
 
-// QuoteInt is Quote for a project id that is already an integer.
-func QuoteInt(projectID int64) (string, error) {
-	return Quote(strconv.FormatInt(projectID, 10))
-}
-
-// QuoteIntOrInvalid is QuoteInt for a caller without an error path. An id that
+// QuoteOrInvalid is Quote for a caller without an error path. An id that
 // names no project gives InvalidQuoted.
-func QuoteIntOrInvalid(projectID int64) string {
-	quoted, err := QuoteInt(projectID)
+func QuoteOrInvalid(projectID string) string {
+	quoted, err := Quote(projectID)
 	if err != nil {
 		return InvalidQuoted
 	}
 	return quoted
 }
 
-// ProjectID reads the project id back from a schema name, quoted or not. It is
-// false for every text that Name and Quote do not return.
-func ProjectID(schema string) (int64, bool) {
+// ProjectID reads the project GUID back from a schema name, quoted or not, as
+// canonical text. It is false for every text that Name and Quote do not return.
+func ProjectID(schema string) (string, bool) {
 	if len(schema) >= 2 && schema[0] == '"' && schema[len(schema)-1] == '"' {
 		schema = schema[1 : len(schema)-1]
 	}
-	id, ok := strings.CutPrefix(schema, prefix)
-	if !ok || !Valid(id) {
-		return 0, false
+	digits, ok := strings.CutPrefix(schema, prefix)
+	if !ok || len(digits) != 32 {
+		return "", false
 	}
-	projectID, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return 0, false
+	id := digits[0:8] + "-" + digits[8:12] + "-" + digits[12:16] + "-" + digits[16:20] + "-" + digits[20:32]
+	if !Valid(id) {
+		return "", false
 	}
-	return projectID, true
+	return id, true
 }
 
 // SQLIsSchema is the SQL predicate "column holds a tenant schema name", for a
 // scan of the catalogue. Never write LIKE 'p_%': its underscore is a wildcard
 // and matches pg_catalog. column is program text, never input.
 func SQLIsSchema(column string) string {
-	return column + ` ~ '^p_[0-9]+$'`
+	return column + ` ~ '^p_[0-9a-f]{32}$'`
 }
 
-// SQLProjectID is the SQL expression for the project id in column, which must
-// hold a name that SQLIsSchema accepts. column is program text, never input.
+// SQLProjectID is the SQL expression for the project GUID (type uuid) in
+// column, which must hold a name that SQLIsSchema accepts. column is program
+// text, never input.
 func SQLProjectID(column string) string {
-	return `substring(` + column + ` FROM 3)::bigint`
+	return `(substring(` + column + ` FROM 3 FOR 32))::uuid`
 }
 
-// SQLName is the SQL expression for the schema name of the project id in
-// column. column is program text, never input.
+// SQLName is the SQL expression for the schema name of the project GUID (type
+// uuid) in column. column is program text, never input.
 func SQLName(column string) string {
-	return `('p_' || ` + column + `::text)`
+	return `('p_' || replace(` + column + `::text, '-', ''))`
 }
