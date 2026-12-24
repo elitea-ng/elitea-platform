@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 func TestTheKindTableIsConsistent(t *testing.T) {
@@ -108,4 +110,29 @@ func TestPrefixedIDRewriter(t *testing.T) {
 func TestKindWhen(t *testing.T) {
 	require.Equal(t, `CASE WHEN "entity_name" = 'user' THEN 'user' END`, KindWhen("entity_name", "user", KindUser))
 	require.Equal(t, `CASE WHEN "a""b" = 'x''y' THEN 'user' END`, KindWhen(`a"b`, "x'y", KindUser))
+}
+
+func TestTheListIgnoresTheMarkersOfEpic4672(t *testing.T) {
+	raw := `[
+ {"scope":"shared","table":"public.t","column":"c","type":"integer","object":"user","decision":"stays","on_deleted":"none","waiting_for":"epic #4672, story #4674"},
+ {"scope":"shared","table":"public.t","column":"d","type":"bigint","object":"not an object","decision":"stays","on_deleted":"none","internal":"a journal row"}]`
+	entries, err := LoadList([]byte(raw))
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	for _, e := range entries {
+		require.False(t, e.Moves())
+	}
+	// The marker is only for people: a line that moves needs no marker, and an unknown key is still refused.
+	_, err = LoadList([]byte(`[{"scope":"shared","table":"public.t","column":"c","type":"integer","object":"user","decision":"stays","on_deleted":"none","waiting":"x"}]`))
+	require.Error(t, err)
+}
+
+func TestTheRealListLoadsAndNoWaitingKindMoves(t *testing.T) {
+	entries, err := LoadList(platformmigrations.IDColumns)
+	require.NoError(t, err)
+	for _, e := range entries {
+		if k, ok := lookupKind(e.Object); ok && k.Waiting != "" {
+			require.Falsef(t, e.Moves(), "%s moves a kind that waits for %s", e.Key(), k.Waiting)
+		}
+	}
 }
