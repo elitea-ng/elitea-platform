@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"time"
@@ -268,7 +269,7 @@ type Consent struct {
 	// DefaultProjectID is the project the person chose to bill a model
 	// endpoint session to (A2.8), 0 for none. The caller has checked that the
 	// person belongs to it; the code exchange checks again.
-	DefaultProjectID int64
+	DefaultProjectID objectids.ProjectID
 }
 
 // Decide records the user's answer to an `app` request, or to an `mcp`
@@ -315,7 +316,7 @@ func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResour
 		  AND (NOT $10::boolean OR resource IS NOT NULL)
 		RETURNING redirect_uri, state`,
 		id, status, consent.UserID, now, codeHash, codeExpires,
-		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource, defaultProjectColumn(consent.DefaultProjectID)).Scan(&decision.RedirectURI, &decision.State)
+		replace, scopesColumn(consent.Scopes), consent.DeviceName, forResource, defaultProjectColumn(consent.DefaultProjectID.Int64())).Scan(&decision.RedirectURI, &decision.State)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Decision{}, ErrNotPending
 	}
@@ -470,9 +471,9 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 		return Grant{}, nil, err
 	}
 
-	var defaultProjectID int64
+	var defaultProjectID objectids.ProjectID
 	if defaultProject != nil {
-		defaultProjectID = int64(*defaultProject)
+		defaultProjectID = objectids.ProjectIDFromInt64(int64(*defaultProject))
 	}
 	if err := s.admitDefaultProject(ctx, tx, audience, *userID, defaultProjectID); err != nil {
 		return Grant{}, nil, err
@@ -556,7 +557,7 @@ type newFamily struct {
 	audience *Resource
 	scopes   []string
 	// defaultProjectID is the default project of a model endpoint session.
-	defaultProjectID int64
+	defaultProjectID objectids.ProjectID
 }
 
 // lifetimes are the lifetimes of a session: the resource's own for an
@@ -623,7 +624,7 @@ func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, n
 		RETURNING id::text`,
 		userID, anchorID, clientID, family.deviceName, family.platform, family.clientVersion, now,
 		int64(lifetimes.Idle/time.Second), expiresAt, resource, scopesColumn(family.scopes),
-		defaultProjectColumn(family.defaultProjectID)).Scan(&sessionID)
+		defaultProjectColumn(family.defaultProjectID.Int64())).Scan(&sessionID)
 	if err != nil {
 		return Grant{}, unavailable("insert device session", err)
 	}

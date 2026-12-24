@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -47,7 +49,7 @@ func (d chatDefaults) model(ctx context.Context, projectID, name string) (config
 	if err != nil {
 		return configurationapp.CurrentModelCatalogItem{}, false, err
 	}
-	items, err := d.models.List(ctx, int32(id), configurationapp.CurrentModelSectionLLM, false)
+	items, err := d.models.List(ctx, objectids.ProjectIDFromInt64(int64(id)), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		return configurationapp.CurrentModelCatalogItem{}, false, err
 	}

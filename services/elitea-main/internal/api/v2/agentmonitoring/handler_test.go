@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -49,32 +50,32 @@ type fakeStore struct {
 	err      error
 }
 
-func (f *fakeStore) ListWatchedFor(_ context.Context, _, viewer int64) ([]agentmonitoring.Watched, error) {
+func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
 	f.mu.Lock()
 	f.viewers = append(f.viewers, viewer)
 	f.mu.Unlock()
 	return []agentmonitoring.Watched{{ApplicationID: 5, Name: "Capitals", Mode: "live", UpdatedAt: time.Now()}}, nil
 }
-func (f *fakeStore) RecentRuns(context.Context, int64, []int64, int) (map[int64][]agentmonitoring.RunSummary, error) {
+func (f *fakeStore) RecentRuns(context.Context, objectids.ProjectID, []objectids.ApplicationID, int) (map[int64][]agentmonitoring.RunSummary, error) {
 	score, at := 82.5, time.Now()
 	return map[int64][]agentmonitoring.RunSummary{5: {{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
 }
-func (f *fakeStore) SaveAgent(_ context.Context, _, applicationID int64, mode string, _ int64, _ int) (agentmonitoring.Watched, bool, error) {
+func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, mode string, _ int64, _ int) (agentmonitoring.Watched, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return agentmonitoring.Watched{}, false, f.err
 	}
-	f.saved = append(f.saved, applicationID)
+	f.saved = append(f.saved, applicationID.Int64())
 	return agentmonitoring.Watched{ApplicationID: applicationID, Name: "a", Mode: mode}, true, nil
 }
-func (f *fakeStore) RemoveAgent(_ context.Context, _, applicationID, _ int64) (bool, error) {
+func (f *fakeStore) RemoveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.removed = append(f.removed, applicationID)
+	f.removed = append(f.removed, applicationID.Int64())
 	return true, nil
 }
-func (f *fakeStore) AppendConsent(_ context.Context, _ int64, state string, _ int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
+func (f *fakeStore) AppendConsent(_ context.Context, _ objectids.ProjectID, state string, _ int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.consents = append(f.consents, state)
@@ -89,7 +90,7 @@ type fakeGate struct {
 	err      error
 }
 
-func (g fakeGate) Open(context.Context, int64) (agentmonitoring.Consent, agentmonitoring.PlatformSettings, error) {
+func (g fakeGate) Open(context.Context, objectids.ProjectID) (agentmonitoring.Consent, agentmonitoring.PlatformSettings, error) {
 	return g.consent, g.platform, g.err
 }
 

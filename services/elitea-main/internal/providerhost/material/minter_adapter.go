@@ -14,6 +14,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 )
 
@@ -36,7 +37,8 @@ func NewCallbackMinter(minter *v2auth.CallbackTokenMinter) Minter {
 
 func (a authCallbackMinter) Mint(
 	ctx context.Context,
-	ownerID, projectID int64,
+	ownerID int64,
+	projectID objectids.ProjectID,
 	name string,
 	lifetime time.Duration,
 ) (Grant, error) {

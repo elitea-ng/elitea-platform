@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
@@ -21,7 +22,7 @@ type revokingMinter struct {
 	minted, revoked []string
 }
 
-func (m *revokingMinter) Mint(_ context.Context, _, _ int64, _ string, _ time.Duration) (material.Grant, error) {
+func (m *revokingMinter) Mint(_ context.Context, _ int64, _ objectids.ProjectID, _ string, _ time.Duration) (material.Grant, error) {
 	uuid := "u-" + string(rune('a'+len(m.minted)))
 	m.minted = append(m.minted, uuid)
 	return material.Grant{Bearer: "bearer", UUID: uuid, Expires: time.Now().Add(time.Hour)}, nil

@@ -41,6 +41,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -98,13 +99,13 @@ var ErrProviderNotRegistered = errors.New("provider is not registered for this p
 // What changed is that every one of them now comes from storage, and `healthy`
 // is a pointer so it can be null.
 type serviceDescriptorRow struct {
-	ProjectID          int64   `json:"project_id"`
-	ProviderName       string  `json:"provider_name"`
-	ServiceLocationURL string  `json:"service_location_url"`
-	Healthy            *bool   `json:"healthy"`
-	Status             string  `json:"status"`
-	Reason             string  `json:"reason"`
-	ManifestDigest     *string `json:"published_manifest_digest"`
+	ProjectID          objectids.ProjectID `json:"project_id"`
+	ProviderName       string              `json:"provider_name"`
+	ServiceLocationURL string              `json:"service_location_url"`
+	Healthy            *bool               `json:"healthy"`
+	Status             string              `json:"status"`
+	Reason             string              `json:"reason"`
+	ManifestDigest     *string             `json:"published_manifest_digest"`
 }
 
 // listServiceDescriptors reads every registered provider with its latest
@@ -180,7 +181,7 @@ type registerDescriptorResponse struct {
 // boot (internal/providerhost/registrar), through the one implementation in
 // internal/providerhub.
 func (h *Handler) registerDescriptor(
-	ctx context.Context, projectID int64, actor string, req registerDescriptorRequest,
+	ctx context.Context, projectID objectids.ProjectID, actor string, req registerDescriptorRequest,
 ) (registerDescriptorResponse, error) {
 	admitted, err := providerhub.Register(ctx, h.pool, providerhub.Registration{
 		ProjectID:  projectID,
@@ -201,7 +202,7 @@ func (h *Handler) registerDescriptor(
 }
 
 func (h *Handler) revokeDescriptor(
-	ctx context.Context, projectID int64, providerName, actor, reason string,
+	ctx context.Context, projectID objectids.ProjectID, providerName, actor, reason string,
 ) error {
 	tag, err := h.pool.Exec(ctx, `
 UPDATE provider_hub.provider_admitted_revision
@@ -250,13 +251,13 @@ func providerActor(r *http.Request) string {
 	return "unknown"
 }
 
-func projectIDFromPath(r *http.Request) (int64, error) {
+func projectIDFromPath(r *http.Request) (objectids.ProjectID, error) {
 	raw := chi.URLParam(r, "projectID")
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 {
 		return 0, fmt.Errorf("project id %q is not a positive integer", raw)
 	}
-	return id, nil
+	return objectids.ProjectIDFromInt64(id), nil
 }
 
 func decodeRegisterRequest(r *http.Request) (registerDescriptorRequest, error) {

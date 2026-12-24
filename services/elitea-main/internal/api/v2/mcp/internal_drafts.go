@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -50,7 +51,7 @@ func internalDraftTool(operation internalDraftOperation) Tool {
 	return tool
 }
 
-func (h *Handler) callInternalDraftTool(r *http.Request, projectID int64, target Tool, arguments map[string]any) map[string]any {
+func (h *Handler) callInternalDraftTool(r *http.Request, projectID objectids.ProjectID, target Tool, arguments map[string]any) map[string]any {
 	if h.internalDrafts == nil {
 		return errorResult("this deployment cannot execute internal draft tools; nothing was executed")
 	}
@@ -59,7 +60,7 @@ func (h *Handler) callInternalDraftTool(r *http.Request, projectID int64, target
 	})
 }
 
-func (h *Handler) executeInternalDraft(ctx context.Context, projectID, actorID int64, operation internalDraftOperation, arguments map[string]any) (internalApplicationExecution, error) {
+func (h *Handler) executeInternalDraft(ctx context.Context, projectID objectids.ProjectID, actorID int64, operation internalDraftOperation, arguments map[string]any) (internalApplicationExecution, error) {
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
@@ -71,7 +72,7 @@ func (h *Handler) executeInternalDraft(ctx context.Context, projectID, actorID i
 	// Keep token identity for the additional skill-detail permission check.
 	principal.UserID = actor
 	ctx = auth.ContextWithUser(ctx, principal)
-	params := map[string]string{"projectID": strconv.FormatInt(projectID, 10)}
+	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
 	body := make(map[string]any)
 	fields := []string{"user_description", "llm_settings"}
 	var handler http.HandlerFunc

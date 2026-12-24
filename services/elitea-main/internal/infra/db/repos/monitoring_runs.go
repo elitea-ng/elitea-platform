@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 )
 
@@ -26,8 +27,8 @@ func NewMonitoringRuns(pool *pgxpool.Pool) *MonitoringRuns { return &MonitoringR
 
 // MonitoringRunStart names a run that is about to start.
 type MonitoringRunStart struct {
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	Mode                 string // history or hybrid
 	Trigger              string // on_demand or scheduled
 	ConsentID            int64  // zero for none
@@ -208,7 +209,7 @@ func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID 
 		return fmt.Errorf("monitoring runs: finish the run: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	var began time.Time
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.monitoring_runs

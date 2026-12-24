@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -73,11 +74,11 @@ type forkAttachmentRows struct {
 
 const forkBucket = "chat-attachments"
 
-func (f *forkAttachmentRows) AttachmentPolicy(context.Context, int64) (string, *int64, *int32, error) {
+func (f *forkAttachmentRows) AttachmentPolicy(context.Context, objectids.ProjectID) (string, *int64, *int32, error) {
 	return forkBucket, nil, nil, nil
 }
 
-func (f *forkAttachmentRows) LookupAttachmentBucket(context.Context, int64, string) (int64, error) {
+func (f *forkAttachmentRows) LookupAttachmentBucket(context.Context, objectids.ProjectID, string) (int64, error) {
 	return 1, nil
 }
 
@@ -97,7 +98,7 @@ func (f *forkAttachmentRows) DeleteAttachmentObjects(_ context.Context, _ int64,
 	return nil
 }
 
-func (f *forkAttachmentRows) AttachmentObject(_ context.Context, _ int64, bucket, key string) (conversations.AttachmentObjectInfo, error) {
+func (f *forkAttachmentRows) AttachmentObject(_ context.Context, _ objectids.ProjectID, bucket string, key string) (conversations.AttachmentObjectInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	info, ok := f.rows[key]

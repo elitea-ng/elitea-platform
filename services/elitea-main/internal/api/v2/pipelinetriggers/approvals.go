@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -74,7 +75,7 @@ func parseOnApprovalRequired(raw []byte) (platformconfig.OnApprovalRequired, err
 // effectiveOnApprovalRequired reads: the save is skipped. The table is
 // probed first, because a failed statement would abort the transaction.
 func saveOnApprovalRequired(
-	ctx context.Context, tx pgx.Tx, projectID int64, target string, versionID, actorID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID int64,
 	action platformconfig.OnApprovalRequired,
 ) error {
 	if action == "" {
@@ -108,7 +109,7 @@ SET on_approval_required = EXCLUDED.on_approval_required,
 }
 
 // deleteOnApprovalRequired removes the schedule's action with the schedule.
-func (h *Handler) deleteOnApprovalRequired(ctx context.Context, projectID int64, target string, versionID int64) error {
+func (h *Handler) deleteOnApprovalRequired(ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID) error {
 	_, err := h.pool.Exec(ctx, `
 DELETE FROM elitea_runtime.unattended_approval_settings
 WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, versionID)
@@ -122,7 +123,7 @@ WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, v
 // default. A read failure answers fail, the action that never lets a step
 // run unapproved.
 func (h *Handler) effectiveOnApprovalRequired(
-	ctx context.Context, projectID int64, target string, versionID int64,
+	ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID,
 ) (platformconfig.OnApprovalRequired, error) {
 	var stored string
 	err := h.pool.QueryRow(ctx, `
@@ -150,9 +151,31 @@ WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, v
 	return settings.UnattendedDefault, nil
 }
 
+// webhookOnApprovalRequired is the action of a webhook: the one on its own row
+// (ADR-0069 decision 14), so that two webhooks of one version can differ, and
+// the platform default for a row that has none. A value that is not one of the
+// three answers fail, the action that never lets a step run unapproved, as
+// effectiveOnApprovalRequired does for a stored value it cannot read.
+func (h *Handler) webhookOnApprovalRequired(
+	ctx context.Context, stored string,
+) (platformconfig.OnApprovalRequired, error) {
+	if stored != "" {
+		if action := platformconfig.OnApprovalRequired(stored); action.Valid() {
+			return action, nil
+		}
+		return platformconfig.OnApprovalRequiredFail, nil
+	}
+	settings, err := platformconfig.LoadApprovalsSettings(ctx, h.pool)
+	if err != nil {
+		return platformconfig.OnApprovalRequiredFail,
+			fmt.Errorf("pipelinetriggers: read approvals settings: %w", err)
+	}
+	return settings.UnattendedDefault, nil
+}
+
 // viewOnApprovalRequired is the value a settings read shows. A read failure
 // shows fail, which is also what a run would do.
-func (h *Handler) viewOnApprovalRequired(ctx context.Context, projectID int64, target string, versionID int64) string {
+func (h *Handler) viewOnApprovalRequired(ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID) string {
 	action, err := h.effectiveOnApprovalRequired(ctx, projectID, target, versionID)
 	if err != nil {
 		h.log().Warn("pipelinetriggers: read on_approval_required", "err", err)
@@ -177,7 +200,13 @@ func (h *Handler) recordRunApprovalPolicy(ctx context.Context, request runReques
 		// default, read when the pause happens.
 		return nil
 	}
-	action, err := h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
+	var action platformconfig.OnApprovalRequired
+	var err error
+	if request.WebhookID != "" {
+		action, err = h.webhookOnApprovalRequired(ctx, request.OnApprovalRequired)
+	} else {
+		action, err = h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
+	}
 	if err != nil {
 		return err
 	}

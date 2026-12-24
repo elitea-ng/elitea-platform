@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 )
 
@@ -12,7 +14,7 @@ import (
 // this interface.
 type CurrentConfigurationBaseReader interface {
 	List(context.Context, CurrentConfigurationListRequest) (CurrentConfigurationListResult, error)
-	Get(context.Context, int32, int32) (CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, int32) (CurrentConfiguration, error)
 }
 
 // CurrentConfigurationReadService composes the current tenant-row read with
@@ -22,13 +24,13 @@ type CurrentConfigurationBaseReader interface {
 type CurrentConfigurationReadService struct {
 	base            CurrentConfigurationBaseReader
 	options         *CurrentConfigurationOptionsEnricher
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func NewCurrentConfigurationReadService(
 	base CurrentConfigurationBaseReader,
 	options *CurrentConfigurationOptionsEnricher,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*CurrentConfigurationReadService, error) {
 	if base == nil || options == nil || publicProjectID <= 0 {
 		return nil, errors.New("current configuration read dependencies are required")
@@ -81,7 +83,7 @@ func (s *CurrentConfigurationReadService) List(
 
 func (s *CurrentConfigurationReadService) Get(
 	ctx context.Context,
-	projectID, configurationID int32,
+	projectID objectids.ProjectID, configurationID int32,
 ) (CurrentConfiguration, error) {
 	if s == nil || s.base == nil || s.options == nil {
 		return CurrentConfiguration{}, ErrInvalidCurrentConfigurationRequest
@@ -108,7 +110,7 @@ func (s *CurrentConfigurationReadService) Get(
 
 func (s *CurrentConfigurationReadService) enrichListPage(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	includeShared bool,
 	configurations []CurrentConfiguration,
 ) ([]CurrentConfiguration, error) {

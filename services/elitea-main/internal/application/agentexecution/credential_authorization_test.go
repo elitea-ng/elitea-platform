@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"sync"
 	"testing"
@@ -37,7 +38,7 @@ func (m *memoryRequirements) RecordRequirement(_ context.Context, r delegationst
 	return r, nil
 }
 
-func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference string, tenantProjectID, actorUserID int64, delegationID string) (delegationstore.Requirement, error) {
+func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (delegationstore.Requirement, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.recorded[reference]

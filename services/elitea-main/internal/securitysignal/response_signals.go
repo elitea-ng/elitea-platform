@@ -12,6 +12,7 @@ package securitysignal
 // it. Never the operator's note, the rule's bounds or a governance entry.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"time"
@@ -48,7 +49,7 @@ type UserRestriction struct {
 	// UserID is the restricted person.
 	UserID int64
 	// ProjectID is the partition of the signal that caused the response.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// CauseEventID is the event id of that signal.
 	CauseEventID string
 	// At is the change's time: the start, or the end (the expires_at of an

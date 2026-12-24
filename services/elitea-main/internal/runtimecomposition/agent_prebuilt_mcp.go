@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strconv"
 	"strings"
@@ -95,7 +97,7 @@ func (resolver currentAgentToolkitSettingsResolver) Resolve(
 
 func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -131,7 +133,7 @@ func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 
 func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorID int32,
 	toolkitType string,
 	settings map[string]any,
@@ -181,7 +183,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 		}
 	}
 	if source.trustedInternalMCP(entry, projectID) {
-		parameters["project_id"] = strconv.FormatInt(int64(projectID), 10)
+		parameters["project_id"] = projectID.String()
 		if prebuiltTemplateUses(entry, "personal_token") {
 			if actorID <= 0 || source.actorTokens == nil {
 				return nil, false, errors.New("current agent internal MCP actor token issuer is unavailable")
@@ -223,7 +225,7 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 
 func (source *currentAgentPrebuiltMCP) trustedInternalMCP(
 	entry mcpregistry.PrebuiltServer,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) bool {
 	if source == nil || source.internalOrigin == "" || projectID <= 0 ||
 		!strings.Contains(entry.ServerURL, "{project_id}") {

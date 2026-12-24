@@ -30,7 +30,7 @@ func (r *ToolkitCallToolJobsRepository) prepareAdmissionEnvelope(ctx context.Con
 		CapabilityVersion: r.policy.CapabilityVersion, ResourceClass: r.policy.ResourceClass,
 		IsolationClass: r.policy.IsolationClass, Priority: uint32(r.policy.Priority), Deadline: deadline,
 		LimitsRevision: r.policy.LimitsRevision, ToolkitType: binding.ToolkitType, ToolName: binding.ToolName,
-		ToolkitID: strconv.FormatInt(binding.ToolkitID, 10), ToolkitVersion: binding.ToolkitVersion,
+		ToolkitID: strconv.FormatInt(binding.ToolkitID.Int64(), 10), ToolkitVersion: binding.ToolkitVersion,
 		SettingsEntryID: binding.SettingsEntryID, ArgumentsEntryID: binding.ArgumentsEntryID,
 		SecurityContext: securityContext,
 	}

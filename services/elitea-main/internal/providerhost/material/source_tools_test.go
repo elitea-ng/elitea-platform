@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,9 +30,7 @@ type fakeGrants struct {
 	lookups int
 }
 
-func (f *fakeGrants) AdmitsSourceTool(
-	_ context.Context, projectID, userID, tokenID, toolkitID int64, provider, tool string,
-) (bool, error) {
+func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID int64, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
 	f.lookups++
 	if f.err != nil {
 		return false, f.err
@@ -74,7 +74,7 @@ const engineBody = `{"request_id":"investigate-101-get_issue","tool_name":"get_i
 
 func callbackUser() auth.User {
 	bound := int64(42)
-	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: &bound}
+	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromInt64(bound))}
 }
 
 func serve(t *testing.T, handler http.Handler, path, body string, user *auth.User) *httptest.ResponseRecorder {
@@ -123,7 +123,7 @@ func TestEverythingElseTakesThePatchGate(t *testing.T) {
 	native.NativeClientID = "desktop"
 	boundElsewhere := callbackUser()
 	other := int64(43)
-	boundElsewhere.TokenProjectID = &other
+	boundElsewhere.TokenProjectID = new(objectids.ProjectIDFromInt64(other))
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
 	branchy := strings.Replace(engineBody, `"get_issue"`, `"list_branches_in_repo"`, 1)
 	padded := strings.Replace(engineBody, `"get_issue"`, `"  delete_file  "`, 1)
@@ -265,21 +265,21 @@ func TestReadOnlyRulesMatchTheEngineAsset(t *testing.T) {
 
 type countingToolkits struct{ gets int }
 
-func (c *countingToolkits) Get(_ context.Context, _, id int32) (repos.CurrentToolkit, error) {
+func (c *countingToolkits) Get(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (repos.CurrentToolkit, error) {
 	c.gets++
 	if id == 101 {
 		sources := make([]any, 0, 200)
 		for source := 1; source <= 200; source++ {
 			sources = append(sources, float64(1000+source))
 		}
-		return repos.CurrentToolkit{ID: id, Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
+		return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "inventory", Settings: map[string]any{"sources": sources}}, nil
 	}
-	return repos.CurrentToolkit{ID: id, Type: "github"}, nil
+	return repos.CurrentToolkit{ID: int32(id.Int64()), Type: "github"}, nil
 }
 
 type fakeMinter struct{}
 
-func (fakeMinter) Mint(context.Context, int64, int64, string, time.Duration) (material.Grant, error) {
+func (fakeMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (material.Grant, error) {
 	return material.Grant{Bearer: "b", UUID: "u", Expires: time.Now().Add(time.Minute)}, nil
 }
 func (fakeMinter) Revoke(context.Context, int64, string) error { return nil }
@@ -320,11 +320,11 @@ func TestAGrantReadsAtMostTheCapOfSourceToolkits(t *testing.T) {
 // catalogueMinter is a minter whose carried catalogue has one model.
 type catalogueMinter struct{ fakeMinter }
 
-func (catalogueMinter) ModelReasoning(context.Context, int64, string) (material.Reasoning, error) {
+func (catalogueMinter) ModelReasoning(context.Context, objectids.ProjectID, string) (material.Reasoning, error) {
 	return material.Reasoning{}, nil
 }
 
-func (catalogueMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (catalogueMinter) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	return model == "chosen", nil
 }
 
@@ -376,7 +376,7 @@ type countingCatalogue struct {
 	checks *int
 }
 
-func (c countingCatalogue) ModelAvailable(ctx context.Context, project int64, model string) (bool, error) {
+func (c countingCatalogue) ModelAvailable(ctx context.Context, project objectids.ProjectID, model string) (bool, error) {
 	*c.checks++
 	return c.catalogueMinter.ModelAvailable(ctx, project, model)
 }

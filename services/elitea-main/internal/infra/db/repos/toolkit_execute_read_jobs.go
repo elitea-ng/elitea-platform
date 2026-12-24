@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
@@ -238,7 +239,7 @@ func (r *ToolkitExecuteReadJobsRepository) AdmitToolkitExecuteRead(
 			return err
 		}
 		if err := insertInputBundle(
-			ctx, tx, resourceProjectID, admission.Record.Job.ActorID,
+			ctx, tx, objectids.ProjectIDFromInt64(resourceProjectID), admission.Record.Job.ActorID,
 			admission.Record.InputBundle, timing.AdmittedAt,
 		); err != nil {
 			return err

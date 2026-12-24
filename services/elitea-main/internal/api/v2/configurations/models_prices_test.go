@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -27,9 +28,7 @@ type fakeModelPriceReader struct {
 	names   []string
 }
 
-func (fake *fakeModelPriceReader) ModelPrices(
-	_ context.Context, projectID, userID int64, names []string,
-) (map[string]configurationapp.ModelPrice, error) {
+func (fake *fakeModelPriceReader) ModelPrices(_ context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error) {
 	fake.calls++
 	fake.names = append([]string(nil), names...)
 	if projectID != 7 {

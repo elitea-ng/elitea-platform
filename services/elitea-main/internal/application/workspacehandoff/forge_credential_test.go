@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ type forgeResolver struct {
 	err error
 }
 
-func (r *forgeResolver) ResolveForgeCredential(_ context.Context, _, userID int64, _ ForgeCredential, unsecret bool) (map[string]any, error) {
+func (r *forgeResolver) ResolveForgeCredential(_ context.Context, _ objectids.ProjectID, userID int64, _ ForgeCredential, unsecret bool) (map[string]any, error) {
 	r.calls = append(r.calls, struct {
 		user     int64
 		unsecret bool
@@ -51,7 +52,9 @@ func (r *forgeResolver) ResolveForgeCredential(_ context.Context, _, userID int6
 
 type fixedPolicy Policy
 
-func (p fixedPolicy) Effective(context.Context, int64) (Policy, error) { return Policy(p), nil }
+func (p fixedPolicy) Effective(context.Context, objectids.ProjectID) (Policy, error) {
+	return Policy(p), nil
+}
 
 type auditLog struct{ actions []string }
 

@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, waitFor, within } from 'storybook/test';
 
 import { ApplicationAnswer, UserMessage, type ChatMessage } from '@/features/chat-messages';
+import { productName } from '@/shared/brand';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BrandLogoMark } from '@/shared/ui/brand-logo';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
@@ -114,6 +115,15 @@ const greeting = (
     </Typography>
   </Box>
 );
+
+// A component, because the brand pack is served when the story renders, not when this file loads.
+function LocalWorkAlert(): ReactNode {
+  return (
+    <Alert severity="info">
+      This thread works on files on your computer. To continue it, open the thread in the {productName()} desktop app on that computer.
+    </Alert>
+  );
+}
 
 /** Why a chat cannot be opened (`processes/chat/ui/ChatAddressGate.tsx`). */
 function ChatNotice({ title, description, action }: { readonly title: string; readonly description: string; readonly action: ReactNode }): ReactNode {
@@ -230,11 +240,7 @@ const STATES = {
           Forked from Quarterly report, first draft
         </Typography>
       ),
-      composer: (
-        <Alert severity="info">
-          This thread works on files on your computer. To continue it, open the thread in the ELITEA desktop app on that computer.
-        </Alert>
-      ),
+      composer: <LocalWorkAlert />,
       children: <Conversation><Messages items={MESSAGES} /></Conversation>,
     },
   },
@@ -379,7 +385,7 @@ const SHOWN: Record<StateName, (canvasElement: HTMLElement) => Promise<void>> = 
   readOnly: async (canvasElement) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Forked from Quarterly report, first draft')).toBeInTheDocument();
-    await expect(canvas.getByRole('alert')).toHaveTextContent('open the thread in the ELITEA desktop app');
+    await expect(canvas.getByRole('alert')).toHaveTextContent(`open the thread in the ${productName()} desktop app`);
     await expect(canvas.queryByPlaceholderText('Type your message...')).toBeNull();
   },
   long: async (canvasElement) => {

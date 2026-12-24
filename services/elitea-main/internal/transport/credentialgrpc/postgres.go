@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -39,8 +41,8 @@ const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea
 	WHERE section = 'ai_credentials' AND status_ok = true AND COALESCE(uuid::text, id::text) = $1`
 
 // CredentialRow implements RowReader.
-func (p *PostgresRows) CredentialRow(ctx context.Context, owner int64, configurationID string) (CredentialRow, error) {
-	schema, err := tenantschema.QuoteInt(owner)
+func (p *PostgresRows) CredentialRow(ctx context.Context, owner objectids.ProjectID, configurationID string) (CredentialRow, error) {
+	schema, err := tenantschema.QuoteInt(owner.Int64())
 	if err != nil {
 		return CredentialRow{}, ErrRowNotFound
 	}
@@ -70,7 +72,8 @@ const publishedModelsSQL = `SELECT data
 // data.ai_credentials link is not private, and returns a matcher of a row
 // (by configuration_uuid with the public project as configuration_project_id,
 // or by title).
-func (p *PostgresRows) PublishedModelLinks(ctx context.Context, public, caller int64) (func(CredentialRow) bool, error) {
+func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID) (func(CredentialRow) bool, error) {
+	public, caller := publicProjectID.Int64(), callerProjectID.Int64()
 	none := func(CredentialRow) bool { return false }
 	schema, err := tenantschema.QuoteInt(public)
 	if err != nil || caller <= 0 || caller > math.MaxInt32 {
@@ -90,7 +93,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, public, caller i
 		if err := rows.Scan(&data); err != nil {
 			return nil, fmt.Errorf("scan published model: %w", err)
 		}
-		if link, ok := grantedLink(data, int32(caller)); ok {
+		if link, ok := grantedLink(data, callerProjectID); ok {
 			links = append(links, link)
 		}
 	}
@@ -125,7 +128,7 @@ type modelLink struct {
 
 // grantedLink is the link of a model row granted to caller, when the link
 // is not private.
-func grantedLink(data []byte, caller int32) (modelLink, bool) {
+func grantedLink(data []byte, caller objectids.ProjectID) (modelLink, bool) {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return modelLink{}, false

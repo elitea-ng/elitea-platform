@@ -2,6 +2,7 @@ package agentproposals
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,11 +27,11 @@ type fakeStore struct {
 	notFork   bool
 }
 
-func (f *fakeStore) ListProposals(context.Context, int64, repos.AgentProposalFilter) ([]repos.AgentProposal, int, error) {
+func (f *fakeStore) ListProposals(context.Context, objectids.ProjectID, repos.AgentProposalFilter) ([]repos.AgentProposal, int, error) {
 	return []repos.AgentProposal{{ID: 5}}, 1, nil
 }
 
-func (f *fakeStore) GetProposal(_ context.Context, _, proposalID int64) (repos.AgentProposal, error) {
+func (f *fakeStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.AgentProposal, error) {
 	if proposalID != 5 {
 		return repos.AgentProposal{}, repos.ErrProposalNotFound
 	}
@@ -39,33 +40,33 @@ func (f *fakeStore) GetProposal(_ context.Context, _, proposalID int64) (repos.A
 	}}, nil
 }
 
-func (f *fakeStore) DismissProposal(context.Context, int64, int64, int64) error {
+func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, int64, int64) error {
 	f.dismissed = true
 	return f.decideErr
 }
 
-func (f *fakeStore) MarkProposalCreated(_ context.Context, _, _, _, applicationID int64) error {
-	f.created = applicationID
+func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _, _ int64, applicationID objectids.ApplicationID) error {
+	f.created = applicationID.Int64()
 	return f.decideErr
 }
 
-func (f *fakeStore) SeedAgentMemory(_ context.Context, projectID, applicationID, _ int64, entries []repos.CopiedMemory, _, _ string) (int, error) {
-	f.seedTo, f.seeded = [2]int64{projectID, applicationID}, entries
+func (f *fakeStore) SeedAgentMemory(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ int64, entries []repos.CopiedMemory, _ string, _ string) (int, error) {
+	f.seedTo, f.seeded = [2]int64{projectID.Int64(), applicationID.Int64()}, entries
 	return len(entries), nil
 }
 
-func (f *fakeStore) IsForkOfBy(context.Context, int64, int64, int64, int64, int64) (bool, error) {
+func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return !f.notFork, nil
 }
 
-func (f *fakeStore) MemoryEntriesForCopy(_ context.Context, projectID, applicationID int64, _ []int64) ([]repos.CopiedMemory, error) {
-	f.copyFrom = [2]int64{projectID, applicationID}
+func (f *fakeStore) MemoryEntriesForCopy(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ []int64) ([]repos.CopiedMemory, error) {
+	f.copyFrom = [2]int64{projectID.Int64(), applicationID.Int64()}
 	return []repos.CopiedMemory{{Kind: "fact", Content: "uses Go"}}, nil
 }
 
 type fakeOwners bool
 
-func (f fakeOwners) IsAgentOwner(context.Context, int64, int64, int64) (bool, error) {
+func (f fakeOwners) IsAgentOwner(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	return bool(f), nil
 }
 

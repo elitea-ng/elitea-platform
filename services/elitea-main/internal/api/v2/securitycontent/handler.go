@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -44,8 +45,8 @@ const ProjectPath = "/security_content/prompt_lib/{projectID}"
 
 // Store reads and writes a project's switch.
 type Store interface {
-	Read(ctx context.Context, projectID int64) (signalconfig.ProjectContent, error)
-	Set(ctx context.Context, projectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error)
+	Read(ctx context.Context, projectID objectids.ProjectID) (signalconfig.ProjectContent, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error)
 }
 
 // Handler serves the route pair. A nil Store answers 503.
@@ -60,7 +61,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	state, err := h.store.Read(r.Context(), projectID)
+	state, err := h.store.Read(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -102,7 +103,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "excerpt_enabled must be true or false")
 		return
 	}
-	state, err := h.store.Set(r.Context(), projectID, actorID, *enabled)
+	state, err := h.store.Set(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, *enabled)
 	if errors.Is(err, signalconfig.ErrExcerptUnavailable) {
 		apierr.WriteStatus(w, http.StatusConflict, "the platform does not allow excerpts now, so the switch cannot be turned on")
 		return
@@ -144,13 +145,13 @@ type PostgresStore struct{ Pool *pgxpool.Pool }
 var _ Store = PostgresStore{}
 
 // Read implements Store.
-func (s PostgresStore) Read(ctx context.Context, projectID int64) (signalconfig.ProjectContent, error) {
+func (s PostgresStore) Read(ctx context.Context, projectID objectids.ProjectID) (signalconfig.ProjectContent, error) {
 	return signalconfig.ReadProjectContent(ctx, poolQuery(s.Pool), projectID)
 }
 
 // Set implements Store: one transaction for the row, its audit event and
 // the signal.
-func (s PostgresStore) Set(ctx context.Context, projectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error) {
+func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error) {
 	var out signalconfig.ProjectContent
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error

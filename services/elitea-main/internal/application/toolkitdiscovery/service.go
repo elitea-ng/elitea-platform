@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"strings"
@@ -88,8 +90,10 @@ func remoteMCPWithoutURL(inputs AuthoritativeInputs) bool {
 }
 
 type Request struct {
-	ProjectID, ActorUserID, ToolkitID int64
-	MCPAuthorizationReference         string
+	ProjectID                 objectids.ProjectID
+	ActorUserID               int64
+	ToolkitID                 objectids.ToolkitID
+	MCPAuthorizationReference string
 }
 
 func (r Request) toolRequest() call.RunRequest {
@@ -124,7 +128,7 @@ type SettlementReader interface {
 	ReadToolkitAvailableToolsSettlement(context.Context, string, uint64) (Settlement, bool, error)
 }
 type ArtifactReader interface {
-	ReadToolkitDiscoveryResult(context.Context, int64, string, uint64, *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error)
+	ReadToolkitDiscoveryResult(context.Context, objectids.ProjectID, string, uint64, *runtimev1.ToolkitAvailableToolsArtifactReferenceV1) ([]byte, error)
 }
 type Resolver interface {
 	Resolve(context.Context, Request) (AuthoritativeInputs, error)
@@ -188,7 +192,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 	if err != nil || id == "" {
 		return Result{}, errors.New("allocate toolkit discovery identity")
 	}
-	project := strconv.FormatInt(request.ProjectID, 10)
+	project := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	actor := strconv.FormatInt(request.ActorUserID, 10)
 	admitted, err := s.admissions.Submit(ctx, SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: project, ResourceProjectID: project, ProjectionProjectID: project, ActorID: actor}, IdempotencyKey: "toolkit-discovery-v1:" + id, Inputs: inputs})
 	if err != nil {
@@ -199,7 +203,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 			OutboxID: admitted.OutboxID, CommandID: admitted.Outcome.CommandID, ExecutionID: admitted.Outcome.ExecutionID, Generation: 1, DispatchOrdinal: 1, TenantID: project, ResourceProjectID: project, ProjectionProjectID: project, PrincipalRef: actor,
 			InputBundleID: admitted.InputBundle.ID, InputBundleVersion: admitted.InputBundle.Version, InputBundleMediaType: admitted.InputBundle.MediaType, InputBundleByteLength: uint64(len(admitted.InputBundle.Manifest)), InputBundleDigest: admitted.InputBundle.Digest,
 			CapabilityID: executiondomain.ToolkitAvailableToolsCapability, CapabilityVersion: s.policy.CapabilityVersion, ResourceClass: s.policy.ResourceClass, IsolationClass: s.policy.IsolationClass, Priority: s.policy.Priority, Deadline: admitted.Outcome.Deadline, LimitsRevision: s.policy.LimitsRevision,
-			ToolkitType: admitted.Binding.ToolkitType, ToolkitID: strconv.FormatInt(request.ToolkitID, 10), SettingsEntryID: admitted.Binding.SettingsEntryID,
+			ToolkitType: admitted.Binding.ToolkitType, ToolkitID: strconv.FormatInt(request.ToolkitID.Int64(), 10), SettingsEntryID: admitted.Binding.SettingsEntryID,
 			SecurityContext: admitted.Outcome.SecurityContext,
 		})
 		if err != nil {
@@ -242,7 +246,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 			}
 			if result.AuthorizationRequired != nil {
 				challenge := result.AuthorizationRequired
-				if challenge.Validate() != nil || challenge.ToolkitID != strconv.FormatInt(request.ToolkitID, 10) || challenge.ToolkitType != inputs.ToolkitType || len(result.Tools) != 0 || len(result.ArgsSchemas) != 0 {
+				if challenge.Validate() != nil || challenge.ToolkitID != strconv.FormatInt(request.ToolkitID.Int64(), 10) || challenge.ToolkitType != inputs.ToolkitType || len(result.Tools) != 0 || len(result.ArgsSchemas) != 0 {
 					return Result{}, fmt.Errorf("invalid toolkit discovery authorization")
 				}
 			}
@@ -259,7 +263,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 // keepPinned narrows a custom MCP server's discovered tools to the pins of
 // its approved requests under approved_only. A gate that cannot be read is
 // an error, never the unfiltered list.
-func (s *Service) keepPinned(ctx context.Context, projectID int64, inputs AuthoritativeInputs, governedRun bool, result Result) (Result, error) {
+func (s *Service) keepPinned(ctx context.Context, projectID objectids.ProjectID, inputs AuthoritativeInputs, governedRun bool, result Result) (Result, error) {
 	if s.connectors == nil || result.AuthorizationRequired != nil {
 		return result, nil
 	}

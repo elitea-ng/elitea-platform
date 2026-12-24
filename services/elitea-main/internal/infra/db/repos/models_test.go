@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -79,7 +80,7 @@ func TestCurrentModelsRepositoryPreservesSectionShapesAndPublicSharedFilter(t *t
 		t.Run(test.name, func(t *testing.T) {
 			queries := &currentModelQueriesStub{rows: []sqlcgen.ListCurrentModelConfigurationsRow{test.row}}
 			repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-			items, err := repository.List(context.Background(), test.row.ProjectID, test.section, test.sharedOnly)
+			items, err := repository.List(context.Background(), objectids.ProjectIDFromInt64(int64(test.row.ProjectID)), test.section, test.sharedOnly)
 			if err != nil || len(items) != 1 {
 				t.Fatalf("items=%#v err=%v", items, err)
 			}
@@ -370,7 +371,7 @@ func TestCurrentModelsRepositoryValidatesRequestAndBoundsCatalog(t *testing.T) {
 		{ctx: context.Background(), projectID: 7, section: configurationapp.CurrentModelSection("unknown")},
 	}
 	for _, request := range requests {
-		_, err := repository.List(request.ctx, request.projectID, request.section, false)
+		_, err := repository.List(request.ctx, objectids.ProjectIDFromInt64(int64(request.projectID)), request.section, false)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}
@@ -457,8 +458,8 @@ type currentModelProjectStore struct {
 	options    []pgx.TxOptions
 }
 
-func (s *currentModelProjectStore) WithinProjectTx(_ context.Context, projectID int64, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectIDs = append(s.projectIDs, projectID)
+func (s *currentModelProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectIDs = append(s.projectIDs, projectID.Int64())
 	s.options = append(s.options, options)
 	return fn(nil)
 }
@@ -508,15 +509,11 @@ func (s *currentModelQueriesStub) ListCurrentModelConfigurations(
 	return s.rows, s.err
 }
 
-func (s *currentModelQueriesStub) ListCurrentModelCredentialTypes(
-	_ context.Context, _ int32, sharedOnly bool,
-) ([]currentModelCredentialType, error) {
+func (s *currentModelQueriesStub) ListCurrentModelCredentialTypes(_ context.Context, _ objectids.ProjectID, sharedOnly bool) ([]currentModelCredentialType, error) {
 	s.credCalls = append(s.credCalls, sharedOnly)
 	return s.credentials, s.err
 }
 
-func (s *currentModelQueriesStub) ListGatewayModelRows(
-	context.Context, int32, bool,
-) ([]configurationapp.GatewayModelRow, error) {
+func (s *currentModelQueriesStub) ListGatewayModelRows(context.Context, objectids.ProjectID, bool) ([]configurationapp.GatewayModelRow, error) {
 	return nil, s.err
 }

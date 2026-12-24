@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -15,7 +17,7 @@ type currentConfigurationBaseReaderStub struct {
 	listCalls  int
 	getCalls   int
 	request    CurrentConfigurationListRequest
-	projectID  int32
+	projectID  objectids.ProjectID
 	configID   int32
 }
 
@@ -30,7 +32,8 @@ func (s *currentConfigurationBaseReaderStub) List(
 
 func (s *currentConfigurationBaseReaderStub) Get(
 	_ context.Context,
-	projectID, configurationID int32,
+	projectID objectids.ProjectID,
+	configurationID int32,
 ) (CurrentConfiguration, error) {
 	s.getCalls++
 	s.projectID = projectID
@@ -176,7 +179,7 @@ func TestCurrentConfigurationReadServiceValidatesCompositionAndCancellation(t *t
 		{base, options, 0},
 	}
 	for _, test := range invalid {
-		if _, err := NewCurrentConfigurationReadService(test.base, test.options, test.public); err == nil {
+		if _, err := NewCurrentConfigurationReadService(test.base, test.options, objectids.ProjectIDFromInt64(int64(test.public))); err == nil {
 			t.Fatalf("accepted invalid composition %#v", test)
 		}
 	}

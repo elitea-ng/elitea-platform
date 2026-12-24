@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -35,14 +36,14 @@ func (stub *currentConfigurationReaderStub) List(
 
 func (stub *currentConfigurationReaderStub) Get(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	configurationID int32,
 ) (configurationapp.CurrentConfiguration, error) {
 	stub.calls++
 	if stub.get == nil {
 		return configurationapp.CurrentConfiguration{}, nil
 	}
-	return stub.get(ctx, projectID, configurationID)
+	return stub.get(ctx, int32(projectID.Int64()), configurationID)
 }
 
 type currentReadPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)
@@ -78,7 +79,7 @@ func TestCurrentConfigurationReadRouteBindsExactCurrentPathsAndPermissions(t *te
 
 	for name, test := range map[string]struct {
 		reader          handler.CurrentConfigurationReader
-		publicProjectID int32
+		publicProjectID objectids.ProjectID
 		authConfig      apimw.AuthConfig
 		permissions     auth.PermissionResolver
 		noTracing       bool
@@ -105,7 +106,7 @@ func TestCurrentConfigurationReadRouteBindsExactCurrentPathsAndPermissions(t *te
 			}
 			if _, err := handler.NewCurrentConfigurationReadRoute(
 				test.reader,
-				test.publicProjectID,
+				objectids.ProjectIDFromInt64(int64(test.publicProjectID)),
 				test.authConfig,
 				test.permissions,
 				tracing,

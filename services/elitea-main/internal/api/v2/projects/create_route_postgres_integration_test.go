@@ -31,6 +31,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -137,7 +139,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// is worse than an absent pair, because the secrets handler never overwrites
 	// an unreadable vault and the project would 500 for ever. So the real reader
 	// has to open it.
-	vault, err := environment.vaults.LoadProjectVault(ctx, projectID)
+	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		t.Fatalf("the new project's vault does not open: %v", err)
 	}
@@ -157,7 +159,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// to the public project's vault and the admin vault — and that fallback is
 	// only reached when the PROJECT vault opened first.
 	defaults, err := environment.modelDefaults.Load(
-		ctx, int32(projectID), onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
+		ctx, objectids.ProjectIDFromInt64(int64(projectID)), onboardingPublicProjectID, configurationapp.CurrentModelSectionLLM)
 	if err != nil {
 		t.Fatalf("the model defaults of the new project do not resolve: %v", err)
 	}
@@ -169,7 +171,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// And the catalogue the model picker actually calls.
 	catalogue, err := environment.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionLLM,
-		ProjectID:       int32(projectID),
+		ProjectID:       objectids.ProjectIDFromInt64(int64(projectID)),
 		PublicProjectID: onboardingPublicProjectID,
 		IncludeShared:   true,
 	})
@@ -747,7 +749,7 @@ ORDER BY project.id`)
 
 	runner := migrate.New(pool, platformmigrations.Files)
 	for _, projectID := range projectIDs {
-		if err := runner.ApplyTenant(ctx, projectID); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
 			t.Fatalf("elitea-migrate cannot apply the corpus to project %d: %v", projectID, err)
 		}
 	}

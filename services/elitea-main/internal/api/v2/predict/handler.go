@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -37,8 +38,8 @@ type llmSettings struct {
 	// headers; honouring a caller-supplied project id here would let a caller
 	// spend another project's credentials from a path whose only membership
 	// check is on {projectID}.
-	ModelProjectID *int64 `json:"model_project_id"`
-	IntegrationUID string `json:"integration_uid"`
+	ModelProjectID *objectids.ProjectID `json:"model_project_id"`
+	IntegrationUID string               `json:"integration_uid"`
 }
 
 // predictRequest is the accepted subset of legacy's LLMPredictRequest. That

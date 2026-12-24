@@ -98,6 +98,11 @@ before the bundle entry exists.
 
 ## Current bundle state
 
+The admin console is built from the same `en.json`, but ten large groups of
+texts it never shows are left out (`targetCatalogue.ts`). When an admin module
+starts to use one of them the build fails and names the file: remove the group
+from the list.
+
 `en.json` holds 1,634 flat, dotted keys and is kept in sync mechanically.
 
 - **One `t` source.** Every call site imports `t` from `@/shared/i18n`. The

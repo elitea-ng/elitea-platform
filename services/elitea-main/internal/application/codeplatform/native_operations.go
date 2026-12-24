@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
@@ -98,7 +100,7 @@ func nativeToolRequest(a domain.Admission, record domain.Record, request domain.
 	if err != nil || id < 1 || record.Intent.Operation != "toolkit_call" || record.EffectID != domain.EffectID(a.Job, record.Intent) {
 		return toolkit.RunRequest{}, domain.ErrConflict
 	}
-	call := toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: id, ToolName: request.Resource["tool"], Arguments: append(json.RawMessage(nil), request.Arguments...), IdempotencyKey: "code-platform-" + record.EffectID}
+	call := toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: objectids.ToolkitIDFromInt64(id), ToolName: request.Resource["tool"], Arguments: append(json.RawMessage(nil), request.Arguments...), IdempotencyKey: "code-platform-" + record.EffectID}
 	return call, call.Validate()
 }
 func (n *NativeOperations) Reconcile(ctx context.Context, a domain.Admission, record domain.Record, request domain.Request) (Outcome, bool, error) {
@@ -113,7 +115,7 @@ func (n *NativeOperations) Reconcile(ctx context.Context, a domain.Admission, re
 		return Outcome{}, false, nil
 	}
 	id, err := strconv.ParseInt(request.Resource["id"], 10, 32)
-	if err != nil || id != child.ToolkitID || child.Revision != request.Resource["revision"] || child.ArgumentsSHA256 != record.Intent.Arguments {
+	if err != nil || objectids.ToolkitIDFromInt64(id) != child.ToolkitID || child.Revision != request.Resource["revision"] || child.ArgumentsSHA256 != record.Intent.Arguments {
 		return Outcome{}, false, domain.ErrConflict
 	}
 	// ReadToolRun accepts only the stored exact child ID and never calls submission.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -61,7 +62,7 @@ func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
 	for i := 1; i <= n; i++ {
 		id := int64(i)
 		src.candidates_ = append(src.candidates_, candidate{
-			conversationID: id, conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			conversationID: objectids.ConversationIDFromInt64(id), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
 			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
 			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: 9,
@@ -177,11 +178,11 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	var cands []candidate
 	// Ten users; user 1 has 20 turns over 8 conversations, the others one each.
 	for i := 0; i < 20; i++ {
-		cands = append(cands, candidate{conversationID: int64(1 + i%8), responseGroupID: int64(100 + i),
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromInt64(int64(1 + i%8)), responseGroupID: int64(100 + i),
 			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: 1})
 	}
 	for u := int64(2); u <= 10; u++ {
-		cands = append(cands, candidate{conversationID: 50 + u, responseGroupID: 200 + u,
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromInt64(50 + u), responseGroupID: 200 + u,
 			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: u})
 	}
 	caps := DefaultCaps()

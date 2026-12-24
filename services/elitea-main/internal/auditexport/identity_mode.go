@@ -45,6 +45,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -152,7 +154,7 @@ type SinkRecord struct {
 	ID        string
 	Name      string
 	Origin    string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Mode      string
 	// KeyID is the pinned pseudonym key id, "" for the newest key.
 	KeyID string
@@ -180,7 +182,7 @@ type IdentityService struct {
 	Appender auditAppender
 	// ProjectCeiling reads a project's identity ceiling; nil means the
 	// default ceiling (pseudonymous) for every project (E4.13 stores it).
-	ProjectCeiling func(ctx context.Context, tx pgx.Tx, projectID int64) (string, error)
+	ProjectCeiling func(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (string, error)
 	// AdminAudit records the admin audit row of a change, with the stated
 	// reason, after the change committed, as every Recorder user does (the
 	// Recorder gives the row its trace identity and chain fields; it cannot

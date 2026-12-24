@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -75,7 +76,7 @@ const DefaultMinSeverity = securitysignal.SeverityLow
 // signal, a chain checkpoint and a chain link are always admitted: the
 // rule reads the event type first and the filter second.
 func (f Filter) Admits(e Event) bool {
-	if f.Project != 0 && (e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != f.Project) {
+	if f.Project != 0 && (e.Tenant.ProjectID == nil || e.Tenant.ProjectID.Int64() != f.Project) {
 		// A project sink receives its own project's events only: the
 		// platform partition (tenant 0), another project and an event
 		// without a tenant never pass, whatever kind of event it is.
@@ -90,7 +91,7 @@ func (f Filter) Admits(e Event) bool {
 	if len(f.Sources) > 0 && !slices.Contains(f.Sources, e.Source) {
 		return false
 	}
-	if len(f.Projects) > 0 && (e.Tenant.ProjectID == nil || !slices.Contains(f.Projects, *e.Tenant.ProjectID)) {
+	if len(f.Projects) > 0 && (e.Tenant.ProjectID == nil || !slices.Contains(f.Projects, e.Tenant.ProjectID.Int64())) {
 		return false
 	}
 	if e.Signal == nil {
@@ -129,7 +130,7 @@ func FilterOf(s StoredFilter) Filter {
 // is set). The relay reads it with the filter on every batch.
 type SinkScope struct {
 	Origin    string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // ownPartitionSQL is true for a position (alias c) a sink record (alias k)
@@ -151,10 +152,10 @@ func (s SinkScope) Project() int64 {
 	if s.Origin != SinkOriginProject {
 		return 0
 	}
-	if s.ProjectID <= 0 {
+	if !s.ProjectID.Valid() {
 		return -1
 	}
-	return s.ProjectID
+	return s.ProjectID.Int64()
 }
 
 // ScopedFilter is the filter the relay applies to a stored record: its

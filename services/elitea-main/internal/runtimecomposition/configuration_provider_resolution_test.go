@@ -3,6 +3,8 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,7 +16,7 @@ func TestCurrentProviderConfigurationResolutionUsesOwningVaultThenGenericExpansi
 	callOrder := []string{}
 	unsecreter := currentLifecycleUnsecreterStub{unsecret: func(
 		_ context.Context,
-		projectID int32,
+		projectID objectids.ProjectID,
 		data map[string]any,
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
@@ -94,7 +96,7 @@ func TestCurrentProviderConfigurationResolutionRedactsDependenciesAndPreservesCa
 			expander: currentLifecycleExpanderStub{expand: func(context.Context, configurationapp.CurrentExpansionRequest) (map[string]any, error) {
 				return map[string]any{}, nil
 			}},
-			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(context.Context, int32, map[string]any) (map[string]any, error) {
+			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error) {
 				return nil, errors.New(secret)
 			}},
 			want: errCurrentProviderConfigurationResolution,
@@ -103,7 +105,7 @@ func TestCurrentProviderConfigurationResolutionRedactsDependenciesAndPreservesCa
 			expander: currentLifecycleExpanderStub{expand: func(context.Context, configurationapp.CurrentExpansionRequest) (map[string]any, error) {
 				return nil, errors.New(secret)
 			}},
-			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ int32, input map[string]any) (map[string]any, error) {
+			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ objectids.ProjectID, input map[string]any) (map[string]any, error) {
 				return input, nil
 			}},
 			want: errCurrentProviderConfigurationResolution,
@@ -112,7 +114,7 @@ func TestCurrentProviderConfigurationResolutionRedactsDependenciesAndPreservesCa
 			expander: currentLifecycleExpanderStub{expand: func(context.Context, configurationapp.CurrentExpansionRequest) (map[string]any, error) {
 				return nil, nil
 			}},
-			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ int32, input map[string]any) (map[string]any, error) {
+			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ objectids.ProjectID, input map[string]any) (map[string]any, error) {
 				return input, nil
 			}},
 			want: errCurrentProviderConfigurationResolution,
@@ -121,7 +123,7 @@ func TestCurrentProviderConfigurationResolutionRedactsDependenciesAndPreservesCa
 			expander: currentLifecycleExpanderStub{expand: func(context.Context, configurationapp.CurrentExpansionRequest) (map[string]any, error) {
 				return nil, context.DeadlineExceeded
 			}},
-			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ int32, input map[string]any) (map[string]any, error) {
+			unsecreter: currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ objectids.ProjectID, input map[string]any) (map[string]any, error) {
 				return input, nil
 			}},
 			want: context.DeadlineExceeded,
@@ -152,7 +154,7 @@ func TestCurrentProviderConfigurationResolutionRejectsIncompleteGraphAndSnapshot
 	validExpander := currentLifecycleExpanderStub{expand: func(context.Context, configurationapp.CurrentExpansionRequest) (map[string]any, error) {
 		return map[string]any{}, nil
 	}}
-	validUnsecreter := currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ int32, input map[string]any) (map[string]any, error) {
+	validUnsecreter := currentLifecycleUnsecreterStub{unsecret: func(_ context.Context, _ objectids.ProjectID, input map[string]any) (map[string]any, error) {
 		return input, nil
 	}}
 	if resolution, err := newCurrentProviderConfigurationResolution(nil, validUnsecreter); err == nil || resolution != nil {
@@ -185,12 +187,12 @@ func (stub currentLifecycleExpanderStub) Expand(
 }
 
 type currentLifecycleUnsecreterStub struct {
-	unsecret func(context.Context, int32, map[string]any) (map[string]any, error)
+	unsecret func(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error)
 }
 
 func (stub currentLifecycleUnsecreterStub) Unsecret(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	data map[string]any,
 ) (map[string]any, error) {
 	return stub.unsecret(ctx, projectID, data)

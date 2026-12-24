@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -73,7 +74,7 @@ func proposedTestBinding(t *testing.T, id string, version int64, digestByte byte
 func proposedTestBindingIn(t *testing.T, tenant int64, id string, version int64, digestByte byte) agentidentity.AgentIdentityBinding {
 	t.Helper()
 	b, err := agentidentity.NewBinding(id, agentidentity.Proposal{
-		TenantProjectID: tenant, ApplicationID: 3, ApplicationVersionID: version,
+		TenantProjectID: objectids.ProjectID(tenant), ApplicationID: 3, ApplicationVersionID: objectids.ApplicationVersionID(version),
 		DefinitionDigest: [32]byte{digestByte}, Mode: agentidentity.IdentityModeDedicatedAgent,
 		ExternalAgentIdentityID: agentIdentityTestExternalIDs[tenant],
 	}, agentIdentityAllowAll{}, agentIdentityTestRevision, "100", time.Now().UTC().Truncate(time.Microsecond))

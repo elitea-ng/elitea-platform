@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
@@ -167,7 +168,7 @@ RETURNING grant_row.cap`, binding.ExecutionID, int64(binding.Generation), bindin
 type SpendCapCancel struct {
 	ExecutionID string
 	Generation  uint64
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	Spent       float64
 	MaxSpend    float64
 }

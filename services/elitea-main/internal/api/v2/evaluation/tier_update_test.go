@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -25,7 +26,7 @@ func statusOf(err error) int {
 func adhocRepo() *recordingRepo {
 	agent := 7
 	return &recordingRepo{stored: []evaluation.Dimension{{
-		ID: "1", Name: "Helpfulness", Tier: evaluation.TierAgentAdhoc, ApplicationID: &agent,
+		ID: "1", Name: "Helpfulness", Tier: evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(agent))),
 		AllowedEngines: []string{evaluation.EngineAI}, ScaleType: evaluation.ScaleContinuous,
 		ScaleMin: 0, ScaleMax: 100, Polarity: evaluation.PolarityHigherBetter, DefaultWeight: 1,
 	}}}
@@ -186,7 +187,7 @@ func TestUpdateCannotRebindAnAgentDimensionToAnotherAgent(t *testing.T) {
 // bindingRecordingRepo records the application id the handler handed to Update.
 type bindingRecordingRepo struct {
 	*recordingRepo
-	sawApplicationID *int
+	sawApplicationID *objectids.ApplicationID
 }
 
 func (r *bindingRecordingRepo) Update(ctx context.Context, projectID, id string, d evaluation.Dimension) (evaluation.Dimension, error) {

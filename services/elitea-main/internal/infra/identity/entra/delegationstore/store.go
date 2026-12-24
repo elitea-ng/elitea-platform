@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -154,7 +155,7 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 type DelegateRequest struct {
 	SessionID       string
 	UserID          int64
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	// Audience selects the sign-in assertion: the middle tier for classic
 	// OBO, the blueprint for Agent ID OBO.
@@ -169,7 +170,7 @@ type DelegateRequest struct {
 // Delegation is the metadata of one delegation. It never holds the token.
 type Delegation struct {
 	ID              string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	TenantID        string
 	ObjectID        string
@@ -271,7 +272,7 @@ func signedInAfter(t time.Time) *time.Time {
 // LoadRequest scopes a Load to the caller's tenant project and binding.
 type LoadRequest struct {
 	DelegationID    string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 }
 

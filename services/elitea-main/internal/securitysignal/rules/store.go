@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -103,7 +104,7 @@ type groupCount struct {
 	// serverMembers are the members whose signals all had origin server.
 	serverMembers       int
 	threshold           int
-	projectID           int64
+	projectID           objectids.ProjectID
 	firstSeen, lastSeen time.Time
 	contributing        []string
 }

@@ -72,7 +72,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 			projectprovisioning.StepProjectSecrets, result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
 		t.Fatalf("the new project has %d vault rows, want 2 (one key, one data)", got)
 	}
 
@@ -94,11 +94,11 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 	// readable vault must not mint a second key over the first, which would
 	// orphan the data row.
 	secrets := v2secrets.NewHandler(pool)
-	before := vaultKeyBytes(ctx, t, pool, projectID)
+	before := vaultKeyBytes(ctx, t, pool, projectID.Int64())
 	if err := secrets.EnsureProjectVault(ctx, fmt.Sprintf("%d", projectID)); err != nil {
 		t.Fatalf("second EnsureProjectVault: %v", err)
 	}
-	if after := vaultKeyBytes(ctx, t, pool, projectID); string(after) != string(before) {
+	if after := vaultKeyBytes(ctx, t, pool, projectID.Int64()); string(after) != string(before) {
 		t.Error("a second EnsureProjectVault replaced the stored key, orphaning the data row")
 	}
 }
@@ -155,7 +155,7 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 		t.Fatalf("the vault step did not run before the failure, so this test proves nothing: %+v", result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
+	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
 		t.Errorf("%d vault rows survived compensation; the next project to draw id %d would adopt them",
 			got, projectID)
 	}
@@ -293,7 +293,7 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 	projectID := created.ProjectID
 
 	// PREMISE.
-	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
 		t.Fatalf("the project was provisioned with %d vault rows, so this test cannot prove a delete", got)
 	}
 	// A second project's vault, to prove the delete names one project only.
@@ -308,10 +308,10 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 		t.Fatalf("deprovision: %v", err)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
+	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
 		t.Errorf("%d vault rows survived the delete", got)
 	}
-	if got := countVaultRows(ctx, t, pool, kept.ProjectID); got != 2 {
+	if got := countVaultRows(ctx, t, pool, kept.ProjectID.Int64()); got != 2 {
 		t.Errorf("deleting one project removed another project's vault: %d rows left, want 2", got)
 	}
 }

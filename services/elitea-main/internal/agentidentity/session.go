@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 )
@@ -75,7 +76,7 @@ type CredentialRequest struct {
 // stored: the row keys on its sha256.
 type AgentSession struct {
 	ID                      string
-	TenantProjectID         int64
+	TenantProjectID         objectids.ProjectID
 	ExecutionID             string
 	Generation              int64
 	AgentBindingID          string

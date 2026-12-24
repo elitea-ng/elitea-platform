@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"sort"
 	"strings"
@@ -132,6 +133,6 @@ func (s *Service) RecordExecutorEvent(
 // EffectiveCloudPolicy is the policy a cloud turn claim runs under, recomputed
 // now (decision 11), with the chart's sandbox resources the PolicyService
 // carries.
-func (s *Service) EffectiveCloudPolicy(ctx context.Context, projectID int64) (Policy, error) {
+func (s *Service) EffectiveCloudPolicy(ctx context.Context, projectID objectids.ProjectID) (Policy, error) {
 	return s.EffectivePolicy(ctx, projectID)
 }

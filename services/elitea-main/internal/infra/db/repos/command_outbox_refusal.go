@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
@@ -74,7 +75,7 @@ func (r *DispatchRefusals) RefuseDispatch(ctx context.Context, executionID strin
 		}
 	}()
 	var capability string
-	var projectionProjectID int64
+	var projectionProjectID objectids.ProjectID
 	err = tx.QueryRow(ctx, `
 UPDATE elitea_runtime.command_outbox AS o
 SET refusal_code = $3,
@@ -116,8 +117,8 @@ RETURNING j.capability_id, j.projection_project_id`,
 // projectAgentRefusal settles the run's chat answer as the refusal: not
 // streaming, `is_error`, the message as its error and egress_policy_invalid
 // (or connector_not_approved) as its error code. The question is kept: the refusal is the answer.
-func projectAgentRefusal(ctx context.Context, tx pgx.Tx, projectionProjectID int64, executionID string, generation uint64, code, message string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectionProjectID, 10))
+func projectAgentRefusal(ctx context.Context, tx pgx.Tx, projectionProjectID objectids.ProjectID, executionID string, generation uint64, code, message string) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectionProjectID.Int64(), 10))
 	if err != nil {
 		return err
 	}

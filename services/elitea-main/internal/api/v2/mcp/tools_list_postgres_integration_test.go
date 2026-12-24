@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -47,7 +48,7 @@ import (
 func storeServer(t *testing.T, pool *pgxpool.Pool, projectID int64, name string, tools ...mcpregistry.Tool) {
 	t.Helper()
 	if err := mcpregistry.NewStore(pool).Save(context.Background(), mcpregistry.Registration{
-		ProjectID: projectID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID),
 		Name:      name,
 		ServerURL: "https://mcp.example.com/mcp",
 		Tools:     tools,

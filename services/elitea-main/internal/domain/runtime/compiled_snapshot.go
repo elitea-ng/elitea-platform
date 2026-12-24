@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 )
@@ -19,25 +20,25 @@ var ErrSnapshotInvalid = errors.New("compiled snapshot contract is invalid")
 // RustSnapshotBinding preserves the runner's exact field order and JSON names.
 // Scope comes from verified execution authority. Profiles come from trusted release metadata.
 type RustSnapshotBinding struct {
-	Revision                  uint8  `json:"revision"`
-	ReusePolicy               string `json:"reuse_policy"`
-	TenantID                  string `json:"tenant_id"`
-	ProjectID                 int32  `json:"project_id"`
-	BasePreparedRequestSHA256 string `json:"base_prepared_request_sha256"`
-	SourceSHA256              string `json:"source_sha256"`
-	CompilationImageDigest    string `json:"compilation_image_digest"`
-	ExecutionImageDigest      string `json:"execution_image_digest"`
-	Platform                  string `json:"platform"`
-	Target                    string `json:"target"`
-	PolicyRevision            string `json:"policy_revision"`
-	CargoManifestSHA256       string `json:"cargo_manifest_sha256"`
-	CargoLockSHA256           string `json:"cargo_lock_sha256"`
-	CargoConfigSHA256         string `json:"cargo_config_sha256"`
-	VendorSHA256              string `json:"vendor_sha256"`
-	ToolchainSHA256           string `json:"toolchain_sha256"`
-	AdapterSHA256             string `json:"adapter_sha256"`
-	WrapperSHA256             string `json:"wrapper_sha256"`
-	CompilerFlagsSHA256       string `json:"compiler_flags_sha256"`
+	Revision                  uint8               `json:"revision"`
+	ReusePolicy               string              `json:"reuse_policy"`
+	TenantID                  string              `json:"tenant_id"`
+	ProjectID                 objectids.ProjectID `json:"project_id"`
+	BasePreparedRequestSHA256 string              `json:"base_prepared_request_sha256"`
+	SourceSHA256              string              `json:"source_sha256"`
+	CompilationImageDigest    string              `json:"compilation_image_digest"`
+	ExecutionImageDigest      string              `json:"execution_image_digest"`
+	Platform                  string              `json:"platform"`
+	Target                    string              `json:"target"`
+	PolicyRevision            string              `json:"policy_revision"`
+	CargoManifestSHA256       string              `json:"cargo_manifest_sha256"`
+	CargoLockSHA256           string              `json:"cargo_lock_sha256"`
+	CargoConfigSHA256         string              `json:"cargo_config_sha256"`
+	VendorSHA256              string              `json:"vendor_sha256"`
+	ToolchainSHA256           string              `json:"toolchain_sha256"`
+	AdapterSHA256             string              `json:"adapter_sha256"`
+	WrapperSHA256             string              `json:"wrapper_sha256"`
+	CompilerFlagsSHA256       string              `json:"compiler_flags_sha256"`
 }
 
 func SnapshotDigest(v string) bool {

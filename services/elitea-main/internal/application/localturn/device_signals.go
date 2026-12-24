@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -75,7 +76,7 @@ type DeviceStep struct {
 // DeviceCommit is one committed local turn as the device signal hook sees
 // it.
 type DeviceCommit struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	ExecutionID string
 	// SignalContract is the commit's signal contract (at least

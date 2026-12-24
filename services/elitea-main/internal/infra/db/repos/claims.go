@@ -11,6 +11,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -83,7 +84,7 @@ func (r *ClaimsRepository) claimOnce(ctx context.Context, request executionapp.C
 	err := r.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		var commandID, desiredState, jobState, invocationState, terminalErrorCode, outboxID, retirementCode string
 		var published, retired, deadlineExpired, authorityGranted, wakeCredentials bool
-		var projectionProjectID int64
+		var projectionProjectID objectids.ProjectID
 		var preparedEnvelopeDigest, publishedEnvelopeDigest []byte
 		err := tx.QueryRow(ctx, `
 SELECT j.command_id, j.desired_state, j.state, j.invocation_state,

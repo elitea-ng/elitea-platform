@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -38,7 +39,7 @@ func (e *DelegationEdges) MigrateAll(ctx context.Context) (DelegationMigrationRe
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{
+		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{
 			Origin: dg.OriginMigration, Legacy: true, Notify: true, Marker: DelegationEdgesMigrationName,
 		})
 		switch {
@@ -74,7 +75,7 @@ func (e *DelegationEdges) ScanAll(ctx context.Context) (DelegationMigrationRepor
 		if err := ctx.Err(); err != nil {
 			return report, err
 		}
-		result, err := e.Run(ctx, projectID, DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
+		result, err := e.Run(ctx, objectids.ProjectIDFromInt64(projectID), DelegationEdgeOptions{Origin: dg.OriginMigration, Legacy: true, Notify: true})
 		if err != nil {
 			report.Failed++
 			slog.WarnContext(ctx, "delegation scan: the project was not scanned", "project_id", projectID, "error", err)
@@ -93,7 +94,7 @@ func (e *DelegationEdges) ScanAll(ctx context.Context) (DelegationMigrationRepor
 // and covers what the attach dialog never sees: a pipeline's YAML Agent nodes, an
 // import, a version save that carries tools. It never fails the write that armed
 // it: a failure is logged and the administrator's scan makes it good.
-func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID, actorID int64) {
+func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID objectids.ProjectID, actorID int64) {
 	result, err := e.Run(ctx, projectID, DelegationEdgeOptions{Origin: dg.OriginAttach, Actor: actorID})
 	switch {
 	case err != nil:

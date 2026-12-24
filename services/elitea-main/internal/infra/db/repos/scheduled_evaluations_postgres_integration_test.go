@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
@@ -74,12 +75,12 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, dataset int64, days int) {
 	t.Helper()
 	actor, score := int64(11), 50.0
-	config := releasegate.SuiteConfig{ApplicationID: application, DatasetID: dataset, UpdatedBy: &actor,
+	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationID(application), DatasetID: dataset, UpdatedBy: &actor,
 		Criteria: []releasegate.Criterion{{DimensionID: f.dimension, Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
 	}
-	if _, err := f.store.PutSuite(t.Context(), project, config); err != nil {
+	if _, err := f.store.PutSuite(t.Context(), objectids.ProjectID(project), config); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -87,7 +88,7 @@ func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, d
 func (f *scheduledEvaluationFixture) scheduler(t *testing.T, store scheduledeval.Store) *scheduledeval.Scheduler {
 	t.Helper()
 	scheduler, err := scheduledeval.New(clockedStore{store, f}, f.starter, f.runs,
-		func(context.Context, int64, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +117,7 @@ func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) sche
 // scheduledRuns answers the runs of an agent, oldest first.
 func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int) []evaluation.Run {
 	t.Helper()
-	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: &application, Limit: 50})
+	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	}
 	runs := f.scheduledRuns(t, 4)
 	if len(runs) != 1 || runs[0].TriggerType != evaluation.RunTriggerOfflineBatch ||
-		*runs[0].ApplicationVersionID != int(f.newAgent) || runs[0].CreatedBy == nil || *runs[0].CreatedBy != 11 ||
+		(*runs[0].ApplicationVersionID).Int64() != int64(f.newAgent) || runs[0].CreatedBy == nil || *runs[0].CreatedBy != 11 ||
 		runs[0].Snapshot.Agent == nil || runs[0].Snapshot.Agent.Instructions != "never published" {
 		t.Fatalf("runs = %+v", runs)
 	}
@@ -192,7 +193,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	}
 	runs = f.scheduledRuns(t, 4)
 	if _, reason, _ := f.state(t, 4); reason != string(faults.EvaluationScheduleChanged) || len(runs) != 2 ||
-		*runs[1].ApplicationVersionID != int(next) {
+		(*runs[1].ApplicationVersionID).Int64() != int64(next) {
 		t.Fatalf("reason = %q, runs = %+v", reason, runs)
 	}
 	f.finishRun(t, runs[1].ID)
@@ -260,7 +261,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	// A change gate that passed, then a scheduled score of the draft in which
 	// every case fails its target.
 	releaseID := f.releaseID
-	gateID, err := f.gate.StartGate(t.Context(), 1, 3, f.draft, &releaseID)
+	gateID, err := f.gate.StartGate(t.Context(), 1, 3, objectids.ApplicationVersionID(f.draft), &releaseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +281,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	}
 	runs := f.scheduledRuns(t, 3)
 	last := runs[len(runs)-1]
-	if *last.ApplicationVersionID != int(f.draft) || last.TriggerType != evaluation.RunTriggerOfflineBatch {
+	if (*last.ApplicationVersionID).Int64() != int64(f.draft) || last.TriggerType != evaluation.RunTriggerOfflineBatch {
 		t.Fatalf("scheduled run = %+v", last)
 	}
 	id, _ := strconv.ParseInt(last.ID, 10, 64)
@@ -445,7 +446,7 @@ func TestScheduledEvaluationClockIsTheDatabasePostgres(t *testing.T) {
 	f := newScheduledEvaluationFixture(t)
 	f.suite(t, 1, 4, f.dataset4, 7)
 	scheduler, err := scheduledeval.New(f.scheduled, f.starter, f.runs,
-		func(context.Context, int64, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -514,7 +515,7 @@ func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 			switch {
 			case err == nil:
 				claimed = append(claimed, candidate)
-				served = append(served, candidate.TenantProjectID)
+				served = append(served, candidate.TenantProjectID.Int64())
 			case !errors.Is(err, scheduledeval.ErrFull) && !errors.Is(err, scheduledeval.ErrProjectFull):
 				t.Fatal(err)
 			}
@@ -549,7 +550,7 @@ func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 	}
 	projects := map[int64]bool{}
 	for _, candidate := range due {
-		projects[candidate.TenantProjectID] = true
+		projects[candidate.TenantProjectID.Int64()] = true
 	}
 	if len(projects) != len(due) {
 		t.Fatalf("a bounded look holds one project twice: %+v", due)

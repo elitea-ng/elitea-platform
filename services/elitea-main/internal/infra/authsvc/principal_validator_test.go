@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -240,26 +241,26 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 	cases := []struct {
 		name       string
 		row        sqlcgen.GetActivePATPrincipalByIDRow
-		claimed    *int64
-		wantID     *int64
+		claimed    *objectids.ProjectID
+		wantID     *objectids.ProjectID
 		wantActive *bool
 	}{
 		{
 			name:       "bound to an active project",
 			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: true},
-			wantID:     ptr(int64(5)),
+			wantID:     ptr(objectids.ProjectID(5)),
 			wantActive: ptr(true),
 		},
 		{
 			name:       "bound to a suspended project",
 			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: false},
-			wantID:     ptr(int64(5)),
+			wantID:     ptr(objectids.ProjectID(5)),
 			wantActive: ptr(false),
 		},
 		{
 			name:    "unbound row replaces a claimed binding",
 			row:     sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7},
-			claimed: ptr(int64(9)),
+			claimed: ptr(objectids.ProjectID(9)),
 		},
 	}
 	for _, testCase := range cases {

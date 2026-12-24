@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
 
@@ -53,7 +54,7 @@ var (
 
 // OverrideRequest asks to let a stopped response's conversation continue.
 type OverrideRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	// ConversationUUID, when set, must be the response's conversation;
 	// empty takes the response's own.

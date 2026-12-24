@@ -47,6 +47,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
@@ -70,7 +71,7 @@ type StoredSink struct {
 	Options       map[string]any
 	Version       int64
 	// ProjectID is a project sink's project (0 for any other origin).
-	ProjectID int64
+	ProjectID objectids.ProjectID
 }
 
 // Definition is the record's definition, for the registry checks.

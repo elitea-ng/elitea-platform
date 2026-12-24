@@ -3,6 +3,8 @@ package toolkitcalltool
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -14,8 +16,8 @@ import (
 
 type authToolkitReader struct{}
 
-func (authToolkitReader) GetCurrentToolkit(ctx context.Context, p, a, k int32) (indexing.CurrentToolkitSnapshot, bool, error) {
-	value, found, err := (contextToolkitReader{}).GetCurrentToolkit(ctx, p, a, k)
+func (authToolkitReader) GetCurrentToolkit(ctx context.Context, p objectids.ProjectID, a int32, k objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
+	value, found, err := (contextToolkitReader{}).GetCurrentToolkit(ctx, objectids.ProjectIDFromInt64(int64(p)), a, objectids.ToolkitIDFromInt64(int64(k)))
 	value.Type = "mcp"
 	value.Settings["url"] = "https://example.test/"
 	return value, found, err

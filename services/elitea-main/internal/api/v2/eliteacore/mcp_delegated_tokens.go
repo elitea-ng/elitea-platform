@@ -3,6 +3,8 @@ package eliteacore
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,7 +52,7 @@ func (h *Handler) writeMCPTokenResponse(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "oauth_credentials_unavailable"})
 		return
 	}
-	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), project, actor, toolkitID)
+	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), project, actor, objectids.ToolkitIDFromInt64(int64(toolkitID)))
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "oauth_credentials_unavailable"})
 		return
@@ -94,7 +96,7 @@ func (h *Handler) writeMCPTokenResponse(w http.ResponseWriter, r *http.Request, 
 	if tokenType == "" {
 		tokenType = "Bearer"
 	}
-	ref, err := h.delegatedTokens.Save(r.Context(), mcpoauth.TokenBinding{ProjectID: project, ActorID: actor, ToolkitID: int64(toolkitID), Resource: resource}, mcpoauth.AccessToken{AccessToken: access, TokenType: tokenType, SessionID: session}, expires)
+	ref, err := h.delegatedTokens.Save(r.Context(), mcpoauth.TokenBinding{ProjectID: project, ActorID: actor, ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), Resource: resource}, mcpoauth.AccessToken{AccessToken: access, TokenType: tokenType, SessionID: session}, expires)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "oauth_token_storage_unavailable"})
 		return

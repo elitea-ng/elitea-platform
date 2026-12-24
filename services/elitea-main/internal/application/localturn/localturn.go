@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"regexp"
 	"strconv"
@@ -148,7 +149,7 @@ type IDGenerator func() (string, error)
 
 // StartRequest is one start call.
 type StartRequest struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ActorUserID      int64
 	TokenID          string
 	NativeClientID   string
@@ -206,7 +207,7 @@ type StartOutcome struct {
 // StartRecord is what the store writes for a start.
 type StartRecord struct {
 	ExecutionID       string
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	TokenID           string
 	NativeClientID    string
@@ -413,7 +414,7 @@ type Credential struct {
 
 // CommitRequest is one commit call.
 type CommitRequest struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ActorUserID      int64
 	Credential       Credential
 	ExecutionID      string
@@ -457,7 +458,7 @@ const SignalContractOutcomeKinds = 1
 
 // CommitRecord is what the store writes for a commit.
 type CommitRecord struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ActorUserID      int64
 	Credential       Credential
 	ExecutionID      string
@@ -742,7 +743,7 @@ func (s *Service) Commit(ctx context.Context, request CommitRequest) (CommittedT
 	return turn, nil
 }
 
-func (s *Service) record(ctx context.Context, userID, projectID int64, route string, started time.Time, action, executionID string) {
+func (s *Service) record(ctx context.Context, userID int64, projectID objectids.ProjectID, route string, started time.Time, action, executionID string) {
 	status := int32(200)
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	s.recorder.Record(ctx, audit.Event{

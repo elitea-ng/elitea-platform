@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	predictapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
@@ -50,7 +51,7 @@ func (d *deferredRunBriefCompleter) Complete(ctx context.Context, request runbri
 	temperature := 0.0
 	maxTokens := request.MaxTokens
 	return (*next).Complete(ctx, predictapi.CompletionRequest{
-		ProjectID: strconv.FormatInt(request.ProjectID, 10),
+		ProjectID: strconv.FormatInt(request.ProjectID.Int64(), 10),
 		UserID:    strconv.FormatInt(request.UserID, 10),
 		Model:     request.Model,
 		Messages: []predictapi.Message{
@@ -69,15 +70,15 @@ func (d *deferredRunBriefCompleter) Complete(ctx context.Context, request runbri
 // project's default model.
 type lowTierModels struct {
 	catalog         predictapi.ModelCatalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
-func (m lowTierModels) LowTierModel(ctx context.Context, projectID int64) (string, error) {
-	if m.catalog == nil || m.publicProjectID <= 0 || projectID <= 0 || projectID > int64(^uint32(0)>>1) {
+func (m lowTierModels) LowTierModel(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	if m.catalog == nil || m.publicProjectID <= 0 || projectID <= 0 || projectID.Int64() > int64(^uint32(0)>>1) {
 		return "", nil
 	}
 	catalog, err := m.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(projectID),
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		PublicProjectID: m.publicProjectID, IncludeShared: true,
 	})
 	if err != nil {
@@ -107,7 +108,7 @@ func (s runBriefSettings) RunBriefEnabled(ctx context.Context) (bool, error) {
 // composeRunBriefs builds the run brief service. It answers nil without a
 // database.
 func composeRunBriefs(
-	pool *pgxpool.Pool, catalog predictapi.ModelCatalog, publicProjectID int32, logger *slog.Logger,
+	pool *pgxpool.Pool, catalog predictapi.ModelCatalog, publicProjectID objectids.ProjectID, logger *slog.Logger,
 ) (*runbrief.Service, *deferredRunBriefCompleter) {
 	if pool == nil {
 		return nil, nil

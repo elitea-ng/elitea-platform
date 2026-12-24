@@ -34,6 +34,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -102,8 +103,8 @@ var (
 // runTarget is the stored description of what a run starts. Every field comes
 // from the DATABASE. Nothing here is read from a request.
 type runTarget struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Name          string
 	// IsPipeline is `agent_type = 'pipeline'`. Every other version is an
 	// ordinary AGENT (legacy issue 6656), which only the inbound trigger may
@@ -144,7 +145,7 @@ const (
 // version, with the sender's payload as the prompt and no credential ever
 // issued for an agent.
 func (h *Handler) resolveRunTarget(
-	ctx context.Context, schema string, versionID int64, kinds targetKinds,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, kinds targetKinds,
 ) (runTarget, error) {
 	var target runTarget
 	var variables string
@@ -200,7 +201,7 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
 //
 // FAIL CLOSED. No resolver means no decision, and no decision must not mean
 // "allowed" for the one capability here that spends money and drives tools.
-func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID, userID int64) error {
+func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
 	allowed, err := HoldsRunPermission(ctx, h.permissions, projectID, userID)
 	if err != nil || !allowed {
 		return ErrRunForbidden
@@ -218,13 +219,13 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // cannot drift apart. No resolver is no decision, as a resolver error is:
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
-func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID, userID int64) (bool, error) {
+func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID int64) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-		RunPermissionMode, strconv.FormatInt(projectID, 10))
+		RunPermissionMode, projectID.String())
 	if err != nil {
 		return false, err
 	}
@@ -264,8 +265,8 @@ type runOutcome struct {
 	ExecutionID       string
 	ConversationUUID  string
 	ResponseMessageID string
-	ApplicationID     int64
-	VersionID         int64
+	ApplicationID     objectids.ApplicationID
+	VersionID         objectids.ApplicationVersionID
 	// InputSource is `input` or `payload` for an agent run, and empty for a
 	// pipeline run. The inbound audit row records it.
 	InputSource string
@@ -273,11 +274,11 @@ type runOutcome struct {
 
 // runRequest is one unattended start.
 type runRequest struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ActorUserID is the identity the run executes as: the trigger's creator,
 	// or the schedule's author. Never a value from the request.
 	ActorUserID int64
-	VersionID   int64
+	VersionID   objectids.ApplicationVersionID
 	// Input is the text placed in front of the pipeline. It may be empty; a
 	// pipeline started with no input runs its graph from its own entry node,
 	// which is what a webhook with no body means.
@@ -302,6 +303,14 @@ type runRequest struct {
 	// zero for a schedule. It is stamped on the conversation, and it is what
 	// the agent run limit counts (agentTriggerAdmissible).
 	TriggerID int64
+	// WebhookID is the id of the inbound webhook that admitted this run, and
+	// is empty for a legacy trigger and for a schedule. It takes the place of
+	// TriggerID in the conversation meta and in the run limit.
+	WebhookID string
+	// OnApprovalRequired is the webhook's own action at an approval; empty
+	// takes the platform default. A legacy trigger and a schedule leave it
+	// empty and are read from elitea_runtime.unattended_approval_settings.
+	OnApprovalRequired string
 	// TriggerKind is the kind the inbound trigger was issued for. When it is
 	// set, a version of another kind is refused with ErrTriggerKindChanged.
 	TriggerKind string
@@ -322,6 +331,19 @@ type runRequest struct {
 	// Resolution is the credential governance mode the mandate check was
 	// made under; nil with credential governance off.
 	Resolution *profile.Resolution
+}
+
+// triggerRef is what the conversation of the run and the run limit know the
+// trigger by: the number of a legacy trigger, or the uuid of a webhook. Empty
+// for a schedule.
+func (r runRequest) triggerRef() string {
+	if r.WebhookID != "" {
+		return r.WebhookID
+	}
+	if r.TriggerID > 0 {
+		return strconv.FormatInt(r.TriggerID, 10)
+	}
+	return ""
 }
 
 // checkRunInput is the check of a run's caller or stored input, before
@@ -373,8 +395,8 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			inputSource = inputSourcePayload
 		}
 		variables = agentVariables(target.DeclaredVariables, request.Variables)
-		if request.TriggerID != 0 {
-			if err := h.agentTriggerAdmissible(ctx, schema, request.TriggerID); err != nil {
+		if ref := request.triggerRef(); ref != "" {
+			if err := h.agentTriggerAdmissible(ctx, schema, ref); err != nil {
 				return runOutcome{}, err
 			}
 		}
@@ -445,7 +467,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	// catalogue; an agent run reported as "pipeline.run.started" would be a
 	// false statement to every subscriber.
 	if h.events != nil && target.IsPipeline {
-		projectID := strconv.FormatInt(request.ProjectID, 10)
+		projectID := request.ProjectID.String()
 		h.events.Emit(ctx, projectID, "pipeline.run.started", map[string]any{
 			"execution_id":      outcome.ExecutionID,
 			"conversation_uuid": conversationUUID,
@@ -475,7 +497,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	if h.runTracker != nil && target.IsPipeline {
 		if err := h.runTracker.RecordRunStart(ctx, pipelineruns.Run{
 			ExecutionID:      outcome.ExecutionID,
-			ProjectID:        strconv.FormatInt(request.ProjectID, 10),
+			ProjectID:        request.ProjectID.String(),
 			ApplicationID:    target.ApplicationID,
 			VersionID:        target.VersionID,
 			ConversationUUID: conversationUUID,
@@ -527,10 +549,10 @@ func (h *Handler) prepareRunConversation(
 		// match, so every scheduled run would look like the first one.
 		metaFields["schedule_id"] = strconv.FormatInt(request.ScheduleID, 10)
 	}
-	if request.TriggerID > 0 {
+	if ref := request.triggerRef(); ref != "" {
 		// A STRING, for the same reason as `schedule_id`: the agent run
-		// limit compares it with `->>`.
-		metaFields["trigger_id"] = strconv.FormatInt(request.TriggerID, 10)
+		// limit compares it with `->>`. For a webhook it is the uuid.
+		metaFields["trigger_id"] = ref
 	}
 	if inputSource != "" {
 		// A person opening the transcript can tell a sender's payload (data
@@ -542,7 +564,7 @@ func (h *Handler) prepareRunConversation(
 		return "", 0, err
 	}
 
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
@@ -636,7 +658,7 @@ const (
 // UTC wall clock, so the window is cut from now() AT TIME ZONE 'UTC'. A bare
 // now() would be cast through the session time zone and, west of UTC, count
 // no run at all.
-func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema string, triggerID int64) error {
+func (h *Handler) agentTriggerAdmissible(ctx context.Context, schema, triggerRef string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
@@ -650,7 +672,7 @@ SELECT
  WHERE conversation.source = $1
    AND conversation.meta ->> 'trigger_id' = $2
    AND conversation.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		TriggerConversationSource, strconv.FormatInt(triggerID, 10),
+		TriggerConversationSource, triggerRef,
 		agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {
@@ -714,7 +736,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // mapParticipant attaches a participant to the conversation. ON CONFLICT names
 // the COLUMNS and not the constraint, for the reason in repos/conversations.go.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

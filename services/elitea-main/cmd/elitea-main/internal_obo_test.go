@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2mcp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -103,7 +104,7 @@ func (bootTokenValidator) ValidateToken(context.Context, string) (auth.User, err
 
 type bootSecretsReader struct{}
 
-func (bootSecretsReader) ResolveProjectSecretsHeaderValue(context.Context, int64) (string, error) {
+func (bootSecretsReader) ResolveProjectSecretsHeaderValue(context.Context, objectids.ProjectID) (string, error) {
 	return "", nil
 }
 

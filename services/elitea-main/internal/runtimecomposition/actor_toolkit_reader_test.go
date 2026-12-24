@@ -2,6 +2,8 @@ package runtimecomposition
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -9,18 +11,20 @@ import (
 )
 
 type actorReaderStub struct {
-	project, actor, toolkit int32
-	visible                 bool
+	project objectids.ProjectID
+	actor   int32
+	toolkit objectids.ToolkitID
+	visible bool
 }
 
-func (s *actorReaderStub) GetCurrentToolkit(context.Context, int32, int32, int32) (indexing.CurrentToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	panic("project-only read used")
 }
-func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project, actor, toolkit int32) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	s.project = project
 	s.actor = actor
 	s.toolkit = toolkit
-	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: toolkit, Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
+	return toolkitexecution.CurrentMCPToolkitSnapshot{ID: int32(toolkit.Int64()), Type: "github", Name: "saved", Settings: map[string]any{}}, s.visible, nil
 }
 func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 	for _, visible := range []bool{true, false} {

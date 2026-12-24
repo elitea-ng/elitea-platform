@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -15,7 +16,7 @@ func TestAProjectPinTheCallerCannotReadIsSkippedNotRefused(t *testing.T) {
 	service, admissions := adhocSkillsService(t, stub)
 	request := adhocRequestWithPicks("go")
 	request.ProjectID = 1
-	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []int64{9, 4}}))
+	service.WithConversationSkills(pinnedConversation(request, ConversationSkills{ProjectSkillIDs: []objectids.SkillID{9, 4}}))
 
 	if _, err := service.StartCurrentAdhoc(context.Background(), request); err != nil {
 		t.Fatalf("a hidden pin must not refuse the turn: %v", err)

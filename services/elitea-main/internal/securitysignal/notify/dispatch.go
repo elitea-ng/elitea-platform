@@ -42,6 +42,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"time"
@@ -287,7 +288,7 @@ SELECT s.id, s.event_id::text, s.project_id, s.recorded_at, s.canonical
 type committed struct {
 	id         int64
 	eventID    string
-	projectID  int64
+	projectID  objectids.ProjectID
 	recordedAt time.Time
 	canonical  securitysignal.Canonical
 }

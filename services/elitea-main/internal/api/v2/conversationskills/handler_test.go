@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -49,13 +50,13 @@ func (stub *repoStub) List(_ context.Context, projectID, conversationID string) 
 	return stub.pins, stub.err
 }
 
-func (stub *repoStub) PinSkill(_ context.Context, _, _ string, skillID int64) (Pin, bool, error) {
+func (stub *repoStub) PinSkill(_ context.Context, _ string, _ string, skillID objectids.SkillID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "skill")
 	id := skillID
-	return Pin{ID: 11, Kind: KindProject, SkillID: &id, Name: "Triage"}, stub.created, stub.err
+	return Pin{ID: 11, Kind: KindProject, SkillID: new(objectids.SkillIDFromInt64(int64(id))), Name: "Triage"}, stub.created, stub.err
 }
 
-func (stub *repoStub) PinListing(_ context.Context, _, _ string, listingID, versionID int64) (Pin, bool, error) {
+func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID int64, versionID objectids.SkillVersionID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "listing")
 	return Pin{ID: 12, Kind: KindListing, ListingID: &listingID, ListingVersionID: &versionID, Name: "Reviewer"}, stub.created, stub.err
 }

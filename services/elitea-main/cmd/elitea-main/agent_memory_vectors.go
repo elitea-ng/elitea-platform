@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentmemoryvector"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/agentmemoryembed"
@@ -75,7 +76,7 @@ func composeAgentMemoryVectors(
 	vectors *vectorclient.Client,
 	gateway llmproxy.Gateway,
 	configurations *runtimecomposition.CurrentConfigurationsRuntime,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	vectorKeys *keys.Purpose,
 ) (agentMemoryVectors, error) {
 	enabled, err := agentMemoryVectorsEnabled(lookup)

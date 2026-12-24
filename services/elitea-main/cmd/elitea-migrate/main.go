@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
@@ -19,24 +20,24 @@ import (
 )
 
 func main() {
-	var projectID int64
+	var projectID objectids.ProjectID
 	var allTenants bool
 	var agentState bool
-	flag.Int64Var(&projectID, "tenant-project", 0, "apply tenant history for this project after the shared history")
+	flag.Int64Var((*int64)(&projectID), "tenant-project", 0, "apply tenant history for this project after the shared history")
 	flag.BoolVar(&allTenants, "all-tenants", false, "apply tenant history for every existing legacy project after the shared history")
 	flag.BoolVar(&agentState, "agentstate", false, "apply only the native agent history to AGENTSTATE_DATABASE_URL")
 	var guidStatus bool
 	flag.BoolVar(&guidStatus, "guid-status", false, "print the state of the GUIDs of all objects as JSON, change nothing, and exit 3 when it is not complete")
 	flag.Parse()
-	if projectID > 0 && allTenants {
+	if projectID.Valid() && allTenants {
 		exitError(fmt.Errorf("-tenant-project and -all-tenants are mutually exclusive"))
 	}
-	if agentState && (projectID > 0 || allTenants) {
+	if agentState && (projectID.Valid() || allTenants) {
 		exitError(fmt.Errorf("-agentstate cannot be combined with tenant migration flags"))
 	}
 
 	if guidStatus {
-		if projectID > 0 || allTenants || agentState {
+		if projectID.Valid() || allTenants || agentState {
 			exitError(fmt.Errorf("-guid-status cannot be combined with other flags"))
 		}
 		os.Exit(runGUIDStatus(os.Stdout, os.Stderr))
@@ -110,14 +111,17 @@ func main() {
 	// install. The shared history is what creates that table, so the list has
 	// to be taken once it has run. Reading it later cannot lose a project
 	// either: nothing between these two statements creates one.
-	var projectIDs []int64
+	var projectIDs []objectids.ProjectID
 	if allTenants {
-		projectIDs, err = migrate.TenantProjects(ctx, pool)
+		ids, err := migrate.TenantProjects(ctx, pool)
 		if err != nil {
 			exitError(err)
 		}
+		for _, id := range ids {
+			projectIDs = append(projectIDs, objectids.ProjectIDFromInt64(id))
+		}
 	}
-	if projectID > 0 {
+	if projectID.Valid() {
 		if err := runner.ApplyTenant(ctx, projectID); err != nil {
 			exitError(err)
 		}
@@ -185,7 +189,7 @@ func main() {
 	}
 	slog.Info(
 		"migrations applied",
-		"tenant_project", projectID,
+		"tenant_project", projectID.Int64(),
 		"all_tenants", allTenants,
 		"tenant_count", tenantCount,
 	)

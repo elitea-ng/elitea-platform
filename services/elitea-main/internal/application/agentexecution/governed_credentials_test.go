@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -29,7 +31,7 @@ type fakeGovernedBindings struct {
 	calls  int
 }
 
-func (f *fakeGovernedBindings) UsableBindingForVersion(_ context.Context, tenant, version int64) (string, [32]byte, bool, error) {
+func (f *fakeGovernedBindings) UsableBindingForVersion(_ context.Context, tenant objectids.ProjectID, version objectids.ApplicationVersionID) (string, [32]byte, bool, error) {
 	f.calls++
 	if tenant != 7 || version != 4 {
 		return "", [32]byte{}, false, errors.New("unexpected binding lookup")
@@ -51,7 +53,7 @@ type fakeGovernedDefinitions struct {
 	mismatches []string
 }
 
-func (f *fakeGovernedDefinitions) DefinitionDigest(_ context.Context, tenant, application, version int64) ([32]byte, bool, error) {
+func (f *fakeGovernedDefinitions) DefinitionDigest(_ context.Context, tenant objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) ([32]byte, bool, error) {
 	f.calls++
 	if tenant != 7 || application != 3 || version != 4 {
 		return [32]byte{}, false, errors.New("unexpected definition lookup")
@@ -62,7 +64,7 @@ func (f *fakeGovernedDefinitions) DefinitionDigest(_ context.Context, tenant, ap
 	return f.digest, !f.missing, nil
 }
 
-func (f *fakeGovernedDefinitions) RecordDefinitionMismatch(_ context.Context, tenant int64, binding string, application, version int64) error {
+func (f *fakeGovernedDefinitions) RecordDefinitionMismatch(_ context.Context, tenant objectids.ProjectID, binding string, application objectids.ApplicationID, version objectids.ApplicationVersionID) error {
 	if tenant != 7 || application != 3 || version != 4 {
 		return errors.New("unexpected mismatch record")
 	}
@@ -72,11 +74,11 @@ func (f *fakeGovernedDefinitions) RecordDefinitionMismatch(_ context.Context, te
 
 type fakeGovernedToolkits map[int64]map[string]any
 
-func (f fakeGovernedToolkits) StoredToolkit(_ context.Context, project, id int64) (string, map[string]any, bool, error) {
+func (f fakeGovernedToolkits) StoredToolkit(_ context.Context, project objectids.ProjectID, id objectids.ToolkitID) (string, map[string]any, bool, error) {
 	if project != 7 {
 		return "", nil, false, errors.New("unexpected project")
 	}
-	settings, ok := f[id]
+	settings, ok := f[id.Int64()]
 	return "jira", settings, ok, nil
 }
 
@@ -94,17 +96,16 @@ func (f *fakeGovernedResolver) digest(id int64) [32]byte {
 	return digest
 }
 
-func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ int64, binding string, toolkit int64, digest [32]byte,
-	ref configurationapp.ToolkitCredentialRef) (configurationapp.GovernedResolution, error) {
+func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ objectids.ProjectID, binding string, toolkit objectids.ToolkitID, digest [32]byte, ref configurationapp.ToolkitCredentialRef) (configurationapp.GovernedResolution, error) {
 	f.governed = append(f.governed, configurationapp.IsGovernedRun(ctx))
 	switch {
 	case ref.Private:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrPrivateCredentialNotGoverned
 	case ref.CredentialReferenceID == "":
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedReferenceRequired
-	case !f.bound[toolkit]:
+	case !f.bound[toolkit.Int64()]:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedToolkitNotBound
-	case digest != f.digest(toolkit):
+	case digest != f.digest(toolkit.Int64()):
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedToolkitDigestMismatch
 	case binding != frozenBinding || f.revoked:
 		return configurationapp.GovernedResolution{}, configurationapp.ErrGovernedGrantMissing
@@ -113,11 +114,11 @@ func (f *fakeGovernedResolver) Resolve(ctx context.Context, _ int64, binding str
 		TargetBindingID: frozenTarget, Generation: 2}, nil
 }
 
-func (f *fakeGovernedResolver) BindToolkit(_ context.Context, _ int64, _ string, toolkit int64, digest [32]byte) (bool, error) {
-	if !f.bound[toolkit] {
+func (f *fakeGovernedResolver) BindToolkit(_ context.Context, _ objectids.ProjectID, _ string, toolkit objectids.ToolkitID, digest [32]byte) (bool, error) {
+	if !f.bound[toolkit.Int64()] {
 		return false, nil
 	}
-	if digest != f.digest(toolkit) {
+	if digest != f.digest(toolkit.Int64()) {
 		return false, configurationapp.ErrGovernedToolkitDigestMismatch
 	}
 	return true, nil

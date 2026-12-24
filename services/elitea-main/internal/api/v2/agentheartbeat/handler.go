@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -71,13 +72,13 @@ const (
 
 // Store is *repos.AgentHeartbeats.
 type Store interface {
-	GetHeartbeatSettings(ctx context.Context, projectID, applicationID int64) (repos.HeartbeatSettings, error)
-	SaveHeartbeatSettings(ctx context.Context, projectID, applicationID int64, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
-	ListHeartbeats(ctx context.Context, projectID, applicationID int64, limit, offset int) ([]repos.HeartbeatEntry, int, error)
-	HeartbeatGovernanceOf(ctx context.Context, projectID, applicationID, userID int64) (repos.HeartbeatGovernance, error)
+	GetHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.HeartbeatSettings, error)
+	SaveHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
+	ListHeartbeats(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit, offset int) ([]repos.HeartbeatEntry, int, error)
+	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (repos.HeartbeatGovernance, error)
 	CurrentRelease(ctx context.Context, agent heartbeat.Agent) (heartbeat.Release, bool, error)
-	ProjectEnabled(ctx context.Context, projectID int64) (bool, error)
-	SetProjectEnabled(ctx context.Context, projectID, actorID int64, enabled bool) error
+	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) error
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 }
 
@@ -134,17 +135,19 @@ type Governance struct {
 
 // ReleaseView is the published release's block, as the heartbeat reads it.
 type ReleaseView struct {
-	ReleaseID  int64  `json:"release_id"`
-	VersionID  int64  `json:"version_id"`
-	Mode       string `json:"mode"`
-	Interval   string `json:"interval"`
-	QuietHours string `json:"quiet_hours,omitempty"`
-	ActTarget  string `json:"act_target"`
-	GoalCount  int    `json:"goal_count"`
+	ReleaseID  int64                          `json:"release_id"`
+	VersionID  objectids.ApplicationVersionID `json:"version_id"`
+	Mode       string                         `json:"mode"`
+	Interval   string                         `json:"interval"`
+	QuietHours string                         `json:"quiet_hours,omitempty"`
+	ActTarget  string                         `json:"act_target"`
+	GoalCount  int                            `json:"goal_count"`
 }
 
 type request struct {
-	projectID, applicationID, userID int64
+	projectID     objectids.ProjectID
+	applicationID objectids.ApplicationID
+	userID        int64
 }
 
 func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplication bool) (request, bool) {
@@ -153,14 +156,17 @@ func (h *Handler) request(w http.ResponseWriter, r *http.Request, withApplicatio
 		return request{}, false
 	}
 	var req request
-	var ok bool
-	if req.projectID, ok = pathID(w, r, "projectID"); !ok {
+	projectID, ok := pathID(w, r, "projectID")
+	if !ok {
 		return request{}, false
 	}
+	req.projectID = objectids.ProjectIDFromInt64(projectID)
 	if withApplication {
-		if req.applicationID, ok = pathID(w, r, "applicationID"); !ok {
+		applicationID, ok := pathID(w, r, "applicationID")
+		if !ok {
 			return request{}, false
 		}
+		req.applicationID = objectids.ApplicationIDFromInt64(applicationID)
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	if req.userID, ok = principal.OwningUserID(); !ok || req.userID <= 0 {
@@ -334,7 +340,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		}
 		target := runmandate.Target{
 			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID,
-			ResourceID: strconv.FormatInt(req.applicationID, 10),
+			ResourceID: strconv.FormatInt(req.applicationID.Int64(), 10),
 		}
 		if !found {
 			// The mandate binds the released version: with no release

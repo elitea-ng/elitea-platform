@@ -44,12 +44,15 @@ pub(crate) use code_intent_content::actual_original_code_visit_fixture;
 mod fanout_interrupts_content;
 #[path = "node_recovery_content.rs"]
 mod node_recovery_content;
+#[path = "sandbox_dependency_cache.rs"]
+mod sandbox_dependency_cache;
 #[path = "toolkit_discovery_artifact.rs"]
 mod toolkit_discovery_artifact;
 pub(crate) use fanout_interrupts_content::{FanoutAckRequest, FanoutDecisionAuthority};
 pub(crate) use node_recovery_content::{
     NodeRecoveryAckReply, receipt_sha256 as node_recovery_receipt_sha256,
 };
+pub(crate) use sandbox_dependency_cache::{DEP_CACHE_RPC_TIMEOUT, SandboxDepCacheError};
 
 #[cfg(test)]
 #[path = "content_fake.rs"]

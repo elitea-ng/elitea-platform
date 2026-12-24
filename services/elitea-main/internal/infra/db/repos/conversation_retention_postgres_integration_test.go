@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	retentionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -103,7 +104,7 @@ func TestExpiredConversationIsDeletedAndItsAttachmentsJournalled(t *testing.T) {
 		t.Fatalf("candidates = %+v held %d, want only %s", candidates, held, oldID)
 	}
 
-	outcome, journalled, err := repo.DeleteExpiredConversation(ctx, 1, mustID(t, oldID), cutoff)
+	outcome, journalled, err := repo.DeleteExpiredConversation(ctx, 1, objectids.ConversationID(mustID(t, oldID)), cutoff)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,7 @@ func TestExpiredConversationIsDeletedAndItsAttachmentsJournalled(t *testing.T) {
 	}
 
 	// A conversation that became active again is refused under the lock.
-	outcome, _, err = repo.DeleteExpiredConversation(ctx, 1, mustID(t, recentID), cutoff)
+	outcome, _, err = repo.DeleteExpiredConversation(ctx, 1, objectids.ConversationID(mustID(t, recentID)), cutoff)
 	if err != nil || outcome != retentionapp.Active {
 		t.Fatalf("recent conversation: %s, %v", outcome, err)
 	}
@@ -159,9 +160,9 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	ageConversation(t, repo, agentConversation, 400)
 
 	cases := []retention.Hold{
-		{Scope: retention.HoldProject, ProjectID: ptrInt64(1), Reason: "matter 1", CreatedBy: 1},
+		{Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectID(1)), Reason: "matter 1", CreatedBy: 1},
 		{Scope: retention.HoldUser, UserID: ptrInt64(7), Reason: "matter 2", CreatedBy: 1},
-		{Scope: retention.HoldAgent, ProjectID: ptrInt64(1), AgentID: ptrInt64(42), Reason: "matter 3", CreatedBy: 1},
+		{Scope: retention.HoldAgent, ProjectID: ptrID(objectids.ProjectID(1)), AgentID: ptrID(objectids.ApplicationID(42)), Reason: "matter 3", CreatedBy: 1},
 	}
 	for _, hold := range cases {
 		stored, err := holds.CreateHold(ctx, hold)
@@ -179,7 +180,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 		if len(candidates) != 0 || heldCount != 1 {
 			t.Fatalf("%s hold: candidates %+v held %d", hold.Scope, candidates, heldCount)
 		}
-		outcome, _, err := repo.DeleteExpiredConversation(ctx, 1, mustID(t, agentConversation), cutoff)
+		outcome, _, err := repo.DeleteExpiredConversation(ctx, 1, objectids.ConversationID(mustID(t, agentConversation)), cutoff)
 		if err != nil || outcome != retentionapp.Held {
 			t.Fatalf("%s hold: sweep outcome %s, %v", hold.Scope, outcome, err)
 		}
@@ -198,13 +199,15 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 	if !retainedConversationExists(t, repo, agentConversation) {
 		t.Fatal("the held conversation was deleted")
 	}
-	outcome, _, err := repo.DeleteExpiredConversation(ctx, 1, mustID(t, agentConversation), cutoff)
+	outcome, _, err := repo.DeleteExpiredConversation(ctx, 1, objectids.ConversationID(mustID(t, agentConversation)), cutoff)
 	if err != nil || outcome != retentionapp.Deleted {
 		t.Fatalf("after release: %s, %v", outcome, err)
 	}
 }
 
 func ptrInt64(n int64) *int64 { return &n }
+
+func ptrID[T any](n T) *T { return &n }
 
 // A project override outside the platform bounds is refused and not stored.
 func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
@@ -221,7 +224,7 @@ func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
 	}
 	for _, days := range []int{10, 400} {
 		_, err := store.SetProjectOverride(ctx, retention.Policy{
-			Class: retention.ClassConversation, ProjectID: ptrInt64(1), MaxAgeDays: ptrInt(days),
+			Class: retention.ClassConversation, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(days),
 		}, 1, nil)
 		var apiErr *apierr.APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != 400 {
@@ -233,7 +236,7 @@ func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
 		t.Fatalf("overrides = %+v, %v", overrides, err)
 	}
 	if _, err := store.SetProjectOverride(ctx, retention.Policy{
-		Class: retention.ClassConversation, ProjectID: ptrInt64(1), MaxAgeDays: ptrInt(90),
+		Class: retention.ClassConversation, ProjectID: ptrID(objectids.ProjectID(1)), MaxAgeDays: ptrInt(90),
 	}, 1, nil); err != nil {
 		t.Fatalf("in-bounds override: %v", err)
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ErrChildAgentNotInAgent: the named agent version is not one of the turn's
@@ -19,14 +21,14 @@ var ErrChildAgentPipeline = errors.New("a pipeline does not run as the child of 
 // ChildAgentAuthorization is one cloud child turn of a local turn to
 // authorize (issue 1239).
 type ChildAgentAuthorization struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	// TurnApplicationID and TurnVersionID are the live local turn's agent.
-	TurnApplicationID int64
-	TurnVersionID     int64
+	TurnApplicationID objectids.ApplicationID
+	TurnVersionID     objectids.ApplicationVersionID
 	// ApplicationID and VersionID are the nested agent to run in the cloud.
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// TurnIsCloudAgent: the live turn answers for a cloud agent of a
 	// desktop thread (ADR-0050 decision 7f, issue 1806). The desktop does
 	// not run that agent; it relays the turn to the cloud, so the child is
@@ -88,7 +90,7 @@ func (service *ClientApplicationVersionService) AuthorizeChildAgent(
 	}
 	nested := false
 	for _, candidate := range children {
-		if candidate[0] == request.ApplicationID && candidate[1] == request.VersionID {
+		if objectids.ApplicationIDFromInt64(candidate[0]) == request.ApplicationID && objectids.ApplicationVersionIDFromInt64(candidate[1]) == request.VersionID {
 			nested = true
 			break
 		}

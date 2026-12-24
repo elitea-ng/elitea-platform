@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -158,12 +159,12 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err != nil {
 		return nil, err
 	}
-	project, actor := int32(visit.ResourceProjectID), int32(visit.ActorID)
+	project, actor := objectids.ProjectIDFromInt64(int64(visit.ResourceProjectID)), int32(visit.ActorID)
 	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, project, actor, selection.ToolkitID)
 	if err != nil {
 		return nil, ErrCodeWorkspaceUnavailable
 	}
-	if !found || toolkit.ID != selection.ToolkitID {
+	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != selection.ToolkitID {
 		return nil, ErrContentUnauthorized
 	}
 	references, err := s.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type, Settings: toolkit.Settings, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
@@ -181,7 +182,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err := capability.Preflight(ctx, references); err != nil {
 		return nil, err
 	}
-	scope, err := NewSandboxBundleScope(visit.TenantID, project)
+	scope, err := NewSandboxBundleScope(visit.TenantID, int32(project.Int64()))
 	if err != nil {
 		return nil, err
 	}

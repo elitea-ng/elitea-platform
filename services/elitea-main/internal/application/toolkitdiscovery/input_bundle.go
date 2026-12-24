@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	call "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -28,7 +29,7 @@ var ErrInvalidAuthoritativeDiscoveryInput = errors.New("invalid authoritative to
 
 type AuthoritativeInputs struct {
 	ToolkitType    string
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 	ToolkitVersion string
 	Settings       json.RawMessage
 	RuntimeContext json.RawMessage

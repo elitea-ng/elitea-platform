@@ -3,6 +3,8 @@ package runtimecomposition
 import (
 	"context"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -11,8 +13,8 @@ import (
 // a project's system identity, and checks that identity for the schedule
 // preflight (authsvc.PurposeTokenMinter).
 type ProjectSystemTokenSource interface {
-	MintProjectSystemToken(context.Context, int64) (authsvc.ProjectSystemToken, error)
-	CheckProjectSystemIdentity(context.Context, int64) (int64, error)
+	MintProjectSystemToken(context.Context, objectids.ProjectID) (authsvc.ProjectSystemToken, error)
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (int64, error)
 }
 
 type currentProjectSystemTokenAdapter struct {
@@ -21,7 +23,7 @@ type currentProjectSystemTokenAdapter struct {
 
 func (adapter currentProjectSystemTokenAdapter) MintProjectSystemToken(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (storage.ProjectSystemToken, error) {
 	token, err := adapter.source.MintProjectSystemToken(ctx, projectID)
 	if err != nil {
@@ -35,3 +37,18 @@ func (adapter currentProjectSystemTokenAdapter) MintProjectSystemToken(
 }
 
 var _ storage.ProjectSystemTokenIssuer = currentProjectSystemTokenAdapter{}
+
+// currentProjectSystemIdentityAdapter gives the schedule preflight the
+// project-system identity check in the form storage asks for it.
+type currentProjectSystemIdentityAdapter struct {
+	source ProjectSystemTokenSource
+}
+
+func (adapter currentProjectSystemIdentityAdapter) CheckProjectSystemIdentity(
+	ctx context.Context,
+	projectID objectids.ProjectID,
+) (int64, error) {
+	return adapter.source.CheckProjectSystemIdentity(ctx, projectID)
+}
+
+var _ storage.ProjectSystemIdentityChecker = currentProjectSystemIdentityAdapter{}

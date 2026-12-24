@@ -3,6 +3,7 @@ package connectorapproval
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -28,7 +29,7 @@ func TestNormalizeDraftTargets(t *testing.T) {
 		{name: "custom over http", kind: TargetCustomMCP, target: "http://mcp.example.com/mcp", wantRefused: true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			draft := Draft{TargetKind: testCase.kind, Target: testCase.target, ProjectIDs: []int64{1}, Justification: "why"}
+			draft := Draft{TargetKind: testCase.kind, Target: testCase.target, ProjectIDs: []objectids.ProjectID{1}, Justification: "why"}
 			if testCase.kind == TargetCustomMCP {
 				draft.Tools = []DeclaredTool{{Name: "search", InputSchema: map[string]any{"type": "object"}}}
 			}
@@ -52,7 +53,7 @@ func TestNormalizeDraftTargets(t *testing.T) {
 
 func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 	got, _, err := NormalizeDraft(Draft{
-		TargetKind: TargetCustomMCP, Target: "https://mcp.example.com/mcp", ProjectIDs: []int64{3, 1, 3},
+		TargetKind: TargetCustomMCP, Target: "https://mcp.example.com/mcp", ProjectIDs: []objectids.ProjectID{3, 1, 3},
 		Tools: []DeclaredTool{
 			{Name: "search", Description: "Search.", InputSchema: map[string]any{"type": "object"}, Digest: "forged"},
 			{Name: "send", Category: CategoryExternalSend, InputSchema: map[string]any{}},
@@ -63,7 +64,7 @@ func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got.ProjectIDs, []int64{1, 3}) {
+	if !slices.Equal(got.ProjectIDs, []objectids.ProjectID{1, 3}) {
 		t.Fatalf("projects %v", got.ProjectIDs)
 	}
 	if got.Tools[0].Category != CategoryWrite {
@@ -79,14 +80,14 @@ func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 
 	for name, draft := range map[string]Draft{
 		"no scope":            {TargetKind: TargetToolkitType, Target: "jira", Justification: "x"},
-		"both scopes":         {TargetKind: TargetToolkitType, Target: "jira", PlatformWide: true, ProjectIDs: []int64{1}, Justification: "x"},
-		"no justification":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []int64{1}},
-		"unknown category":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []int64{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a", Category: "admin"}}},
-		"custom, no schema":   {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []int64{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}}},
-		"custom, no tools":    {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []int64{1}, Justification: "x"},
-		"bad egress host":     {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []int64{1}, Justification: "x", EgressHosts: []string{"https://a b"}},
-		"duplicate tool":      {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []int64{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}, {Name: "A"}}},
-		"unknown target kind": {TargetKind: "server", Target: "jira", ProjectIDs: []int64{1}, Justification: "x"},
+		"both scopes":         {TargetKind: TargetToolkitType, Target: "jira", PlatformWide: true, ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
+		"no justification":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}},
+		"unknown category":    {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a", Category: "admin"}}},
+		"custom, no schema":   {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}}},
+		"custom, no tools":    {TargetKind: TargetCustomMCP, Target: "https://m.example.com", ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
+		"bad egress host":     {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", EgressHosts: []string{"https://a b"}},
+		"duplicate tool":      {TargetKind: TargetToolkitType, Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x", Tools: []DeclaredTool{{Name: "a"}, {Name: "A"}}},
+		"unknown target kind": {TargetKind: "server", Target: "jira", ProjectIDs: []objectids.ProjectID{1}, Justification: "x"},
 	} {
 		if _, _, err := NormalizeDraft(draft); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -96,7 +97,7 @@ func TestNormalizeDraftToolsHostsAndScope(t *testing.T) {
 
 type staticGrants []ApprovedConnector
 
-func (g staticGrants) ApprovedConnectors(context.Context, int64) ([]ApprovedConnector, error) {
+func (g staticGrants) ApprovedConnectors(context.Context, objectids.ProjectID) ([]ApprovedConnector, error) {
 	return g, nil
 }
 

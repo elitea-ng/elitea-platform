@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 // memberRow is one member of a group as upsertCounterSQL records it.
 type memberRow struct {
 	ruleID, group, member string
-	projectID             int64
+	projectID             objectids.ProjectID
 	at                    time.Time
 	eventID               string
 	window                time.Duration
@@ -120,7 +121,7 @@ func (p pgCounters) countHistory(ctx context.Context, ruleID, group string, from
 
 // memCounter is one row of elitea_runtime.security_signal_counters.
 type memCounter struct {
-	projectID           int64
+	projectID           objectids.ProjectID
 	firstSeen, lastSeen time.Time
 	eventID             string
 	server              bool
@@ -216,7 +217,7 @@ func (m *memCounters) countGroup(_ context.Context, q groupQuery) (bool, groupCo
 	c.projectID = members[0].row.projectID
 	c.firstSeen, c.lastSeen = members[0].row.firstSeen, members[0].row.lastSeen
 	for _, mm := range members {
-		projects[mm.row.projectID] = true
+		projects[mm.row.projectID.Int64()] = true
 		c.projectID = min(c.projectID, mm.row.projectID)
 		if mm.row.firstSeen.Before(c.firstSeen) {
 			c.firstSeen = mm.row.firstSeen

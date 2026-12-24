@@ -1305,7 +1305,7 @@ func (p supportProjectProvisioner) Provision(
 	if err != nil {
 		return 0, err
 	}
-	return result.ProjectID, nil
+	return result.ProjectID.Int64(), nil
 }
 
 // PlatformModelDefaults is what the router needs from the platform default
@@ -1880,7 +1880,7 @@ func (a platformToolAdapter) CallPlatformTool(r *http.Request, call desktopopsap
 // PlatformTools serves desktopops.PlatformToolLister: the resolved
 // definition names a platform MCP server's tools from the same listing the
 // endpoint serves.
-func (a platformToolAdapter) PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]storage.ClientPlatformTool, error) {
+func (a platformToolAdapter) PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]storage.ClientPlatformTool, error) {
 	listed, err := a.handler.PlatformTools(ctx, projectID, toolkitType)
 	if err != nil {
 		return nil, err
@@ -2424,6 +2424,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// the suffixes this service hands out resolve here; see
 		// InboundProviderPath for why the segment decides nothing.
 		r.Post(v2pipelinetriggers.InboundProviderPath, cfg.PipelineTriggers.Trigger)
+		// The inbound WEBHOOK (ADR-0069): the same mount and the same rule,
+		// but the address is the id of the webhook alone. It names no project;
+		// the directory says which one (webhook_inbound.go). The provider
+		// suffix is a second registration here too, for the reason above.
+		r.Post(v2pipelinetriggers.WebhookPath, cfg.PipelineTriggers.Webhook)
+		r.Post(v2pipelinetriggers.WebhookProviderPath, cfg.PipelineTriggers.Webhook)
 	}
 
 	// Served API docs (S251): the legacy shared plugin's openapi/swagger-ui
@@ -2552,7 +2558,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			v2configs.WithProviderAdmission(cfg.ConfigProviderAdmission),
 			v2configs.WithStoredConfigurationResolver(cfg.ConfigStoredResolver),
 			v2configs.WithSecretSealer(configurationSecretSealer(cfg.Pool)),
-			v2configs.WithPublicProjectID(apimw.PublicProjectID()),
+			v2configs.WithPublicProjectID(objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))),
 			v2configs.WithOAuthDiscoveryGuard(mcpAuthorizationEgressGuard(cfg)),
 			v2configs.WithModelDefaults(cfg.PlatformModelDefaults),
 			v2configs.WithCredentialChanges(cfg.CredentialChanges),
@@ -2748,12 +2754,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var delegationHook v2core.DelegationGrantHook
 	// driftTrigger asks for a drift check of a project after a write that can
 	// change a callee agent (story S4); nil without the grant store.
-	var driftTrigger func(projectID, actorID int64)
+	var driftTrigger func(projectID objectids.ProjectID, actorID int64)
 	var delegationReview admin.DelegationReviewSource
 	if delegation := composeDelegationGrants(cfg, agentLifecycle, permissionResolver); delegation != nil {
 		delegationHook = delegation.store
 		delegationReview = adminDelegationReview{queue: delegation.store, scan: delegation.edges}
-		driftTrigger = delegation.trigger.ProjectChangedBy
+		driftTrigger = func(projectID objectids.ProjectID, actorID int64) {
+			delegation.trigger.ProjectChangedBy(projectID, actorID)
+		}
 		if cfg.DelegationMigrationEnabled {
 			delegation.startMigration()
 		}
@@ -2837,7 +2845,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if !coreHandler.ToolkitTypeCheckerWired() {
 		panic("api: the import toolkit type checker is not wired")
 	}
-	agentLifecycle.ComposePublisher(coreHandler)
+	agentLifecycle.ComposePublisher(candidatePublisher{Handler: coreHandler})
 	// An approved upgrade or upstream merge is applied by the handler that owns
 	// the tenant schema (ADR-0051 decision 4).
 	agentLifecycle.ComposeMarketplaceApplier(coreHandler)
@@ -4687,7 +4695,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// every committed write is announced to the gateway's
 				// credential cache (issue #3501).
 				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()),
-					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, int64(apimw.PublicProjectID())))
+					gateway.WithGovernanceCredentialChanges(cfg.CredentialChanges, objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID()))))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -6084,8 +6092,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					inProject := apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, connectorapproval.RequestPermission)
 					approver := apimw.HoldsPermissionIn(permissionResolver, platformauth.PermissionModeAdministration, connectorapproval.ApprovePermission)
 					connectors := v2connectorrequests.NewHandler(connectorRequests, connectorGate).WithRequestScope(v2connectorrequests.RequestScope{
-						InProject: func(r *http.Request, projectID int64) (bool, error) {
-							return inProject(r, strconv.FormatInt(projectID, 10))
+						InProject: func(r *http.Request, projectID objectids.ProjectID) (bool, error) {
+							return inProject(r, strconv.FormatInt(projectID.Int64(), 10))
 						},
 						// Central modes ignore the project id.
 						PlatformWide: func(r *http.Request) (bool, error) { return approver(r, "") },
@@ -7171,6 +7179,42 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(requirePipelineWrite).
 						Delete("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevokeTrigger)
 				})
+				// === Inbound webhooks (ADR-0069, issues 4552 and 4556) ===
+				//
+				// The routes of the webhook as a resource: create, list, read,
+				// change, pause, resume, revoke, move to a version, rotate and
+				// regenerate. Session-authenticated and project-gated, with the
+				// same two permissions as the legacy trigger above (the read of
+				// the pipeline version for a read, its update for a write); a
+				// write also needs the right to run the agent, and the owner is
+				// the one who writes (the handler checks both). The sender's own
+				// route, POST /hooks/{webhookID}, is mounted above the Auth group.
+				//
+				// The connection check of a create and a move is the version
+				// validator's, composed here (webhook_connections.go).
+				pipelineTriggers.UseConnectionChecker(webhookConnections{core: coreHandler})
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks", pipelineTriggers.ListProjectWebhooks)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/application_versions/{versionID}/inbound_webhooks", pipelineTriggers.ListVersionWebhooks)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/application_versions/{versionID}/inbound_webhooks", pipelineTriggers.CreateWebhook)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.GetWebhook)
+				r.With(requirePipelineWrite).
+					Patch("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.PatchWebhook)
+				r.With(requirePipelineWrite).
+					Delete("/projects/{projectID}/inbound_webhooks/{webhookID}", pipelineTriggers.RevokeWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:pause", pipelineTriggers.PauseWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:resume", pipelineTriggers.ResumeWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:move_to_version", pipelineTriggers.MoveWebhookToVersion)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:rotate", pipelineTriggers.RotateWebhook)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:regenerate", pipelineTriggers.RegenerateWebhook)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)
@@ -7847,4 +7891,12 @@ func reasonCallerCheck(resolver RouterPermissionResolver) func(*http.Request, []
 		}
 		return adminaccess.HoldsEntryPermission(resolution.Permissions, entries)
 	}
+}
+
+// candidatePublisher hands a published candidate to the handler that owns the
+// tenant schema. The lifecycle store names the project by its number.
+type candidatePublisher struct{ *v2core.Handler }
+
+func (c candidatePublisher) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	c.Handler.AnnouncePublished(ctx, projectID, published)
 }

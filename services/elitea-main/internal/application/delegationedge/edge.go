@@ -37,6 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 
@@ -54,19 +55,21 @@ type SettingsReader interface {
 
 // Callees reads what a version holds now.
 type Callees interface {
-	Snapshot(ctx context.Context, projectID, applicationID, versionID int64) (dg.Callee, error)
+	Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error)
 }
 
 // Grants reads the approved and stale grants whose caller is one of callerIDs.
 type Grants interface {
-	ConsumableFromCallers(ctx context.Context, projectID int64, callerIDs []int64) ([]dg.Grant, error)
+	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error)
 }
 
 // Edge is the desktop agent Y and the nested agent X it starts as a child.
 type Edge struct {
-	ProjectID                            int64
-	CallerApplicationID, CallerVersionID int64
-	CalleeApplicationID, CalleeVersionID int64
+	ProjectID           objectids.ProjectID
+	CallerApplicationID objectids.ApplicationID
+	CallerVersionID     objectids.ApplicationVersionID
+	CalleeApplicationID objectids.ApplicationID
+	CalleeVersionID     objectids.ApplicationVersionID
 	// NoticeID is the id the notice carries (the start's idempotency key); the
 	// desktop replaces it with the call it answers.
 	NoticeID string
@@ -144,8 +147,8 @@ func (e *Evaluator) apply(ctx context.Context, edge Edge, out *Outcome, versionD
 	notice := delegationnotice.Notice{
 		ID: edge.NoticeID,
 		Edge: delegationnotice.Edge{
-			CallerID: edge.CallerApplicationID, CallerName: caller.Name,
-			CalleeID: edge.CalleeApplicationID, CalleeName: callee.Name,
+			CallerID: edge.CallerApplicationID.Int64(), CallerName: caller.Name,
+			CalleeID: edge.CalleeApplicationID.Int64(), CalleeName: callee.Name,
 			Kind: string(dg.EdgeAgentTool),
 		},
 		Missing: []delegationnotice.Item{},
@@ -200,13 +203,13 @@ func snapshotError(which string, err error) error {
 // edgeGrant is the approved or stale grant of the edge, whatever its kind, read
 // in the order the worker reads them: an agent attached as a tool first.
 func (e *Evaluator) edgeGrant(ctx context.Context, edge Edge) (*dg.Grant, error) {
-	grants, err := e.grants.ConsumableFromCallers(ctx, edge.ProjectID, []int64{edge.CallerApplicationID})
+	grants, err := e.grants.ConsumableFromCallers(ctx, edge.ProjectID, []int64{edge.CallerApplicationID.Int64()})
 	if err != nil {
 		return nil, fmt.Errorf("delegation edge: read the edge's grant: %w", err)
 	}
 	for _, kind := range []dg.EdgeKind{dg.EdgeAgentTool, dg.EdgePipelineChild, dg.EdgeSubAgent, dg.EdgePipelineNode} {
 		for i := range grants {
-			if grants[i].Edge.CalleeEntityID == edge.CalleeApplicationID && grants[i].Edge.Kind == kind {
+			if objectids.ApplicationIDFromInt64(grants[i].Edge.CalleeEntityID) == edge.CalleeApplicationID && grants[i].Edge.Kind == kind {
 				return &grants[i], nil
 			}
 		}

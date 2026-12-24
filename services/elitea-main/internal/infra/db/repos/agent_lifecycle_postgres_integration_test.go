@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -496,7 +497,7 @@ FROM p_1.application_versions WHERE id = $1`, candidate.VersionID, candidate.Ver
 		SourceVersionID: candidate.VersionID, ReleaseID: releaseID, VersionName: candidate.VersionName}, nil
 }
 
-func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, int64, agentlifecycle.PublishedCandidate) {
+func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, objectids.ProjectID, agentlifecycle.PublishedCandidate) {
 }
 
 func raiseToMedium(t *testing.T, store *AgentLifecycle) {

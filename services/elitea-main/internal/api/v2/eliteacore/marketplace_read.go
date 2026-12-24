@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
@@ -80,7 +81,7 @@ func (h *Handler) holdsModerationPermission(ctx context.Context) bool {
 func (h *Handler) ensureListings(ctx context.Context) {
 	h.listingsOnce.Do(func() {
 		publicID, _ := strconv.ParseInt(publicProjectIDOrDefault(), 10, 64)
-		h.listingsBackfill = marketplace.NewBackfill(h.pool, publicTenantSchema(), publicID)
+		h.listingsBackfill = marketplace.NewBackfill(h.pool, publicTenantSchema(), objectids.ProjectIDFromInt64(publicID))
 	})
 	if err := h.listingsBackfill.Ensure(ctx); err != nil {
 		slog.WarnContext(ctx, "marketplace: backfill of the listings failed; reads go on with what exists", "error", err)
@@ -101,7 +102,7 @@ func (h *Handler) MarketplaceSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	values := r.URL.Query()
 	params := marketplace.SearchParams{
-		ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ProjectID: objectids.ProjectIDFromInt64(projectID), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Kind: values.Get("kind"), Query: strings.TrimSpace(values.Get("query")),
 		Categories: csvParam(values, "category"), Tags: csvParam(values, "tag"), Requires: csvParam(values, "requires"),
 		MaxTier: values.Get("max_tier"), Sort: values.Get("sort"),
@@ -175,7 +176,7 @@ func (h *Handler) MarketplaceListing(w http.ResponseWriter, r *http.Request) {
 	}
 	h.ensureListings(ctx)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
-		ListingID: listingID, ProjectID: projectID, UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
+		ListingID: listingID, ProjectID: objectids.ProjectIDFromInt64(projectID), UserID: callerUserID(ctx), PublicSchema: publicTenantSchema(),
 		Moderator: h.holdsModerationPermission(ctx),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
@@ -206,8 +207,8 @@ func (h *Handler) MarketplaceOrigin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid application id"})
 		return
 	}
-	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, applicationID, marketplace.OriginLookup{
-		ProjectID: parseProjectID(chi.URLParam(r, "projectID")), PublicProjectID: publicProjectIDOrDefault(),
+	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(applicationID), marketplace.OriginLookup{
+		ProjectID: objectids.ProjectIDFromInt64(parseProjectID(chi.URLParam(r, "projectID"))), PublicProjectID: publicProjectIDOrDefault(),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "the agent was not hired from the marketplace"})

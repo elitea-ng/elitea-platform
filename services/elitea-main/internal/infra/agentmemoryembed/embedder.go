@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentmemoryvector"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
@@ -45,7 +46,7 @@ type Catalog interface {
 type Embedder struct {
 	gateway         llmproxy.Gateway
 	catalog         Catalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 
 	mutex  sync.Mutex
 	models map[int64]cachedModel
@@ -60,7 +61,7 @@ type cachedModel struct {
 var _ agentmemoryvector.Embedder = (*Embedder)(nil)
 
 // New builds the embedder.
-func New(gateway llmproxy.Gateway, catalog Catalog, publicProjectID int32) (*Embedder, error) {
+func New(gateway llmproxy.Gateway, catalog Catalog, publicProjectID objectids.ProjectID) (*Embedder, error) {
 	if gateway == nil || catalog == nil || publicProjectID <= 0 {
 		return nil, errors.New("agent memory embedder needs the gateway, the model catalogue and the public project")
 	}
@@ -70,9 +71,9 @@ func New(gateway llmproxy.Gateway, catalog Catalog, publicProjectID int32) (*Emb
 	}, nil
 }
 
-func (e *Embedder) model(ctx context.Context, projectID int64) (string, error) {
+func (e *Embedder) model(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	e.mutex.Lock()
-	cached, ok := e.models[projectID]
+	cached, ok := e.models[projectID.Int64()]
 	e.mutex.Unlock()
 	if ok && e.now().Before(cached.expires) {
 		return cached.name, nil
@@ -82,7 +83,7 @@ func (e *Embedder) model(ctx context.Context, projectID int64) (string, error) {
 	}
 	catalog, err := e.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
 		Section:         configurationapp.CurrentModelSectionEmbedding,
-		ProjectID:       int32(projectID),
+		ProjectID:       projectID,
 		PublicProjectID: e.publicProjectID,
 		IncludeShared:   true,
 	})
@@ -96,7 +97,7 @@ func (e *Embedder) model(ctx context.Context, projectID int64) (string, error) {
 	if len(e.models) > 4096 {
 		clear(e.models)
 	}
-	e.models[projectID] = cachedModel{name: *catalog.DefaultModelName, expires: e.now().Add(modelCacheTTL)}
+	e.models[projectID.Int64()] = cachedModel{name: *catalog.DefaultModelName, expires: e.now().Add(modelCacheTTL)}
 	e.mutex.Unlock()
 	return *catalog.DefaultModelName, nil
 }
@@ -114,7 +115,7 @@ type embeddingsResponse struct {
 }
 
 // Embed embeds inputs, one vector each, in order.
-func (e *Embedder) Embed(ctx context.Context, projectID int64, inputs []string) (agentmemoryvector.Embedding, error) {
+func (e *Embedder) Embed(ctx context.Context, projectID objectids.ProjectID, inputs []string) (agentmemoryvector.Embedding, error) {
 	if len(inputs) == 0 {
 		return agentmemoryvector.Embedding{}, errors.New("agent memory: nothing to embed")
 	}

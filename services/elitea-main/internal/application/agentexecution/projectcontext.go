@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 )
 
@@ -78,7 +79,7 @@ func (context CurrentProjectContext) InjectableText() string {
 // read route serves (internal/api/v2/promptcontextreads/handler.go), so what a
 // user sees on that screen is what a turn is given — one row, one meaning.
 type CurrentProjectContextTextResolver interface {
-	ResolveCurrentProjectContext(ctx context.Context, projectID int64) (CurrentProjectContext, error)
+	ResolveCurrentProjectContext(ctx context.Context, projectID objectids.ProjectID) (CurrentProjectContext, error)
 }
 
 // WithProjectContext attaches the project-context resolver, in the same
@@ -103,7 +104,7 @@ func (service *CurrentApplicationStartService) WithProjectContext(
 // must cost this one turn its project context, never the turn.
 func (service *CurrentApplicationStartService) resolveCurrentProjectContextText(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) string {
 	if service.projectContext == nil {
 		return ""

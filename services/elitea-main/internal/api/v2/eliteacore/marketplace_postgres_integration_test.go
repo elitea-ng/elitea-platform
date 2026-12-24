@@ -25,6 +25,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -51,7 +52,7 @@ func newMarketplaceHarness(t *testing.T) *marketplaceHarness {
 	}
 	handler := eliteacore.NewHandler(pool, eliteacore.WithPublishGovernor(lifecycle),
 		eliteacore.WithWorkforceManagerCheck(managesAgents))
-	lifecycle.ComposePublisher(handler)
+	lifecycle.ComposePublisher(numberedPublisher{handler})
 	lifecycle.ComposeMarketplaceApplier(handler)
 	h := &marketplaceHarness{t: t, pool: pool, handler: handler, lifecycle: lifecycle}
 	h.router = h.newRouter(marketplacePublisher)
@@ -484,10 +485,10 @@ WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 	}
 
 	// The proposer cannot approve; another person can.
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 11}); err == nil {
 		t.Fatal("the hirer approved their own hire")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err != nil {
 		t.Fatalf("approve the hire: %v", err)
 	}
@@ -918,4 +919,12 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 	if len(all) != 3 || all[0]["name"] != "Loved Skill" {
 		t.Fatalf("sort=likes = %v, want Loved Skill first", all)
 	}
+}
+
+// numberedPublisher gives the lifecycle store the handler's publish event with
+// the project named by its number, as the router does.
+type numberedPublisher struct{ *eliteacore.Handler }
+
+func (p numberedPublisher) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	p.Handler.AnnouncePublished(ctx, projectID, published)
 }

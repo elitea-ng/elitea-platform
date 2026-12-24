@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 )
 
@@ -59,7 +60,7 @@ func TestWarmAttachmentExtractionIsSkippedWithoutASidecarOrPastItsBound(t *testi
 	t.Parallel()
 	key := attachmentTestConversation + "/warm.pdf"
 	var reads atomic.Int32
-	source := attachmentObjectSourceFunc(func(context.Context, int64, string, string, int64) (AttachmentObjectRecord, error) {
+	source := attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 		reads.Add(1)
 		return AttachmentObjectRecord{}, ErrContentNotFound
 	})

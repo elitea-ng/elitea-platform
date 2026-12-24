@@ -38,6 +38,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
@@ -96,7 +97,7 @@ func loadApprovalsSettingsTx(ctx context.Context, tx sqlExecutor) (platformconfi
 // TriggerOrigin is set in both cases (manual when the execution has no job
 // row), so the caller does not read the origin again.
 func resolveUnattendedPolicy(
-	ctx context.Context, tx sqlExecutor, projectID int64, executionID, conversationUUID string,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID, conversationUUID string,
 ) (unattendedPolicy, bool, error) {
 	var origin, actor string
 	err := tx.QueryRow(ctx, `
@@ -170,7 +171,7 @@ func projectRootApprovalPause(
 	if len(order) == 0 {
 		return rootPauseWaits, nil
 	}
-	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, projectID, expected.ExecutionID, expected.ClientStreamID)
+	policy, unattended, err := resolveUnattendedPolicy(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ExecutionID, expected.ClientStreamID)
 	if err != nil {
 		return rootPauseWaits, err
 	}
@@ -178,7 +179,7 @@ func projectRootApprovalPause(
 	entries := make([]approvalEntry, 0, len(order))
 	for _, id := range order {
 		entry := approvalEntry{
-			ProjectID: projectID, ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
+			ProjectID: objectids.ProjectIDFromInt64(projectID), ExecutionID: expected.ExecutionID, ResponseMessageID: expected.ClientMessageID,
 			ConversationUUID: expected.ClientStreamID, InterruptID: id, Path: approvalPathRoot,
 			Phase: approvalPhasePause, Outcome: ApprovalOutcomePaused, TriggerOrigin: origin,
 			Call: approvalCallOf(pauses[id]),
@@ -493,8 +494,8 @@ SELECT decided.revision FROM decided, bumped`,
 	// The frame-accepting transaction has no project search_path, and the
 	// resolved frame reads the conversation's readers from the tenant
 	// tables: the project's path is installed for this one write only.
-	return withProjectSearchPath(ctx, tx, projectID, func() error {
-		_, emitErr := emitInterruptResolved(ctx, tx, projectID, rootResponseID, []domain.Resolved{{
+	return withProjectSearchPath(ctx, tx, objectids.ProjectIDFromInt64(projectID), func() error {
+		_, emitErr := emitInterruptResolved(ctx, tx, objectids.ProjectIDFromInt64(projectID), rootResponseID, []domain.Resolved{{
 			InterruptKey: interruptKey, InterruptID: interruptID, State: domain.StateDecided, Revision: revision,
 			Action: &decided,
 		}})
@@ -504,7 +505,7 @@ SELECT decided.revision FROM decided, bumped`,
 
 // withProjectSearchPath runs fn with the transaction-local search_path of
 // the project (p_<id>), then restores the path the transaction had.
-func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID int64, fn func() error) error {
+func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, fn func() error) error {
 	schema, err := currentProjectSchema(projectID)
 	if err != nil {
 		return err
@@ -529,7 +530,7 @@ func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID int64,
 // card a person decided, in the Decide transaction. A row that already
 // exists is the racing approver that lost: domain.ErrAlreadyResolved.
 func recordInterruptApprovalDecision(
-	ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID, interruptKey, action string, actorUserID int64,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID int64,
 ) error {
 	var executionID, interruptID, origin string
 	var conversationUUID *string
@@ -572,12 +573,12 @@ WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
 }
 
 func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (int64, error) {
-	var projectID int64
+	var projectID objectids.ProjectID
 	if err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses
 WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID); err != nil {
 		return 0, fmt.Errorf("read the card's project: %w", err)
 	}
-	return projectID, nil
+	return projectID.Int64(), nil
 }
 
 // cancelRunForApproval stops a running unattended run with a typed reason

@@ -3,6 +3,7 @@ package agentidentity_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -47,12 +48,12 @@ func newExternalFixture(t *testing.T, revision profile.PolicyRevision, providers
 }
 
 func externalRequest() identity.ExternalIdentityRequest {
-	return identity.ExternalIdentityRequest{TenantProjectID: tenantID, ApplicationID: 11,
+	return identity.ExternalIdentityRequest{TenantProjectID: objectids.ProjectIDFromInt64(tenantID), ApplicationID: 11,
 		Mode: identity.IdentityModeDedicatedAgent, Provider: "fake", ProviderTenant: "t1", ProviderConfigKey: "blueprint-1"}
 }
 
 func (f *externalFixture) bindActive(id string) {
-	f.store.bindings[bindingA] = identity.AgentIdentityBinding{ID: bindingA, TenantProjectID: tenantID,
+	f.store.bindings[bindingA] = identity.AgentIdentityBinding{ID: bindingA, TenantProjectID: objectids.ProjectIDFromInt64(tenantID),
 		ApplicationID: 11, ExternalAgentIdentityID: id, State: identity.BindingActive, RevocationEpoch: 1}
 }
 
@@ -144,7 +145,7 @@ func TestExternalIdentityLifeCycleBumpsTheEpochOnEveryTransition(t *testing.T) {
 // record is still suspended, and the error says the provider was not told.
 func TestSuspendWithoutAProviderStillSuspends(t *testing.T) {
 	f := newExternalFixture(t, allowAllRevision(), []agentidentity.Provider{}...)
-	f.store.identities[externalA] = identity.ExternalAgentIdentity{ID: externalA, TenantProjectID: tenantID,
+	f.store.identities[externalA] = identity.ExternalAgentIdentity{ID: externalA, TenantProjectID: objectids.ProjectIDFromInt64(tenantID),
 		ApplicationID: 11, Mode: identity.IdentityModeDedicatedAgent,
 		Ref:   identity.ExternalRef{Provider: "fake", ProviderTenant: "t1", Kind: "fake.agent", ID: "obj-a"},
 		State: identity.ExternalIdentityActive, RevocationEpoch: 3}

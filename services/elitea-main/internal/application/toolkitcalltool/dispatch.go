@@ -48,7 +48,7 @@ type Dispatch struct {
 	ToolkitVersion        string
 	SettingsEntryID       string
 	ArgumentsEntryID      string
-	// AttributionExecutionID is ToolkitCallToolCommandV1 field 7, or "".
+	// AttributionExecutionID is ToolkitCallToolCommandV1 field 16, or "".
 	AttributionExecutionID string
 
 	// SecurityContext is set for a governed execution only (#1115); zero

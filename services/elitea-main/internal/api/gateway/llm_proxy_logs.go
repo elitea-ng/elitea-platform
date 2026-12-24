@@ -42,6 +42,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // logReadTimeout bounds one page. The statement is index-served and bounded, so
@@ -64,17 +66,17 @@ type RequestLogRow struct {
 	// JavaScript number cannot hold the full range — a client that parsed it as
 	// a number would start losing precision, silently, at a point no test would
 	// reach.
-	ID         string `json:"id"`
-	OccurredAt string `json:"occurred_at"`
-	ProjectID  *int64 `json:"project_id"`
-	UserID     *int64 `json:"user_id"`
-	Route      string `json:"route"`
-	Method     string `json:"method"`
-	Status     int    `json:"status"`
-	DurationMS int    `json:"duration_ms"`
-	Provider   string `json:"provider"`
-	Model      string `json:"model"`
-	Streaming  bool   `json:"streaming"`
+	ID         string               `json:"id"`
+	OccurredAt string               `json:"occurred_at"`
+	ProjectID  *objectids.ProjectID `json:"project_id"`
+	UserID     *int64               `json:"user_id"`
+	Route      string               `json:"route"`
+	Method     string               `json:"method"`
+	Status     int                  `json:"status"`
+	DurationMS int                  `json:"duration_ms"`
+	Provider   string               `json:"provider"`
+	Model      string               `json:"model"`
+	Streaming  bool                 `json:"streaming"`
 	// ErrorCode is the gateway's own classification. Empty on success. A
 	// streamed row whose caller disconnected keeps status 200 and carries
 	// client_disconnected_usage_estimated: its token counts are an estimate.
@@ -95,7 +97,7 @@ type RequestLogRow struct {
 type logFilters struct {
 	window     string
 	interval   string
-	projectID  *int64
+	projectID  *objectids.ProjectID
 	model      string
 	failedOnly bool
 	cursor     *int64
@@ -247,7 +249,7 @@ func parseLogFilters(r *http.Request) (logFilters, string) {
 	}
 
 	if raw := strings.TrimSpace(query.Get("project_id")); raw != "" {
-		parsed, err := strconv.ParseInt(raw, 10, 64)
+		parsed, err := objectids.ParseProjectID(raw)
 		if err != nil || parsed <= 0 {
 			return logFilters{}, "project_id must be a positive integer"
 		}

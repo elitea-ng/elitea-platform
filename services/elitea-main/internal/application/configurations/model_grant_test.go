@@ -14,7 +14,10 @@ package configurations
 //     project is not on. Widening it there would make a corrupt field the way
 //     to obtain a model.
 
-import "testing"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"testing"
+)
 
 func TestReadModelGrantIsLenientAboutTheScope(t *testing.T) {
 	t.Parallel()
@@ -134,9 +137,9 @@ func TestTheCatalogueMergeAppliesTheGrant(t *testing.T) {
 		{Name: "to-all", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeAll}},
 		{Name: "to-none", ProjectID: 1, Shared: true, Grant: ModelGrant{Scope: ModelShareScopeNone}},
 		{Name: "to-five", ProjectID: 1, Shared: true,
-			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []int32{5}}},
+			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{5}}},
 		{Name: "to-six", ProjectID: 1, Shared: true,
-			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []int32{6}}},
+			Grant: ModelGrant{Scope: ModelShareScopeProjects, Projects: []objectids.ProjectID{6}}},
 	}
 
 	response := BuildCurrentModelCatalog(CurrentModelCatalogRequest{

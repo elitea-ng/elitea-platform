@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"time"
@@ -39,9 +40,9 @@ type LiveStarter interface {
 
 // LiveStart is what the evaluation orchestrator is asked to run.
 type LiveStart struct {
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	DatasetID     string
 	DimensionIDs  []string
 	Actor         int64
@@ -66,18 +67,20 @@ type Evaluations interface {
 	// Source returns the dataset of the agent's Live run: a dataset of the
 	// agent's release-gate suite, else the agent's own copy of the health
 	// check made from probes and the version's conversation starters.
-	Source(ctx context.Context, projectID, applicationID, versionID int64, probes []string) (datasetID string, err error)
+	Source(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, probes []string) (datasetID string, err error)
 	// Start starts the evaluation run and returns its id.
 	Start(ctx context.Context, start LiveStart) (evalRunID string, err error)
 	// Outcome reads the evaluation run.
-	Outcome(ctx context.Context, projectID int64, evalRunID string) (EvalOutcome, error)
+	Outcome(ctx context.Context, projectID objectids.ProjectID, evalRunID string) (EvalOutcome, error)
 }
 
 // NewLiveRun is the monitoring run row of a Live run.
 type NewLiveRun struct {
-	ProjectID, ApplicationID, VersionID int64
-	Mode, Trigger                       string
-	Actor                               int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
+	Mode, Trigger string
+	Actor         int64
 	// Fallback is "live" and Reason the Hybrid reason, or both empty.
 	Fallback, Reason string
 	AfterRunID       *int64
@@ -92,8 +95,8 @@ type LiveRow struct {
 // PendingLive is a Live run that has not settled.
 type PendingLive struct {
 	ID            int64
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Mode          string
 	EvalRunID     string
 	StartedAt     time.Time
@@ -102,10 +105,10 @@ type PendingLive struct {
 // LiveStore keeps the monitoring runs of the Live path.
 type LiveStore interface {
 	StartLive(ctx context.Context, run NewLiveRun) (LiveRow, error)
-	Link(ctx context.Context, projectID, runID int64, evalRunID string) error
-	Pending(ctx context.Context, projectID int64) ([]PendingLive, error)
-	PreviousHeadline(ctx context.Context, projectID, applicationID int64, mode string) (*float64, error)
-	FinishRun(ctx context.Context, projectID, runID int64, end RunEnd) error
+	Link(ctx context.Context, projectID objectids.ProjectID, runID int64, evalRunID string) error
+	Pending(ctx context.Context, projectID objectids.ProjectID) ([]PendingLive, error)
+	PreviousHeadline(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*float64, error)
+	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end RunEnd) error
 }
 
 // LiveRunner starts and settles Live runs.
@@ -179,7 +182,7 @@ func (l *LiveRunner) StartLive(ctx context.Context, req RunRequest, fallbackReas
 // Settle ends the Live runs of a project whose evaluation run is over, with the
 // outcome the targets and the previous run give. A run that has no evaluation
 // run after LiveTimeout ends errored.
-func (l *LiveRunner) Settle(ctx context.Context, projectID int64) (int, error) {
+func (l *LiveRunner) Settle(ctx context.Context, projectID objectids.ProjectID) (int, error) {
 	pending, err := l.store.Pending(ctx, projectID)
 	if err != nil {
 		return 0, err
@@ -206,7 +209,7 @@ func (l *LiveRunner) Settle(ctx context.Context, projectID int64) (int, error) {
 	return settled, nil
 }
 
-func (l *LiveRunner) settleOne(ctx context.Context, projectID int64, run PendingLive) (RunEnd, bool, error) {
+func (l *LiveRunner) settleOne(ctx context.Context, projectID objectids.ProjectID, run PendingLive) (RunEnd, bool, error) {
 	if run.EvalRunID == "" {
 		if l.now().Sub(run.StartedAt) < LiveTimeout {
 			return RunEnd{}, false, nil

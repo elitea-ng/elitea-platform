@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The executor of a Local work thread (ADR-0034 decision 14,
@@ -35,7 +36,7 @@ func WorkspaceExecutorOf(state string) string {
 // conversation read must not fail on the banner's field.
 func (h *Handler) workspaceExecutor(ctx context.Context, projectID, conversationUUID string) string {
 	pool, _ := h.pool.(*pgxpool.Pool)
-	project, err := strconv.ParseInt(projectID, 10, 32)
+	project, err := objectids.ParseProjectID32(projectID)
 	if pool == nil || err != nil || conversationUUID == "" {
 		return WorkspaceExecutorLocal
 	}
@@ -66,7 +67,7 @@ func annotateWorkspaceExecutors(ctx context.Context, pool *pgxpool.Pool, schema,
 			ids = append(ids, int64(id))
 		}
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
+	project, err := objectids.ParseProjectID32(projectID)
 	if pool == nil || err != nil || len(ids) == 0 {
 		return
 	}

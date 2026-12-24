@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -249,7 +250,7 @@ func TestCurrentConfigurationsRepositoryMapsAllCurrentColumnsAndCopiesJSON(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != row.ProjectID ||
+	if configuration.ID != row.ID || configuration.UUID != row.ConfigurationUuid || configuration.ProjectID != objectids.ProjectIDFromInt64(int64(row.ProjectID)) ||
 		configuration.Label == nil || *configuration.Label != *row.Label || configuration.EliteaTitle != row.EliteaTitle ||
 		configuration.Type != row.Type || configuration.Section != row.Section || configuration.Shared != row.Shared ||
 		configuration.StatusOK != row.StatusOk || configuration.StatusLogs == nil || *configuration.StatusLogs != *row.StatusLogs ||
@@ -415,8 +416,8 @@ type currentConfigurationProjectStore struct {
 	options    []pgx.TxOptions
 }
 
-func (s *currentConfigurationProjectStore) WithinProjectTx(ctx context.Context, projectID int64, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectIDs = append(s.projectIDs, projectID)
+func (s *currentConfigurationProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectIDs = append(s.projectIDs, projectID.Int64())
 	s.options = append(s.options, options)
 	return fn(nil)
 }

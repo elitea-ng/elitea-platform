@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -410,7 +411,7 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("build the second tenant schema: %v", err)
 	}
 	for _, tenant := range []int64{1, 2} {
-		if err := runner.ApplyTenant(ctx, tenant); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(tenant)); err != nil {
 			t.Fatalf("apply embedded tenant migrations for project %d: %v", tenant, err)
 		}
 	}

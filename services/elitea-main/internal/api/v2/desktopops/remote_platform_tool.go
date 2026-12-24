@@ -15,6 +15,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -58,7 +59,7 @@ var ErrPlatformToolsUnavailable = errors.New("platform MCP tools are not compose
 
 // PlatformToolCall is one tool of one platform MCP server, in one project.
 type PlatformToolCall struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ToolkitType string
 	ToolName    string
 	Arguments   json.RawMessage
@@ -118,14 +119,14 @@ func (b *PlatformToolBridge) CallPlatformTool(request *http.Request, call Platfo
 // PlatformToolLister lists a platform MCP server's tools; the router's
 // adapter implements it next to PlatformToolCaller.
 type PlatformToolLister interface {
-	PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]storage.ClientPlatformTool, error)
+	PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]storage.ClientPlatformTool, error)
 }
 
 // PlatformTools serves storage.ClientPlatformToolCatalog from the bound
 // caller, so the resolved definition names the same server's tools a call
 // runs. Unbound (or a caller that lists nothing) it answers nil, nil: the
 // definition then carries no `tools`.
-func (b *PlatformToolBridge) PlatformTools(ctx context.Context, projectID int64, toolkitType string) ([]storage.ClientPlatformTool, error) {
+func (b *PlatformToolBridge) PlatformTools(ctx context.Context, projectID objectids.ProjectID, toolkitType string) ([]storage.ClientPlatformTool, error) {
 	if b == nil {
 		return nil, nil
 	}
@@ -206,7 +207,7 @@ func (h *remoteToolkitHandler) runPlatformTool(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(request.Context()), platformToolTimeout)
 	defer cancel()
 	result, err := h.platform.CallPlatformTool(request.WithContext(ctx), PlatformToolCall{
-		ProjectID: call.project, ToolkitType: call.toolkitType, ToolName: call.toolName, Arguments: arguments,
+		ProjectID: objectids.ProjectIDFromInt64(call.project), ToolkitType: call.toolkitType, ToolName: call.toolName, Arguments: arguments,
 	})
 	if err != nil {
 		release()

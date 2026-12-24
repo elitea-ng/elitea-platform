@@ -27,6 +27,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync/atomic"
 
@@ -65,7 +67,7 @@ type ExcerptSteps interface {
 // ProjectExcerptSwitches answers the project switches of the batch's
 // projects (security_signal_project_content); a project with no row is off.
 type ProjectExcerptSwitches interface {
-	ExcerptEnabled(ctx context.Context, projectIDs []int64) (map[int64]bool, error)
+	ExcerptEnabled(ctx context.Context, projectIDs []objectids.ProjectID) (map[objectids.ProjectID]bool, error)
 }
 
 // SignalExcerpter builds the excerpts of a batch.
@@ -136,17 +138,17 @@ func (x SignalExcerpter) Apply(ctx context.Context, ceiling, sink string, events
 	return nil
 }
 
-func (x SignalExcerpter) switches(ctx context.Context, events []Event) (map[int64]bool, error) {
-	var projects []int64
-	seen := map[int64]bool{}
+func (x SignalExcerpter) switches(ctx context.Context, events []Event) (map[objectids.ProjectID]bool, error) {
+	var projects []objectids.ProjectID
+	seen := map[objectids.ProjectID]bool{}
 	for _, e := range events {
-		if p := projectOf(e); e.Source == SourceSecuritySignal && p > 0 && !seen[p] {
+		if p := projectOf(e); e.Source == SourceSecuritySignal && p.Valid() && !seen[p] {
 			seen[p] = true
 			projects = append(projects, p)
 		}
 	}
 	if len(projects) == 0 || x.Switches == nil {
-		return map[int64]bool{}, nil
+		return map[objectids.ProjectID]bool{}, nil
 	}
 	out, err := x.Switches.ExcerptEnabled(ctx, projects)
 	if err != nil {
@@ -306,7 +308,7 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 	runs := map[runKey][]uuid.UUID{}
 	var order []runKey
 	for _, k := range keys {
-		r := runKey{k.ProjectID, k.RunID}
+		r := runKey{k.ProjectID.Int64(), k.RunID}
 		if _, seen := runs[r]; !seen {
 			order = append(order, r)
 		}
@@ -339,7 +341,7 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 				if size != nil {
 					m.Size = *size
 				}
-				out[securitysignal.StepKey{ProjectID: r.project, RunID: r.run, StepID: id, Side: side}] = m
+				out[securitysignal.StepKey{ProjectID: objectids.ProjectIDFromInt64(r.project), RunID: r.run, StepID: id, Side: side}] = m
 			}
 			put(securitysignal.SideInputs, inKey, inDigest, inSize, inTrunc, inFiltered)
 			put(securitysignal.SideOutputs, outKey, outDigest, outSize, outTrunc, outFiltered)
@@ -361,8 +363,12 @@ SELECT project_id FROM elitea_runtime.security_signal_project_content
  WHERE project_id = ANY($1::bigint[]) AND excerpt_enabled`
 
 // ExcerptEnabled implements ProjectExcerptSwitches.
-func (s PostgresExcerptSwitches) ExcerptEnabled(ctx context.Context, projectIDs []int64) (map[int64]bool, error) {
-	rows, err := s.DB.Query(ctx, excerptSwitchesSQL, projectIDs)
+func (s PostgresExcerptSwitches) ExcerptEnabled(ctx context.Context, projectIDs []objectids.ProjectID) (map[objectids.ProjectID]bool, error) {
+	numbers := make([]int64, len(projectIDs))
+	for i, id := range projectIDs {
+		numbers[i] = id.Int64()
+	}
+	rows, err := s.DB.Query(ctx, excerptSwitchesSQL, numbers)
 	if err != nil {
 		return nil, err
 	}
@@ -370,9 +376,9 @@ func (s PostgresExcerptSwitches) ExcerptEnabled(ctx context.Context, projectIDs 
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[int64]bool, len(ids))
+	out := make(map[objectids.ProjectID]bool, len(ids))
 	for _, id := range ids {
-		out[id] = true
+		out[objectids.ProjectIDFromInt64(id)] = true
 	}
 	return out, nil
 }

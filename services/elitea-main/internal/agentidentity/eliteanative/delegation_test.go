@@ -3,6 +3,7 @@ package eliteanative_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func delegationSigner(t *testing.T, now *time.Time) (*eliteanative.DelegationSig
 
 func delegationRequest() eliteanative.DelegationRequest {
 	return eliteanative.DelegationRequest{
-		Audience: delegationAudience, Agent: "binding:" + bindingID, TenantProjectID: tenantProject,
+		Audience: delegationAudience, Agent: "binding:" + bindingID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject),
 		ExecutionID: executionID, Generation: 2, UserID: "42", MandateID: "mandate-1",
 		Scope: eliteanative.DelegationScope{Digest: "sha256:" + strings.Repeat("ab", 32), Toolkits: []string{"github", "mcp"}},
 	}

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -64,7 +65,7 @@ type User struct {
 	// caller-supplied free text of up to 768 bytes, so a field derived from it
 	// would be self-service authorization over another project's budget and
 	// provider credentials (spec §7 invariant 2).
-	TokenProjectID *int64 `json:"token_project_id,omitempty"`
+	TokenProjectID *objectids.ProjectID `json:"token_project_id,omitempty"`
 	// TokenProjectActive reports whether the bound project is still active. It
 	// is a tri-state on purpose:
 	//
@@ -135,7 +136,7 @@ type User struct {
 	// It is a claim made at consent, not an entitlement: the /llm edge checks
 	// the person's membership and the project's state again on every call.
 	// Zero for every other credential. Never serialised.
-	DefaultProjectID int64 `json:"-"`
+	DefaultProjectID objectids.ProjectID `json:"-"`
 	// CredentialFormat is the format of the personal access token that
 	// authenticated this request: `v2` (elitea_pat_, a stored hash) or
 	// `legacy` (the signed JWT), "" for every other credential (issue 2960).

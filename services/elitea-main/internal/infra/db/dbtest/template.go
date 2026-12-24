@@ -55,6 +55,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 )
 
@@ -302,7 +303,7 @@ func applySchema(ctx context.Context, adminPool *pgxpool.Pool, scratchName strin
 		return fmt.Errorf("dbtest: apply embedded shared migrations: %w", err)
 	}
 	for _, tenant := range spec.Tenants {
-		if err := runner.ApplyTenant(ctx, tenant); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectID(tenant)); err != nil {
 			return fmt.Errorf("dbtest: apply embedded tenant migrations for project %d: %w", tenant, err)
 		}
 	}

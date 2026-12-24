@@ -31,9 +31,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Grant is what a person confirmed for one source.
@@ -51,9 +52,9 @@ type GrantStore interface {
 	Grant(ctx context.Context, key Key) (Grant, bool, error)
 	Put(ctx context.Context, grant Grant) error
 	// Keep deletes the grants of the toolkit's sources that are not in keep.
-	Keep(ctx context.Context, project, toolkit int64, keep []int64) error
+	Keep(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, keep []objectids.ToolkitID) error
 	// SourceRow reads a toolkit's type and stored settings.
-	SourceRow(ctx context.Context, project, toolkit int64) (toolkitType string, settings map[string]any, found bool, err error)
+	SourceRow(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID) (toolkitType string, settings map[string]any, found bool, err error)
 }
 
 // Recorder records confirmations.
@@ -68,7 +69,7 @@ type Recorder struct {
 // since nothing that decides what is read changed. A source the save no
 // longer has switched on loses its confirmation, so switching it on again
 // makes the person who does it the one it runs as.
-func (r Recorder) Record(ctx context.Context, project, toolkit, actorUserID int64, settings map[string]any) error {
+func (r Recorder) Record(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actorUserID int64, settings map[string]any) error {
 	if actorUserID <= 0 {
 		return nil
 	}
@@ -76,7 +77,7 @@ func (r Recorder) Record(ctx context.Context, project, toolkit, actorUserID int6
 	if r.Now != nil {
 		now = r.Now
 	}
-	var keep []int64
+	var keep []objectids.ToolkitID
 	for _, setting := range ParseSettings(settings) {
 		keep = append(keep, setting.SourceID)
 		key := Key{ProjectID: project, ToolkitID: toolkit, SourceID: setting.SourceID}
@@ -104,16 +105,16 @@ func (r Recorder) Record(ctx context.Context, project, toolkit, actorUserID int6
 
 // ScopeHash is a digest of one source's entry of the Inventory toolkit, minus
 // the two keys the server writes back. Whatever decides what is read is in it.
-func ScopeHash(settings map[string]any, sourceID int64) string {
+func ScopeHash(settings map[string]any, sourceID objectids.ToolkitID) string {
 	entry := map[string]any{}
 	configs := objectOf(firstSet(settings, sourceConfigsKey, legacyConfigsKey))
-	for key, value := range objectOf(configs[strconv.FormatInt(sourceID, 10)]) {
+	for key, value := range objectOf(configs[sourceID.String()]) {
 		if key == KeyReason || key == KeyCheckedAt {
 			continue
 		}
 		entry[key] = value
 	}
-	return digest(map[string]any{"source": sourceID, "entry": entry})
+	return digest(map[string]any{"source": sourceID.Int64(), "entry": entry})
 }
 
 // fingerprintKeys are the keys of a source toolkit's settings that decide

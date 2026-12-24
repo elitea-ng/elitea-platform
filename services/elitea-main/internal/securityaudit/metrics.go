@@ -2,6 +2,7 @@ package securityaudit
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -37,7 +38,7 @@ func newHeadLockWait(meter metric.Meter) metric.Float64Histogram {
 	return histogram
 }
 
-func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, tenantProjectID int64, err error, elapsed time.Duration) {
+func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, tenantProjectID objectids.ProjectID, err error, elapsed time.Duration) {
 	if histogram == nil {
 		return
 	}

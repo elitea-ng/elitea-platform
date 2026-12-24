@@ -3,6 +3,8 @@ package repos
 import (
 	"context"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newAttachmentChunksTestRepo(t *testing.T) *AttachmentChunksRepository {
@@ -25,16 +27,16 @@ func TestArtifactAttachmentChunksRetryOverwritesNotDoubles(t *testing.T) {
 	ctx := context.Background()
 	const projectID, conversationID, fileID = int64(9001), "conv-1", "file-1"
 
-	if err := repo.UpsertChunk(ctx, projectID, conversationID, fileID, 0, 2, "big.bin", "application/octet-stream", []byte("first-attempt")); err != nil {
+	if err := repo.UpsertChunk(ctx, objectids.ProjectID(projectID), conversationID, fileID, 0, 2, "big.bin", "application/octet-stream", []byte("first-attempt")); err != nil {
 		t.Fatalf("UpsertChunk (initial): %v", err)
 	}
 	// Retry of the same chunk_index, different bytes (simulating a
 	// resend after a client timeout).
-	if err := repo.UpsertChunk(ctx, projectID, conversationID, fileID, 0, 2, "big.bin", "application/octet-stream", []byte("retried")); err != nil {
+	if err := repo.UpsertChunk(ctx, objectids.ProjectID(projectID), conversationID, fileID, 0, 2, "big.bin", "application/octet-stream", []byte("retried")); err != nil {
 		t.Fatalf("UpsertChunk (retry): %v", err)
 	}
 
-	count, err := repo.CountChunks(ctx, projectID, conversationID, fileID)
+	count, err := repo.CountChunks(ctx, objectids.ProjectID(projectID), conversationID, fileID)
 	if err != nil {
 		t.Fatalf("CountChunks: %v", err)
 	}
@@ -42,10 +44,10 @@ func TestArtifactAttachmentChunksRetryOverwritesNotDoubles(t *testing.T) {
 		t.Fatalf("CountChunks after retry = %d, want 1 (overwrite, not double-count)", count)
 	}
 
-	if err := repo.UpsertChunk(ctx, projectID, conversationID, fileID, 1, 2, "big.bin", "application/octet-stream", []byte("second-chunk")); err != nil {
+	if err := repo.UpsertChunk(ctx, objectids.ProjectID(projectID), conversationID, fileID, 1, 2, "big.bin", "application/octet-stream", []byte("second-chunk")); err != nil {
 		t.Fatalf("UpsertChunk (second): %v", err)
 	}
-	count, err = repo.CountChunks(ctx, projectID, conversationID, fileID)
+	count, err = repo.CountChunks(ctx, objectids.ProjectID(projectID), conversationID, fileID)
 	if err != nil {
 		t.Fatalf("CountChunks: %v", err)
 	}
@@ -53,7 +55,7 @@ func TestArtifactAttachmentChunksRetryOverwritesNotDoubles(t *testing.T) {
 		t.Fatalf("CountChunks after both chunks = %d, want 2", count)
 	}
 
-	chunks, err := repo.ListChunksOrdered(ctx, projectID, conversationID, fileID)
+	chunks, err := repo.ListChunksOrdered(ctx, objectids.ProjectID(projectID), conversationID, fileID)
 	if err != nil {
 		t.Fatalf("ListChunksOrdered: %v", err)
 	}
@@ -61,10 +63,10 @@ func TestArtifactAttachmentChunksRetryOverwritesNotDoubles(t *testing.T) {
 		t.Fatalf("ListChunksOrdered = %+v, want [retried, second-chunk] in index order with the retried bytes winning", chunks)
 	}
 
-	if err := repo.DeleteChunks(ctx, projectID, conversationID, fileID); err != nil {
+	if err := repo.DeleteChunks(ctx, objectids.ProjectID(projectID), conversationID, fileID); err != nil {
 		t.Fatalf("DeleteChunks: %v", err)
 	}
-	count, err = repo.CountChunks(ctx, projectID, conversationID, fileID)
+	count, err = repo.CountChunks(ctx, objectids.ProjectID(projectID), conversationID, fileID)
 	if err != nil {
 		t.Fatalf("CountChunks after delete: %v", err)
 	}

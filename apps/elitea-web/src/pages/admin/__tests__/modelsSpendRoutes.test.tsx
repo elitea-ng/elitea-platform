@@ -97,11 +97,12 @@ describe('the seven gateway tabs as routes', () => {
 
   it('lists the seven items of decision 6 in Models and spend, in order', async () => {
     await mountAdmin('/models/providers');
-    const area = await screen.findByTestId('admin-nav-area-models_spend');
+    const area = await screen.findByTestId('admin-nav-view-pages-models_spend');
     expect(
       within(area)
         .getAllByTestId(/^admin-nav-item-/)
-        .map((link) => link.textContent),
+        // The label alone: a page the role can only read also carries the tag "Read only".
+        .map((link) => link.querySelector('span')?.textContent),
     ).toEqual([
       'Providers and models',
       'Models and pricing',

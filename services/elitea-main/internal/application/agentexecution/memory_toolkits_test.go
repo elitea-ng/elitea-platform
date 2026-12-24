@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -35,14 +36,14 @@ func TestMemoryToolkitIDsReadOnlyTheFrozenTopLevelTools(t *testing.T) {
 		Tools: []byte(`[{"id":50,"type":"memory","settings":{}}]`),
 	})
 	got, err := memoryToolkitIDs(executiondomain.AgentApplicationCapability, application)
-	if err != nil || !slices.Equal(got, []int64{3, 9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{3, 9}) {
 		t.Fatalf("application = %v, %v; want [3 9]", got, err)
 	}
 	adhoc := caller(&runtimev1.AgentExecutionInputV1{
 		Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`),
 		Tools:       []byte(`[{"id":50,"type":"memory","settings":{}}]`),
 	})
-	if got, err := memoryToolkitIDs(executiondomain.AgentAdhocCapability, adhoc); err != nil || !slices.Equal(got, []int64{50}) {
+	if got, err := memoryToolkitIDs(executiondomain.AgentAdhocCapability, adhoc); err != nil || !slices.Equal(got, []objectids.ToolkitID{50}) {
 		t.Fatalf("ad-hoc = %v, %v; want [50]", got, err)
 	}
 	none := caller(&runtimev1.AgentExecutionInputV1{Application: []byte(`{"id":7}`), Tools: []byte(`[]`)})
@@ -57,11 +58,11 @@ func TestMemoryToolkitIDsReadOnlyTheFrozenTopLevelTools(t *testing.T) {
 
 type nestedTools map[[2]int64]string
 
-func (n nestedTools) NestedApplicationTools(_ context.Context, project, application, version int64) (json.RawMessage, error) {
+func (n nestedTools) NestedApplicationTools(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (json.RawMessage, error) {
 	if project != 7 {
 		return nil, errors.New("wrong project")
 	}
-	tools, ok := n[[2]int64{application, version}]
+	tools, ok := n[[2]int64{application.Int64(), version.Int64()}]
 	if !ok {
 		return nil, errors.New("no such version")
 	}
@@ -85,7 +86,7 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 		    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
 	}
 	got, _, err := service.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []int64{5, 6, 9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{5, 6, 9}) {
 		t.Fatalf("run memory toolkits = %v, %v; want [5 6 9]", got, err)
 	}
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
@@ -97,7 +98,7 @@ func TestRunMemoryToolkitsIncludeSubAgentsRecursively(t *testing.T) {
 	request.Input = &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 	    {"id":9,"type":"memory","settings":{}},
 	    {"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)}
-	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []int64{9}) {
+	if got, _, err := (&AdmissionService{}).runToolkitSet(context.Background(), request); err != nil || !slices.Equal(got, []objectids.ToolkitID{9}) {
 		t.Fatalf("without a reader = %v, %v", got, err)
 	}
 }
@@ -133,17 +134,17 @@ func TestRunToolkitTypesIncludeSubAgents(t *testing.T) {
 }
 
 type stubHiddenMemoryToolkits struct {
-	hidden     []int64
-	hiddenApps []int64
+	hidden     []objectids.ToolkitID
+	hiddenApps []objectids.ApplicationID
 	err        error
 	appErr     error
 }
 
-func (s stubHiddenMemoryToolkits) HiddenToolkits(_ context.Context, _, _ int64, _ []int64) ([]int64, error) {
+func (s stubHiddenMemoryToolkits) HiddenToolkits(_ context.Context, _ objectids.ProjectID, _ int64, _ []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	return s.hidden, s.err
 }
 
-func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _, _ int64, _ []int64) ([]int64, error) {
+func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ objectids.ProjectID, _ int64, _ []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
 	return s.hiddenApps, s.appErr
 }
 
@@ -168,9 +169,9 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	// Hidden nested toolkit 5 and hidden root toolkit 9 are stripped; visible 6 and 7 remain.
 	service := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
-		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []int64{5, 9}})
+		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{5, 9}})
 	got, _, err := service.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []int64{6, 7}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{6, 7}) {
 		t.Fatalf("filtered nested = %v, %v; want [6 7]", got, err)
 	}
 
@@ -178,9 +179,9 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	// (5, 6) and its grandchild 32's toolkit (7); only root toolkit 9 remains.
 	hiddenMid := (&AdmissionService{}).
 		WithNestedMemoryToolkits(nested).
-		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hiddenApps: []int64{31}})
+		WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hiddenApps: []objectids.ApplicationID{31}})
 	got, _, err = hiddenMid.runToolkitSet(context.Background(), request)
-	if err != nil || !slices.Equal(got, []int64{9}) {
+	if err != nil || !slices.Equal(got, []objectids.ToolkitID{9}) {
 		t.Fatalf("FU353-07 hidden intermediate sub-agent = %v, %v; want [9]", got, err)
 	}
 
@@ -197,7 +198,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":9,"type":"memory","settings":{}}]}}`)},
 	}
-	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []int64{9}}).runToolkitSet(context.Background(), rootOnly)
+	got, _, err = (&AdmissionService{}).WithHiddenMemoryToolkits(stubHiddenMemoryToolkits{hidden: []objectids.ToolkitID{9}}).runToolkitSet(context.Background(), rootOnly)
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("all hidden root = %v, %v; want non-nil empty slice", got, err)
 	}

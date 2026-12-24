@@ -32,6 +32,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/modechange"
@@ -426,14 +427,14 @@ func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 
 // WouldDeny is one aggregate row: something Enforce would have refused.
 type WouldDeny struct {
-	TenantProjectID      int64     `json:"project_id"`
-	ApplicationVersionID int64     `json:"application_version_id"`
-	ToolkitID            int64     `json:"toolkit_id,omitempty"`
-	Reasons              []string  `json:"reasons"`
-	FirstSeen            time.Time `json:"first_seen"`
-	LastSeen             time.Time `json:"last_seen"`
-	Occurrences          int64     `json:"occurrences"`
-	LastExecutionID      string    `json:"last_execution_id,omitempty"`
+	TenantProjectID      objectids.ProjectID            `json:"project_id"`
+	ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
+	ToolkitID            objectids.ToolkitID            `json:"toolkit_id,omitempty"`
+	Reasons              []string                       `json:"reasons"`
+	FirstSeen            time.Time                      `json:"first_seen"`
+	LastSeen             time.Time                      `json:"last_seen"`
+	Occurrences          int64                          `json:"occurrences"`
+	LastExecutionID      string                         `json:"last_execution_id,omitempty"`
 }
 
 // WouldDenyList is a page of would-deny rows with the count of rows per reason
@@ -460,10 +461,12 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 	}
 	filter := repos.WouldDenyFilter{Reason: r.URL.Query().Get("reason"), Limit: limit, Offset: offset, Since: h.now().Add(-modechange.WouldDenyWindow)}
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
-		if filter.TenantProjectID, err = strconv.ParseInt(raw, 10, 64); err != nil || filter.TenantProjectID < 1 {
+		project, parseErr := objectids.ParseProjectID(raw)
+		if parseErr != nil || !project.Valid() {
 			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
 			return
 		}
+		filter.TenantProjectID = project
 	}
 	if raw := r.URL.Query().Get("since"); raw != "" {
 		if filter.Since, err = time.Parse(time.RFC3339, raw); err != nil {
@@ -479,8 +482,10 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 	out := WouldDenyList{WouldDeny: make([]WouldDeny, 0, len(found.Rows)), Total: found.Total, ReasonCount: found.ReasonCount, Limit: limit, Offset: offset}
 	for _, row := range found.Rows {
 		out.WouldDeny = append(out.WouldDeny, WouldDeny{
-			TenantProjectID: row.TenantProjectID, ApplicationVersionID: row.ApplicationVersionID, ToolkitID: row.ToolkitID,
-			Reasons: row.Reasons, FirstSeen: row.FirstSeen.UTC(), LastSeen: row.LastSeen.UTC(), Occurrences: row.Occurrences,
+			TenantProjectID:      row.TenantProjectID,
+			ApplicationVersionID: row.ApplicationVersionID,
+			ToolkitID:            row.ToolkitID,
+			Reasons:              row.Reasons, FirstSeen: row.FirstSeen.UTC(), LastSeen: row.LastSeen.UTC(), Occurrences: row.Occurrences,
 			LastExecutionID: row.LastExecutionID,
 		})
 	}

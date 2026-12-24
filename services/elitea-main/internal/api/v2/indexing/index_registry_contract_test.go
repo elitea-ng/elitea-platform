@@ -10,6 +10,8 @@ package indexing_test
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +37,7 @@ type registryMemoryStore struct {
 	seq  int
 }
 
-func (s *registryMemoryStore) List(_ context.Context, projectID, toolkitID int32) ([]indexregistryapp.Row, error) {
+func (s *registryMemoryStore) List(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]indexregistryapp.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []indexregistryapp.Row{}
@@ -47,7 +49,7 @@ func (s *registryMemoryStore) List(_ context.Context, projectID, toolkitID int32
 	return out, nil
 }
 
-func (s *registryMemoryStore) FindByName(_ context.Context, projectID, toolkitID int32, name string) (indexregistryapp.Row, bool, error) {
+func (s *registryMemoryStore) FindByName(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string) (indexregistryapp.Row, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, row := range s.rows {
@@ -58,7 +60,7 @@ func (s *registryMemoryStore) FindByName(_ context.Context, projectID, toolkitID
 	return indexregistryapp.Row{}, false, nil
 }
 
-func (s *registryMemoryStore) SaveConfiguration(_ context.Context, projectID, toolkitID int32, name string, configuration []byte) error {
+func (s *registryMemoryStore) SaveConfiguration(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string, configuration []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, row := range s.rows {
@@ -74,7 +76,7 @@ func (s *registryMemoryStore) SaveConfiguration(_ context.Context, projectID, to
 	return indexregistryapp.ErrNotFound
 }
 
-func (s *registryMemoryStore) MarkDeleted(_ context.Context, projectID, toolkitID int32, indexID string) (indexregistryapp.Row, error) {
+func (s *registryMemoryStore) MarkDeleted(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexID string) (indexregistryapp.Row, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, row := range s.rows {
@@ -103,7 +105,7 @@ func (s *registryMemoryStore) PurgeDeleted(_ context.Context, indexID string) er
 
 // add admits a run for an index and, when complete is set, applies a typed
 // result, exactly as the initializer and the output projection would.
-func (s *registryMemoryStore) add(t *testing.T, project, toolkit int32, name string, n int, complete bool) indexregistryapp.Row {
+func (s *registryMemoryStore) add(t *testing.T, project objectids.ProjectID, toolkit objectids.ToolkitID, name string, n int, complete bool) indexregistryapp.Row {
 	t.Helper()
 	run := indexingapp.RegistryInitialRun{
 		ProjectID: project, ToolkitID: toolkit, IndexName: name,
@@ -154,7 +156,7 @@ func liveJob() indexregistryapp.RunJob {
 
 type registryToolkits struct{ missing bool }
 
-func (k registryToolkits) GetCurrentToolkit(_ context.Context, project, _, toolkit int32) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (k registryToolkits) GetCurrentToolkit(_ context.Context, project objectids.ProjectID, _ int32, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	if k.missing {
 		return indexingapp.CurrentToolkitSnapshot{}, false, nil
 	}
@@ -164,7 +166,7 @@ func (k registryToolkits) GetCurrentToolkit(_ context.Context, project, _, toolk
 
 type registrySchedules struct{ deleted []string }
 
-func (s *registrySchedules) DeleteCurrentIndexSchedule(_ context.Context, _, _ int32, name string) error {
+func (s *registrySchedules) DeleteCurrentIndexSchedule(_ context.Context, _ objectids.ProjectID, _ objectids.ToolkitID, name string) error {
 	s.deleted = append(s.deleted, name)
 	return nil
 }

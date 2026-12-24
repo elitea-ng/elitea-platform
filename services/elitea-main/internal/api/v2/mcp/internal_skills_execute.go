@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -23,7 +24,7 @@ import (
 type internalSkillExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalSkillOperation,
 		map[string]any,
@@ -63,7 +64,7 @@ func newRepositoryInternalSkillExecutor(pool *pgxpool.Pool, repo skillsapi.Repos
 
 func (executor *repositoryInternalSkillExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalSkillOperation,
 	arguments map[string]any,
@@ -81,7 +82,7 @@ func (executor *repositoryInternalSkillExecutor) Execute(
 	if _, ok := auth.UserFromContext(ctx); !ok {
 		ctx = auth.ContextWithUser(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)})
 	}
-	project := strconv.FormatInt(projectID, 10)
+	project := strconv.FormatInt(projectID.Int64(), 10)
 	switch operation {
 	case internalListSkills:
 		return executor.list(ctx, project, arguments)
@@ -453,7 +454,7 @@ func (executor *repositoryInternalSkillExecutor) listAttached(
 	if executor.attached == nil {
 		return internalApplicationExecution{}, errors.New("attached skill reader is unavailable")
 	}
-	result, err := executor.attached.ListCurrentApplicationSkills(ctx, int32(project), int32(version))
+	result, err := executor.attached.ListCurrentApplicationSkills(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ApplicationVersionIDFromInt64(int64(version)))
 	if err != nil {
 		return internalSkillRepositoryError(err)
 	}

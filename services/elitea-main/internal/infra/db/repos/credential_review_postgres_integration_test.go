@@ -188,7 +188,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 		t.Fatalf("pat 502 unused since a pass saw it 100 days ago is not stale: %+v", old)
 	}
 	secret := findCredential(rows, credentialuse.KindToolkitSecret, "1:aha_token")
-	if secret == nil || secret.Revocable || derefInt(secret.ProjectID) != 1 || len(secret.Agents) != 1 ||
+	if secret == nil || secret.Revocable || projectOf(secret.ProjectID) != 1 || len(secret.Agents) != 1 ||
 		secret.Agents[0].ApplicationID != 31 || secret.Agents[0].Name != "Parent Agent" {
 		t.Fatalf("toolkit secret = %+v", secret)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
@@ -24,13 +25,13 @@ type fakeStore struct {
 	project int64
 }
 
-func (f *fakeStore) Read(_ context.Context, id int64) (signalconfig.ProjectContent, error) {
-	f.project = id
+func (f *fakeStore) Read(_ context.Context, id objectids.ProjectID) (signalconfig.ProjectContent, error) {
+	f.project = id.Int64()
 	return signalconfig.ProjectContent{ExcerptEnabled: true, ExcerptAvailable: false}, f.err
 }
 
-func (f *fakeStore) Set(_ context.Context, id, actor int64, enabled bool) (signalconfig.ProjectContent, error) {
-	f.project, f.actor, f.enabled, f.set = id, actor, enabled, true
+func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor int64, enabled bool) (signalconfig.ProjectContent, error) {
+	f.project, f.actor, f.enabled, f.set = id.Int64(), actor, enabled, true
 	return signalconfig.ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: true}, f.err
 }
 

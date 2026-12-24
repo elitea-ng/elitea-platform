@@ -3,6 +3,7 @@ package localturn
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ type fakeBindingStore struct {
 	reads   int
 }
 
-func (f *fakeBindingStore) ReadLocalTurnBinding(context.Context, int64, int64, string) (StoredBinding, error) {
+func (f *fakeBindingStore) ReadLocalTurnBinding(context.Context, objectids.ProjectID, int64, string) (StoredBinding, error) {
 	f.reads++
 	return f.binding, f.err
 }

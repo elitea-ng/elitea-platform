@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -16,12 +17,12 @@ type projectSkillResolverStub struct {
 	project int64
 }
 
-func (stub *projectSkillResolverStub) ResolveCurrentProjectSkills(_ context.Context, projectID int64, ids []int64) ([]CurrentProjectSkill, error) {
+func (stub *projectSkillResolverStub) ResolveCurrentProjectSkills(_ context.Context, projectID objectids.ProjectID, ids []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	stub.calls++
 	result := make([]CurrentProjectSkill, 0, len(ids))
 	for _, id := range ids {
-		skill, ok := stub.skills[id]
-		if !ok || projectID != stub.project {
+		skill, ok := stub.skills[id.Int64()]
+		if !ok || projectID.Int64() != stub.project {
 			return nil, ErrProjectSkillUnknown
 		}
 		result = append(result, skill)
@@ -30,12 +31,12 @@ func (stub *projectSkillResolverStub) ResolveCurrentProjectSkills(_ context.Cont
 }
 
 func projectSkill(id int64, name, instructions string) CurrentProjectSkill {
-	return CurrentProjectSkill{SkillID: id, BaseVersionID: id + 1000, Name: name, Description: name + " d", Instructions: instructions, IconMeta: json.RawMessage(`null`)}
+	return CurrentProjectSkill{SkillID: objectids.SkillIDFromInt64(id), BaseVersionID: objectids.SkillVersionIDFromInt64(id + 1000), Name: name, Description: name + " d", Instructions: instructions, IconMeta: json.RawMessage(`null`)}
 }
 
-func startRequestWithPicks(project int64, ids ...int64) CurrentApplicationStartRequest {
+func startRequestWithPicks(project int64, ids ...objectids.SkillID) CurrentApplicationStartRequest {
 	request := validCurrentApplicationStartRequest()
-	request.ProjectID = project
+	request.ProjectID = objectids.ProjectIDFromInt64(project)
 	request.ProjectSkillIDs = ids
 	return request
 }
@@ -102,7 +103,7 @@ func TestResolveProjectSkillsRefusesSixPicks(t *testing.T) {
 }
 
 func TestRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
-	for name, ids := range map[string][]int64{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
+	for name, ids := range map[string][]objectids.SkillID{"zero": {0}, "negative": {-1}, "past int32": {1 << 31}, "repeat": {3, 3}} {
 		request := validCurrentApplicationStartRequest()
 		request.ProjectSkillIDs = ids
 		if err := request.Validate(); !errors.Is(err, ErrInvalidCurrentAgentStart) {
@@ -114,9 +115,9 @@ func TestRequestValidateRefusesMalformedProjectSkillIDs(t *testing.T) {
 func frozenSnapshot(t *testing.T, ctx context.Context, skills ...CurrentProjectSkill) []map[string]any {
 	t.Helper()
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{}}
-	ids := make([]int64, 0, len(skills))
+	ids := make([]objectids.SkillID, 0, len(skills))
 	for _, skill := range skills {
-		stub.skills[skill.SkillID] = skill
+		stub.skills[skill.SkillID.Int64()] = skill
 		ids = append(ids, skill.SkillID)
 	}
 	snapshots, err := (&CurrentApplicationStartService{}).WithProjectSkills(stub).resolveProjectSkills(ctx, startRequestWithPicks(7, ids...))

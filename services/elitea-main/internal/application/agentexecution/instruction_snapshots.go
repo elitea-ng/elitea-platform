@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -13,7 +14,7 @@ import (
 // CurrentProjectContextResolver reads project-owned content after the caller
 // authorizes the turn. Implementations must not read content from client input.
 type CurrentProjectContextResolver interface {
-	ResolveCurrentAgentProjectContext(context.Context, int32, int32) (CurrentAgentProjectContext, error)
+	ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, int32) (CurrentAgentProjectContext, error)
 }
 
 type CurrentAgentProjectContext struct {
@@ -65,7 +66,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	if meta, ok := version["meta"].(map[string]any); ok && meta["ignore_project_context"] == true {
 		return nil
 	}
-	source, err := service.projectContext.ResolveCurrentAgentProjectContext(ctx, request.ProjectID, request.ActorUserID)
+	source, err := service.projectContext.ResolveCurrentAgentProjectContext(ctx, objectids.ProjectIDFromInt64(int64(int32(request.ProjectID.Int64()))), request.ActorUserID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -100,7 +101,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 // it froze against these, never the version's text as it is now.
 type CurrentSkillVersionTrust struct {
 	Foreign            bool
-	PublisherProjectID int64
+	PublisherProjectID objectids.ProjectID
 	PublisherTrusted   bool
 	TrustedRevisions   []string
 }
@@ -111,7 +112,7 @@ type CurrentSkillVersionTrust struct {
 // nested child is frozen with none). A version id it does not answer is one
 // it could not find.
 type CurrentSkillVersionTrustResolver interface {
-	ResolveSkillVersionTrust(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillVersionTrust, error)
+	ResolveSkillVersionTrust(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillVersionTrust, error)
 }
 
 // CataloguePublishedSkillFlag marks a skill entry that a run from the
@@ -170,7 +171,7 @@ func detachPublishedSkills(skills []map[string]any) {
 // by that read only; it ends here.
 func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	skills []map[string]any,
 ) error {
 	// The project each skill's ids belong to: the turn's, or the publisher's.
@@ -202,12 +203,12 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 	}
 	for _, project := range order {
 		indexes := byProject[project]
-		versionIDs := make([]int64, 0, len(indexes))
+		versionIDs := make([]objectids.SkillVersionID, 0, len(indexes))
 		for _, index := range indexes {
 			id, _ := positiveCurrentAgentJSONInteger(skills[index]["skill_version_id"])
-			versionIDs = append(versionIDs, id)
+			versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(id))
 		}
-		facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, project, versionIDs)
+		facts, err := service.skillTrust.ResolveSkillVersionTrust(ctx, objectids.ProjectIDFromInt64(project), versionIDs)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -225,7 +226,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeAttachedSkillTrust(
 			}
 			skill["trust"] = "untrusted"
 			if fact.PublisherProjectID > 0 {
-				skill["publisher_project_id"] = fact.PublisherProjectID
+				skill["publisher_project_id"] = fact.PublisherProjectID.Int64()
 			}
 		}
 	}

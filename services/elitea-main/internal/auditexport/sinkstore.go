@@ -53,6 +53,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -321,7 +322,7 @@ const adminSinkColumns = `id::text, name, type, origin, coalesce(target, ''), fo
 
 type sinkRow struct {
 	AdminSink
-	project int64
+	project objectids.ProjectID
 }
 
 func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
@@ -623,7 +624,7 @@ RETURNING ` + adminSinkColumns
 // one project (origin project, E4.13a).
 type sinkOwner struct {
 	origin  string
-	project int64
+	project objectids.ProjectID
 }
 
 var administratorOwner = sinkOwner{origin: SinkOriginAdministrator}

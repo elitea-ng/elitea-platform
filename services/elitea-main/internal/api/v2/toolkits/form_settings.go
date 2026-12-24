@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"net/http"
 	"reflect"
@@ -273,12 +274,12 @@ var errAmbiguousSettings = errors.New("the marked settings match no single toolk
 // so a value goes to the address it was entered for. found is false when no
 // toolkit of the project, or more than one with other values, matches.
 func (h *Handler) ResolveMCPConnection(
-	ctx context.Context, projectID int64, toolkitType, address string, headers map[string]string,
+	ctx context.Context, projectID objectids.ProjectID, toolkitType, address string, headers map[string]string,
 ) (string, map[string]string, bool, error) {
 	if h.pool == nil {
 		return "", nil, false, nil
 	}
-	schema, err := tenantschema.Quote(strconv.FormatInt(projectID, 10))
+	schema, err := tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", nil, false, err
 	}

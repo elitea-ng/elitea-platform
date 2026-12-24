@@ -17,6 +17,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -450,7 +451,7 @@ func (h *Handler) CommitTransferGrant(w http.ResponseWriter, r *http.Request) {
 		h.writeInternal(w, r, "get grant bucket", err)
 		return
 	}
-	projectIDStr := strconv.FormatInt(projectID, 10)
+	projectIDStr := strconv.FormatInt(projectID.Int64(), 10)
 	if !repos.IsGrantStagingKey(grant.ID, grant.Key) {
 		// The facade fallback: the object already sits at its final key.
 		ref, err := storage.NewObjectRef(projectIDStr, bucketRow.Name, grant.Key)
@@ -577,7 +578,7 @@ func (h *Handler) copyGrantUpload(ctx context.Context, staging, final storage.Ob
 // ref is the object's FINAL key, which the metadata row and the response
 // name. It reports whether the commit succeeded; it has written the response
 // either way.
-func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter, projectID int64, grant repos.TransferGrantRow, bucketRow repos.BucketRow, ref storage.ObjectRef, claimed bool) bool {
+func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter, projectID objectids.ProjectID, grant repos.TransferGrantRow, bucketRow repos.BucketRow, ref storage.ObjectRef, claimed bool) bool {
 	body, info, err := h.store.Get(ctx, ref, nil)
 	if err != nil {
 		h.writeStorageError(ctx, w, "get uploaded object", err)

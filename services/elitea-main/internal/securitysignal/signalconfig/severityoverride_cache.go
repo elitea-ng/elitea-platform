@@ -3,6 +3,7 @@ package signalconfig
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"sync"
@@ -167,7 +168,7 @@ func (c *SeverityOverrideCache) Invalidate() {
 
 // SeverityOverride is securitysignal.SeverityOverrides: the effective
 // severity of one event, and whether it differs from the registry value.
-func (c *SeverityOverrideCache) SeverityOverride(ctx context.Context, tx pgx.Tx, projectID int64, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, error) {
+func (c *SeverityOverrideCache) SeverityOverride(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, error) {
 	var run runner
 	if tx != nil {
 		run = txRunner(tx)
@@ -184,7 +185,7 @@ func (c *SeverityOverrideCache) SeverityOverride(ctx context.Context, tx pgx.Tx,
 // answer from the held set while it is current and fresh, while another
 // read refreshes it, or (with a pool) while a background read starts; hit
 // false sends the signal to SeverityOverride.
-func (c *SeverityOverrideCache) CachedSeverityOverride(projectID int64, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, bool) {
+func (c *SeverityOverrideCache) CachedSeverityOverride(projectID objectids.ProjectID, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, bool) {
 	c.mu.Lock()
 	set, usable := c.servableLocked()
 	c.mu.Unlock()
@@ -194,7 +195,7 @@ func (c *SeverityOverrideCache) CachedSeverityOverride(projectID int64, signalTy
 	return answer(set, projectID, signalType, disposition, value)
 }
 
-func answer(set *SeverityOverrideSet, projectID int64, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, bool) {
+func answer(set *SeverityOverrideSet, projectID objectids.ProjectID, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, bool) {
 	def, _, err := set.PlatformSeverity(signalType, disposition, value)
 	if err != nil {
 		// Ingest refuses the type, disposition or value itself.

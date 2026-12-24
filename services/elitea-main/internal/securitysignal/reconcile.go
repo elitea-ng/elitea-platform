@@ -65,6 +65,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -303,7 +304,7 @@ type reconcileRow struct {
 	id          int64
 	at          time.Time
 	eventID     string
-	projectID   int64
+	projectID   objectids.ProjectID
 	userID      int64
 	executionID string
 	route       string
@@ -756,7 +757,7 @@ func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) 
 	}
 	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]int64, len(inputs)), make([]time.Time, len(inputs))
 	for n, in := range inputs {
-		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID, in.Time
+		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID.Int64(), in.Time
 	}
 	rows, err := tx.Query(ctx, reconcileFoldedSQL, ids, types, projects, times)
 	if err != nil {

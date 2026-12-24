@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -23,8 +25,8 @@ const (
 )
 
 type Candidate struct {
-	ProjectID      int64
-	ToolkitID      int64
+	ProjectID      objectids.ProjectID
+	ToolkitID      objectids.ToolkitID
 	ToolkitType    string
 	IndexMetaID    string
 	ScheduleUserID int64
@@ -32,14 +34,14 @@ type Candidate struct {
 }
 
 type ToolkitSchedules struct {
-	ProjectID  int64
-	ToolkitID  int64
+	ProjectID  objectids.ProjectID
+	ToolkitID  objectids.ToolkitID
 	Candidates []Candidate
 }
 
 type Catalog interface {
-	ListProjectPage(context.Context, int64, int) ([]int64, error)
-	ListToolkitSchedulePage(context.Context, int64, int64, int) ([]ToolkitSchedules, error)
+	ListProjectPage(context.Context, objectids.ProjectID, int) ([]objectids.ProjectID, error)
+	ListToolkitSchedulePage(context.Context, objectids.ProjectID, objectids.ToolkitID, int) ([]ToolkitSchedules, error)
 	MarkLastRun(context.Context, Candidate, time.Time) (bool, error)
 }
 
@@ -189,7 +191,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 			return TickResult{}, dependencyError(ctx, err)
 		}
 	}
-	var projectCursor int64
+	var projectCursor objectids.ProjectID
 	for {
 		projects, err := runner.catalog.ListProjectPage(
 			ctx,
@@ -222,7 +224,7 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 				// every project after it from being scanned (#3940).
 				result.DependencyErrors++
 				runner.logger.ErrorContext(ctx, "index schedules of a project could not be scanned",
-					"project_id", projectID, "err", err)
+					"project_id", projectID.Int64(), "err", err)
 			}
 		}
 		projectCursor = projects[len(projects)-1]
@@ -234,12 +236,12 @@ func (runner *Runner) RunDue(ctx context.Context, scanTime time.Time) (
 
 func (runner *Runner) scanProject(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	scanTime time.Time,
 	started time.Time,
 	result *TickResult,
 ) error {
-	var toolkitCursor int64
+	var toolkitCursor objectids.ToolkitID
 	for {
 		page, err := runner.catalog.ListToolkitSchedulePage(
 			ctx,
@@ -412,8 +414,8 @@ func StableIdempotencyKey(candidate Candidate, occurrence time.Time) string {
 	hash := sha256.New()
 	for _, value := range []string{
 		currentScheduleActionID,
-		strconv.FormatInt(candidate.ProjectID, 10),
-		strconv.FormatInt(candidate.ToolkitID, 10),
+		strconv.FormatInt(candidate.ProjectID.Int64(), 10),
+		strconv.FormatInt(candidate.ToolkitID.Int64(), 10),
 		candidate.IndexMetaID,
 		strconv.FormatInt(candidate.ScheduleUserID, 10),
 		revision,
@@ -477,7 +479,7 @@ func validCandidate(candidate Candidate) bool {
 			candidate.ScheduleUserID == candidate.Schedule.CreatedBy)
 }
 
-func validateProjectPage(projects []int64, after int64) error {
+func validateProjectPage(projects []objectids.ProjectID, after objectids.ProjectID) error {
 	if len(projects) > currentScheduleProjectPageSize {
 		return ErrScheduleDependency
 	}
@@ -493,7 +495,7 @@ func validateProjectPage(projects []int64, after int64) error {
 
 func validateToolkitPage(
 	page []ToolkitSchedules,
-	projectID, after int64,
+	projectID objectids.ProjectID, after objectids.ToolkitID,
 ) error {
 	if len(page) > currentScheduleToolkitPageSize {
 		return ErrScheduleDependency

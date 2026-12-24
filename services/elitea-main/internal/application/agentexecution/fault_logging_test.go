@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func (f *failingRequirementsStore) RecordRequirement(context.Context, delegation
 	return delegationstore.Requirement{}, f.err
 }
 
-func (f *failingRequirementsStore) ResolveRequirement(context.Context, string, int64, int64, string) (delegationstore.Requirement, error) {
+func (f *failingRequirementsStore) ResolveRequirement(context.Context, string, objectids.ProjectID, int64, string) (delegationstore.Requirement, error) {
 	return delegationstore.Requirement{}, f.err
 }
 

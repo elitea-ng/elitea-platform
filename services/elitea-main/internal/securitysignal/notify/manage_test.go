@@ -8,6 +8,7 @@ package notify_test
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -19,7 +20,7 @@ func teamRoute() notify.Route {
 	return notify.Route{
 		ID: 2, Name: "Security team", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceMedium,
-		Categories: []string{"access", "content"}, ProjectIDs: []int64{},
+		Categories: []string{"access", "content"}, ProjectIDs: []objectids.ProjectID{},
 		IncludeDerived: true,
 		Recipients:     notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{31, 32}},
 		Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelEmail}, RateCapPerHour: 20,
@@ -45,7 +46,7 @@ func TestRouteWeakeningKinds(t *testing.T) {
 		"higher severity":     {change(func(r *notify.Route) { r.MinSeverity = securitysignal.SeverityHigh }), narrowed},
 		"higher confidence":   {change(func(r *notify.Route) { r.MinConfidence = securitysignal.ConfidenceHigh }), narrowed},
 		"fewer categories":    {change(func(r *notify.Route) { r.Categories = []string{"access"} }), narrowed},
-		"limited to projects": {change(func(r *notify.Route) { r.ProjectIDs = []int64{12} }), narrowed},
+		"limited to projects": {change(func(r *notify.Route) { r.ProjectIDs = []objectids.ProjectID{12} }), narrowed},
 		"derived dropped":     {change(func(r *notify.Route) { r.IncludeDerived = false }), narrowed},
 		"a user dropped":      {change(func(r *notify.Route) { r.Recipients.UserIDs = []int64{31} }), narrowed},
 		"by role instead": {change(func(r *notify.Route) {
@@ -101,7 +102,7 @@ func TestCheckFloorRouteRefusesUnroutingAFloorType(t *testing.T) {
 	for name, f := range map[string]func(*notify.Route){
 		"floor types off": func(r *notify.Route) { r.IncludeFloorTypes = false },
 		"switched off":    func(r *notify.Route) { r.Enabled = false },
-		"one project":     func(r *notify.Route) { r.ProjectIDs = []int64{4} },
+		"one project":     func(r *notify.Route) { r.ProjectIDs = []objectids.ProjectID{4} },
 		"one category":    func(r *notify.Route) { r.Categories = []string{"access"} },
 	} {
 		after := def

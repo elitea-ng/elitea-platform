@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"slices"
@@ -45,7 +46,7 @@ const (
 )
 
 type CurrentContinuationResolveRequest struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ConversationUUID  string
 	ResponseMessageID string
@@ -254,7 +255,7 @@ type CurrentContinuationRequest struct {
 	StaticPauseID      string
 	StaticInputText    string
 	StaticDecisions    []CurrentStaticLeafDecision
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	ActorUserID        int64
 	ConversationUUID   string
 	ResponseMessageID  string
@@ -468,13 +469,13 @@ func (request CurrentContinuationRequest) normalizedKind() CurrentContinuationKi
 // in-process HITL resume. The admission transaction rechecks every field while
 // atomically consuming the exact pending card set and resuming the response.
 type CurrentContinueTurn struct {
-	ProjectID            int64
+	ProjectID            objectids.ProjectID
 	ActorUserID          int64
 	ConversationUUID     string
 	TargetParticipantID  int64
 	Kind                 CurrentRegenerationKind
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
 	ResponseMessageID    string
 	ExecutionGeneration  string
@@ -644,7 +645,7 @@ func (service *CurrentApplicationStartService) ContinueCurrentAgent(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
 			slog.String("operation", "Resuming paused agent execution"),
-			slog.Int64("project_id", request.ProjectID),
+			slog.Int64("project_id", request.ProjectID.Int64()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.String("continuation_kind", string(request.normalizedKind())),
@@ -706,7 +707,7 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	idempotencyKey := currentContinuationIdempotencyKey(
 		request.ResponseMessageID,
@@ -795,14 +796,14 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Resuming paused agent execution",
-		slog.Int64("project_id", request.ProjectID),
+		slog.Int64("project_id", request.ProjectID.Int64()),
 		slog.String("conversation_uuid", request.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
 		slog.String("response_message_id", turn.ProjectionResponseID()),
 		slog.String("continuation_kind", string(request.normalizedKind())),
-		slog.Int64("application_id", turn.ApplicationID),
-		slog.Int64("application_version_id", turn.ApplicationVersionID),
+		slog.Int64("application_id", turn.ApplicationID.Int64()),
+		slog.Int64("application_version_id", turn.ApplicationVersionID.Int64()),
 		slog.Bool("created", outcome.Created),
 	)
 	return CurrentApplicationStartOutcome{
@@ -823,7 +824,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		}
 		return service.currentStaticContinuationInput(ctx, request, target)
 	}
-	projectID, projectIDValid := currentContinuationDatabaseID(request.ProjectID)
+	projectID, projectIDValid := currentContinuationDatabaseID(request.ProjectID.Int64())
 	actorUserID, actorUserIDValid := currentContinuationDatabaseID(request.ActorUserID)
 	if !projectIDValid || !actorUserIDValid {
 		return nil, nil, "", ErrUnsupportedCurrentAgentStart
@@ -876,14 +877,14 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		resolved.OriginalSource = nil
 		if originalSource != nil {
 			resolved.OriginalSource = &originalSource.Reference
-			resolved.ApplicationID = int64(originalSource.Reference.ApplicationID)
-			resolved.ApplicationVersionID = int64(originalSource.Reference.VersionID)
+			resolved.ApplicationID = objectids.ApplicationIDFromInt64(int64(originalSource.Reference.ApplicationID))
+			resolved.ApplicationVersionID = objectids.ApplicationVersionIDFromInt64(int64(originalSource.Reference.VersionID))
 			resolved.VersionDetails = originalSource.RuntimeVersionDetails
 		}
 		frozen, err := service.freezeAdmitted(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: projectID, ActorUserID: actorUserID,
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
 				VersionDetails:    resolved.VersionDetails,
 				InternalTools:     resolved.InternalTools,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
@@ -982,7 +983,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		frozen, fellBack, err := service.freezeAdmittedWithFallback(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: projectID, ActorUserID: actorUserID,
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
 				VersionDetails:    snapshot,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
 			},
@@ -1014,7 +1015,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	}
 
 	restoreContinuationContext(policy, input)
-	if err := service.revalidateContinuationSummaryModel(ctx, projectID, actorUserID, input); err != nil {
+	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorUserID, input); err != nil {
 		return nil, nil, "", err
 	}
 	input.ThreadId = stringPointer(target.ThreadID)

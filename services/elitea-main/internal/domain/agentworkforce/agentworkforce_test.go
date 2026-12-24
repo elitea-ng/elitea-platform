@@ -1,6 +1,7 @@
 package agentworkforce
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func TestCheckProposal(t *testing.T) {
 		t.Fatalf("retire = %+v %v", got, err)
 	}
 	demote, err := CheckProposal(ProposalInput{Stage: StageDemote, Rationale: "x", Narrowing: Narrowing{
-		RemoveToolkitIDs: []int64{3, 1, 3}, RemoveCapabilities: []string{"can_review_agents", " can_review_agents"},
+		RemoveToolkitIDs: []objectids.ToolkitID{3, 1, 3}, RemoveCapabilities: []string{"can_review_agents", " can_review_agents"},
 		ToolkitTypeCeiling: []string{"GitHub", "github"},
 	}})
 	if err != nil || len(demote.Narrowing.RemoveToolkitIDs) != 2 || len(demote.Narrowing.RemoveCapabilities) != 1 ||
@@ -38,7 +39,7 @@ func TestCheckProposal(t *testing.T) {
 	if _, err := CheckNarrowing(Narrowing{RemoveCapabilities: []string{"can_fly"}}); err == nil {
 		t.Fatal("an unknown capability passed")
 	}
-	if _, err := CheckNarrowing(Narrowing{RemoveToolkitIDs: []int64{-1}}); err == nil {
+	if _, err := CheckNarrowing(Narrowing{RemoveToolkitIDs: []objectids.ToolkitID{-1}}); err == nil {
 		t.Fatal("a negative toolkit id passed")
 	}
 }

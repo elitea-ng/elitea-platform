@@ -49,6 +49,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacypgvector"
 )
 
@@ -143,7 +144,7 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 		return legacyOrphansExitFailure
 	}
 	if scope != nil {
-		leftovers = slices.DeleteFunc(leftovers, func(leftover legacypgvector.Leftover) bool { return !scope(leftover.ProjectID) })
+		leftovers = slices.DeleteFunc(leftovers, func(leftover legacypgvector.Leftover) bool { return !scope(leftover.ProjectID.Int64()) })
 	}
 	var orphans []legacypgvector.Leftover
 	for _, leftover := range leftovers {
@@ -210,7 +211,7 @@ func runLegacyOrphans(ctx context.Context, args []string, lookup func(string) (s
 
 // legacyIDOwned reports whether something still owns the id's legacy database:
 // a project row, or an open cleanup journal row (which drops it itself).
-func legacyIDOwned(ctx context.Context, platform *pgx.Conn, projectID int64) (bool, error) {
+func legacyIDOwned(ctx context.Context, platform *pgx.Conn, projectID objectids.ProjectID) (bool, error) {
 	var owned bool
 	err := platform.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)

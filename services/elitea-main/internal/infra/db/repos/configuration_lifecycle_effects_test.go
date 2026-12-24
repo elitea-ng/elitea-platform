@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -323,13 +324,8 @@ type currentConfigurationLifecycleEffectsProjectStore struct {
 	err       error
 }
 
-func (s *currentConfigurationLifecycleEffectsProjectStore) WithinProjectTx(
-	_ context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
-	s.projectID = projectID
+func (s *currentConfigurationLifecycleEffectsProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projectID = projectID.Int64()
 	s.options = options
 	if s.err != nil {
 		return s.err

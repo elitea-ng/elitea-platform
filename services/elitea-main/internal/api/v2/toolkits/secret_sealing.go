@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"net/http"
 	"slices"
@@ -26,7 +27,7 @@ type ToolkitSecretSealer interface {
 	SealProjectHiddenSecrets(
 		context.Context,
 		pgx.Tx,
-		int64,
+		objectids.ProjectID,
 		[]configurationapp.HiddenSecretMutation,
 	) error
 }
@@ -486,7 +487,7 @@ func (h *Handler) writeToolkitWithSecrets(
 	if err != nil {
 		return nil, err
 	}
-	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, projectNumber, mutations); err != nil {
+	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(projectNumber), mutations); err != nil {
 		return nil, fmt.Errorf("%w: %w", errToolkitSecretStoreUnavailable, err)
 	}
 	if err := tx.Commit(ctx); err != nil {

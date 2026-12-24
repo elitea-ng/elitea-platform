@@ -1,22 +1,17 @@
 /**
  * THE AGENT'S INBOUND WEBHOOK, FROM THE EDITOR TO A REAL SENDER (legacy issue
- * 6656).
+ * 6656, moved to the webhook routes by #4589).
  *
- * Legacy shipped webhooks for ordinary agents and then lost them: every agent
- * call answered 400 "Webhook secret not configured". The Go stack opened the
- * pipeline's inbound trigger to agent versions, and the agent editor got a
- * Triggers section. This file drives both halves: the section mints the
- * credential in the browser, and `e2e/fixtures/pipelineTriggers.ts`'s
- * ANONYMOUS sender calls the URL the way a webhook sender does — with no
- * session cookie, because the inbound route is mounted above the Auth group.
+ * The agent editor has a Webhooks section. This file drives both halves: the
+ * section makes the webhook in the browser, and the ANONYMOUS sender of
+ * `e2e/fixtures/pipelineTriggers.ts` calls the address the way a webhook
+ * sender does, with no session cookie, because the inbound route is mounted
+ * above the Auth group.
  *
- * ── WHAT THIS STACK CAN AND CANNOT SAY ──────────────────────────────────
- *
- * The journeys stack composes no worker, so an ACCEPTED credential answers
- * 503 with the runtime's own sentence, and a refused one answers 401 with the
+ * The journeys stack composes no worker, so an ACCEPTED credential answers 503
+ * with the runtime's own sentence, and a refused one answers 401 with the
  * shared refusal. `expectCredentialAccepted` admits the 202 a stack with a
- * runtime answers too. See `pipelines.webhook-trigger.spec.ts` for the full
- * reasoning; it is the same route.
+ * runtime answers too. See `pipelines.webhook-trigger.spec.ts` for the reasoning.
  */
 import { createHmac } from 'node:crypto';
 
@@ -24,12 +19,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createAgent, deleteAgent, type CreatedAgent } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import {
   GITHUB_SIGNATURE_HEADER,
   expectCredentialAccepted,
   expectCredentialRefused,
+  listInboundTriggers,
   readInboundTrigger,
-  revokeInboundTrigger,
+  revokeAllInboundTriggers,
   sendWebhook,
   webhookSender,
 } from '../../fixtures/pipelineTriggers';
@@ -40,7 +37,7 @@ test.afterEach(async ({ page }) => {
   while (created.length > 0) {
     const agent = created.pop();
     if (agent === undefined) continue;
-    await revokeInboundTrigger(page.request, { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId });
+    await revokeAllInboundTriggers(page.request, { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId });
     await deleteAgent(page.request, agent.id);
   }
 });
@@ -55,31 +52,44 @@ async function agentWithEditorOpen(page: Page, label: string): Promise<CreatedAg
   return agent;
 }
 
-test('the agent editor mints a webhook a sender can call, and revoking it stops the sender', async ({ page }) => {
+/** Open the create dialog, name the webhook, choose the sender, and create it. */
+async function createFromEditor(page: Page, name: string, sender?: string): Promise<{ address: string; secret: string }> {
+  await page.getByTestId('inbound-webhook-create').click();
+  await page.getByTestId('inbound-webhook-name').fill(name);
+  if (sender !== undefined) {
+    await openMuiSelect(page.getByRole('combobox', { name: 'Sender' }));
+    await page.getByRole('option', { name: sender }).click();
+  }
+  await page.getByTestId('inbound-webhook-create-dialog').getByRole('button', { name: 'Create webhook' }).click();
+  // The secret is shown once, after the create.
+  await expect(page.getByTestId('inbound-webhook-secret-once')).toBeVisible({ timeout: 15_000 });
+  const secret = (await page.getByTestId('inbound-webhook-secret-value').textContent())?.trim() ?? '';
+  const address = (await page.getByTestId('inbound-webhook-secret-address').textContent())?.trim() ?? '';
+  await page.getByTestId('inbound-webhook-secret-done').click();
+  return { address, secret };
+}
+
+test('the agent editor makes a webhook a sender can call, and revoking it stops the sender', async ({ page }) => {
   test.setTimeout(90_000);
   const agent = await agentWithEditorOpen(page, 'bearer');
   const scope = { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId };
 
-  // A new agent has no trigger, and says so rather than showing an empty URL.
-  await expect(page.getByTestId('agent-trigger-absent')).toBeVisible();
-  await page.getByTestId('agent-trigger-rotate').click();
+  // A new agent has no webhook, and says so rather than showing an empty address.
+  await expect(page.getByText('You have no webhooks on this version yet.')).toBeVisible();
+  const made = await createFromEditor(page, `${AUTOTEST_PREFIX}agent-hook`);
+  expect(made.secret.length, 'the create shows the made secret').toBeGreaterThan(20);
+  expect(made.address).toContain('/api/v2/hooks/');
 
-  // The credential is shown once, after the create.
-  const secretRow = page.getByTestId('agent-trigger-secret');
-  await expect(secretRow).toBeVisible();
-  const secret = (await secretRow.textContent())?.trim() ?? '';
-  expect(secret.length, 'the create shows the minted secret').toBeGreaterThan(20);
-  await expect(page.getByTestId('agent-trigger-url')).toContainText('/api/v2/pipeline_trigger/');
-
-  // The plain read never carries it.
-  const stored = await readInboundTrigger(page.request, scope);
-  expect(stored.configured).toBe(true);
-  expect(stored.secret, 'the plain read must not carry the credential').toBe('');
+  // The read never carries the secret.
+  const [stored] = await listInboundTriggers(page.request, scope);
+  expect(stored?.state).toBe('active');
+  expect(stored?.secret, 'a read must not carry the credential').toBe('');
+  if (stored === undefined) return;
 
   const sender = await webhookSender();
   try {
     await expectCredentialAccepted(
-      await sendWebhook(sender, stored, { secret, body: '{"input":"Summarise the release notes"}' }),
+      await sendWebhook(sender, stored, { secret: made.secret, body: '{"input":"Summarise the release notes"}' }),
       'the agent webhook with the secret the editor showed',
     );
     await expectCredentialRefused(
@@ -87,14 +97,14 @@ test('the agent editor mints a webhook a sender can call, and revoking it stops 
       'the agent webhook with a wrong secret',
     );
 
-    // Hide, then revoke from the editor. The revoked state is drawn, not "absent".
-    await page.getByTestId('agent-trigger-hide').click();
-    await expect(secretRow).toBeHidden();
-    await page.getByTestId('agent-trigger-revoke').click();
-    await expect(page.getByTestId('agent-trigger-revoked')).toBeVisible();
+    // Revoke from the editor, after a confirmation.
+    await page.getByRole('button', { name: /^Actions for / }).click();
+    await page.getByRole('menuitem', { name: 'Revoke' }).click();
+    await page.getByTestId('inbound-webhook-revoke-dialog').getByRole('button', { name: 'Revoke' }).click();
+    await expect.poll(async () => (await readInboundTrigger(page.request, { ...scope, id: stored.id })).state).toBe('revoked');
 
     await expectCredentialRefused(
-      await sendWebhook(sender, stored, { secret, body: '{"input":"x"}' }),
+      await sendWebhook(sender, stored, { secret: made.secret, body: '{"input":"x"}' }),
       'the agent webhook after the editor revoked it',
     );
   } finally {
@@ -102,32 +112,32 @@ test('the agent editor mints a webhook a sender can call, and revoking it stops 
   }
 });
 
-test('a GitHub-type agent webhook is created from the editor and verifies the signed payload', async ({ page }) => {
+test('a GitHub-sender agent webhook is made from the editor and verifies the signed payload', async ({ page }) => {
   test.setTimeout(90_000);
   const agent = await agentWithEditorOpen(page, 'github');
 
-  await page.locator('#agent-trigger-mode').click();
-  await page.getByRole('option', { name: 'GitHub (signed payload)' }).click();
-  await expect(page.getByTestId('agent-trigger-mode-hint')).toContainText(GITHUB_SIGNATURE_HEADER);
-  await page.getByTestId('agent-trigger-rotate').click();
+  await page.getByTestId('inbound-webhook-create').click();
+  await page.getByTestId('inbound-webhook-name').fill(`${AUTOTEST_PREFIX}agent-github`);
+  await openMuiSelect(page.getByRole('combobox', { name: 'Sender' }));
+  await page.getByRole('option', { name: 'GitHub' }).click();
+  await expect(page.getByTestId('inbound-webhook-mode-hint')).toContainText(GITHUB_SIGNATURE_HEADER);
+  await page.getByTestId('inbound-webhook-create-dialog').getByRole('button', { name: 'Create webhook' }).click();
+  await expect(page.getByTestId('inbound-webhook-secret-once')).toBeVisible({ timeout: 15_000 });
+  const secret = (await page.getByTestId('inbound-webhook-secret-value').textContent())?.trim() ?? '';
+  await expect(page.getByTestId('inbound-webhook-secret-address')).toContainText('/github');
+  await page.getByTestId('inbound-webhook-secret-done').click();
 
-  const secretRow = page.getByTestId('agent-trigger-secret');
-  await expect(secretRow).toBeVisible();
-  const secret = (await secretRow.textContent())?.trim() ?? '';
-  await expect(page.getByTestId('agent-trigger-url')).toContainText('/github');
-
-  const stored = await readInboundTrigger(page.request, { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId });
-  expect(stored.authMode, 'the GitHub type stores the signature mode').toBe('hmac_sha256');
+  const [stored] = await listInboundTriggers(page.request, { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId });
+  expect(stored?.authMode, 'the GitHub sender stores the signature mode').toBe('hmac_sha256');
+  if (stored === undefined) return;
 
   // A GitHub event carries no `input`: the agent reads the payload itself.
-  // A new GitHub agent trigger admits push and pull_request events only, so
-  // the delivery names its event the way GitHub does.
   const body = '{"action":"opened","pull_request":{"number":7,"title":"Fix the build"}}';
   const signature = `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`;
   const sender = await webhookSender();
   try {
     await expectCredentialAccepted(
-      await sender.post(stored.url, {
+      await sender.post(`${BASE_URL}${stored.url}`, {
         headers: { 'content-type': 'application/json', [GITHUB_SIGNATURE_HEADER]: signature, 'x-github-event': 'pull_request' },
         data: body,
       }),
@@ -135,7 +145,7 @@ test('a GitHub-type agent webhook is created from the editor and verifies the si
     );
     // The ping GitHub sends when the webhook is saved starts no run.
     const ping = '{"zen":"Keep it logically awesome.","hook_id":1}';
-    const pinged = await sender.post(stored.url, {
+    const pinged = await sender.post(`${BASE_URL}${stored.url}`, {
       headers: {
         'content-type': 'application/json',
         [GITHUB_SIGNATURE_HEADER]: `sha256=${createHmac('sha256', secret).update(ping).digest('hex')}`,
@@ -145,7 +155,7 @@ test('a GitHub-type agent webhook is created from the editor and verifies the si
     });
     expect(pinged.status(), 'a GitHub ping is answered 204 and starts no agent run').toBe(204);
     await expectCredentialRefused(
-      await sender.post(stored.url, {
+      await sender.post(`${BASE_URL}${stored.url}`, {
         headers: { 'content-type': 'application/json', [GITHUB_SIGNATURE_HEADER]: 'sha256=00' },
         data: body,
       }),

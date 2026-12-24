@@ -3,6 +3,7 @@ package conversationretention
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -57,11 +58,11 @@ func (f *fakeStore) RetentionTenantProjects(context.Context) ([]int64, error) {
 	return out, nil
 }
 
-func (f *fakeStore) ExpiredConversations(_ context.Context, projectID int64, cutoff time.Time, limit int) ([]Candidate, error) {
+func (f *fakeStore) ExpiredConversations(_ context.Context, projectID objectids.ProjectID, cutoff time.Time, limit int) ([]Candidate, error) {
 	f.selects++
 	var out []Candidate
 	for _, c := range f.conversations {
-		if c.project != projectID || !c.lastActivity.Before(cutoff) || c.held {
+		if objectids.ProjectIDFromInt64(c.project) != projectID || !c.lastActivity.Before(cutoff) || c.held {
 			continue
 		}
 		if len(out) < limit {
@@ -71,20 +72,20 @@ func (f *fakeStore) ExpiredConversations(_ context.Context, projectID int64, cut
 	return out, nil
 }
 
-func (f *fakeStore) HeldExpiredConversations(_ context.Context, projectID int64, cutoff time.Time) (int64, error) {
+func (f *fakeStore) HeldExpiredConversations(_ context.Context, projectID objectids.ProjectID, cutoff time.Time) (int64, error) {
 	f.heldCounts++
 	var held int64
 	for _, c := range f.conversations {
-		if c.project == projectID && c.lastActivity.Before(cutoff) && c.held {
+		if objectids.ProjectIDFromInt64(c.project) == projectID && c.lastActivity.Before(cutoff) && c.held {
 			held++
 		}
 	}
 	return held, nil
 }
 
-func (f *fakeStore) DeleteExpiredConversation(_ context.Context, projectID, id int64, cutoff time.Time) (Outcome, int, error) {
+func (f *fakeStore) DeleteExpiredConversation(_ context.Context, projectID objectids.ProjectID, id objectids.ConversationID, cutoff time.Time) (Outcome, int, error) {
 	for i, c := range f.conversations {
-		if c.project != projectID || c.id != id {
+		if objectids.ProjectIDFromInt64(c.project) != projectID || objectids.ConversationIDFromInt64(c.id) != id {
 			continue
 		}
 		if !c.lastActivity.Before(cutoff) {
@@ -136,11 +137,11 @@ type purged struct {
 
 func newSweeper(t *testing.T, policies *fakePolicies, store *fakeStore, gate Gate, purges *[]purged, purgeErr error) *Sweeper {
 	t.Helper()
-	purge := func(_ context.Context, projectID int64, refs []AttachmentRef) error {
+	purge := func(_ context.Context, projectID objectids.ProjectID, refs []AttachmentRef) error {
 		if purgeErr != nil {
 			return purgeErr
 		}
-		*purges = append(*purges, purged{projectID, refs})
+		*purges = append(*purges, purged{projectID.Int64(), refs})
 		return nil
 	}
 	s, err := New(policies, store, purge, gate, Config{Meter: noop.NewMeterProvider().Meter("test")}, nil)
@@ -268,7 +269,7 @@ func TestOverrideAppliesOnlyToItsProject(t *testing.T) {
 	s := newSweeper(t, &fakePolicies{
 		platform: retention.Policy{Class: retention.ClassConversation, AllowProjectOverride: true},
 		overrides: map[int64]retention.Policy{
-			2: {Class: retention.ClassConversation, ProjectID: ptr(int64(2)), MaxAgeDays: ptr(30)},
+			2: {Class: retention.ClassConversation, ProjectID: ptr(objectids.ProjectIDFromInt64(int64(2))), MaxAgeDays: ptr(30)},
 		},
 	}, store, open, &purges, nil)
 

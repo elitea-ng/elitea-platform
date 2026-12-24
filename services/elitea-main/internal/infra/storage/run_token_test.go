@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -80,7 +81,7 @@ func TestGovernedRunTokenIsARunToken(t *testing.T) {
 			require.NoError(t, json.Unmarshal(response.Body, &body))
 			require.True(t, runtoken.HasPrefix(body.Token), "governed token = %q", body.Token)
 			require.NotContains(t, string(response.Body), "header.payload.signature", "the PAT leaked")
-			require.Equal(t, int64(42), body.ProjectID)
+			require.Equal(t, objectids.ProjectID(42), body.ProjectID)
 			require.Empty(t, body.SecretsHeaderValue)
 			_, err := signer.Verify(body.Token, runtoken.AudienceArtifacts)
 			require.NoError(t, err, "the token reaches the run project's artifacts")

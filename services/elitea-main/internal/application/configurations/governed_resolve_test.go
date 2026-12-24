@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -31,8 +33,8 @@ type governedReaders struct {
 	tenants    []int64
 }
 
-func (r *governedReaders) CredentialReference(_ context.Context, tenant int64, id string) (credentialgrant.CredentialReference, error) {
-	r.tenants = append(r.tenants, tenant)
+func (r *governedReaders) CredentialReference(_ context.Context, tenant objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
+	r.tenants = append(r.tenants, tenant.Int64())
 	ref, ok := r.references[id]
 	if !ok || ref.TenantProjectID != tenant {
 		return credentialgrant.CredentialReference{}, credentialgrant.ErrReferenceNotFound
@@ -40,7 +42,7 @@ func (r *governedReaders) CredentialReference(_ context.Context, tenant int64, i
 	return ref, nil
 }
 
-func (r *governedReaders) AgentToolkitBinding(_ context.Context, binding string, toolkit int64) (credentialgrant.AgentToolkitBinding, error) {
+func (r *governedReaders) AgentToolkitBinding(_ context.Context, binding string, toolkit objectids.ToolkitID) (credentialgrant.AgentToolkitBinding, error) {
 	if r.toolkit == nil || r.toolkit.AgentBindingID != binding || r.toolkit.ToolkitID != toolkit {
 		return credentialgrant.AgentToolkitBinding{}, credentialgrant.ErrToolkitNotBound
 	}
@@ -48,7 +50,7 @@ func (r *governedReaders) AgentToolkitBinding(_ context.Context, binding string,
 }
 
 func (r *governedReaders) GrantForKey(_ context.Context, key credentialgrant.GrantKey) (credentialgrant.CredentialUseGrant, error) {
-	r.tenants = append(r.tenants, key.TenantProjectID)
+	r.tenants = append(r.tenants, key.TenantProjectID.Int64())
 	if r.grant == nil || r.grant.CredentialReferenceID != key.CredentialReferenceID || r.grant.TargetBindingID != key.TargetBindingID {
 		return credentialgrant.CredentialUseGrant{}, credentialgrant.ErrGrantNotFound
 	}
@@ -58,13 +60,13 @@ func (r *governedReaders) GrantForKey(_ context.Context, key credentialgrant.Gra
 func newGovernedReaders() *governedReaders {
 	return &governedReaders{
 		references: map[string]credentialgrant.CredentialReference{governedReference: {
-			ID: governedReference, TenantProjectID: governedTenant, Class: credentialgrant.ClassStaticSecret,
+			ID: governedReference, TenantProjectID: objectids.ProjectIDFromInt64(governedTenant), Class: credentialgrant.ClassStaticSecret,
 			TargetBindingID: governedTarget, Generation: 3, State: credentialgrant.ReferenceActive,
 		}},
-		toolkit: &credentialgrant.AgentToolkitBinding{AgentBindingID: governedBinding, TenantProjectID: governedTenant,
-			ToolkitID: governedToolkit, ToolkitDigest: governedDigest},
-		grant: &credentialgrant.CredentialUseGrant{TenantProjectID: governedTenant, AgentBindingID: governedBinding,
-			ToolkitID: governedToolkit, CredentialReferenceID: governedReference, TargetBindingID: governedTarget,
+		toolkit: &credentialgrant.AgentToolkitBinding{AgentBindingID: governedBinding, TenantProjectID: objectids.ProjectIDFromInt64(governedTenant),
+			ToolkitID: objectids.ToolkitIDFromInt64(governedToolkit), ToolkitDigest: governedDigest},
+		grant: &credentialgrant.CredentialUseGrant{TenantProjectID: objectids.ProjectIDFromInt64(governedTenant), AgentBindingID: governedBinding,
+			ToolkitID: objectids.ToolkitIDFromInt64(governedToolkit), CredentialReferenceID: governedReference, TargetBindingID: governedTarget,
 			Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, State: credentialgrant.GrantActive},
 	}
 }
@@ -86,11 +88,11 @@ func exactRef() ToolkitCredentialRef {
 // resolves to that reference, its target and its generation.
 func TestGovernedResolverResolvesTheExactReference(t *testing.T) {
 	got, err := newGovernedResolverForTest(t, newGovernedReaders()).Resolve(context.Background(),
-		governedTenant, governedBinding, governedToolkit, governedDigest, exactRef())
+		objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), governedDigest, exactRef())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := GovernedResolution{ToolkitID: governedToolkit, CredentialReferenceID: governedReference, TargetBindingID: governedTarget, Generation: 3}
+	want := GovernedResolution{ToolkitID: objectids.ToolkitIDFromInt64(governedToolkit), CredentialReferenceID: governedReference, TargetBindingID: governedTarget, Generation: 3}
 	if got != want {
 		t.Fatalf("resolution = %+v, want %+v", got, want)
 	}
@@ -140,7 +142,7 @@ func TestGovernedResolverTypedErrors(t *testing.T) {
 			readers, ref, digest := newGovernedReaders(), exactRef(), governedDigest
 			c.mutate(readers, &ref, &digest)
 			_, err := newGovernedResolverForTest(t, readers).Resolve(context.Background(),
-				governedTenant, governedBinding, governedToolkit, digest, ref)
+				objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), digest, ref)
 			if !errors.Is(err, c.want) {
 				t.Fatalf("err = %v, want %v", err, c.want)
 			}
@@ -162,7 +164,7 @@ func TestGovernedResolverNeverLeavesTheRunsTenant(t *testing.T) {
 	ref.TenantProjectID = 1 // the public project
 	readers.references[governedReference] = ref
 	ctx := WithGovernedRun(context.Background())
-	if _, err := newGovernedResolverForTest(t, readers).Resolve(ctx, governedTenant, governedBinding, governedToolkit,
+	if _, err := newGovernedResolverForTest(t, readers).Resolve(ctx, objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit),
 		governedDigest, exactRef()); !errors.Is(err, ErrGovernedReferenceNotFound) {
 		t.Fatalf("err = %v", err)
 	}
@@ -181,7 +183,7 @@ func TestGovernedResolverNeverLeavesTheRunsTenant(t *testing.T) {
 	userID := int32(5)
 	_, err = legacy.Expand(ctx, CurrentExpansionRequest{
 		Payload:          map[string]any{"elitea_title": "jira-prod", "private": true},
-		CurrentProjectID: int32(governedTenant), UserID: &userID,
+		CurrentProjectID: objectids.ProjectIDFromInt64(int64(governedTenant)), UserID: &userID,
 	})
 	if !errors.Is(err, ErrLegacyResolverInGovernedRun) {
 		t.Fatalf("legacy expansion under a governed run: %v", err)
@@ -199,7 +201,7 @@ func TestGovernedResolverIgnoresTheTitle(t *testing.T) {
 	}}
 	readers := newGovernedReaders()
 	got, err := newGovernedResolverForTest(t, readers).Resolve(context.Background(),
-		governedTenant, governedBinding, governedToolkit, governedDigest, exactRef())
+		objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), governedDigest, exactRef())
 	if err != nil || got.CredentialReferenceID != governedReference {
 		t.Fatalf("resolution %+v err=%v", got, err)
 	}
@@ -211,13 +213,13 @@ func TestGovernedResolverIgnoresTheTitle(t *testing.T) {
 func TestGovernedResolverBindToolkit(t *testing.T) {
 	readers := newGovernedReaders()
 	resolver := newGovernedResolverForTest(t, readers)
-	if bound, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, governedToolkit, governedDigest); !bound || err != nil {
+	if bound, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), governedDigest); !bound || err != nil {
 		t.Fatalf("bound toolkit: %v %v", bound, err)
 	}
-	if _, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, governedToolkit, [32]byte{1}); !errors.Is(err, ErrGovernedToolkitDigestMismatch) {
+	if _, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit), [32]byte{1}); !errors.Is(err, ErrGovernedToolkitDigestMismatch) {
 		t.Fatalf("digest mismatch: %v", err)
 	}
-	if bound, err := resolver.BindToolkit(context.Background(), governedTenant, governedBinding, governedToolkit+1, governedDigest); bound || err != nil {
+	if bound, err := resolver.BindToolkit(context.Background(), objectids.ProjectIDFromInt64(governedTenant), governedBinding, objectids.ToolkitIDFromInt64(governedToolkit+1), governedDigest); bound || err != nil {
 		t.Fatalf("unbound toolkit: %v %v", bound, err)
 	}
 }

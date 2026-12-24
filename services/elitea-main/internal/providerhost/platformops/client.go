@@ -38,6 +38,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net"
 	"sort"
@@ -233,7 +234,7 @@ func (d ProjectDeletion) Summary() string {
 // refused, and the engine's failure otherwise. The summary is also returned
 // with an ErrRetryLater for an incomplete deletion, so a caller can record
 // what went.
-func (c *Client) DeleteProjectData(ctx context.Context, projectID int64) (string, error) {
+func (c *Client) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	if projectID <= 0 || projectID > 1<<31-1 {
 		return "", fmt.Errorf("%w: project id %d is not a positive int32", ErrConfig, projectID)
 	}
@@ -272,7 +273,7 @@ type ToolkitDeletion struct {
 // project (Inventory: its graph). ErrNotSupported is the application's answer
 // when it keeps nothing per toolkit (DeepWiki); the other errors are as for
 // DeleteProjectData.
-func (c *Client) DeleteToolkitData(ctx context.Context, projectID, toolkitID int64) (ToolkitDeletion, error) {
+func (c *Client) DeleteToolkitData(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (ToolkitDeletion, error) {
 	if projectID <= 0 || projectID > 1<<31-1 {
 		return ToolkitDeletion{}, fmt.Errorf("%w: project id %d is not a positive int32", ErrConfig, projectID)
 	}

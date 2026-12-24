@@ -10,6 +10,7 @@ package gateway
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,6 +30,8 @@ func scanning(values ...any) func(...any) error {
 				*destination = values[index].(string)
 			case *int64:
 				*destination = values[index].(int64)
+			case *objectids.ProjectID:
+				*destination = objectids.ProjectIDFromInt64(values[index].(int64))
 			case *float64:
 				*destination = values[index].(float64)
 			default:

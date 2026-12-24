@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -35,7 +36,7 @@ type Requirement struct {
 	ID string
 	// Reference is the opaque authorization_reference the API returns.
 	Reference           string
-	TenantProjectID     int64
+	TenantProjectID     objectids.ProjectID
 	ActorUserID         int64
 	ConversationUUID    string
 	ResponseMessageID   string
@@ -104,13 +105,13 @@ RETURNING created_at`,
 
 // RequirementFor reads a requirement by reference for its own user and
 // tenant project.
-func (s *Store) RequirementFor(ctx context.Context, reference string, tenantProjectID, actorUserID int64) (Requirement, error) {
+func (s *Store) RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64) (Requirement, error) {
 	return s.readRequirement(ctx, s.pool, reference, tenantProjectID, actorUserID, false)
 }
 
 // ResolveRequirement marks a pending requirement resolved by a new
 // delegation (the user re-consented and signed in again).
-func (s *Store) ResolveRequirement(ctx context.Context, reference string, tenantProjectID, actorUserID int64, delegationID string) (Requirement, error) {
+func (s *Store) ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (Requirement, error) {
 	if !isUUID(delegationID) {
 		return Requirement{}, ErrInvalid
 	}
@@ -178,7 +179,7 @@ type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func (s *Store) readRequirement(ctx context.Context, q queryRower, reference string, tenantProjectID, actorUserID int64, lock bool) (Requirement, error) {
+func (s *Store) readRequirement(ctx context.Context, q queryRower, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, lock bool) (Requirement, error) {
 	if reference == "" || len(reference) > 128 || tenantProjectID <= 0 || actorUserID <= 0 {
 		return Requirement{}, ErrRequirementNotFound
 	}

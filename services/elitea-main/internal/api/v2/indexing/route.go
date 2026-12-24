@@ -78,7 +78,7 @@ func newCurrentIndexStartRoute(
 		CurrentIndexStartMode,
 		func(request *http.Request) (string, bool) {
 			projectID := chi.URLParam(request, "projectID")
-			_, valid := positiveCanonicalID(projectID)
+			_, valid := positiveCanonicalProject(projectID)
 			return projectID, valid
 		},
 		CurrentIndexStartPermission,

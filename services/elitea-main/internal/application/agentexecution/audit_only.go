@@ -20,6 +20,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -39,9 +40,9 @@ const (
 
 // WouldDenyRecord is one would-deny the evaluator found.
 type WouldDenyRecord struct {
-	TenantProjectID      int64
-	ApplicationVersionID int64
-	ToolkitID            int64
+	TenantProjectID      objectids.ProjectID
+	ApplicationVersionID objectids.ApplicationVersionID
+	ToolkitID            objectids.ToolkitID
 	Reasons              []string
 	ExecutionID          string
 }
@@ -54,7 +55,7 @@ type WouldDenyRecorder interface {
 // DefinitionDigests computes the canonical definition digest of an
 // application version.
 type DefinitionDigests interface {
-	DefinitionDigest(ctx context.Context, tenantProjectID, applicationID, applicationVersionID int64) (digest [32]byte, found bool, err error)
+	DefinitionDigest(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) (digest [32]byte, found bool, err error)
 }
 
 // AuditOnly is the AuditOnlyEvaluator of the Audit only mode.
@@ -129,13 +130,13 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 		return nil
 	}
 	ctx = configurationapp.WithGovernedRun(ctx)
-	versionID = bindingVersionID(request.Release, versionID)
+	versionID = objectids.ApplicationVersionIDFromInt64((bindingVersionID(request.Release, versionID)).Int64())
 	tools, err := frozenTools(request)
 	if err != nil {
 		return err
 	}
 	type credentialed struct {
-		id     int64
+		id     objectids.ToolkitID
 		digest [32]byte
 		refs   []configurationapp.ToolkitCredentialRef
 	}
@@ -149,7 +150,7 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 		if !ok {
 			continue
 		}
-		toolkitType, stored, found, err := a.toolkits.StoredToolkit(ctx, tenant, toolkitID)
+		toolkitType, stored, found, err := a.toolkits.StoredToolkit(ctx, objectids.ProjectIDFromInt64(tenant), objectids.ToolkitIDFromInt64(toolkitID))
 		if err != nil {
 			return err
 		}
@@ -164,18 +165,18 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 		if err != nil {
 			return err
 		}
-		targets = append(targets, credentialed{id: toolkitID, digest: digest, refs: refs})
+		targets = append(targets, credentialed{id: objectids.ToolkitIDFromInt64(toolkitID), digest: digest, refs: refs})
 	}
 	if len(targets) == 0 {
 		return nil
 	}
-	record := func(toolkitID int64, reasons ...string) error {
+	record := func(toolkitID objectids.ToolkitID, reasons ...string) error {
 		return a.recorder.RecordWouldDeny(ctx, WouldDenyRecord{
-			TenantProjectID: tenant, ApplicationVersionID: versionID, ToolkitID: toolkitID, Reasons: reasons,
+			TenantProjectID: objectids.ProjectIDFromInt64(tenant), ApplicationVersionID: versionID, ToolkitID: toolkitID, Reasons: reasons,
 			ExecutionID: executionIDOf(request),
 		})
 	}
-	bindingID, boundDigest, found, err := a.bindings.UsableBindingForVersion(ctx, tenant, versionID)
+	bindingID, boundDigest, found, err := a.bindings.UsableBindingForVersion(ctx, objectids.ProjectIDFromInt64(tenant), versionID)
 	if err != nil {
 		return err
 	}
@@ -189,15 +190,15 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 	}
 	if request.Release != nil {
 		if request.Release.DefinitionDigest != boundDigest {
-			return a.recordAll(targets2ids(targets, func(t credentialed) int64 { return t.id }), record, WouldDenyBindingDigestMismatch)
+			return a.recordAll(targets2ids(targets, func(t credentialed) objectids.ToolkitID { return t.id }), record, WouldDenyBindingDigestMismatch)
 		}
 	} else {
-		digest, ok, err := a.definitions.DefinitionDigest(ctx, tenant, applicationID, versionID)
+		digest, ok, err := a.definitions.DefinitionDigest(ctx, objectids.ProjectIDFromInt64(tenant), applicationID, versionID)
 		if err != nil {
 			return err
 		}
 		if !ok || digest != boundDigest {
-			return a.recordAll(targets2ids(targets, func(t credentialed) int64 { return t.id }), record, WouldDenyBindingDigestMismatch)
+			return a.recordAll(targets2ids(targets, func(t credentialed) objectids.ToolkitID { return t.id }), record, WouldDenyBindingDigestMismatch)
 		}
 	}
 	for _, target := range targets {
@@ -207,7 +208,7 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 			}
 			continue
 		}
-		if _, err := a.resolver.Resolve(ctx, tenant, bindingID, target.id, target.digest, target.refs[0]); err != nil {
+		if _, err := a.resolver.Resolve(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, target.id, target.digest, target.refs[0]); err != nil {
 			code, known := configurationapp.GovernedResolutionCode(err)
 			if !known {
 				code = WouldDenyUnresolved
@@ -220,7 +221,7 @@ func (a *AuditOnly) evaluate(ctx context.Context, request SubmitRequest) error {
 	return nil
 }
 
-func (a *AuditOnly) recordAll(ids []int64, record func(int64, ...string) error, reason string) error {
+func (a *AuditOnly) recordAll(ids []objectids.ToolkitID, record func(objectids.ToolkitID, ...string) error, reason string) error {
 	for _, id := range ids {
 		if err := record(id, reason); err != nil {
 			return err
@@ -229,8 +230,8 @@ func (a *AuditOnly) recordAll(ids []int64, record func(int64, ...string) error, 
 	return nil
 }
 
-func targets2ids[T any](items []T, id func(T) int64) []int64 {
-	out := make([]int64, 0, len(items))
+func targets2ids[T any, I ~int64](items []T, id func(T) I) []I {
+	out := make([]I, 0, len(items))
 	for _, item := range items {
 		out = append(out, id(item))
 	}

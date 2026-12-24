@@ -81,12 +81,12 @@ describe('the index route', () => {
     expect(screen.getByTestId('admin-nav').querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   }, testTimeout(30_000));
 
-  it('renders Home and the six areas for a document that still carries the removed switch off', async () => {
+  it('renders Home and the work views for a document that still carries the removed switch off', async () => {
     server.use(
       http.get('*/admin/console', () => HttpResponse.json({ ...golden('security_auditor'), admin_console_areas: false })),
     );
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(screen.getByTestId('admin-nav-area-security')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-view-pages-security')).toBeInTheDocument();
   }, testTimeout(30_000));
 });

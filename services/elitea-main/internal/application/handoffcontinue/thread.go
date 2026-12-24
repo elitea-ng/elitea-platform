@@ -24,6 +24,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -48,7 +49,7 @@ type ThreadTarget struct {
 	Target
 	// VersionID is the agent participant's mapped version; 0 for the
 	// model participant.
-	VersionID int64
+	VersionID objectids.ApplicationVersionID
 	// Idle: the handoff is CLOUD_IDLE with no take back pending, and no
 	// answer of the thread streams.
 	Idle bool
@@ -59,16 +60,16 @@ type ThreadTarget struct {
 type Threads interface {
 	// ThreadTarget answers workspacehandoff.ErrNotFound when the thread is
 	// gone, has no handoff row or is erased.
-	ThreadTarget(ctx context.Context, projectID int64, conversationUUID string) (ThreadTarget, error)
+	ThreadTarget(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (ThreadTarget, error)
 	// RunActive reports whether the run of an execution is still going:
 	// its execution is not settled, or the chain it is the root of is open.
-	RunActive(ctx context.Context, projectID int64, executionID string) (bool, error)
+	RunActive(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error)
 }
 
 // ThreadTurn is one occurrence of a schedule or a webhook trigger on a
 // handed-off thread.
 type ThreadTurn struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ConversationUUID string
 	// ActorUserID is the schedule's or the trigger's run identity.
 	ActorUserID int64
@@ -84,7 +85,7 @@ type ThreadTurn struct {
 	TriggerOrigin executiondomain.TriggerOrigin
 	// VersionID is set for a governed occurrence: the thread's participant
 	// must be an agent at this version (ErrThreadVersion).
-	VersionID int64
+	VersionID objectids.ApplicationVersionID
 	// Run is what the admission records with the turn: the row that
 	// started it and the run's approval snapshot (agentexecution.ThreadRun).
 	Run *agentexecution.ThreadRun
@@ -113,7 +114,7 @@ func (s *Service) WithThreads(threads Threads) *Service {
 // addresses. Its current state does not matter. false: never handed off,
 // or gone.
 func (s *Service) HandedOffThread(
-	ctx context.Context, projectID int64, conversationUUID string,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string,
 ) (ThreadTarget, bool, error) {
 	if s == nil || s.threads == nil {
 		return ThreadTarget{}, false, workspacehandoff.ErrUnavailable
@@ -129,7 +130,7 @@ func (s *Service) HandedOffThread(
 }
 
 // RunActive reports whether the previous occurrence's run still goes.
-func (s *Service) RunActive(ctx context.Context, projectID int64, executionID string) (bool, error) {
+func (s *Service) RunActive(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error) {
 	if s == nil || s.threads == nil {
 		return false, workspacehandoff.ErrUnavailable
 	}

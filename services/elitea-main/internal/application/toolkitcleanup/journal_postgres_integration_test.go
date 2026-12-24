@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"log/slog"
@@ -116,8 +117,8 @@ type fakeRemover struct {
 	err     error
 }
 
-func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID, toolkitID int64) (platformops.ToolkitDeletion, error) {
-	f.calls = append(f.calls, [2]int64{projectID, toolkitID})
+func (f *fakeRemover) DeleteToolkitData(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
+	f.calls = append(f.calls, [2]int64{projectID.Int64(), toolkitID.Int64()})
 	return platformops.ToolkitDeletion{Deleted: f.deleted}, f.err
 }
 
@@ -150,7 +151,7 @@ func enqueue(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal *too
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := journal.Enqueue(ctx, tx, projectID, toolkitID, "inventory")
+	app, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(projectID), objectids.ToolkitIDFromInt64(toolkitID), "inventory")
 	if err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}
@@ -468,7 +469,7 @@ func TestAnInterruptedRunReleasesTheLeaseWithoutAnAttempt(t *testing.T) {
 // shutdown arriving mid-call would, and answers as a cancelled call does.
 type stoppingRemover struct{ stop context.CancelFunc }
 
-func (s *stoppingRemover) DeleteToolkitData(_ context.Context, _, _ int64) (platformops.ToolkitDeletion, error) {
+func (s *stoppingRemover) DeleteToolkitData(_ context.Context, _ objectids.ProjectID, _ objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
 	s.stop()
 	return platformops.ToolkitDeletion{}, context.Canceled
 }
@@ -551,7 +552,7 @@ func TestAReopenDuringTheRunKeepsTheStaleRunFromClosingTheNewObligation(t *testi
 // delete of the same toolkit id landing mid-call would, then answers deleted.
 type reopeningRemover struct{ reopen func() }
 
-func (r *reopeningRemover) DeleteToolkitData(context.Context, int64, int64) (platformops.ToolkitDeletion, error) {
+func (r *reopeningRemover) DeleteToolkitData(context.Context, objectids.ProjectID, objectids.ToolkitID) (platformops.ToolkitDeletion, error) {
 	if r.reopen != nil {
 		r.reopen()
 	}

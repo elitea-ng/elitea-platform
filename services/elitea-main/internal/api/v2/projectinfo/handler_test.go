@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
@@ -22,12 +23,9 @@ type currentProjectInfoReaderStub struct {
 	calls     int
 }
 
-func (stub *currentProjectInfoReaderStub) GetCurrentProjectInfo(
-	_ context.Context,
-	projectID int32,
-) (handler.CurrentProjectInfo, error) {
+func (stub *currentProjectInfoReaderStub) GetCurrentProjectInfo(_ context.Context, projectID objectids.ProjectID) (handler.CurrentProjectInfo, error) {
 	stub.calls++
-	stub.projectID = projectID
+	stub.projectID = int32(projectID.Int64())
 	return stub.result, stub.err
 }
 

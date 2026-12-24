@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -38,19 +39,19 @@ func ParseCurrentStaticInventoryRootKind(outer, version string) (CurrentStaticIn
 }
 
 type currentStaticInventoryApplication struct {
-	ID             int64  `json:"id"`
-	VersionID      int64  `json:"version_id"`
-	AgentType      string `json:"agent_type"`
+	ID             int64                          `json:"id"`
+	VersionID      objectids.ApplicationVersionID `json:"version_id"`
+	AgentType      string                         `json:"agent_type"`
 	VersionDetails struct {
-		ID            int64  `json:"id"`
-		ApplicationID int64  `json:"application_id"`
-		AgentType     string `json:"agent_type"`
+		ID            int64                   `json:"id"`
+		ApplicationID objectids.ApplicationID `json:"application_id"`
+		AgentType     string                  `json:"agent_type"`
 	} `json:"version_details"`
 }
 
 func decodeStaticInventoryApplication(raw []byte) (currentStaticInventoryApplication, CurrentStaticInventoryRootKind, error) {
 	var app currentStaticInventoryApplication
-	if json.Unmarshal(raw, &app) != nil || app.ID <= 0 || app.VersionID <= 0 || app.VersionDetails.ID != app.VersionID || app.VersionDetails.ApplicationID != app.ID || app.VersionDetails.AgentType == "" {
+	if json.Unmarshal(raw, &app) != nil || app.ID <= 0 || app.VersionID <= 0 || objectids.ApplicationVersionIDFromInt64(app.VersionDetails.ID) != app.VersionID || app.VersionDetails.ApplicationID != objectids.ApplicationIDFromInt64(app.ID) || app.VersionDetails.AgentType == "" {
 		return app, "", ErrUnsupportedCurrentAgentStart
 	}
 	kind, err := ParseCurrentStaticInventoryRootKind(app.AgentType, app.VersionDetails.AgentType)
@@ -79,8 +80,8 @@ type CurrentPipelineStaticTools struct {
 	RootKind             CurrentStaticInventoryRootKind
 	Inventory            CurrentStaticToolInventory
 	Selected             []CurrentStaticLeafDecision
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	FrozenInput          *runtimev1.AgentExecutionInputV1
 	InputDigest          []byte
 }
@@ -172,7 +173,7 @@ func DecodeCurrentStaticToolInput(encoded, storedDigest []byte, inventory Curren
 	if err != nil {
 		return nil, err
 	}
-	return &CurrentPipelineStaticTools{RootKind: kind, Inventory: inventory, ApplicationID: app.ID, ApplicationVersionID: app.VersionID, FrozenInput: &input, InputDigest: bytes.Clone(storedDigest)}, nil
+	return &CurrentPipelineStaticTools{RootKind: kind, Inventory: inventory, ApplicationID: objectids.ApplicationIDFromInt64(app.ID), ApplicationVersionID: app.VersionID, FrozenInput: &input, InputDigest: bytes.Clone(storedDigest)}, nil
 }
 func (tools *CurrentPipelineStaticTools) clone() *CurrentPipelineStaticTools {
 	if tools == nil {
@@ -198,7 +199,7 @@ func (target CurrentContinuationTarget) validateStaticTools() error {
 		return ErrUnsupportedCurrentAgentStart
 	}
 	app, kind, err := decodeStaticInventoryApplication(tools.FrozenInput.Application)
-	if err != nil || kind != tools.RootKind || app.ID != tools.ApplicationID || app.VersionID != tools.ApplicationVersionID {
+	if err != nil || kind != tools.RootKind || objectids.ApplicationIDFromInt64(app.ID) != tools.ApplicationID || app.VersionID != tools.ApplicationVersionID {
 		return ErrUnsupportedCurrentAgentStart
 	}
 	raw, err := json.Marshal(tools.Inventory)
@@ -218,7 +219,7 @@ func (service *CurrentApplicationStartService) currentStaticToolContinuationInpu
 		return nil, nil, "", err
 	}
 	app, kind, err := decodeStaticInventoryApplication(input.Application)
-	if err != nil || kind != tools.RootKind || app.ID != tools.ApplicationID || app.VersionID != tools.ApplicationVersionID {
+	if err != nil || kind != tools.RootKind || objectids.ApplicationIDFromInt64(app.ID) != tools.ApplicationID || app.VersionID != tools.ApplicationVersionID {
 		return nil, nil, "", UnsupportedStartRefused(RefusalContinuationMismatch)
 	}
 	var meta map[string]json.RawMessage

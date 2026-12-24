@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 
@@ -20,18 +21,9 @@ import (
 // comes from the CLAIM and from nowhere else, and the request body carries only
 // content.
 
-type builderSkillSinkFunc func(
-	context.Context, int64, int64, string, string, string,
-) (RuntimeSkillRecord, error)
+type builderSkillSinkFunc func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error)
 
-func (f builderSkillSinkFunc) UpsertRuntimeSkillByName(
-	ctx context.Context,
-	projectID int64,
-	actorID int64,
-	name string,
-	description string,
-	instructions string,
-) (RuntimeSkillRecord, error) {
+func (f builderSkillSinkFunc) UpsertRuntimeSkillByName(ctx context.Context, projectID objectids.ProjectID, actorID int64, name string, description string, instructions string) (RuntimeSkillRecord, error) {
 	return f(ctx, projectID, actorID, name, description, instructions)
 }
 
@@ -48,20 +40,16 @@ type builderProjectContextSink struct {
 	writeCallCount int
 }
 
-func (s *builderProjectContextSink) ReadRuntimeProjectContext(
-	context.Context, int64,
-) (RuntimeProjectContextRecord, error) {
+func (s *builderProjectContextSink) ReadRuntimeProjectContext(context.Context, objectids.ProjectID) (RuntimeProjectContextRecord, error) {
 	if s.readErr != nil {
 		return RuntimeProjectContextRecord{}, s.readErr
 	}
 	return s.existing, nil
 }
 
-func (s *builderProjectContextSink) WriteRuntimeProjectContext(
-	_ context.Context, projectID int64, content string, enabled bool,
-) error {
+func (s *builderProjectContextSink) WriteRuntimeProjectContext(_ context.Context, projectID objectids.ProjectID, content string, enabled bool) error {
 	s.writeCallCount++
-	s.sawProjectID = projectID
+	s.sawProjectID = projectID.Int64()
 	s.sawContent = content
 	s.sawEnabled = enabled
 	return s.writeErr
@@ -78,10 +66,8 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(4242),
-		builderSkillSinkFunc(func(
-			_ context.Context, projectID, actorID int64, name, description, instructions string,
-		) (RuntimeSkillRecord, error) {
-			sawProject, sawActor = projectID, actorID
+		builderSkillSinkFunc(func(_ context.Context, projectID objectids.ProjectID, actorID int64, name string, description string, instructions string) (RuntimeSkillRecord, error) {
+			sawProject, sawActor = projectID.Int64(), actorID
 			sawName, sawDescription, sawInstructions = name, description, instructions
 			return RuntimeSkillRecord{SkillID: "77", Name: name, Created: true}, nil
 		}),
@@ -107,7 +93,7 @@ func TestSkillWriteRouteTakesTheProjectFromTheClaimNotTheRequest(t *testing.T) {
 	// response that is otherwise perfect and carries the wrong one is refused
 	// there with a message that names nothing.
 	require.Equal(t, RuntimeSkillWriteSchemaVersion, body.SchemaVersion)
-	require.Equal(t, int64(4242), body.ProjectID)
+	require.Equal(t, objectids.ProjectID(4242), body.ProjectID)
 	require.Equal(t, "77", body.SkillID)
 	require.True(t, body.Created)
 }
@@ -121,9 +107,7 @@ func TestSkillWriteRouteRefusesARequestThatNamesAProject(t *testing.T) {
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(4242),
-		builderSkillSinkFunc(func(
-			context.Context, int64, int64, string, string, string,
-		) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("a request carrying an unknown field must not reach the sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -182,9 +166,7 @@ func TestSkillWriteRouteRefusesAnUnstorableDocumentWith422(t *testing.T) {
 			server := newBuilderTestServer(
 				t,
 				builderAuthorizerForProject(4242),
-				builderSkillSinkFunc(func(
-					context.Context, int64, int64, string, string, string,
-				) (RuntimeSkillRecord, error) {
+				builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
 					t.Fatal("an unstorable document must not reach the sink")
 					return RuntimeSkillRecord{}, nil
 				}),
@@ -210,9 +192,7 @@ func TestBuilderRoutesRefuseAnUnauthorizedClaimBeforeWriting(t *testing.T) {
 		) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{}, ErrContentUnauthorized
 		}),
-		builderSkillSinkFunc(func(
-			context.Context, int64, int64, string, string, string,
-		) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("a refused claim must not reach the skill sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -334,9 +314,7 @@ func TestBuilderRoutesRefuseAnOversizedBody(t *testing.T) {
 	server := newBuilderTestServer(
 		t,
 		builderAuthorizerForProject(7),
-		builderSkillSinkFunc(func(
-			context.Context, int64, int64, string, string, string,
-		) (RuntimeSkillRecord, error) {
+		builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("an oversized body must not reach the sink")
 			return RuntimeSkillRecord{}, nil
 		}),
@@ -353,7 +331,7 @@ func builderAuthorizerForProject(projectID int64) AgentRuntimeContextAuthorizer 
 		context.Context, ContentClaim,
 	) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{
-			ResourceProjectID: projectID,
+			ResourceProjectID: objectids.ProjectID(projectID),
 			ActorID:           "11",
 			ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
 		}, nil
@@ -368,9 +346,7 @@ func newBuilderTestServer(
 ) *ContentServer {
 	t.Helper()
 	if skills == nil {
-		skills = builderSkillSinkFunc(func(
-			context.Context, int64, int64, string, string, string,
-		) (RuntimeSkillRecord, error) {
+		skills = builderSkillSinkFunc(func(context.Context, objectids.ProjectID, int64, string, string, string) (RuntimeSkillRecord, error) {
 			t.Fatal("this test must not reach the skill sink")
 			return RuntimeSkillRecord{}, nil
 		})

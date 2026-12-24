@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"os"
 	"strings"
@@ -39,33 +41,33 @@ type conditionWaitToolkits struct {
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver
 }
 
-func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID, actorUserID, toolkitID int64) (conditionwait.Toolkit, error) {
+func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
 	if projectID <= 0 || projectID > 1<<31-1 || actorUserID <= 0 || actorUserID > 1<<31-1 || toolkitID <= 0 ||
 		toolkitID > 1<<31-1 {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
-	project, actor := int32(projectID), int32(actorUserID)
-	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, project, actor, int32(toolkitID))
+	actor := int32(actorUserID)
+	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, projectID, actor, toolkitID)
 	if err != nil {
 		return conditionwait.Toolkit{}, err
 	}
-	if !found || int64(toolkit.ID) != toolkitID {
+	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != toolkitID {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
 	// A resolve failure is returned as it is: a vault or database blip is
 	// transient (the poller backs off; the admission answers unavailable),
 	// never "the toolkit is gone".
 	references, err := t.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type,
-		Settings: toolkit.Settings, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
+		Settings: toolkit.Settings, ProjectID: projectID, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit settings: %w", err)
 	}
 	resolved, err := t.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type,
-		Settings: references, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsClaimMode})
+		Settings: references, ProjectID: projectID, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsClaimMode})
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit credential: %w", err)
 	}
-	out := conditionwait.Toolkit{ID: toolkitID, Type: toolkit.Type}
+	out := conditionwait.Toolkit{ID: toolkitID.Int64(), Type: toolkit.Type}
 	if toolkit.Type != "github" {
 		return out, nil
 	}
@@ -76,7 +78,7 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID, actorUser
 // conditionWaitGitHub adapts the guarded client to the service's sessions.
 type conditionWaitGitHub struct{ client *githubci.Client }
 
-func (g conditionWaitGitHub) Open(ctx context.Context, projectID int64, source githubci.Source, repository string) (conditionwait.Session, error) {
+func (g conditionWaitGitHub) Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (conditionwait.Session, error) {
 	session, err := g.client.Open(ctx, projectID, source, repository)
 	if err != nil {
 		return nil, err

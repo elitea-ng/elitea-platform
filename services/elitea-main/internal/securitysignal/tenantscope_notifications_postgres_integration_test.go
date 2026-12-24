@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -125,7 +126,9 @@ func (m *tsMailer) SendSignalDigest(context.Context, string, mailer.SignalDigest
 // tsAllProjects is a deliberately wrong recipient scope: every project.
 type tsAllProjects struct{}
 
-func (tsAllProjects) HoldsProjectView(context.Context, int64, int64) (bool, error) { return true, nil }
+func (tsAllProjects) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
+	return true, nil
+}
 
 // tsDispatch creates the route to every recipient (every severity and
 // confidence, floor and derived types, bell and e-mail) and runs the
@@ -308,7 +311,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 			what := fmt.Sprintf("%s e-mail %s", r.name, n.EventID)
 			body, _ := json.Marshal(n)
 			out = append(out, checkPayload(what, r.tsPrincipal, forbidden, body)...)
-			if !r.sees(n.ProjectID) {
+			if !r.sees(n.ProjectID.Int64()) {
 				out = append(out, fmt.Sprintf("%s: names project %d, a partition the recipient does not see", what, n.ProjectID))
 			}
 			if p, ok := partitionOf(n.EventID); ok && !r.sees(p) {

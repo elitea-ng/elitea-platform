@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -1313,7 +1315,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// signer of remote calls (ADR-0044 decision 4). Empty unless
 	// ELITEA_AGENT_ASSERTION_CONFIG is set.
 	eliteaNative, err := eliteaNativeAgentIdentityAtBoot(ctx, credentialAdmission, credentialRevision,
-		os.LookupEnv, pool, publicProjectID, logger)
+		os.LookupEnv, pool, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
 	if err != nil {
 		return err
 	}
@@ -1899,7 +1901,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			currentConfigurationsRoot.Types(),
 			currentConfigurationsRoot.ModelCatalog(),
 			currentConfigurationsRoot.VaultWriter(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 		)
 		currentConfigurationAvailable, err = configurationapi.NewCurrentAvailableRoute(
 			currentConfigurationsRoot.AvailableCatalog(),
@@ -1920,7 +1922,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			currentConfigurationTracing,
@@ -1938,7 +1940,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		currentModelCatalog, err = configurationapi.NewCurrentModelCatalogRoute(
 			currentConfigurationsRoot.ModelCatalog(),
-			currentConfigurationsConfig.PublicProjectID,
+			objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			currentAuth,
 			currentPermissions,
 			// Gateway catalogue prices on llm items, behind the budget routes'
@@ -3325,6 +3327,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			v2pipelinetriggers.WithGovernedRuns(governedTriggers.Runs),
 		)
 	}
+	// Every inbound webhook has its directory row and every directory row has
+	// its webhook (ADR-0069 decision 3). They are written and removed together,
+	// so a disagreement is a fault that would answer a sender's call with the
+	// single refusal and no word of why: the process does not start with it.
+	if err := pipelineTriggers.CheckWebhookDirectory(ctx); err != nil {
+		return fmt.Errorf("check the inbound webhook directory: %w", err)
+	}
 
 	// BF0.9c: the browser /llm surface over that client.
 	var gatewayProxy http.Handler
@@ -3387,7 +3396,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		predictCompleter = completer
 		if currentConfigurationsRoot != nil {
 			predictCompleter, err = predictapi.WithDefaultModel(
-				completer, currentConfigurationsRoot.ModelCatalog(), currentConfigurationsConfig.PublicProjectID,
+				completer, currentConfigurationsRoot.ModelCatalog(),
+				objectids.ProjectIDFromInt64(int64(currentConfigurationsConfig.PublicProjectID)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose predict default model resolver: %w", err)
@@ -4160,7 +4170,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
 		var grpcOBO interface {
-			ValidateOBOGRPC(context.Context, string, int64, string) error
+			ValidateOBOGRPC(context.Context, string, objectids.ProjectID, string) error
 		}
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
@@ -4185,7 +4195,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// the provider secrets of one call through it.
 		var releaseCredentialVaults func()
 		services, releaseCredentialVaults, err = withProviderCredentials(services, platformClientLists.ProviderCredential,
-			pool, vaultRing.Ring, publicProjectID, logger)
+			pool, vaultRing.Ring, objectids.ProjectIDFromInt64(int64(publicProjectID)), logger)
 		if err != nil {
 			return nil, err
 		}
@@ -4795,6 +4805,17 @@ func startPipelineScheduleRunner(
 		PageSize:        1,
 		MaxPagesPerTick: 2,
 	}
+	// The second job of this runner ends the overlap of a rotated webhook
+	// secret (ADR-0069 decision 10, issue 4556). It reads and writes only the
+	// webhook rows and the vault, and runs inside this process.
+	sweepJob, err := v2pipelinetriggers.NewWebhookSecretSweepJob(handler)
+	if err != nil {
+		return fmt.Errorf("construct webhook secret sweep job: %w", err)
+	}
+	sweepCadence, err := schedulingapp.ParseCron(v2pipelinetriggers.WebhookSweepJobCadence)
+	if err != nil {
+		return fmt.Errorf("parse webhook secret sweep cadence: %w", err)
+	}
 	registry, err := schedulingapp.NewRegistry(config.LeaseDuration, schedulingapp.Job{
 		ID:       v2pipelinetriggers.ScheduleJobID,
 		Revision: v2pipelinetriggers.ScheduleJobRevision,
@@ -4805,6 +4826,17 @@ func startPipelineScheduleRunner(
 
 		Description: "Starts the pipeline runs whose schedules are due.",
 		Cadence:     v2pipelinetriggers.ScheduleJobCadence,
+		MinInterval: time.Minute,
+	}, schedulingapp.Job{
+		ID:       v2pipelinetriggers.WebhookSweepJobID,
+		Revision: v2pipelinetriggers.WebhookSweepJobRevision,
+		Mode:     schedulingapp.ModeLocalBounded,
+		Schedule: sweepCadence,
+		Timeout:  v2pipelinetriggers.WebhookSweepJobTimeout,
+		Handler:  sweepJob,
+
+		Description: "Ends the overlap of a rotated webhook secret and removes the old secret.",
+		Cadence:     v2pipelinetriggers.WebhookSweepJobCadence,
 		MinInterval: time.Minute,
 	})
 	if err != nil {
@@ -4853,7 +4885,7 @@ func introspectionTokenValidator(formGraph *authcomposition.FormGraph, sessionTo
 // rewrites settle the model's reasoning control with (ADR-0038). It is a nil
 // INTERFACE when the configurations runtime is not composed, so the rewrites
 // keep the block as before rather than calling a nil catalogue.
-func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime, publicProjectID int32) material.ModelReasoning {
+func engineModelReasoning(root *runtimecomposition.CurrentConfigurationsRuntime, publicProjectID objectids.ProjectID) material.ModelReasoning {
 	if root == nil {
 		return nil
 	}

@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -59,7 +60,7 @@ type BeginResult struct {
 
 // CompleteRecord moves HANDING_OFF to CLOUD_IDLE.
 type CompleteRecord struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	HandoffID   string
 	ActorUserID int64
 	Epoch       int64
@@ -196,16 +197,16 @@ type Repository interface {
 // project vault (decision 5, amended). Values never reach the database row,
 // the bundle, a log or the audit.
 type EnvVault interface {
-	PutEnv(ctx context.Context, projectID int64, name string, env map[string]string) error
-	DeleteEnv(ctx context.Context, projectID int64, name string) error
-	ReadEnv(ctx context.Context, projectID int64, name string) (map[string]string, error)
+	PutEnv(ctx context.Context, projectID objectids.ProjectID, name string, env map[string]string) error
+	DeleteEnv(ctx context.Context, projectID objectids.ProjectID, name string) error
+	ReadEnv(ctx context.Context, projectID objectids.ProjectID, name string) (map[string]string, error)
 }
 
 // IdleCursor is a position in the CLOUD_IDLE walk. The zero value is the
 // start.
 type IdleCursor struct {
 	StateChangedAt   time.Time
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ConversationUUID string
 }
 

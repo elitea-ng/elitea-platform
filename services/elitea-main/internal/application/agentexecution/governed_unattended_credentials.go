@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -26,7 +27,7 @@ import (
 //
 // The freeze names the binding and no application version: the admission
 // transaction compares the binding with the one the mandate binds.
-func (g *GovernedCredentials) FreezeToolkit(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID int64) (*GovernedCredentialFreeze, error) {
+func (g *GovernedCredentials) FreezeToolkit(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string, toolkitID objectids.ToolkitID) (*GovernedCredentialFreeze, error) {
 	if g == nil {
 		return nil, errors.New("governed credentials: not composed")
 	}
@@ -34,12 +35,12 @@ func (g *GovernedCredentials) FreezeToolkit(ctx context.Context, tenantProjectID
 		return nil, ErrInvalidAgentAdmission
 	}
 	ctx = configurationapp.WithGovernedRun(ctx)
-	entry, err := json.Marshal(map[string]int64{"id": toolkitID})
+	entry, err := json.Marshal(map[string]int64{"id": toolkitID.Int64()})
 	if err != nil {
 		return nil, err
 	}
 	freeze := &GovernedCredentialFreeze{AgentBindingID: agentBindingID}
-	_, ref, err := g.freezeToolkit(ctx, tenantProjectID, agentBindingID, entry)
+	_, ref, err := g.freezeToolkit(ctx, tenantProjectID.Int64(), agentBindingID, entry)
 	if err != nil {
 		return nil, err
 	}

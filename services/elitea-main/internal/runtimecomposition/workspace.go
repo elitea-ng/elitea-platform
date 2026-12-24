@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,7 +74,7 @@ func (d WorkspaceDependencies) complete() bool {
 // newCurrentAgentStartRepository is the agent start resolver New composes:
 // the Local work fence opens for handed-off threads only when the executor
 // seam is complete.
-func newCurrentAgentStartRepository(pool *pgxpool.Pool, catalogueProjectID int32, workspace WorkspaceDependencies) (*repos.CurrentAgentStartRepository, error) {
+func newCurrentAgentStartRepository(pool *pgxpool.Pool, catalogueProjectID objectids.ProjectID, workspace WorkspaceDependencies) (*repos.CurrentAgentStartRepository, error) {
 	targets, err := repos.NewCurrentAgentStartRepository(pool, catalogueProjectID)
 	if err != nil {
 		return nil, err

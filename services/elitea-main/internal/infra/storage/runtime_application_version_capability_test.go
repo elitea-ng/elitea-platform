@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"google.golang.org/grpc/codes"
 
@@ -57,7 +58,7 @@ func TestPostgresAgentRuntimeContextNarrowsCapabilityWithoutWideningInputs(t *te
 			*captured = args
 			return contentRowFunc(func(dest ...any) error {
 				require.Len(t, dest, 5)
-				*dest[0].(*int64) = 42
+				*dest[0].(*objectids.ProjectID) = 42
 				*dest[1].(*string) = "17"
 				*dest[2].(*string) = runtimeContextInitiatorUser
 				*dest[3].(*string) = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
@@ -127,9 +128,7 @@ func TestNestedApplicationVersionRouteRefusesRejectedCapabilityBeforeReadingAnyt
 			// cannot tell a refused capability from a stale claim.
 			return RuntimeContextAuthorization{}, ErrContentUnauthorized
 		}),
-		currentApplicationVersionSourceFunc(func(
-			context.Context, int64, int64, int64,
-		) (CurrentApplicationVersionRecord, error) {
+		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			t.Fatal("a refused claim must not read an application version")
 			return CurrentApplicationVersionRecord{}, nil
 		}),

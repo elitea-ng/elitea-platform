@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
@@ -46,8 +47,8 @@ const (
 // triggerRow is one `pipeline_triggers` row.
 type triggerRow struct {
 	ID            int64
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	TokenID       string
 	TokenHash     []byte
 	SecretName    string
@@ -76,13 +77,35 @@ type triggerRow struct {
 	RotatedAt       *time.Time
 	RevokedAt       *time.Time
 	LastUsedAt      *time.Time
+
+	// The four fields below are set only for an inbound webhook that the hooks
+	// route read from inbound_webhooks (webhook_store.go), which presents
+	// itself to the shared admission path as a trigger row: its owner is
+	// CreatedBy, its id is TokenID (the key of the replay set) and ID is 0.
+	//
+	// WebhookID is the id of the webhook; empty for a legacy trigger.
+	WebhookID string
+	// State is the webhook's state (webhookState*).
+	State string
+	// OnApprovalRequired is the webhook's own action at an approval; empty
+	// takes the platform default.
+	OnApprovalRequired string
+	// MandateID is the mandate a governed run needs; empty for none.
+	MandateID string
+	// The previous secret of a rotation in its overlap window
+	// (ADR-0069 decision 10). The digest and the end are nil/zero outside
+	// one, and the inbound path honours the previous secret only before
+	// PreviousValidUntil.
+	PreviousTokenHash  []byte
+	PreviousSecretName string
+	PreviousValidUntil *time.Time
 }
 
 // scheduleRow is one `pipeline_schedules` row.
 type scheduleRow struct {
 	ID            int64
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Cron          string
 	// Timezone is the IANA zone the cron is evaluated in (0261). Nil is UTC.
 	Timezone        *string
@@ -129,27 +152,37 @@ const (
 // GitLab signing token among them) decodes exactly that form, and
 // standardWebhooksKey reads it back the same way.
 func newCredential(mode triggerAuthMode) (tokenID, secret string, hash []byte, err error) {
-	var encoded string
 	idBytes := make([]byte, tokenIDBytes)
 	if _, err = rand.Read(idBytes); err != nil {
 		return "", "", nil, fmt.Errorf("pipelinetriggers: mint token id: %w", err)
 	}
+	secret, hash, err = newSecret(mode)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return hex.EncodeToString(idBytes), secret, hash, nil
+}
+
+// newSecret mints the secret half of a credential, in the form the mode reads
+// it, and the digest the inbound path compares against.
+//
+// The digest is of the TEXT the holder will send, not of the bytes behind
+// it. Both are 32 bytes of entropy, so nothing is lost — but `secretDigest`
+// hashes the raw request string, and hashing the pre-encoding bytes here
+// would make every correct credential compare false. That defect passes a
+// unit test of either function on its own; it is the pairing that catches
+// it, which is why both call sites go through these two functions and
+// neither hashes anything itself.
+func newSecret(mode triggerAuthMode) (secret string, hash []byte, err error) {
 	secretBytes := make([]byte, tokenSecretBytes)
 	if _, err = rand.Read(secretBytes); err != nil {
-		return "", "", nil, fmt.Errorf("pipelinetriggers: mint token secret: %w", err)
+		return "", nil, fmt.Errorf("pipelinetriggers: mint token secret: %w", err)
 	}
-	// The digest is of the TEXT the holder will send, not of the bytes behind
-	// it. Both are 32 bytes of entropy, so nothing is lost — but `secretDigest`
-	// hashes the raw request string, and hashing the pre-encoding bytes here
-	// would make every correct credential compare false. That defect passes a
-	// unit test of either function on its own; it is the pairing that catches
-	// it, which is why both call sites go through these two functions and
-	// neither hashes anything itself.
-	encoded = base64.RawURLEncoding.EncodeToString(secretBytes)
+	secret = base64.RawURLEncoding.EncodeToString(secretBytes)
 	if mode.AuthMode == AuthModeStandardWebhooks {
-		encoded = standardWebhooksSecretPrefix + base64.StdEncoding.EncodeToString(secretBytes)
+		secret = standardWebhooksSecretPrefix + base64.StdEncoding.EncodeToString(secretBytes)
 	}
-	return hex.EncodeToString(idBytes), encoded, secretDigest(encoded), nil
+	return secret, secretDigest(secret), nil
 }
 
 // secretDigest is the one place a presented secret becomes a comparable value.
@@ -197,7 +230,7 @@ func scanTrigger(row pgx.Row) (triggerRow, error) {
 	return trigger, nil
 }
 
-func (h *Handler) triggerByVersion(ctx context.Context, schema string, versionID int64) (triggerRow, error) {
+func (h *Handler) triggerByVersion(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) (triggerRow, error) {
 	return scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT %s FROM %s.pipeline_triggers WHERE version_id = $1`, triggerColumns, schema), versionID))
 }
@@ -263,7 +296,7 @@ func undefinedSchemaOrTable(err error) bool {
 // when the body names none (triggers.go), so a rotation keeps the thread,
 // the prompt and the grant, and a kind change clears them.
 func upsertTrigger(
-	ctx context.Context, db pgx.Tx, schema string, applicationID, versionID, actorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, actorID int64,
 	tokenID string, hash []byte, secretName string, mode triggerAuthMode, controls triggerControls,
 	target threadTarget,
 ) (triggerRow, error) {
@@ -301,7 +334,7 @@ RETURNING %s`, schema, triggerColumns),
 // revokeTrigger stamps the row rather than deleting it. It is idempotent: a
 // second revoke of an already revoked trigger keeps the FIRST timestamp, which
 // is the one that answers "when did this stop working".
-func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID, actorID int64) (triggerRow, error) {
+func (h *Handler) revokeTrigger(ctx context.Context, schema string, versionID objectids.ApplicationVersionID, actorID int64) (triggerRow, error) {
 	return scanTrigger(h.pool.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.pipeline_triggers
    SET revoked_at = COALESCE(revoked_at, now()),
@@ -350,7 +383,7 @@ func scanSchedule(row pgx.Row) (scheduleRow, error) {
 	return schedule, nil
 }
 
-func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionID int64) (scheduleRow, error) {
+func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) (scheduleRow, error) {
 	return scanSchedule(h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT %s FROM %s.pipeline_schedules WHERE version_id = $1`, scheduleColumns, schema), versionID))
 }
@@ -367,7 +400,7 @@ func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionI
 // `workspace_thread` the thread, the prompt and the grant. A pipeline
 // target writes NULL into all three.
 func upsertSchedule(
-	ctx context.Context, db pgx.Tx, schema string, applicationID, versionID, authorID int64,
+	ctx context.Context, db pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, authorID int64,
 	cron string, timezone *string, active bool, userInput string, kind string, target threadTarget,
 ) (scheduleRow, error) {
 	return scanSchedule(db.QueryRow(ctx, fmt.Sprintf(`
@@ -392,7 +425,7 @@ RETURNING %s`, schema, scheduleColumns),
 		kind, target.ConversationUUID, target.Prompt, target.grantArg(), timezone))
 }
 
-func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID int64) error {
+func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) error {
 	tag, err := h.pool.Exec(ctx, fmt.Sprintf(
 		`DELETE FROM %s.pipeline_schedules WHERE version_id = $1`, schema), versionID)
 	if err != nil {

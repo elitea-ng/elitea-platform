@@ -21,12 +21,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -36,14 +36,14 @@ import (
 // References reads a credential reference of a tenant project.
 // *repos.CredentialGrants implements it.
 type References interface {
-	CredentialReference(ctx context.Context, tenantProjectID int64, id string) (credentialgrant.CredentialReference, error)
+	CredentialReference(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.CredentialReference, error)
 }
 
 // Grants lists the active grants of a credential reference that list
 // capability. The handler checks every returned grant again.
 // *repos.CredentialGrants implements it.
 type Grants interface {
-	ActiveGrantsWithCapability(ctx context.Context, tenantProjectID int64, referenceID string, capability credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error)
+	ActiveGrantsWithCapability(ctx context.Context, tenantProjectID objectids.ProjectID, referenceID string, capability credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error)
 }
 
 // Audit records one probe event (securityaudit.TypeProbe): allowed with
@@ -140,8 +140,8 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rawProject := chi.URLParam(r, "projectID")
-	tenant, err := strconv.ParseInt(rawProject, 10, 64)
-	if err != nil || tenant <= 0 || strconv.FormatInt(tenant, 10) != rawProject {
+	tenant, err := objectids.ParseProjectID(rawProject)
+	if err != nil || !tenant.Valid() || tenant.String() != rawProject {
 		writeError(w, http.StatusBadRequest, "invalid project id")
 		return
 	}
@@ -217,7 +217,7 @@ func (h *Handler) record(ctx context.Context, w http.ResponseWriter, event secur
 	return true
 }
 
-func probeEvent(tenant int64, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
+func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeProbe,
 		Time:            at,
@@ -234,7 +234,7 @@ func probeEvent(tenant int64, userID, referenceID, grantID string, at time.Time,
 
 // probeGrant finds one grant that is active at now, lists `probe` and is
 // for exactly this reference and its target.
-func probeGrant(grants []credentialgrant.CredentialUseGrant, ref credentialgrant.CredentialReference, tenant int64, now time.Time) (credentialgrant.CredentialUseGrant, bool) {
+func probeGrant(grants []credentialgrant.CredentialUseGrant, ref credentialgrant.CredentialReference, tenant objectids.ProjectID, now time.Time) (credentialgrant.CredentialUseGrant, bool) {
 	for _, g := range grants {
 		if g.TenantProjectID == tenant && g.CredentialReferenceID == ref.ID &&
 			g.TargetBindingID == ref.TargetBindingID && g.ActiveAt(now) && g.Allows(credentialgrant.CapProbe) {

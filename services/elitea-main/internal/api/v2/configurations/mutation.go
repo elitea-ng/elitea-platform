@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -127,14 +128,14 @@ func currentConfigurationMutationEndpoint(
 // member who holds models.project_settings.edit, or through the central
 // branch, and a request the central branch admitted writes nothing else.
 func (h *currentConfigurationMutationHandler) settingsWriteForbidden(
-	w http.ResponseWriter, r *http.Request, projectID int32, typeNames ...string,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, typeNames ...string,
 ) bool {
 	// The tracing rule before the guarded-type rule, as on the compatibility
 	// routes, so a caller who fails both rules gets the same 403 body from
 	// either route (#3032). Body validation runs before both on each route,
 	// with each route's own validator, so a malformed body may answer 400
 	// differently.
-	if h.tracing.forbidden(r.Context(), int64(projectID), typeNames...) {
+	if h.tracing.forbidden(r.Context(), projectID, typeNames...) {
 		writeCurrentConfigurationMutationError(w, http.StatusForbidden, tracingConfigurationsForbiddenMessage, "type")
 		return true
 	}
@@ -193,7 +194,7 @@ func (route *CurrentConfigurationMutationRoute) WithCredentialChanges(n credenti
 }
 
 func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid project", "project_id")
 		return
@@ -333,7 +334,7 @@ func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *h
 		writeCurrentConfigurationMutationServiceError(w, err)
 		return
 	}
-	announceCredentialRow(r.Context(), h.credentialChanges, int64(configuration.ProjectID),
+	announceCredentialRow(r.Context(), h.credentialChanges, objectids.ProjectIDFromInt64(int64(configuration.ProjectID)),
 		configuration.Section, configuration.UUID, int(configuration.ID))
 	writeCurrentConfigurationMutationDTO(w, configuration)
 }
@@ -363,15 +364,15 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 		return
 	}
 	if deleted != nil {
-		announceCredentialRow(r.Context(), h.credentialChanges, int64(deleted.ProjectID),
+		announceCredentialRow(r.Context(), h.credentialChanges, objectids.ProjectIDFromInt64(int64(deleted.ProjectID)),
 			deleted.Section, deleted.UUID, int(deleted.ID))
 	}
 	setCurrentConfigurationMutationResponseHeaders(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func currentConfigurationMutationIDs(r *http.Request) (int32, int32, bool) {
-	projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+func currentConfigurationMutationIDs(r *http.Request) (objectids.ProjectID, int32, bool) {
+	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 	return projectID, configurationID, projectOK && configurationOK
 }
@@ -703,7 +704,7 @@ func writeCurrentConfigurationMutationError(w http.ResponseWriter, status int, m
 // a credential change is announced at all. A failed read announces nothing:
 // the gateway cache TTL then applies, and the delete itself is not affected.
 func (h *currentConfigurationMutationHandler) credentialRowBeforeDelete(
-	r *http.Request, projectID, configurationID int32,
+	r *http.Request, projectID objectids.ProjectID, configurationID int32,
 ) *configurationapp.CurrentConfiguration {
 	if h.credentialChanges == nil || h.reader == nil {
 		return nil

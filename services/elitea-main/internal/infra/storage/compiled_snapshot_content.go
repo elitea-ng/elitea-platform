@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
@@ -76,7 +77,7 @@ func (s *CompiledSnapshotContentService) admission(ctx context.Context, root str
 }
 
 func compiledScope(c *runtimev1.RustCompiledSnapshotGrantClaimsV1) domain.SnapshotScope {
-	return domain.SnapshotScope{TenantID: c.TenantId, ProjectID: c.ProjectId}
+	return domain.SnapshotScope{TenantID: c.TenantId, ProjectID: objectids.ProjectIDFromInt64(int64(c.ProjectId))}
 }
 
 func compiledBindingClaims(candidate domain.SnapshotCandidate, c *runtimev1.RustCompiledSnapshotGrantClaimsV1) error {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -44,7 +45,7 @@ func childVersionFixture(t *testing.T, app, version uint64, instructions string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err = FreezeHTTPChildVersion(int64(app), int64(version), raw)
+	raw, err = FreezeHTTPChildVersion(objectids.ApplicationID(int64(app)), objectids.ApplicationVersionID(int64(version)), raw)
 	if err != nil {
 		t.Fatal(err)
 	}

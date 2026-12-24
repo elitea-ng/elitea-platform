@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -73,7 +74,7 @@ var (
 
 // ActivateRequest is one activation.
 type ActivateRequest struct {
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	ProviderID string
 
 	// RevisionID names the revision to activate. Empty means "the latest",
@@ -327,7 +328,7 @@ SELECT EXISTS (SELECT 1 FROM provider_hub.provider_origin_registration
 // register_descriptor prefix, with the principal, the route and the time. The
 // row itself keeps the operator SENTENCE, which is the part a reader of the row
 // needs.
-func Deactivate(ctx context.Context, pool *pgxpool.Pool, projectID int64, providerID, reason string) error {
+func Deactivate(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID, providerID, reason string) error {
 	tag, err := pool.Exec(ctx, `
 UPDATE provider_hub.provider_admitted_revision
    SET status = 'inactive', reason = $3

@@ -578,7 +578,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 		return fixture.thread
 	}
 	objectRef := func(thread workspacestore.Thread, sha string) storage.ObjectRef {
-		ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID, 10), storage.WorkspaceBucketName,
+		ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID.Int64(), 10), storage.WorkspaceBucketName,
 			workspacestore.ObjectKey(thread.ConversationUUID, sha))
 		if err != nil {
 			t.Fatal(err)

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -95,9 +96,9 @@ func newCurrentIndexScheduleProjectQueries(
 
 func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	ctx context.Context,
-	afterProjectID int64,
+	afterProjectID objectids.ProjectID,
 	limit int,
-) ([]int64, error) {
+) ([]objectids.ProjectID, error) {
 	if catalog == nil || catalog.shared == nil || ctx == nil ||
 		afterProjectID < 0 || afterProjectID > math.MaxInt32 ||
 		limit <= 0 || limit > maxCurrentIndexSchedulePageRows {
@@ -109,7 +110,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 	projectIDs, err := catalog.shared.ListCurrentIndexScheduleProjects(
 		ctx,
 		sqlcgen.ListCurrentIndexScheduleProjectsParams{
-			AfterProjectID: int32(afterProjectID),
+			AfterProjectID: int32(afterProjectID.Int64()),
 			PageLimit:      int32(limit),
 		},
 	)
@@ -117,10 +118,10 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 		return nil, scheduleCatalogDependency(ctx, "list projects", err)
 	}
 
-	result := make([]int64, 0, limit)
+	result := make([]objectids.ProjectID, 0, limit)
 	previous := afterProjectID
 	for _, storedProjectID := range projectIDs {
-		projectID := int64(storedProjectID)
+		projectID := objectids.ProjectIDFromInt64(int64(storedProjectID))
 		if projectID <= previous || projectID > math.MaxInt32 ||
 			len(result) >= limit {
 			return nil, indexscheduleapp.ErrScheduleDependency
@@ -133,8 +134,8 @@ func (catalog *CurrentIndexScheduleCatalog) ListProjectPage(
 
 func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 	ctx context.Context,
-	projectID int64,
-	afterToolkitID int64,
+	projectID objectids.ProjectID,
+	afterToolkitID objectids.ToolkitID,
 	limit int,
 ) ([]indexscheduleapp.ToolkitSchedules, error) {
 	if catalog == nil || catalog.projects == nil || ctx == nil ||
@@ -160,7 +161,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 			rows, err := queries.ListCurrentIndexScheduleToolkits(
 				ctx,
 				sqlcgen.ListCurrentIndexScheduleToolkitsParams{
-					AfterToolkitID: int32(afterToolkitID),
+					AfterToolkitID: int32(afterToolkitID.Int64()),
 					PageLimit:      int32(limit),
 				},
 			)
@@ -170,7 +171,7 @@ func (catalog *CurrentIndexScheduleCatalog) ListToolkitSchedulePage(
 
 			previous := afterToolkitID
 			for _, row := range rows {
-				toolkitID := int64(row.ID)
+				toolkitID := objectids.ToolkitID(row.ID)
 				if toolkitID <= previous || toolkitID > math.MaxInt32 ||
 					row.Type == "" ||
 					len(row.Type) > indexscheduleapp.MaxCredentialTitleBytes ||
@@ -310,7 +311,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 }
 
 func currentToolkitScheduleCandidates(
-	projectID, toolkitID int64,
+	projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 	toolkitType string,
 	metaRaw []byte,
 ) ([]indexscheduleapp.Candidate, error) {

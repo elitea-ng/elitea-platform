@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -101,7 +102,7 @@ func (r *ConfigurationValidationResultsRepository) ProjectConfigurationValidatio
 
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
-	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			if sameDurableOutput(existing, record) {
@@ -282,7 +283,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 	var outcome outputapp.ProjectionOutcome
 	cancellationWon := false
 	responseMissing := ""
-	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+	err = r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(projectID), pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		existing, err := loadExistingOutput(ctx, tx, record)
 		if err == nil {
 			if sameDurableOutput(existing, record) {
@@ -376,7 +377,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 						return err
 					}
 					if err := r.projectCurrentIndexActivityTerminal(
-						ctx, tx, projectID, projection.CapabilityID, currentIndexActivityCancellation(record),
+						ctx, tx, objectids.ProjectIDFromInt64(projectID), projection.CapabilityID, currentIndexActivityCancellation(record),
 					); err != nil {
 						return err
 					}
@@ -432,7 +433,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		if err != nil {
 			return err
 		}
-		if err := r.projectCurrentIndexActivityTerminal(ctx, tx, projectID, projection.CapabilityID, currentIndexActivityTerminal{
+		if err := r.projectCurrentIndexActivityTerminal(ctx, tx, objectids.ProjectIDFromInt64(projectID), projection.CapabilityID, currentIndexActivityTerminal{
 			ExecutionID: record.ExecutionID,
 			Generation:  record.Generation,
 			OccurredAt:  record.OccurredAt,
@@ -448,14 +449,14 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 		} else if err := persistCurrentAgentRuntimeTerminal(
 			ctx,
 			tx,
-			projectID,
+			objectids.ProjectIDFromInt64(projectID),
 			projection.CapabilityID,
 			record,
 			projection.Frame.Failure.Code,
 			projection.Frame.Failure.SafeMessage,
 		); errors.Is(err, errRuntimeTerminalResponseUnavailable) {
 			var lookupErr error
-			if responseMissing, lookupErr = responseGone(ctx, tx, projectID, record.ExecutionID, record.Generation); lookupErr != nil {
+			if responseMissing, lookupErr = responseGone(ctx, tx, objectids.ProjectIDFromInt64(projectID), record.ExecutionID, record.Generation); lookupErr != nil {
 				return lookupErr
 			}
 			if responseMissing == "" {
@@ -511,7 +512,7 @@ func (r *RuntimeFailureResultsRepository) ProjectRuntimeFailure(ctx context.Cont
 func persistCurrentAgentRuntimeTerminal(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	capabilityID string,
 	record outputRecord,
 	failureCode string,
@@ -577,7 +578,7 @@ WHERE agent.execution_id = $1
 func (r *RuntimeFailureResultsRepository) projectCurrentIndexActivityTerminal(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID int64,
+	projectID objectids.ProjectID,
 	capabilityID string,
 	terminal currentIndexActivityTerminal,
 ) error {
@@ -632,7 +633,7 @@ func validationOutputRecord(frame outputapp.ConfigurationValidationFrame) (outpu
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		resourceProjectID, projectionProjectID, frame.Sequence,
+		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeConfigurationValidation, frame.PayloadDigest, frame.EncodedResult,
 		frame.Settlement, frame.EncodedSettlement,
@@ -650,14 +651,14 @@ func failureOutputRecord(frame outputapp.RuntimeFailureFrame) (outputRecord, int
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,
-		resourceProjectID, projectionProjectID, frame.Sequence,
+		objectids.ProjectIDFromInt64(resourceProjectID), objectids.ProjectIDFromInt64(projectionProjectID), frame.Sequence,
 		frame.ClaimHandoffWatermark, frame.OccurredAt, frame.Fence,
 		payloadTypeRuntimeFailure, frame.PayloadDigest, frame.EncodedFailure,
 		frame.Settlement, frame.EncodedSettlement,
 	), projectionProjectID, nil
 }
 
-func frameOutputRecord(eventID, logicalOutputID, streamID, tenantID string, resourceProjectID, projectionProjectID int64, sequence, watermark uint64, occurredAt time.Time, fence runtimedomain.Fence, payloadType string, payloadDigest runtimedomain.Digest, payload []byte, settlement executionapp.SettlementProposal, encodedSettlement []byte) outputRecord {
+func frameOutputRecord(eventID, logicalOutputID, streamID, tenantID string, resourceProjectID, projectionProjectID objectids.ProjectID, sequence, watermark uint64, occurredAt time.Time, fence runtimedomain.Fence, payloadType string, payloadDigest runtimedomain.Digest, payload []byte, settlement executionapp.SettlementProposal, encodedSettlement []byte) outputRecord {
 	return outputRecord{
 		EventID:               eventID,
 		LogicalOutputID:       logicalOutputID,

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -53,7 +55,7 @@ type ClaimRef struct {
 // and the actor the execution job recorded, with the initiator kind the
 // authorizer labels it (`user`, `schedule`, `llm`).
 type ClaimPrincipal struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ActorID is the execution job's actor as stored: a user id for an
 	// interactive run, a system principal otherwise.
 	ActorID   string
@@ -74,7 +76,7 @@ type ClaimAuthorizer interface {
 // the same answer the REST route's RBAC middleware gets from the permission
 // resolver.
 type PermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // RemovalDisposition is Main's decision on one `remove_index` request, which
@@ -114,7 +116,7 @@ type ConversationTaint interface {
 // by the name the model gave and by the registry id the frozen catalog carried
 // for it.
 type ClaimRemovalRequest struct {
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	IndexName string
 	// IndexID is required: the worker always has it, since remove_index
 	// names an index from the frozen catalog. It must be the live row's id,

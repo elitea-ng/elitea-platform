@@ -3,6 +3,7 @@ package agentreleases
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,18 +25,18 @@ type fakeStore struct {
 	getErr         error
 }
 
-func (f *fakeStore) ListReleases(context.Context, int64, int64) ([]agentrelease.Release, error) {
+func (f *fakeStore) ListReleases(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]agentrelease.Release, error) {
 	return []agentrelease.Release{{ID: 2, ApplicationID: 31, State: agentrelease.StatePublished, IsHead: true}}, nil
 }
 
-func (f *fakeStore) GetRelease(_ context.Context, _, _, releaseID int64) (repos.ReleaseDetail, error) {
+func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error) {
 	if f.getErr != nil {
 		return repos.ReleaseDetail{}, f.getErr
 	}
 	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
 }
 
-func (f *fakeStore) Rollback(_ context.Context, _, _, releaseID, actorID int64, reason string) (repos.RollbackOutcome, error) {
+func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID int64, reason string) (repos.RollbackOutcome, error) {
 	f.rollbackReason, f.rollbackActor = reason, actorID
 	if f.rollbackErr != nil {
 		return repos.RollbackOutcome{}, f.rollbackErr
@@ -43,7 +44,7 @@ func (f *fakeStore) Rollback(_ context.Context, _, _, releaseID, actorID int64, 
 	return repos.RollbackOutcome{From: agentrelease.Release{ID: 9}, To: agentrelease.Release{ID: releaseID, IsHead: true}}, nil
 }
 
-func (f *fakeStore) ListRevisions(context.Context, int64, int64, int64) ([]agentrelease.Revision, error) {
+func (f *fakeStore) ListRevisions(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) ([]agentrelease.Revision, error) {
 	return nil, nil
 }
 
@@ -178,7 +179,9 @@ func TestRollbackEntityNameCarriesTheReason(t *testing.T) {
 
 type fakeGovernor struct{ err error }
 
-func (f fakeGovernor) CheckDirectPublish(context.Context, int64, int64) error { return f.err }
+func (f fakeGovernor) CheckDirectPublish(context.Context, objectids.ProjectID, objectids.ApplicationID) error {
+	return f.err
+}
 
 // TestRollbackOfGovernedAgentNeedsTheGovernanceRole proves a rollback of an
 // agent whose tier needs approval answers 409 change_request_required

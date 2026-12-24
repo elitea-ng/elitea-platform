@@ -30,6 +30,7 @@ package scim
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -235,7 +236,7 @@ func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	user, err := h.directory.Get(r.Context(), id)
+	user, err := h.directory.Get(r.Context(), int(id.Int64()))
 	if err != nil {
 		h.writeStoreFailure(w, err, "read user")
 		return
@@ -305,9 +306,9 @@ func (h *Handler) ReplaceUser(w http.ResponseWriter, r *http.Request) {
 	// the whole resource, and an omitted flag on a person the provider is
 	// actively managing means they are there. Replace has no adoption branch,
 	// so it writes `suspended` unconditionally and needs no ActiveStated.
-	user, err := h.directory.Replace(r.Context(), id, body.toUser(true))
+	user, err := h.directory.Replace(r.Context(), int(id.Int64()), body.toUser(true))
 	if err != nil {
-		h.writeWriteFailure(w, r, id, body.Active != nil && !*body.Active, err, "replace user")
+		h.writeWriteFailure(w, r, int(id.Int64()), body.Active != nil && !*body.Active, err, "replace user")
 		return
 	}
 	writeJSON(w, http.StatusOK, userResource(user))
@@ -322,8 +323,8 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := h.directory.SetActive(r.Context(), id, false); err != nil {
-		h.writeWriteFailure(w, r, id, true, err, "deactivate user")
+	if _, err := h.directory.SetActive(r.Context(), int(id.Int64()), false); err != nil {
+		h.writeWriteFailure(w, r, int(id.Int64()), true, err, "deactivate user")
 		return
 	}
 	// 204, as the specification requires. The body would be ignored anyway, and
@@ -375,7 +376,7 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	before, err := h.directory.Get(r.Context(), id)
+	before, err := h.directory.Get(r.Context(), int(id.Int64()))
 	if err != nil {
 		h.writeStoreFailure(w, err, "read user")
 		return
@@ -394,9 +395,9 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.directory.ApplyUserChanges(r.Context(), id, changes)
+	user, err := h.directory.ApplyUserChanges(r.Context(), int(id.Int64()), changes)
 	if err != nil {
-		h.writeWriteFailure(w, r, id, changes.Active != nil && !*changes.Active, err, "patch user")
+		h.writeWriteFailure(w, r, int(id.Int64()), changes.Active != nil && !*changes.Active, err, "patch user")
 		return
 	}
 	writeJSON(w, http.StatusOK, userResource(user))
@@ -404,7 +405,7 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 
 /* ── shared ────────────────────────────────────────────────────────────── */
 
-func userID(w http.ResponseWriter, r *http.Request) (int, bool) {
+func userID(w http.ResponseWriter, r *http.Request) (objectids.ApplicationID, bool) {
 	id, err := strconv.Atoi(chi.URLParam(r, "id"))
 	if err != nil || id <= 0 {
 		// 404, not 400. From the client's side an unusable id and an id that
@@ -412,7 +413,7 @@ func userID(w http.ResponseWriter, r *http.Request) (int, bool) {
 		writeError(w, http.StatusNotFound, "", "no such user")
 		return 0, false
 	}
-	return id, true
+	return objectids.ApplicationIDFromInt64(int64(id)), true
 }
 
 func decodeUser(w http.ResponseWriter, r *http.Request) (userBody, bool) {

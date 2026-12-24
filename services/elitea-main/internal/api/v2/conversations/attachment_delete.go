@@ -32,6 +32,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -54,7 +55,7 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	projectIDText := chi.URLParam(r, "projectID")
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDText)
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return

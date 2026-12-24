@@ -25,6 +25,7 @@
  */
 import { test, expect } from '@playwright/test';
 
+import { clickNavItem } from '../../fixtures/adminNavViews';
 import { API_BASE } from '../../fixtures/api';
 import { acquireNamedLock } from '../../fixtures/mutex';
 import { expectForbidden } from '../../fixtures/personaRefusal';
@@ -37,7 +38,7 @@ const FIELD = 'Stale After (days)';
 /** The section's code default (`platformconfig.DefaultStaleAfterDays`). */
 const DEFAULT_STALE_AFTER_DAYS = 90;
 
-const AREAS = ['people_access', 'projects', 'models_spend', 'agents_governance', 'security', 'platform'];
+const VIEWS = ['people_projects', 'models_spend', 'agents', 'security', 'platform'];
 
 test('the platform administrator reaches Home and changes an Agent rules section', async ({ page }) => {
   test.setTimeout(180_000);
@@ -45,7 +46,7 @@ test('the platform administrator reaches Home and changes an Agent rules section
   /* ── Home ──────────────────────────────────────────────────────────── */
   await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
-  for (const area of AREAS) await expect(page.getByTestId(`admin-home-area-${area}`)).toBeVisible();
+  for (const view of VIEWS) await expect(page.getByTestId(`admin-home-view-${view}`)).toBeVisible();
 
   /* ── the Configuration section ─────────────────────────────────────── */
   const release = await acquireNamedLock('credential-review-section');
@@ -58,7 +59,8 @@ test('the platform administrator reaches Home and changes an Agent rules section
     restore = typeof stored === 'number' ? stored : DEFAULT_STALE_AFTER_DAYS;
     const changed = restore === DEFAULT_STALE_AFTER_DAYS ? DEFAULT_STALE_AFTER_DAYS + 1 : DEFAULT_STALE_AFTER_DAYS;
 
-    await page.getByTestId('admin-home-item-agent-policies').click();
+    await page.getByTestId('admin-home-view-link-agents').click();
+    await clickNavItem(page, 'agent-policies');
     await expect(page).toHaveURL(/\/admin\/app\/agent-policies/);
     // Credential Review is a section of the "content" group of Agent rules
     // (#4201): its field, and the group's one Save, are scoped to them.

@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -64,16 +65,16 @@ type purposeTokenQueries interface {
 // default string forms are redacted, so logging the value does not expose
 // the bearer token.
 type ProjectSystemToken struct {
-	projectID int64
+	projectID objectids.ProjectID
 	userID    int64
 	token     string
 }
 
-func (t ProjectSystemToken) ProjectID() int64 { return t.projectID }
-func (t ProjectSystemToken) UserID() int64    { return t.userID }
-func (t ProjectSystemToken) Token() string    { return t.token }
-func (t ProjectSystemToken) String() string   { return "authsvc.ProjectSystemToken{redacted}" }
-func (t ProjectSystemToken) GoString() string { return t.String() }
+func (t ProjectSystemToken) ProjectID() objectids.ProjectID { return t.projectID }
+func (t ProjectSystemToken) UserID() int64                  { return t.userID }
+func (t ProjectSystemToken) Token() string                  { return t.token }
+func (t ProjectSystemToken) String() string                 { return "authsvc.ProjectSystemToken{redacted}" }
+func (t ProjectSystemToken) GoString() string               { return t.String() }
 
 // PurposeTokenMinter mints purpose-bound v2 tokens.
 type PurposeTokenMinter struct {
@@ -107,7 +108,7 @@ func (m *PurposeTokenMinter) MintActorToken(ctx context.Context, userID int64) (
 // system identity, or ErrTokenRejected when the project has none (not
 // provisioned, suspended, or its identity suspended or without its role).
 // It mints nothing: a scheduled run's preflight uses it.
-func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, projectID int64) (int64, error) {
+func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	if m == nil || m.queries == nil {
 		return 0, fmt.Errorf("%w: the purpose token minter is not configured", ErrTokenValidationUnavailable)
 	}
@@ -124,7 +125,7 @@ func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, pro
 		}
 		return 0, fmt.Errorf("%w: project system identity lookup failed: %w", ErrTokenValidationUnavailable, err)
 	}
-	if int64(row.ProjectID) != projectID || row.UserID <= 0 ||
+	if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || row.UserID <= 0 ||
 		row.Email != fmt.Sprintf("system_user_%d@centry.user", projectID) {
 		return 0, fmt.Errorf("%w: the project system identity contains invalid data", ErrTokenValidationUnavailable)
 	}
@@ -134,7 +135,7 @@ func (m *PurposeTokenMinter) CheckProjectSystemIdentity(ctx context.Context, pro
 // MintProjectSystemToken mints a `project_system` token for projectID's
 // system identity. It never creates an identity and never falls back to an
 // administrator.
-func (m *PurposeTokenMinter) MintProjectSystemToken(ctx context.Context, projectID int64) (ProjectSystemToken, error) {
+func (m *PurposeTokenMinter) MintProjectSystemToken(ctx context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 	userID, err := m.CheckProjectSystemIdentity(ctx, projectID)
 	if err != nil {
 		return ProjectSystemToken{}, err

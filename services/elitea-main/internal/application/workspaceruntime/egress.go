@@ -3,6 +3,7 @@ package workspaceruntime
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/url"
 	"strconv"
@@ -69,7 +70,7 @@ func (e RuntimeContextEgress) GoString() string { return e.String() }
 
 // EgressTokenMinter signs a run token (egresstoken.Minter).
 type EgressTokenMinter interface {
-	Mint(executionID string, projectID int64, allowlist []string, ttl time.Duration) (string, error)
+	Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error)
 }
 
 // Egress is how the deployment enforces a host allowlist. The zero value is

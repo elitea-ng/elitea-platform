@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -46,9 +47,9 @@ type tierStub struct {
 	reads atomic.Int64
 }
 
-func (s *tierStub) AgentRiskTier(_ context.Context, projectID, applicationID int64) (string, error) {
+func (s *tierStub) AgentRiskTier(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	s.reads.Add(1)
-	return s.tiers[[2]int64{projectID, applicationID}], s.err
+	return s.tiers[[2]int64{projectID.Int64(), applicationID.Int64()}], s.err
 }
 
 func agentInput(t *testing.T, application string) []byte {
@@ -287,12 +288,12 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		2: frozen(t, "pipeline", passesTheHITL),
 	}
 	reader := func(reads *int) ChildVersions {
-		return func(_ context.Context, applicationID, versionID int64) (json.RawMessage, error) {
+		return func(_ context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
 			*reads++
-			if applicationID != 40+versionID {
+			if applicationID.Int64() != 40+versionID.Int64() {
 				return nil, errors.New("wrong identity")
 			}
-			if version, ok := versions[versionID]; ok {
+			if version, ok := versions[versionID.Int64()]; ok {
 				return version, nil
 			}
 			return nil, errors.New("not found")
@@ -316,7 +317,7 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		"an ad hoc agent attaches a high-tier pipeline":       {0, withChild(t, "react", "be helpful", "Sender", 1), true},
 	} {
 		reads := 0
-		err := admission.AdmitPipeline(ctx, 17, test.application, test.version, reader(&reads))
+		err := admission.AdmitPipeline(ctx, 17, objectids.ApplicationIDFromInt64(test.application), test.version, reader(&reads))
 		if refused := approvalpolicy.Refusal(err) != nil; refused != test.refused || (!refused && err != nil) {
 			t.Errorf("%s: err = %v, want refused %t", name, err, test.refused)
 		}

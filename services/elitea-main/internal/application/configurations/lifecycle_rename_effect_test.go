@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -113,7 +115,7 @@ func TestCurrentConfigurationRenameReferenceEffectTreatsConcurrentDeleteAsSucces
 	})
 	repository.conflictsRemaining = 1
 	repository.onConflict = func(record CurrentConfigurationRenameToolkit) CurrentConfigurationRenameToolkit {
-		delete(repository.rows, record.ToolkitID)
+		delete(repository.rows, int32(record.ToolkitID.Int64()))
 		return record
 	}
 	effect := currentConfigurationRenameReferenceEffectForTest(t, repository)
@@ -286,14 +288,14 @@ func newCurrentConfigurationRenameRepositoryStub(
 	listed := make([]CurrentConfigurationRenameToolkit, len(records))
 	for index, record := range records {
 		listed[index] = cloneCurrentConfigurationRenameToolkit(record)
-		rows[record.ToolkitID] = cloneCurrentConfigurationRenameToolkit(record)
+		rows[int32(record.ToolkitID.Int64())] = cloneCurrentConfigurationRenameToolkit(record)
 	}
 	return &currentConfigurationRenameRepositoryStub{listed: listed, rows: rows}
 }
 
 func (s *currentConfigurationRenameRepositoryStub) ListCurrentConfigurationRenameToolkits(
 	_ context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	limits CurrentConfigurationRenameScanLimits,
 ) ([]CurrentConfigurationRenameToolkit, error) {
 	s.listCalls++
@@ -313,11 +315,11 @@ func (s *currentConfigurationRenameRepositoryStub) ListCurrentConfigurationRenam
 
 func (s *currentConfigurationRenameRepositoryStub) GetCurrentConfigurationRenameToolkit(
 	_ context.Context,
-	_ int32,
-	toolkitID int32,
+	_ objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 ) (CurrentConfigurationRenameToolkit, bool, error) {
 	s.getCalls++
-	record, found := s.rows[toolkitID]
+	record, found := s.rows[int32(toolkitID.Int64())]
 	return cloneCurrentConfigurationRenameToolkit(record), found, s.getErr
 }
 
@@ -329,13 +331,13 @@ func (s *currentConfigurationRenameRepositoryStub) CompareAndSwapCurrentConfigur
 	if s.casErr != nil {
 		return false, s.casErr
 	}
-	record, found := s.rows[update.ToolkitID]
+	record, found := s.rows[int32(update.ToolkitID.Int64())]
 	if s.conflictsRemaining > 0 {
 		s.conflictsRemaining--
 		if s.onConflict != nil && found {
 			record = s.onConflict(record)
-			if _, stillPresent := s.rows[update.ToolkitID]; stillPresent {
-				s.rows[update.ToolkitID] = cloneCurrentConfigurationRenameToolkit(record)
+			if _, stillPresent := s.rows[int32(update.ToolkitID.Int64())]; stillPresent {
+				s.rows[int32(update.ToolkitID.Int64())] = cloneCurrentConfigurationRenameToolkit(record)
 			}
 		}
 		return false, nil
@@ -345,7 +347,7 @@ func (s *currentConfigurationRenameRepositoryStub) CompareAndSwapCurrentConfigur
 	}
 	record.Version += "-next"
 	record.Settings = append(json.RawMessage(nil), update.Settings...)
-	s.rows[update.ToolkitID] = record
+	s.rows[int32(update.ToolkitID.Int64())] = record
 	for index := range s.listed {
 		if s.listed[index].ToolkitID == update.ToolkitID {
 			s.listed[index] = cloneCurrentConfigurationRenameToolkit(record)

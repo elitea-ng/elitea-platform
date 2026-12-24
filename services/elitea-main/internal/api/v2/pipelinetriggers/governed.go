@@ -35,6 +35,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -76,7 +77,7 @@ func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id 
 // For a `workspace_thread` target (0159) the input is the prompt each
 // occurrence starts with: that is the text the mandate's scope reads
 // (runmandate.ScheduleInput, which the admin attach reads too).
-func scheduleTarget(projectID int64, schedule scheduleRow) runmandate.Target {
+func scheduleTarget(projectID objectids.ProjectID, schedule scheduleRow) runmandate.Target {
 	input := runmandate.ScheduleInput(schedule.TargetKind, schedule.UserInput, schedule.Target.prompt())
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: projectID,
@@ -135,20 +136,28 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 	"release of this version, or point the trigger at the release's version with a mandate bound to it"
 
 // triggerMandateTarget is what a trigger's mandate must cover.
-func triggerMandateTarget(projectID int64, trigger triggerRow) runmandate.Target {
+func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) runmandate.Target {
+	resource := strconv.FormatInt(trigger.ID, 10)
+	if trigger.WebhookID != "" {
+		resource = trigger.WebhookID
+	}
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID,
-		ResourceID: strconv.FormatInt(trigger.ID, 10), ApplicationVersionID: trigger.VersionID,
+		ResourceID: resource, ApplicationVersionID: trigger.VersionID,
 	}
 }
 
 // triggerAuthority is the governed check of one inbound call. ok false means
 // the response is written.
 func (h *Handler) triggerAuthority(
-	w http.ResponseWriter, r *http.Request, schema string, projectID int64, trigger triggerRow,
-	record func(status int, projectID, userID, versionID int64, reason string),
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow,
+	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
 ) (runmandate.Admitted, bool) {
-	mandateID, err := h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
+	// A webhook holds its mandate on its own row, already read.
+	mandateID, err := trigger.MandateID, error(nil)
+	if trigger.WebhookID == "" {
+		mandateID, err = h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
+	}
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the trigger mandate", "err", err)
 		record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be read")
@@ -176,9 +185,13 @@ func (h *Handler) triggerAuthority(
 		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
+	caller := "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10)
+	if trigger.WebhookID != "" {
+		caller = "inbound_webhook:" + trigger.WebhookID
+	}
 	admitted.Authority.Caller = securitycontext.Caller{
 		AuthenticationSource: "pipeline_trigger." + trigger.AuthMode,
-		CallingApplicationID: "pipeline_trigger:" + strconv.FormatInt(trigger.ID, 10),
+		CallingApplicationID: caller,
 	}
 	return admitted, true
 }
@@ -187,7 +200,7 @@ func (h *Handler) triggerAuthority(
 // mandate keeps it, and the new cron and input must stay inside its scope.
 // ok false means the response is written.
 func (h *Handler) saveCovered(
-	w http.ResponseWriter, r *http.Request, schema string, projectID, versionID int64, cron, input string,
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, cron, input string,
 	kind string, thread threadTarget,
 ) bool {
 	existing, err := h.scheduleByVersion(r.Context(), schema, versionID)

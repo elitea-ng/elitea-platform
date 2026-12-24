@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"regexp"
@@ -16,7 +17,7 @@ var summaryReasoningSeriesPattern = regexp.MustCompile(`(^|[/.:_ -])o[134]($|[/.
 // freezeCurrentSummaryModel replaces authored snapshots with catalogue authority.
 // An absent selection retains the worker's isolated same-model summarizer.
 func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
-	projectID int32,
+	projectID objectids.ProjectID,
 	catalog configurationapp.CurrentModelCatalogResponse,
 	requested map[string]any,
 	userDefault map[string]any,
@@ -71,7 +72,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		owner, ownerSet = positiveCurrentAgentJSONInteger(settings["model_project_id"])
 	}
 	selected, fellBack, err := resolveAuthorizedSummaryCatalogItem(
-		projectID, service.publicProjectID, catalog, name, owner, ownerSet, userDefault,
+		projectID, service.publicProjectID, catalog, name, objectids.ProjectIDFromInt64(owner), ownerSet, userDefault,
 	)
 	if err != nil {
 		return err
@@ -116,16 +117,16 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 }
 
 func resolveAuthorizedSummaryCatalogItem(
-	projectID, publicProjectID int32,
+	projectID, publicProjectID objectids.ProjectID,
 	catalog configurationapp.CurrentModelCatalogResponse,
-	name string, owner int64, ownerSet bool,
+	name string, owner objectids.ProjectID, ownerSet bool,
 	userDefault map[string]any,
 ) (configurationapp.CurrentModelCatalogItem, bool, error) {
 	if name != "" {
 		if selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, publicProjectID); found {
 			return selected, false, nil
 		}
-		if ownerSet && owner != int64(projectID) && owner != int64(publicProjectID) {
+		if ownerSet && owner != objectids.ProjectIDFromInt64(int64(projectID)) && owner != objectids.ProjectIDFromInt64(int64(publicProjectID)) {
 			return configurationapp.CurrentModelCatalogItem{}, false, UnsupportedStartRefused(RefusalForeignProject)
 		}
 	}
@@ -134,7 +135,7 @@ func resolveAuthorizedSummaryCatalogItem(
 	if defName, _ := userDefault["model_name"].(string); defName != "" {
 		defOwner, defOwnerSet := positiveCurrentAgentJSONInteger(userDefault["model_project_id"])
 		if !defOwnerSet || defOwner == int64(projectID) || (publicProjectID > 0 && defOwner == int64(publicProjectID)) {
-			if selected, found := selectCurrentAgentModel(catalog.Items, defName, defOwner, defOwnerSet, projectID, publicProjectID); found {
+			if selected, found := selectCurrentAgentModel(catalog.Items, defName, objectids.ProjectIDFromInt64(defOwner), defOwnerSet, projectID, publicProjectID); found {
 				slog.Warn("summary model not found in authorized catalogue; falling back to user default_summarization",
 					"project_id", projectID, "fallback_model", selected.Name, "fallback_project_id", selected.ProjectID)
 				return selected, true, nil
@@ -190,7 +191,7 @@ func summaryFallbackRefusesTemperature(selected configurationapp.CurrentModelCat
 // current catalog for Continue and IdleCompaction so retired summary models or
 // lowered output limits are resolved before reaching the Worker.
 func revalidateSummaryModelSnapshot(
-	projectID, publicProjectID int32,
+	projectID, publicProjectID objectids.ProjectID,
 	catalog configurationapp.CurrentModelCatalogResponse,
 	current *runtimev1.SummaryModelSnapshotV1,
 	userDefault map[string]any,
@@ -204,7 +205,7 @@ func revalidateSummaryModelSnapshot(
 	}
 	name, _ := settings["model_name"].(string)
 	owner, ownerSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])
-	if selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, publicProjectID); found {
+	if selected, found := selectCurrentAgentModel(catalog.Items, name, objectids.ProjectIDFromInt64(owner), ownerSet, projectID, publicProjectID); found {
 		maxTokens, hasMax := positiveCurrentAgentJSONInteger(settings["max_tokens"])
 		needsClamp := hasMax && selected.MaxOutputTokens != nil && *selected.MaxOutputTokens > 0 && maxTokens > int64(*selected.MaxOutputTokens)
 		stripTemp := isSamplingRestrictedSummaryModel(selected.Name) && settings["temperature"] != nil
@@ -241,7 +242,7 @@ func revalidateSummaryModelSnapshot(
 		return nil, UnsupportedStartRefused(RefusalForeignProject)
 	}
 	selected, _, err := resolveAuthorizedSummaryCatalogItem(
-		projectID, publicProjectID, catalog, name, owner, ownerSet, userDefault,
+		projectID, publicProjectID, catalog, name, objectids.ProjectIDFromInt64(owner), ownerSet, userDefault,
 	)
 	if err != nil {
 		return nil, err
@@ -274,25 +275,25 @@ func revalidateSummaryModelSnapshot(
 	}, nil
 }
 
-func isAuthorizedCatalogModel(item configurationapp.CurrentModelCatalogItem, projectID, publicProjectID int32) bool {
-	if item.ProjectID == projectID {
+func isAuthorizedCatalogModel(item configurationapp.CurrentModelCatalogItem, projectID, publicProjectID objectids.ProjectID) bool {
+	if objectids.ProjectIDFromInt64(int64(item.ProjectID)) == projectID {
 		return true
 	}
-	return publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared
+	return publicProjectID > 0 && objectids.ProjectIDFromInt64(int64(item.ProjectID)) == publicProjectID && item.Shared
 }
 
 // fallbackLowTierSummaryModel selects an authorized public/shared or project low-tier
 // model when a previously saved summary model name was retired from the catalogue.
 func fallbackLowTierSummaryModel(
-	catalog configurationapp.CurrentModelCatalogResponse, projectID, publicProjectID int32,
+	catalog configurationapp.CurrentModelCatalogResponse, projectID, publicProjectID objectids.ProjectID,
 ) (configurationapp.CurrentModelCatalogItem, bool) {
 	if catalog.LowTierDefaultModelName != nil && *catalog.LowTierDefaultModelName != "" {
-		var projID int64
+		var projID objectids.ProjectID
 		var projSet bool
 		if parsed, ok := positiveCurrentAgentJSONInteger(catalog.LowTierDefaultModelProjectID); ok {
-			projID, projSet = parsed, true
+			projID, projSet = objectids.ProjectIDFromInt64(parsed), true
 		}
-		if !projSet || projID == int64(projectID) || (publicProjectID > 0 && projID == int64(publicProjectID)) {
+		if !projSet || projID == objectids.ProjectIDFromInt64(int64(projectID)) || (publicProjectID > 0 && projID == objectids.ProjectIDFromInt64(int64(publicProjectID))) {
 			if item, ok := selectCurrentAgentModel(
 				catalog.Items, *catalog.LowTierDefaultModelName, projID, projSet, projectID, publicProjectID,
 			); ok {
@@ -301,7 +302,7 @@ func fallbackLowTierSummaryModel(
 		}
 	}
 	for _, item := range catalog.Items {
-		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared &&
+		if publicProjectID > 0 && objectids.ProjectIDFromInt64(int64(item.ProjectID)) == publicProjectID && item.Shared &&
 			item.LowTier != nil && *item.LowTier {
 			return item, true
 		}
@@ -319,7 +320,7 @@ func fallbackLowTierSummaryModel(
 		}
 		if !projSet || projID == int64(projectID) || (publicProjectID > 0 && projID == int64(publicProjectID)) {
 			if item, ok := selectCurrentAgentModel(
-				catalog.Items, *catalog.DefaultModelName, projID, projSet, projectID, publicProjectID,
+				catalog.Items, *catalog.DefaultModelName, objectids.ProjectIDFromInt64(projID), projSet, projectID, publicProjectID,
 			); ok {
 				return item, true
 			}

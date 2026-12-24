@@ -31,6 +31,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -127,7 +128,7 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 		if deleted >= agentMediaOrphanMaxDeletesPerTick {
 			break
 		}
-		count, err := s.sweepProject(ctx, project, referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
+		count, err := s.sweepProject(ctx, objectids.ProjectIDFromInt64(project), referenced, cutoff, agentMediaOrphanMaxDeletesPerTick-deleted)
 		deleted += count
 		if err != nil {
 			// One project's backend error does not stop the others.
@@ -140,8 +141,8 @@ func (s *agentMediaOrphanSweep) sweep(ctx context.Context) (int, error) {
 	return deleted, errors.Join(failures...)
 }
 
-func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project int64, referenced map[string]struct{}, cutoff time.Time, budget int) (int, error) {
-	projectID := strconv.FormatInt(project, 10)
+func (s *agentMediaOrphanSweep) sweepProject(ctx context.Context, project objectids.ProjectID, referenced map[string]struct{}, cutoff time.Time, budget int) (int, error) {
+	projectID := strconv.FormatInt(project.Int64(), 10)
 	bucket, err := storage.NewBucketRef(projectID, agentmediaapi.Bucket)
 	if err != nil {
 		return 0, err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -164,7 +165,7 @@ func NewBroker(cfg BrokerConfig) (*Broker, error) {
 // SessionAdmission is what admission passes to OpenSession after its AND
 // decision (#1116) allowed a governed run.
 type SessionAdmission struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	ExecutionID     string
 	Generation      int64
 	// AgentBindingID and AgentBindingEpoch are the binding and the epoch the

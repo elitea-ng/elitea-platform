@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -22,7 +23,7 @@ func (unusedCredentialGrantService) ProposeGrant(context.Context, credentialgran
 func (unusedCredentialGrantService) ListGrants(context.Context, credentialgrant.ListFilter) ([]credentialgrant.CredentialUseGrant, error) {
 	panic("unreachable")
 }
-func (unusedCredentialGrantService) TransitionGrant(context.Context, int64, string, credentialgrant.Action, string) (credentialgrant.CredentialUseGrant, error) {
+func (unusedCredentialGrantService) TransitionGrant(context.Context, objectids.ProjectID, string, credentialgrant.Action, string) (credentialgrant.CredentialUseGrant, error) {
 	panic("unreachable")
 }
 

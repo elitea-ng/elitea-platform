@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -37,7 +38,7 @@ const subagentsInternalTool = "subagents"
 // (this project's model, else the public project's), from one map built in
 // a single pass rather than a scan per name.
 func (service *CurrentApplicationToolSnapshotService) freezeSubagentModels(
-	projectID int32, catalog configurationapp.CurrentModelCatalogResponse, internalTools json.RawMessage, version map[string]any,
+	projectID objectids.ProjectID, catalog configurationapp.CurrentModelCatalogResponse, internalTools json.RawMessage, version map[string]any,
 ) error {
 	delete(version, subagentModelsKey)
 	if !startsSubagents(internalTools, version) {
@@ -79,14 +80,14 @@ func (service *CurrentApplicationToolSnapshotService) freezeSubagentModels(
 // selectCurrentAgentModel(items, name, 0, false, projectID, publicProjectID)
 // returns: the first item of this project with the name, else the first of
 // the public project. A name held by neither is absent.
-func selectableCatalogModels(items []configurationapp.CurrentModelCatalogItem, projectID, publicProjectID int32) map[string]configurationapp.CurrentModelCatalogItem {
+func selectableCatalogModels(items []configurationapp.CurrentModelCatalogItem, projectID, publicProjectID objectids.ProjectID) map[string]configurationapp.CurrentModelCatalogItem {
 	own := map[string]configurationapp.CurrentModelCatalogItem{}
 	public := map[string]configurationapp.CurrentModelCatalogItem{}
 	for _, item := range items {
 		if item.Name == "" {
 			continue
 		}
-		switch item.ProjectID {
+		switch objectids.ProjectIDFromInt64(int64(item.ProjectID)) {
 		case projectID:
 			if _, set := own[item.Name]; !set {
 				own[item.Name] = item

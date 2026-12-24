@@ -194,6 +194,7 @@ beforeEach(() => {
     // `onUnhandledRequest: 'error'`, so these two are not decoration: without
     // them every test in this file fails on a request the page really makes.
     http.get('*/pipeline_triggers/prompt_lib/*', () => HttpResponse.json({ configured: false })),
+    http.get('*/projects/*/application_versions/*/inbound_webhooks', () => HttpResponse.json({ items: [], truncated: false })),
     http.get('*/pipeline_schedules/prompt_lib/*', () => HttpResponse.json({ configured: false, active: false })),
   );
 });
@@ -250,8 +251,8 @@ describe('EditPipeline', () => {
     const panel = within(await screen.findByTestId('edit-pipeline-configuration-panel'));
     expect(await panel.findByTestId('edit-pipeline-triggers-panel')).toBeInTheDocument();
     // And it is really wired to the version this page loaded, not rendered
-    // empty: the trigger read resolved and the card rendered its answer.
-    expect(await panel.findByTestId('pipeline-trigger-absent')).toBeInTheDocument();
+    // empty: the webhook list read resolved and the component rendered its answer.
+    expect(await panel.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(await panel.findByTestId('pipeline-schedule-card')).toBeInTheDocument();
   });
 

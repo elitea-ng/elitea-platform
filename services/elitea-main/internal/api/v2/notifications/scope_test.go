@@ -9,6 +9,8 @@ package notifications
 
 import (
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +29,7 @@ func scopeFixtures() []notificationapp.Notification {
 			CreatedAt: createdAt,
 		},
 		{
-			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(9),
+			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromInt64(9)),
 			Meta: json.RawMessage(`{"message":"Run finished"}`), EventType: "run_finished",
 			CreatedAt: createdAt,
 		},
@@ -35,12 +37,12 @@ func scopeFixtures() []notificationapp.Notification {
 }
 
 type scopedRow struct {
-	ID        int32   `json:"id"`
-	ProjectID *int32  `json:"project_id"`
-	Scope     *string `json:"scope"`
+	ID        int32                `json:"id"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Scope     *string              `json:"scope"`
 }
 
-func assertScope(t *testing.T, row scopedRow, project int32, scope string) {
+func assertScope(t *testing.T, row scopedRow, project objectids.ProjectID, scope string) {
 	t.Helper()
 	if row.ProjectID == nil || *row.ProjectID != project {
 		t.Fatalf("row %d: project_id = %v, want %d (always present)", row.ID, row.ProjectID, project)
@@ -121,7 +123,7 @@ func TestPlatformNotificationEventCarriesProjectZeroAndScope(t *testing.T) {
 		if fixture.ProjectID == nil {
 			assertScope(t, row, 0, NotificationScopePlatform)
 		} else {
-			assertScope(t, row, *fixture.ProjectID, NotificationScopeProject)
+			assertScope(t, row, objectids.ProjectIDFromInt64(fixture.ProjectID.Int64()), NotificationScopeProject)
 		}
 	}
 }

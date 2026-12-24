@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -31,12 +32,7 @@ type governedRefusalProjectStoreStub struct {
 	executor *governedRefusalExecutorStub
 }
 
-func (stub *governedRefusalProjectStoreStub) WithinProjectTx(
-	_ context.Context,
-	_ int64,
-	_ pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
+func (stub *governedRefusalProjectStoreStub) WithinProjectTx(_ context.Context, _ objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
 	return fn(stub.executor)
 }
 

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testing.T) {
@@ -26,7 +28,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 
 	var inFlight atomic.Int32
 	var maxInFlight atomic.Int32
-	resolve := func(ctx context.Context, _ string, _, toolkitID int64, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(ctx context.Context, _ string, _ int64, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		cur := inFlight.Add(1)
 		for {
 			prev := maxInFlight.Load()
@@ -58,7 +60,7 @@ func TestAssembleToolkitToolsBoundsConcurrencyAtEightAndPreservesOrder(t *testin
 	require.LessOrEqual(t, maxInFlight.Load(), int32(externalCatalogDiscoveryConcurrency), "concurrency must stay bounded at 8")
 	for i, tool := range tools {
 		require.Equal(t, fmt.Sprintf("tk%02d_op", i+1), tool.Name)
-		require.Equal(t, int64(i+1), tool.toolkitID)
+		require.Equal(t, int64(i+1), tool.toolkitID.Int64())
 	}
 }
 
@@ -75,7 +77,7 @@ func TestAssembleToolkitToolsFailsClosedAndCancelsSiblings(t *testing.T) {
 
 	sentinelErr := errors.New("discovery failed")
 	var canceledCount atomic.Int32
-	resolve := func(ctx context.Context, _ string, _, toolkitID int64, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(ctx context.Context, _ string, _ int64, toolkitID objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		if toolkitID == 3 {
 			return nil, nil, true, sentinelErr
 		}
@@ -116,7 +118,7 @@ func TestAssembleToolkitToolsEnforcesToolLimitDeterministically(t *testing.T) {
 			selected:    rawSelected,
 		})
 	}
-	resolve := func(_ context.Context, _ string, _, _ int64, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(_ context.Context, _ string, _ int64, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		return nil, nil, false, nil
 	}
 	_, err := assembleToolkitTools(context.Background(), `"p_7"`, 41, instances, resolve)
@@ -133,7 +135,7 @@ func BenchmarkAssembleToolkitTools32Bounded8(b *testing.B) {
 			selected:    []byte(`["op"]`),
 		})
 	}
-	resolve := func(_ context.Context, _ string, _, _ int64, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
+	resolve := func(_ context.Context, _ string, _ int64, _ objectids.ToolkitID, _ string) (map[string]map[string]any, map[string]bool, bool, error) {
 		return map[string]map[string]any{"op": {"type": "object"}}, map[string]bool{"op": true}, true, nil
 	}
 	b.ReportAllocs()

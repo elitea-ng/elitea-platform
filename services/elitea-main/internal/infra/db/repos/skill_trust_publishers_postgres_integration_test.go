@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
@@ -27,13 +28,13 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 	seedListedSkill(t, pool, 1202, "Unknown lineage", "Odd steps", `{"parent_project_id": "abc"}`)
 
 	untrusted := func() map[int64]bool {
-		skillsRead, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, 1, []int64{1200, 1201, 1202})
+		skillsRead, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, 1, []objectids.SkillID{1200, 1201, 1202})
 		if err != nil {
 			t.Fatalf("ResolveCurrentProjectSkills: %v", err)
 		}
 		out := map[int64]bool{}
 		for _, skill := range skillsRead {
-			out[skill.SkillID] = skill.Untrusted
+			out[skill.SkillID.Int64()] = skill.Untrusted
 		}
 		return out
 	}
@@ -47,7 +48,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 				listState = item.Trust.State
 			}
 		}
-		status, err := NewSkillTrustRepo(pool).Get(ctx, "1", id)
+		status, err := NewSkillTrustRepo(pool).Get(ctx, "1", objectids.SkillID(id))
 		if err != nil {
 			t.Fatalf("trust route Get: %v", err)
 		}

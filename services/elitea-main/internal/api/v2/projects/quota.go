@@ -49,6 +49,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"time"
 
@@ -82,21 +83,21 @@ var checkableQuotas = map[string]struct{}{
 // `id` is included because `to_json` emits every column and existing clients
 // were free to read it.
 type quotaRow struct {
-	ID                     int     `json:"id"`
-	ProjectID              int     `json:"project_id"`
-	DataRetentionLimit     *int    `json:"data_retention_limit"`
-	TestDurationLimit      *int    `json:"test_duration_limit"`
-	CPULimit               *int    `json:"cpu_limit"`
-	MemoryLimit            *int    `json:"memory_limit"`
-	LastUpdateTime         *string `json:"last_update_time"`
-	DastScans              *int    `json:"dast_scans"`
-	SastScans              *int    `json:"sast_scans"`
-	VCUHardLimit           *int    `json:"vcu_hard_limit"`
-	VCUSoftLimit           *int    `json:"vcu_soft_limit"`
-	VCULimitTotalBlock     bool    `json:"vcu_limit_total_block"`
-	StorageHardLimit       *int    `json:"storage_hard_limit"`
-	StorageSoftLimit       *int    `json:"storage_soft_limit"`
-	StorageLimitTotalBlock bool    `json:"storage_limit_total_block"`
+	ID                     int                 `json:"id"`
+	ProjectID              objectids.ProjectID `json:"project_id"`
+	DataRetentionLimit     *int                `json:"data_retention_limit"`
+	TestDurationLimit      *int                `json:"test_duration_limit"`
+	CPULimit               *int                `json:"cpu_limit"`
+	MemoryLimit            *int                `json:"memory_limit"`
+	LastUpdateTime         *string             `json:"last_update_time"`
+	DastScans              *int                `json:"dast_scans"`
+	SastScans              *int                `json:"sast_scans"`
+	VCUHardLimit           *int                `json:"vcu_hard_limit"`
+	VCUSoftLimit           *int                `json:"vcu_soft_limit"`
+	VCULimitTotalBlock     bool                `json:"vcu_limit_total_block"`
+	StorageHardLimit       *int                `json:"storage_hard_limit"`
+	StorageSoftLimit       *int                `json:"storage_soft_limit"`
+	StorageLimitTotalBlock bool                `json:"storage_limit_total_block"`
 }
 
 const quotaSelect = `
@@ -112,7 +113,7 @@ FROM centry.project_quota WHERE project_id = $1`
 // reported as 404 here, so a client can tell it apart from "the quota is empty".
 var errNoQuotaRow = errors.New("projects: no quota row")
 
-func (h *Handler) readQuota(ctx context.Context, projectID int) (quotaRow, error) {
+func (h *Handler) readQuota(ctx context.Context, projectID objectids.ProjectID) (quotaRow, error) {
 	var row quotaRow
 	err := h.pool.QueryRow(ctx, quotaSelect, projectID).Scan(
 		&row.ID, &row.ProjectID, &row.DataRetentionLimit, &row.TestDurationLimit,
@@ -129,7 +130,7 @@ func (h *Handler) readQuota(ctx context.Context, projectID int) (quotaRow, error
 	return row, nil
 }
 
-func (h *Handler) projectExists(ctx context.Context, projectID int) (bool, error) {
+func (h *Handler) projectExists(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	var exists bool
 	if err := h.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID,
@@ -155,7 +156,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	exists, err := h.projectExists(ctx, projectID)
+	exists, err := h.projectExists(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -167,7 +168,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 
 	metric := r.URL.Query().Get("quota")
 	if metric == "" {
-		row, err := h.readQuota(ctx, projectID)
+		row, err := h.readQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 		if errors.Is(err, errNoQuotaRow) {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "Project quota was not found"})
 			return
@@ -187,7 +188,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	within, err := h.checkQuota(ctx, projectID, metric)
+	within, err := h.checkQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)), metric)
 	if errors.Is(err, errNoQuotaRow) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Project quota was not found"})
 		return
@@ -208,7 +209,7 @@ func (h *Handler) GetQuota(w http.ResponseWriter, r *http.Request) {
 // The rollover and the comparison run in ONE transaction. Split across two, a
 // reset that committed and a comparison that then read the pre-reset counters
 // would deny a project that had just been given a fresh window.
-func (h *Handler) checkQuota(ctx context.Context, projectID int, metric string) (bool, error) {
+func (h *Handler) checkQuota(ctx context.Context, projectID objectids.ProjectID, metric string) (bool, error) {
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("projects: begin quota check: %w", err)
@@ -269,7 +270,7 @@ SELECT last_update_time, %s FROM centry.project_quota WHERE project_id = $1 FOR 
 // two months ago catches up one window per check rather than losing the
 // intervening ones. That is the reference's arithmetic and it is deliberate
 // there too.
-func rollQuotaWindow(ctx context.Context, transaction pgx.Tx, projectID int, lastUpdate *time.Time) error {
+func rollQuotaWindow(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID, lastUpdate *time.Time) error {
 	if lastUpdate == nil {
 		_, err := transaction.Exec(ctx,
 			`UPDATE centry.project_quota SET last_update_time = (now() AT TIME ZONE 'utc') WHERE project_id = $1`,
@@ -377,7 +378,7 @@ UPDATE centry.project_quota SET %s = $2, %s = $3, %s = $4 WHERE project_id = $1`
 		return
 	}
 
-	row, err := h.readQuota(ctx, projectID)
+	row, err := h.readQuota(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -403,7 +404,7 @@ func (h *Handler) GetStatistics(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	exists, err := h.projectExists(ctx, projectID)
+	exists, err := h.projectExists(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -438,7 +439,7 @@ FROM centry.project_quota WHERE project_id = $1`, projectID).Scan(
 		return
 	}
 
-	storageBytes, err := h.projectStorageBytes(ctx, projectID)
+	storageBytes, err := h.projectStorageBytes(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
@@ -467,7 +468,7 @@ FROM centry.project_quota WHERE project_id = $1`, projectID).Scan(
 // pre-storage dump does not have it. PostgreSQL parses a whole statement before
 // executing it, so a CASE guard inside the query would still fail — the check
 // has to be its own round trip.
-func (h *Handler) projectStorageBytes(ctx context.Context, projectID int) (int64, error) {
+func (h *Handler) projectStorageBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	var present bool
 	if err := h.pool.QueryRow(ctx,
 		`SELECT to_regclass('elitea_storage.objects') IS NOT NULL

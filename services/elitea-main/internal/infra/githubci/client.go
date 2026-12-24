@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubapp"
@@ -231,7 +232,7 @@ func newClient(allowed *egresslib.Allowlist, guard *egress.Guard, transport http
 // the operator's list when set, else api.github.com or the toolkit's own
 // saved GitHub Enterprise Server base. A refusal raises the guard's egress
 // signal for project.
-func (c *Client) Allows(ctx context.Context, projectID int64, source Source) bool {
+func (c *Client) Allows(ctx context.Context, projectID objectids.ProjectID, source Source) bool {
 	if c == nil || source.Base == nil || source.Base.Scheme != "https" {
 		return false
 	}
@@ -263,7 +264,7 @@ type Session struct {
 // Open authorizes one poll of repository ("owner/name") with source's
 // credential. A GitHub App mints a token narrowed to the repository and to
 // githubapp.ReadChecksPermissions.
-func (c *Client) Open(ctx context.Context, projectID int64, source Source, repository string) (*Session, error) {
+func (c *Client) Open(ctx context.Context, projectID objectids.ProjectID, source Source, repository string) (*Session, error) {
 	if c == nil || source.Base == nil || !externalwait.ValidRepository(repository) {
 		return nil, ErrInvalid
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -116,7 +117,7 @@ func NewIndexResultArtifactWriter(pool *pgxpool.Pool, store storage.ObjectStore,
 // RequireAttachmentBucket: there is no project-creation hook wired
 // anywhere in this service (S13's own bootstrapper is deliberately
 // unwired for the same reason), so this cannot depend on one either.
-func (w *IndexResultArtifactWriter) requireBucket(ctx context.Context, projectID int64) (BucketRow, error) {
+func (w *IndexResultArtifactWriter) requireBucket(ctx context.Context, projectID objectids.ProjectID) (BucketRow, error) {
 	return requireIndexArtifactBucket(ctx, w.buckets, projectID)
 }
 
@@ -124,7 +125,7 @@ func (w *IndexResultArtifactWriter) requireBucket(ctx context.Context, projectID
 // created on first use; the index result writer and the toolkit discovery
 // inventory share it (review round 3), so both refuse a leftover bucket a
 // person made under the name with the same ErrSystemBucketNameTaken.
-func requireIndexArtifactBucket(ctx context.Context, buckets *ArtifactBucketsRepository, projectID int64) (BucketRow, error) {
+func requireIndexArtifactBucket(ctx context.Context, buckets *ArtifactBucketsRepository, projectID objectids.ProjectID) (BucketRow, error) {
 	row, err := buckets.GetBucket(ctx, projectID, indexArtifactBucketName)
 	if err == nil {
 		return requireSystemBucket(ctx, row, projectID)
@@ -183,7 +184,7 @@ func (w *IndexResultArtifactWriter) CreateArtifactGrant(ctx context.Context, req
 		return outputapp.ArtifactGrant{}, fmt.Errorf("%w: backend does not support presigned uploads", storage.ErrNotSupported)
 	}
 
-	bucketRow, err := w.requireBucket(ctx, resourceProjectID)
+	bucketRow, err := w.requireBucket(ctx, objectids.ProjectIDFromInt64(resourceProjectID))
 	if err != nil {
 		return outputapp.ArtifactGrant{}, fmt.Errorf("require index artifact bucket: %w", err)
 	}
@@ -202,7 +203,7 @@ func (w *IndexResultArtifactWriter) CreateArtifactGrant(ctx context.Context, req
 	expiresAt := time.Now().Add(indexArtifactGrantTTL)
 	if _, err := w.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   resourceProjectID,
+		ProjectID:   objectids.ProjectIDFromInt64(resourceProjectID),
 		BucketID:    bucketRow.ID,
 		Key:         grantID,
 		Method:      "PUT",
@@ -234,7 +235,7 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 		return outputapp.DurableIndexArtifact{}, outputapp.ErrInvalidIndexIngestOutput
 	}
 
-	grant, err := w.grants.GetTransferGrant(ctx, request.GrantID, resourceProjectID)
+	grant, err := w.grants.GetTransferGrant(ctx, request.GrantID, objectids.ProjectIDFromInt64(resourceProjectID))
 	if err != nil {
 		return outputapp.DurableIndexArtifact{}, fmt.Errorf("get index artifact transfer grant: %w", err)
 	}
@@ -341,7 +342,7 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return w.reconcileDuplicateCommit(ctx, request, resourceProjectID, actual)
+			return w.reconcileDuplicateCommit(ctx, request, objectids.ProjectIDFromInt64(resourceProjectID), actual)
 		}
 		return outputapp.DurableIndexArtifact{}, fmt.Errorf("insert index result artifact: %w", err)
 	}
@@ -358,7 +359,7 @@ func (w *IndexResultArtifactWriter) CommitArtifact(ctx context.Context, request 
 // prior grant/commit round trip whose result it never observed (e.g. a
 // timeout), or a genuine identity conflict. Distinguished by comparing the
 // newly-verified content against what is already durably recorded.
-func (w *IndexResultArtifactWriter) reconcileDuplicateCommit(ctx context.Context, request outputapp.CommitArtifactRequest, resourceProjectID int64, actual runtimedomain.Digest) (outputapp.DurableIndexArtifact, error) {
+func (w *IndexResultArtifactWriter) reconcileDuplicateCommit(ctx context.Context, request outputapp.CommitArtifactRequest, resourceProjectID objectids.ProjectID, actual runtimedomain.Digest) (outputapp.DurableIndexArtifact, error) {
 	existing, err := w.queries.GetIndexResultArtifactByPrimaryKey(ctx, sqlcgen.GetIndexResultArtifactByPrimaryKeyParams{
 		ArtifactID:       request.Artifact.ArtifactID,
 		ImmutableVersion: request.Artifact.ImmutableVersion,
@@ -456,7 +457,7 @@ var _ outputapp.ArtifactGrantIssuer = (*IndexResultArtifactWriter)(nil)
 // (review round 3). A bucket a person made under a now-reserved name is not
 // used: ErrSystemBucketNameTaken (a 409 at the routes), with a WARN naming
 // the project and the bucket, since no migration frees the name.
-func requireSystemBucket(ctx context.Context, row BucketRow, projectID int64) (BucketRow, error) {
+func requireSystemBucket(ctx context.Context, row BucketRow, projectID objectids.ProjectID) (BucketRow, error) {
 	if row.BucketType == "system" {
 		return row, nil
 	}

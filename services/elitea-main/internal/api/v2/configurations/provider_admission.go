@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -115,7 +116,7 @@ func (h *Handler) admitConfigurationWithRefusal(
 func configurationAdmissionSnapshot(
 	id int,
 	uuid string,
-	projectID int,
+	projectID objectids.ProjectID,
 	title string,
 	configType string,
 	section string,
@@ -128,7 +129,7 @@ func configurationAdmissionSnapshot(
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{
 		ID:          int32(id),
 		UUID:        uuid,
-		ProjectID:   int32(projectID),
+		ProjectID:   projectID,
 		EliteaTitle: title,
 		Type:        configType,
 		Section:     section,

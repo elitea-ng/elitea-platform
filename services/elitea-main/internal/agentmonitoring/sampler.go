@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"time"
 )
@@ -32,7 +33,7 @@ type Counts struct {
 // the question's author, read on the server only to apply the per-user cap; it
 // is never copied into a Turn.
 type candidate struct {
-	conversationID   int64
+	conversationID   objectids.ConversationID
 	conversationUUID string
 	questionGroupID  int64
 	questionUUID     string
@@ -40,7 +41,7 @@ type candidate struct {
 	responseUUID     string
 	createdAt        time.Time
 	userKey          int64
-	versionID        int64
+	versionID        objectids.ApplicationVersionID
 	releaseID        int64
 	isError          bool
 }
@@ -67,10 +68,10 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	perConversation := map[int64]int{}
 	var afterConversation []candidate
 	for _, c := range ordered {
-		if perConversation[c.conversationID] >= caps.MaxTurnsPerConversation {
+		if perConversation[c.conversationID.Int64()] >= caps.MaxTurnsPerConversation {
 			continue
 		}
-		perConversation[c.conversationID]++
+		perConversation[c.conversationID.Int64()]++
 		afterConversation = append(afterConversation, c)
 	}
 	counts.AfterConversationCap = len(afterConversation)

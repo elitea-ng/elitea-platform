@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -34,8 +35,8 @@ type AgentMemoryRecall struct {
 // conversation's mark tag (agentmemory.MarkTagFor) the resolver renders the marks
 // with (#1900).
 type AgentMemoryRecallRequest struct {
-	ProjectID        int64
-	ApplicationID    int64
+	ProjectID        objectids.ProjectID
+	ApplicationID    objectids.ApplicationID
 	ConversationUUID string
 	UserInput        string
 	Settings         agentmemory.Settings
@@ -55,7 +56,7 @@ func (service *CurrentApplicationStartService) WithAgentMemory(memory AgentMemor
 // skips a graph). A version whose block cannot be read recalls nothing.
 func (service *CurrentApplicationStartService) resolveAgentMemory(
 	ctx context.Context,
-	projectID, applicationID int64,
+	projectID objectids.ProjectID, applicationID objectids.ApplicationID,
 	conversationUUID, userInput string,
 	versionDetails json.RawMessage,
 ) AgentMemoryRecall {

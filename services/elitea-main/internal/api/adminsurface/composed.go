@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -501,7 +503,7 @@ func (guardedSettingRows) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (guardedSettingRows) Get(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: GuardedSettingType}, nil
 }
 
@@ -658,11 +660,11 @@ type silentCredentialChanges struct{}
 
 var _ credentialchange.Notifier = silentCredentialChanges{}
 
-func (silentCredentialChanges) RowChanged(context.Context, int64, string) {}
+func (silentCredentialChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 
-func (silentCredentialChanges) VaultChanged(context.Context, int64) {}
+func (silentCredentialChanges) VaultChanged(context.Context, objectids.ProjectID) {}
 
-func (silentCredentialChanges) ModelsChanged(context.Context, int64) {}
+func (silentCredentialChanges) ModelsChanged(context.Context, objectids.ProjectID) {}
 
 func (unreachableGateway) Status(context.Context) (json.RawMessage, error) { return nil, errNoService }
 

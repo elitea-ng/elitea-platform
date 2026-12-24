@@ -12,6 +12,7 @@ package accessevent
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 
@@ -70,7 +71,7 @@ func AppendProvisionalRoles(
 // appends nothing when the person already holds them all standing.
 func AppendProvisionalMembership(
 	ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, requestContext context.Context,
-	caller adminaccess.Caller, projectID, userID int64, roleIDs []int, bulk bool,
+	caller adminaccess.Caller, projectID objectids.ProjectID, userID int64, roleIDs []int, bulk bool,
 ) error {
 	if len(roleIDs) == 0 {
 		return nil

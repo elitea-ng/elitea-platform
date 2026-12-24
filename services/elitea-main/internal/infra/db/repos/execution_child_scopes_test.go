@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
@@ -1056,7 +1057,7 @@ nodes:
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw, err = storage.FreezeHTTPChildVersion(int64(appID), int64(verID), raw)
+		raw, err = storage.FreezeHTTPChildVersion(objectids.ApplicationID(int64(appID)), objectids.ApplicationVersionID(int64(verID)), raw)
 		if err != nil {
 			t.Fatal(err)
 		}

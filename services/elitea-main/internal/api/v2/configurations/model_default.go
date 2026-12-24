@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -77,7 +78,7 @@ type currentModelDefaultHandler struct {
 }
 
 func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
 		return
@@ -104,7 +105,7 @@ func (h *currentModelDefaultHandler) post(w http.ResponseWriter, r *http.Request
 
 type currentModelDefaultRequest struct {
 	Name            string
-	TargetProjectID int64
+	TargetProjectID objectids.ProjectID
 	Section         string
 }
 
@@ -156,7 +157,7 @@ func decodeCurrentModelDefaultRequest(w http.ResponseWriter, r *http.Request) (c
 
 	return currentModelDefaultRequest{
 		Name:            name,
-		TargetProjectID: targetProjectID,
+		TargetProjectID: objectids.ProjectIDFromInt64(targetProjectID),
 		Section:         section,
 	}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -16,7 +17,7 @@ type governedTargetsStub struct {
 	targets    map[string]credentialgrant.TargetBinding
 }
 
-func (s governedTargetsStub) CredentialReference(_ context.Context, tenantProjectID int64, id string) (credentialgrant.CredentialReference, error) {
+func (s governedTargetsStub) CredentialReference(_ context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
 	ref, ok := s.references[id]
 	if !ok || ref.TenantProjectID != tenantProjectID {
 		return credentialgrant.CredentialReference{}, credentialgrant.ErrReferenceNotFound
@@ -24,7 +25,7 @@ func (s governedTargetsStub) CredentialReference(_ context.Context, tenantProjec
 	return ref, nil
 }
 
-func (s governedTargetsStub) TargetBinding(_ context.Context, tenantProjectID int64, id string) (credentialgrant.TargetBinding, error) {
+func (s governedTargetsStub) TargetBinding(_ context.Context, tenantProjectID objectids.ProjectID, id string) (credentialgrant.TargetBinding, error) {
 	target, ok := s.targets[id]
 	if !ok || target.TenantProjectID != tenantProjectID {
 		return credentialgrant.TargetBinding{}, credentialgrant.ErrTargetNotFound

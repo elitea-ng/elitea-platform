@@ -5,6 +5,8 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"math"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The original visit owner supplies the live-claim transaction.
@@ -55,7 +57,7 @@ func (p *PostgresCodeWorkspaceReceipts) read(ctx context.Context, tx CodeTransac
 	if err != nil {
 		return "", false, ErrCodeWorkspaceUnavailable
 	}
-	if digest != key.VisitDigestSHA256 || activation != key.ActivationID || tenant != visit.TenantID || project != visit.ResourceProjectID || actor != visit.ActorID || base != key.BasePreparedSHA256 || selection != key.SelectionSHA256 || policy != key.PolicySHA256 {
+	if digest != key.VisitDigestSHA256 || activation != key.ActivationID || tenant != visit.TenantID || objectids.ProjectIDFromInt64(project) != visit.ResourceProjectID || actor != visit.ActorID || base != key.BasePreparedSHA256 || selection != key.SelectionSHA256 || policy != key.PolicySHA256 {
 		return "", false, ErrContentUnauthorized
 	}
 	if root == nil {

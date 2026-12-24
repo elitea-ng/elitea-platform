@@ -2,6 +2,7 @@ package applications
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
@@ -67,7 +68,7 @@ type Application struct {
 	AgentType            string `json:"agent_type,omitempty"`
 	// DefaultVersionID is the version the list card describes and an attach
 	// picks (cardVersionJoin); not serialized.
-	DefaultVersionID int64 `json:"-"`
+	DefaultVersionID objectids.ApplicationVersionID `json:"-"`
 	// Versions carries the versions created alongside the application by
 	// Create (CreateRequest.InitialVersion). Read paths populate versions
 	// through ListVersions/GetVersion instead.
@@ -170,12 +171,12 @@ type Version struct {
 
 	// CopySkillsFromVersionID is a create-version option, not stored metadata.
 	// Zero disables copying. The repository requires the same application and tenant.
-	CopySkillsFromVersionID int32 `json:"-"`
+	CopySkillsFromVersionID objectids.SkillVersionID `json:"-"`
 	// CopyToolsFromVersionID copies the source version's toolkit and tool
 	// bindings (entity_tool_mapping, with their selected tools) onto the new
 	// version, in the same transaction. Zero disables copying. The source must
 	// be a version of the same application.
-	CopyToolsFromVersionID int32 `json:"-"`
+	CopyToolsFromVersionID objectids.ApplicationVersionID `json:"-"`
 
 	// EditorID is the user who saves an UPDATE, recorded as the author of
 	// the version revision the save appends (ADR-0040 decision 2). It is a

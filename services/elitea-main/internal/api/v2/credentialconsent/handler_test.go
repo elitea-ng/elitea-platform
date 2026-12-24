@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -109,8 +110,8 @@ type fakeReferences struct {
 	opened      []int64
 }
 
-func (f *fakeReferences) Open(_ string, tenantProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
-	f.opened = append(f.opened, tenantProjectID, userID)
+func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
+	f.opened = append(f.opened, tenantProjectID.Int64(), userID)
 	if tenantProjectID != f.requirement.Key.TenantProjectID || userID != f.requirement.Key.SubjectUserID {
 		return provideroauth.AuthorizationRequirement{}, errors.New("not the caller's")
 	}

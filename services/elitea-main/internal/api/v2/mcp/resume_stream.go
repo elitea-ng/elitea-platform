@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
@@ -39,7 +40,7 @@ func (h *Handler) streamToolCall(w http.ResponseWriter, r *http.Request, schema 
 	}
 	var cursor resumeCursor
 	started := false
-	begin := func(projectID, actorID int64, tool Tool) {
+	begin := func(projectID objectids.ProjectID, actorID int64, tool Tool) {
 		cursor = resumeCursor{StreamID: uuid.NewString(), ProjectID: projectID, ActorID: actorID, Scope: chi.URLParam(r, "*"), RequestID: message.ID, ToolName: tool.Name, ExpiresAt: time.Now().Add(resumeCursorLifetime).Unix()}
 	}
 	prime := func() bool {
@@ -51,7 +52,7 @@ func (h *Handler) streamToolCall(w http.ResponseWriter, r *http.Request, schema 
 		return startResumeStream(w, encoded) == nil
 	}
 	response := h.callToolWithObservers(r, schema, s, message,
-		func(ctx context.Context, schema string, projectID, actorID int64, outcome agentexecutionapp.CurrentApplicationStartOutcome, tool Tool) map[string]any {
+		func(ctx context.Context, schema string, projectID objectids.ProjectID, actorID int64, outcome agentexecutionapp.CurrentApplicationStartOutcome, tool Tool) map[string]any {
 			begin(projectID, actorID, tool)
 			cursor.ExecutionID = outcome.ExecutionID
 			cursor.ResponseMessageID = outcome.ResponseMessageID
@@ -63,7 +64,7 @@ func (h *Handler) streamToolCall(w http.ResponseWriter, r *http.Request, schema 
 			defer keepStreamAlive(w).Stop()
 			return h.awaitRunResultWithMode(ctx, schema, outcome, tool, true)
 		},
-		func(ctx context.Context, projectID, actorID int64, tool Tool, reference toolkitexecutionapp.ReadToolResultReference, service ToolkitResumeUseCase) map[string]any {
+		func(ctx context.Context, projectID objectids.ProjectID, actorID int64, tool Tool, reference toolkitexecutionapp.ReadToolResultReference, service ToolkitResumeUseCase) map[string]any {
 			begin(projectID, actorID, tool)
 			cursor.ExecutionID = reference.ExecutionID
 			cursor.ToolkitID = tool.toolkitID

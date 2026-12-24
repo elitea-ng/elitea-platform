@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -89,7 +91,7 @@ type CurrentMCPToolkitSnapshot struct {
 // CurrentMCPToolkitReader loads one exact toolkit from the already-authorized
 // project. Missing or invisible rows return found=false.
 type CurrentMCPToolkitReader interface {
-	GetCurrentMCPToolkit(context.Context, int32, int32, int32) (CurrentMCPToolkitSnapshot, bool, error)
+	GetCurrentMCPToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (CurrentMCPToolkitSnapshot, bool, error)
 }
 
 type CurrentToolkitSettingsResolver interface {
@@ -101,9 +103,9 @@ type CurrentGuardrailResolver interface {
 }
 
 type FreezeCurrentReadToolRequest struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	ActorID   int32
-	ToolkitID int32
+	ToolkitID objectids.ToolkitID
 	ToolName  string
 	Arguments map[string]any
 }
@@ -173,14 +175,14 @@ func (f *CurrentReadToolFreezer) Freeze(
 	}
 
 	toolkit, found, err := f.toolkits.GetCurrentMCPToolkit(
-		ctx, request.ProjectID, request.ActorID, request.ToolkitID,
+		ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ActorID, objectids.ToolkitIDFromInt64(int64(int32(request.ToolkitID.Int64()))),
 	)
 	if err != nil {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 			CurrentReadToolAdmissionToolkitLookup, err,
 		)
 	}
-	if !found || toolkit.ID != request.ToolkitID || !validIdentity(toolkit.Type) ||
+	if !found || objectids.ToolkitIDFromInt64(int64(toolkit.ID)) != request.ToolkitID || !validIdentity(toolkit.Type) ||
 		!validIdentity(toolkit.Name) || toolkit.Settings == nil || toolkit.Meta == nil ||
 		!availableByMCP(toolkit.Meta) {
 		return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
@@ -250,7 +252,7 @@ func (f *CurrentReadToolFreezer) Freeze(
 	// entries authorize nothing and duplicates collapse deterministically.
 	resolved["selected_tools"] = canonicalSelected
 	if f.connectors != nil {
-		resolved, err = connectorapproval.PinDirectSettings(ctx, f.connectors, int64(request.ProjectID), toolkit.Type, resolved)
+		resolved, err = connectorapproval.PinDirectSettings(ctx, f.connectors, objectids.ProjectIDFromInt64(int64(request.ProjectID)), toolkit.Type, resolved)
 		if err != nil {
 			return FrozenCurrentReadTool{}, currentReadToolAdmissionError(
 				CurrentReadToolAdmissionSettings, err,

@@ -7,6 +7,7 @@ package securitysignal
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"reflect"
 	"strings"
@@ -72,7 +73,7 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 			}
 			want := Input{
 				EventID: c.Input.EventID, Type: c.Input.Type, Disposition: Disposition(c.Input.Disposition),
-				Detector: c.Input.Detector, Labels: c.Input.Labels, ProjectID: c.Input.ProjectID,
+				Detector: c.Input.Detector, Labels: c.Input.Labels, ProjectID: objectids.ProjectIDFromInt64(c.Input.ProjectID),
 				Actor:  InputActor{Type: c.Input.Actor.Type, UserID: c.Input.Actor.UserID, Role: c.Input.Actor.Role},
 				Target: c.Input.Target, ExecutionID: c.Input.ExecutionID, Time: c.Input.Time,
 				Origin: c.Input.Origin, Locator: c.Input.Locator,

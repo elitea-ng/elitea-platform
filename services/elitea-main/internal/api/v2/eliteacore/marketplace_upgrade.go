@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -66,7 +68,7 @@ func toPlanVersion(v marketplace.Version) planVersion {
 
 // registryTier is the tier the agent holds in the registry; an agent with no
 // row is low.
-func registryTier(ctx context.Context, q relationQuerier, projectID, applicationID int64) string {
+func registryTier(ctx context.Context, q relationQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID) string {
 	var tier string
 	if err := q.QueryRow(ctx, `
 SELECT risk_tier FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = $1 AND application_id = $2`,
@@ -130,13 +132,13 @@ func unboundRequirements(target marketplace.Requirements, carried []hireBindingB
 	return out
 }
 
-func parseUpgradeIDs(w http.ResponseWriter, r *http.Request) (projectID, appID int64, schema string, ok bool) {
+func parseUpgradeIDs(w http.ResponseWriter, r *http.Request) (projectID objectids.ProjectID, appID int64, schema string, ok bool) {
 	projectIDText := chi.URLParam(r, "projectID")
 	schema, ok = tenantSchema(w, projectIDText)
 	if !ok {
 		return 0, 0, "", false
 	}
-	projectID = parseProjectID(projectIDText)
+	projectID = objectids.ProjectIDFromInt64(parseProjectID(projectIDText))
 	appID, err := strconv.ParseInt(chi.URLParam(r, "applicationID"), 10, 64)
 	if err != nil || appID <= 0 || projectID <= 0 {
 		hireError(w, http.StatusBadRequest, "invalid_request", "The project or application id is not valid.")
@@ -160,7 +162,7 @@ func (h *Handler) MarketplaceUpgradePlan(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, appID, false)
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
@@ -196,7 +198,7 @@ func (h *Handler) MarketplaceUpgradePlan(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, plan)
 }
 
-func (h *Handler) buildUpgradePlan(ctx context.Context, projectID, appID int64, held marketplace.Held, targetID int64) (upgradePlan, int, string, string) {
+func (h *Handler) buildUpgradePlan(ctx context.Context, projectID objectids.ProjectID, appID int64, held marketplace.Held, targetID int64) (upgradePlan, int, string, string) {
 	fail := func(status int, code, msg string) (upgradePlan, int, string, string) {
 		return upgradePlan{}, status, code, msg
 	}
@@ -223,7 +225,7 @@ func (h *Handler) buildUpgradePlan(ctx context.Context, projectID, appID int64, 
 		return fail(http.StatusInternalServerError, "internal_error", "Failed to read the upgrade.")
 	}
 	avg, count, _ := marketplace.RatingOf(ctx, h.pool, held.ListingID) // a missing rating reads as none
-	tier := registryTier(ctx, h.pool, projectID, appID)
+	tier := registryTier(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID))
 	carried := carriedBindings(held.Bindings, target.Requirements, nil)
 	direction := "same"
 	switch {
@@ -303,7 +305,7 @@ func (h *Handler) MarketplaceUpgrade(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusBadRequest, "invalid_request", "version_id must be an id.")
 		return
 	}
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, appID, false)
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
@@ -352,7 +354,7 @@ func (h *Handler) MarketplaceUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, status, code, msg := h.recordAndApplyUpgrade(ctx, upgradeRequest{
-		ProjectID: projectID, ApplicationID: appID, Held: held, Target: target, Bindings: bindings, UserID: userID.Int64(),
+		ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(appID), Held: held, Target: target, Bindings: bindings, UserID: userID.Int64(),
 	})
 	if code != "" {
 		hireError(w, status, code, msg)
@@ -367,11 +369,12 @@ func (h *Handler) MarketplaceUpgrade(w http.ResponseWriter, r *http.Request) {
 }
 
 type upgradeRequest struct {
-	ProjectID, ApplicationID int64
-	Held                     marketplace.Held
-	Target                   marketplace.StoredVersion
-	Bindings                 []marketplace.Binding
-	UserID                   int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	Held          marketplace.Held
+	Target        marketplace.StoredVersion
+	Bindings      []marketplace.Binding
+	UserID        int64
 	// ApprovalReason names the rule that lets the request apply without a
 	// person's second click: the policy of an automatic upgrade. Empty for a
 	// person's own upgrade.
@@ -441,7 +444,7 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	result := map[string]any{
-		"application_id": marketplace.IDText(req.ApplicationID), "version_id": marketplace.IDText(req.Target.VersionID),
+		"application_id": marketplace.IDText(req.ApplicationID.Int64()), "version_id": marketplace.IDText(req.Target.VersionID),
 		"applied": selfApprove, "awaiting_approval": !selfApprove,
 	}
 	if hasGovernor {
@@ -449,7 +452,7 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Tier: agentlifecycle.Tier(marketplace.MaxTier(tier, req.Target.Requirements.Tier)),
 			ProposedBy: req.UserID, NeedsChange: true, Kind: agentlifecycle.KindUpgrade,
 			Summary:   fmt.Sprintf("Upgrade %s to %s.", req.Target.ListingName, req.Target.Name),
-			ListingID: req.Held.ListingID, VersionID: req.Target.VersionID, Digest: req.Target.Digest,
+			ListingID: req.Held.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(req.Target.VersionID), Digest: req.Target.Digest,
 			SelfApprove: selfApprove, ApprovalReason: reason, Payload: payload,
 		})
 		if err != nil {
@@ -466,7 +469,7 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 	if selfApprove {
 		if err := h.ApplyMarketplaceTx(ctx, tx, agentlifecycle.MarketplaceApply{
 			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Kind: agentlifecycle.KindUpgrade,
-			ListingID: req.Held.ListingID, VersionID: req.Target.VersionID, Digest: req.Target.Digest,
+			ListingID: req.Held.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(req.Target.VersionID), Digest: req.Target.Digest,
 			Payload: payload, ActorID: req.UserID,
 		}); err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {
@@ -507,7 +510,7 @@ func (h *Handler) MarketplaceUpgradePolicy(w http.ResponseWriter, r *http.Reques
 		hireError(w, http.StatusBadRequest, "invalid_request", "policy must be pinned, notify or auto.")
 		return
 	}
-	found, err := marketplace.SetPolicy(ctx, h.pool, projectID, appID, body.Policy)
+	found, err := marketplace.SetPolicy(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), body.Policy)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace upgrade policy: write failed", "application_id", appID, "error", err)
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the policy.")
@@ -526,8 +529,8 @@ func (h *Handler) MarketplaceUpgradePolicy(w http.ResponseWriter, r *http.Reques
 // version of its listing: `notify` tells its people once per version, `auto`
 // upgrades when the rule allows it and otherwise tells them why not. It never
 // fails the caller: a problem is logged and the agent stays pinned.
-func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, appID, false)
+func (h *Handler) settleInstall(ctx context.Context, projectID objectids.ProjectID, appID int64) {
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if err != nil || held.Mode != marketplace.ModeInstall || held.Policy == marketplace.PolicyPinned || !held.ToolsEnabled {
 		return
 	}
@@ -544,7 +547,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
 		slog.ErrorContext(ctx, "marketplace settle: read the pinned version failed", "application_id", appID, "error", err)
 		return
 	}
-	owners := marketplace.OwnersOf(ctx, h.pool, projectID, appID, installerOf(ctx, h.pool, held))
+	owners := marketplace.OwnersOf(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), installerOf(ctx, h.pool, held))
 	base := map[string]any{
 		"project_id": projectID, "application_id": appID, "listing_id": held.ListingID,
 		"version_id": newer.VersionID, "listing_name": newer.ListingName, "version_name": newer.Name,
@@ -565,7 +568,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
 		notifyAll(marketplace.NotifyUpdateAvailable, fmt.Sprintf("%s %s is available for an agent you installed.", newer.ListingName, newer.Name))
 		return
 	}
-	tier := registryTier(ctx, h.pool, projectID, appID)
+	tier := registryTier(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID))
 	allowed, blockedBy := marketplace.AutoUpgradeAllowed(tier, prev.Requirements, newer.Requirements)
 	if !allowed {
 		why := ""
@@ -581,7 +584,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
 		return
 	}
 	result, _, code, msg := h.recordAndApplyUpgrade(ctx, upgradeRequest{
-		ProjectID: projectID, ApplicationID: appID, Held: held, Target: newer,
+		ProjectID: projectID, ApplicationID: objectids.ApplicationIDFromInt64(appID), Held: held, Target: newer,
 		Bindings: boundFrom(carriedBindings(held.Bindings, newer.Requirements, nil)), UserID: installer, ApprovalReason: "marketplace_auto_upgrade", Automatic: true,
 	})
 	if code != "" {
@@ -591,7 +594,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
 	_ = result
 	notifyAll(marketplace.NotifyUpgradeApplied, fmt.Sprintf("%s was upgraded to %s by its upgrade policy.", newer.ListingName, newer.Name))
 	if h.events != nil {
-		h.events.Emit(ctx, strconv.FormatInt(projectID, 10), "agent.upgraded", map[string]any{
+		h.events.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), "agent.upgraded", map[string]any{
 			"application_id": appID, "listing_id": held.ListingID, "version_id": newer.VersionID, "applied": true, "automatic": true,
 		})
 	}
@@ -651,7 +654,7 @@ ORDER BY project_id, entity_id LIMIT 500`, listingID, lastProject, lastApp)
 		}
 		rows.Close()
 		for _, item := range refs {
-			h.settleInstall(ctx, item.project, item.app)
+			h.settleInstall(ctx, objectids.ProjectIDFromInt64(item.project), item.app)
 		}
 		if len(refs) < 500 {
 			return

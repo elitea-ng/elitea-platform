@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
@@ -22,7 +23,7 @@ import (
 // addressedEvent is a refused request of signalType whose ledger row holds
 // clientKey, exported at the setting full.
 func addressedEvent(signalType, disposition, clientKey string, full bool) auditexport.Event {
-	project := int64(7)
+	project := objectids.ProjectID(7)
 	category, _, _ := strings.Cut(signalType, ".")
 	return auditexport.Event{
 		Schema: auditexport.SchemaVersion, EventID: "0192f0c1-7b6e-7c3a-8f00-000000000001",

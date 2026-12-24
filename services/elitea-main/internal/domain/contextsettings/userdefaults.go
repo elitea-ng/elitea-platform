@@ -2,6 +2,7 @@ package contextsettings
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ContextManagement is the user-level `default_context_management` block —
@@ -26,13 +27,13 @@ type ContextManagement struct {
 // Summarization is the user-level `default_summarization` block — the legacy
 // SummarizationModel, field for field.
 type Summarization struct {
-	EnableSummarization   *bool    `json:"enable_summarization,omitempty"`
-	SummaryInstructions   *string  `json:"summary_instructions,omitempty"`
-	SummaryModelName      *string  `json:"summary_model_name,omitempty"`
-	SummaryModelProjectID *int     `json:"summary_model_project_id,omitempty"`
-	SummaryTriggerRatio   *float64 `json:"summary_trigger_ratio,omitempty"`
-	MinMessagesForSummary *int     `json:"min_messages_for_summary,omitempty"`
-	TargetSummaryTokens   *int     `json:"target_summary_tokens,omitempty"`
+	EnableSummarization   *bool                `json:"enable_summarization,omitempty"`
+	SummaryInstructions   *string              `json:"summary_instructions,omitempty"`
+	SummaryModelName      *string              `json:"summary_model_name,omitempty"`
+	SummaryModelProjectID *objectids.ProjectID `json:"summary_model_project_id,omitempty"`
+	SummaryTriggerRatio   *float64             `json:"summary_trigger_ratio,omitempty"`
+	MinMessagesForSummary *int                 `json:"min_messages_for_summary,omitempty"`
+	TargetSummaryTokens   *int                 `json:"target_summary_tokens,omitempty"`
 }
 
 // UserDefaults is the pair as it hangs off the author record. Either half may
@@ -138,7 +139,7 @@ func (u UserDefaults) SummaryLLMSettings() map[string]any {
 	if sm.SummaryModelName != nil && *sm.SummaryModelName != "" {
 		llm["model_name"] = *sm.SummaryModelName
 		if sm.SummaryModelProjectID != nil {
-			llm["model_project_id"] = *sm.SummaryModelProjectID
+			llm["model_project_id"] = int(sm.SummaryModelProjectID.Int64())
 		}
 	}
 	if sm.TargetSummaryTokens != nil {

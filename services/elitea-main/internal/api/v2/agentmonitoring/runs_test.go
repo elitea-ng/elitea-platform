@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,9 +21,11 @@ import (
 // response only for the evidence permission and only while consent allows.
 const secret = "the user asked about their billing plan"
 
-func (f *fakeStore) RunNowRefusal(context.Context, int64, int64) error { return f.refusal }
+func (f *fakeStore) RunNowRefusal(context.Context, objectids.ProjectID, objectids.ApplicationID) error {
+	return f.refusal
+}
 
-func (f *fakeStore) RunDetail(_ context.Context, _, applicationID, runID int64) (agentmonitoring.RunDetail, error) {
+func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error) {
 	if applicationID != 5 || runID != 9 {
 		return agentmonitoring.RunDetail{}, agentmonitoring.ErrRunNotFound
 	}
@@ -33,7 +36,7 @@ func (f *fakeStore) RunDetail(_ context.Context, _, applicationID, runID int64) 
 	}, nil
 }
 
-func (f *fakeStore) TurnText(_ context.Context, _, applicationID, runID, turnID, _ int64) (agentmonitoring.TurnText, error) {
+func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64, turnID int64, _ int64) (agentmonitoring.TurnText, error) {
 	if applicationID != 5 || runID != 9 || turnID != 31 {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -17,7 +19,7 @@ type spyDBUnsecreter struct {
 	err      error
 }
 
-func (s *spyDBUnsecreter) Unsecret(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+func (s *spyDBUnsecreter) Unsecret(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	for k := range data {
 		s.seenKeys = append(s.seenKeys, k)
 	}

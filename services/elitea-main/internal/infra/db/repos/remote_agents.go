@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/remoteagent"
@@ -53,7 +54,7 @@ func (r *RemoteAgentRuns) ReadRun(ctx context.Context, executionID string, gener
 	}
 	var (
 		run      = remoteagent.Run{ExecutionID: executionID, Generation: generation}
-		project  int64
+		project  objectids.ProjectID
 		content  []byte
 		security []byte
 	)
@@ -82,7 +83,7 @@ func (r *RemoteAgentRuns) ReadRun(ctx context.Context, executionID string, gener
 		run.AgentBindingID = sc.GetAgentBindingId()
 		run.MandateID = sc.GetMandateId()
 		run.SubjectPrincipalRef = sc.GetSubjectPrincipalRef()
-		if tenant := sc.GetTenantProjectId(); tenant > 0 && tenant != project {
+		if tenant := sc.GetTenantProjectId(); tenant > 0 && objectids.ProjectIDFromInt64(tenant) != project {
 			return remoteagent.Run{}, errors.New("remote agent runs: the security context names another project")
 		}
 	}

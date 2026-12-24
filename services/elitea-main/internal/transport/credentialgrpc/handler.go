@@ -61,6 +61,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -126,18 +127,18 @@ type CredentialRow struct {
 type RowReader interface {
 	// CredentialRow reads the status_ok ai_credentials row of ownerProjectID
 	// whose configuration id is configurationID, or ErrRowNotFound.
-	CredentialRow(ctx context.Context, ownerProjectID int64, configurationID string) (CredentialRow, error)
+	CredentialRow(ctx context.Context, ownerProjectID objectids.ProjectID, configurationID string) (CredentialRow, error)
 	// PublishedModelLinks reads, once, the published (shared, status_ok)
 	// model rows of the public project that are granted to callerProjectID,
 	// and returns a matcher: does one of them link row with private:false?
-	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID int64) (func(CredentialRow) bool, error)
+	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID) (func(CredentialRow) bool, error)
 	// GuardrailRow returns the data of the enabled guardrail row with id
 	// guardrailID, or ErrRowNotFound.
 	GuardrailRow(ctx context.Context, guardrailID string) ([]byte, error)
 	// CallRows reads, once per call, what a ScopeModel grant for model
 	// admits for callerProjectID (call_rows.go). model is the caller's
 	// request value: it is matched, never interpolated.
-	CallRows(ctx context.Context, publicProjectID, callerProjectID int64, model string) (*CallRowSet, error)
+	CallRows(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID, model string) (*CallRowSet, error)
 }
 
 // GrantVerifier verifies a credential grant and its scope token
@@ -155,7 +156,7 @@ type Config struct {
 	Grants  GrantVerifier
 	Clients grpcauth.Allowlist
 	// PublicProjectID is the operator-configured public project. Positive.
-	PublicProjectID int64
+	PublicProjectID objectids.ProjectID
 	// Logger and Meter may be nil for the default logger and global meter.
 	Logger *slog.Logger
 	Meter  metric.Meter
@@ -169,7 +170,7 @@ type Server struct {
 	vaults   storage.SecretVaultLoader
 	grants   GrantVerifier
 	clients  grpcauth.Allowlist
-	public   int64
+	public   objectids.ProjectID
 	logger   *slog.Logger
 	outcomes metric.Int64Counter
 }
@@ -270,7 +271,7 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 	call := newResolution(s, claims)
 	out := make([]*gatewayv1.ResolvedProviderCredential, 0, len(refs))
 	for _, ref := range refs {
-		material, refusal, err := call.credential(ctx, ref.GetOwnerProjectId(), ref.GetConfigurationId())
+		material, refusal, err := call.credential(ctx, objectids.ProjectIDFromInt64(ref.GetOwnerProjectId()), ref.GetConfigurationId())
 		if err != nil {
 			s.count(ctx, OutcomeUnavailable)
 			s.logger.WarnContext(ctx, "provider credential resolution unavailable", "call_id", claims.CallID, "error_class", errorClass(err))
@@ -382,7 +383,7 @@ func errorClass(err error) string {
 type resolution struct {
 	s      *Server
 	claims gatewaygrant.Claims
-	vaults map[int64]storage.SecretVault
+	vaults map[objectids.ProjectID]storage.SecretVault
 	// lends is the published-model matcher, read at most once per call.
 	lends func(CredentialRow) bool
 	// callRows is what a ScopeModel grant admits, read at most once per
@@ -391,7 +392,7 @@ type resolution struct {
 }
 
 func newResolution(s *Server, claims gatewaygrant.Claims) *resolution {
-	return &resolution{s: s, claims: claims, vaults: map[int64]storage.SecretVault{}}
+	return &resolution{s: s, claims: claims, vaults: map[objectids.ProjectID]storage.SecretVault{}}
 }
 
 var (
@@ -403,7 +404,7 @@ var (
 
 // credential decides and resolves one row. The returned error is an outage;
 // a refusal is the second value.
-func (r *resolution) credential(ctx context.Context, owner int64, configurationID string) (map[string]string, gatewayv1.CredentialRefusal, error) {
+func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, configurationID string) (map[string]string, gatewayv1.CredentialRefusal, error) {
 	caller := r.claims.ProjectID
 	// The owner rule, first half: no other project's schema is read at all.
 	// The public project is the same constant the gateway reads, never a
@@ -436,7 +437,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 			return nil, refusalNotPermitted, nil
 		}
 	}
-	if admitted, err := r.callAdmits(ctx, owner, row); err != nil || !admitted {
+	if admitted, err := r.callAdmits(ctx, owner.Int64(), row); err != nil || !admitted {
 		return nil, refusalNotPermitted, err
 	}
 	fields, ok := storedSecretFields(row.Data)
@@ -518,7 +519,7 @@ func (r *resolution) guardrail(ctx context.Context, guardrailID, detector, field
 // vault. A value that is not a {{secret.NAME}} reference is returned
 // verbatim (today's behaviour; the literal policy of #2964 applies here once
 // it lands).
-func (r *resolution) resolve(ctx context.Context, owner int64, stored string) (string, gatewayv1.CredentialRefusal, error) {
+func (r *resolution) resolve(ctx context.Context, owner objectids.ProjectID, stored string) (string, gatewayv1.CredentialRefusal, error) {
 	name, isRef := secretReference(stored)
 	if !isRef {
 		return stored, refusalNone, nil
@@ -633,7 +634,7 @@ func storedSecretFields(data []byte) (map[string]string, bool) {
 // the project ids the row is scoped to (empty: every project). A detector is
 // named by its name, or by its type when it has none (the gateway's
 // parseDetector).
-func guardrailSecretField(data []byte, detector, field string) (string, []int64, bool) {
+func guardrailSecretField(data []byte, detector, field string) (string, []objectids.ProjectID, bool) {
 	var doc map[string]any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return "", nil, false
@@ -665,20 +666,20 @@ func guardrailSecretField(data []byte, detector, field string) (string, []int64,
 // guardrailProjects reads scope.project_ids (or a top-level project_ids when
 // there is no scope object) with the gateway's parseScope and intSlice
 // rules: a JSON number or a numeric string, anything else skipped.
-func guardrailProjects(doc map[string]any) []int64 {
+func guardrailProjects(doc map[string]any) []objectids.ProjectID {
 	scope, _ := doc["scope"].(map[string]any)
 	if len(scope) == 0 {
 		scope = doc
 	}
 	raw, _ := scope["project_ids"].([]any)
-	out := make([]int64, 0, len(raw))
+	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, v := range raw {
 		switch n := v.(type) {
 		case float64:
-			out = append(out, int64(n))
+			out = append(out, objectids.ProjectIDFromInt64(int64(n)))
 		case string:
 			if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
-				out = append(out, i)
+				out = append(out, objectids.ProjectIDFromInt64(i))
 			}
 		}
 	}

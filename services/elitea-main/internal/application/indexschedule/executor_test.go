@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 )
@@ -23,9 +24,9 @@ type scheduledToolkitReaderStub struct {
 
 func (stub *scheduledToolkitReaderStub) GetCurrentToolkit(
 	_ context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	userID int32,
-	_ int32,
+	_ objectids.ToolkitID,
 ) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	stub.calls++
 	stub.userID = userID
@@ -47,14 +48,14 @@ func (stub *scheduledSettingsStub) Resolve(
 }
 
 type scheduledSystemIdentityStub struct {
-	projectID int64
+	projectID objectids.ProjectID
 	err       error
 	calls     int
 }
 
 func (stub *scheduledSystemIdentityStub) CheckProjectSystemIdentity(
 	_ context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) error {
 	stub.calls++
 	stub.projectID = projectID
@@ -549,7 +550,7 @@ func validCurrentExecutor(
 		toolkits: &scheduledToolkitReaderStub{
 			found: true,
 			toolkit: indexingapp.CurrentToolkitSnapshot{
-				ID: int32(candidate.ToolkitID), Type: candidate.ToolkitType,
+				ID: objectids.ToolkitIDFromInt64(int64(candidate.ToolkitID)), Type: candidate.ToolkitType,
 				Name: "repository",
 				Settings: map[string]any{
 					"github_configuration": map[string]any{

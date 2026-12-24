@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ type txJournal struct {
 	err   error
 }
 
-func (j *txJournal) Enqueue(ctx context.Context, tx pgx.Tx, _, _ int64, toolkitType string) (string, error) {
+func (j *txJournal) Enqueue(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID, _ objectids.ToolkitID, toolkitType string) (string, error) {
 	j.types = append(j.types, toolkitType)
 	j.inTx = append(j.inTx, tx != nil)
 	if j.err != nil {
@@ -141,14 +143,14 @@ func TestDeleteToolkitRowFirstWithoutAJournalDeletesTheRow(t *testing.T) {
 
 type countingJournal struct{ calls int }
 
-func (j *countingJournal) Enqueue(context.Context, pgx.Tx, int64, int64, string) (string, error) {
+func (j *countingJournal) Enqueue(context.Context, pgx.Tx, objectids.ProjectID, objectids.ToolkitID, string) (string, error) {
 	j.calls++
 	return "inventory", nil
 }
 
 // seedRegistryIndex writes one live index_registry row for the toolkit, as the
 // Rust indexing runtime's admission does, and returns its id.
-func seedRegistryIndex(ctx context.Context, t *testing.T, repo *pgRepo, toolkitID int32, name string) string {
+func seedRegistryIndex(ctx context.Context, t *testing.T, repo *pgRepo, toolkitID objectids.ToolkitID, name string) string {
 	t.Helper()
 	registry, err := repos.NewIndexRegistryRepository(repo.pool)
 	if err != nil {
@@ -199,9 +201,9 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 	}
 	toolkit, _ := strconv.ParseInt(id, 10, 32)
 	other, _ := strconv.ParseInt(otherID, 10, 32)
-	docs := seedRegistryIndex(ctx, t, repo, int32(toolkit), "docs")
-	code := seedRegistryIndex(ctx, t, repo, int32(toolkit), "code")
-	kept := seedRegistryIndex(ctx, t, repo, int32(other), "kept")
+	docs := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "docs")
+	code := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(toolkit)), "code")
+	kept := seedRegistryIndex(ctx, t, repo, objectids.ToolkitIDFromInt64(int64(other)), "kept")
 
 	// A journal failure rolls everything back: the row and the tombstones.
 	if err := repo.DeleteToolkitRowFirst(ctx, "1", id, &txJournal{err: errors.New("journal down")}); err == nil {
@@ -237,7 +239,7 @@ VALUES ('other', 'github', '', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id::tex
 		t.Fatalf("claimed %+v err=%v, want the two tombstones", claimed, err)
 	}
 	for _, tombstone := range claimed {
-		if tombstone.ToolkitID != int32(toolkit) || tombstone.ProjectID != 1 {
+		if tombstone.ToolkitID != objectids.ToolkitIDFromInt64(int64(int32(toolkit))) || tombstone.ProjectID != 1 {
 			t.Fatalf("tombstone %+v names another toolkit", tombstone)
 		}
 	}
@@ -288,10 +290,10 @@ func TestDeleteToolkitRowFirstOnADatabaseWithoutTheIndexRegistryTable(t *testing
 // memoryJournal is a journal that also takes the memory toolkit's id.
 type memoryJournal struct {
 	txJournal
-	toolkits []int64
+	toolkits []objectids.ToolkitID
 }
 
-func (j *memoryJournal) EnqueueMemory(_ context.Context, tx pgx.Tx, projectID, toolkitID int64) (string, error) {
+func (j *memoryJournal) EnqueueMemory(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (string, error) {
 	if tx == nil || projectID != 1 || toolkitID <= 0 {
 		return "", errors.New("unexpected memory enqueue")
 	}

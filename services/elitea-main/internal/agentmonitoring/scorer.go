@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"unicode"
@@ -49,12 +50,12 @@ const (
 // for turn text and none for the model's answer, and a judge answer that does
 // not parse becomes Status "error" with a fixed Reason, never the text.
 type TurnResult struct {
-	ConversationID     int64
+	ConversationID     objectids.ConversationID
 	ConversationUUID   string
 	QuestionGroupUUID  string
 	ResponseGroupUUID  string
 	Digest             [32]byte
-	AnsweringVersionID int64
+	AnsweringVersionID objectids.ApplicationVersionID
 	AnsweringReleaseID int64
 	Label              string
 	Status             string

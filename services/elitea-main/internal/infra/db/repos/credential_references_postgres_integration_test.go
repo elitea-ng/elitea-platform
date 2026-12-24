@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -210,7 +211,7 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 
 	toolkit := refTestToolkit(t, pool, "jira",
 		`{"jira_configuration": {"elitea_title": "jira-prod", "private": false}, "limit": 5, "project": "ACME"}`)
-	target := ToolkitAttachment{ProjectID: 7, ToolkitID: toolkit}
+	target := ToolkitAttachment{ProjectID: 7, ToolkitID: objectids.ToolkitID(toolkit)}
 
 	before, err := store.PinToolkit(ctx, refTestBinding, target, "100")
 	require.NoError(t, err)
@@ -231,7 +232,7 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 	after, err := store.PinToolkit(ctx, refTestBinding, target, "100")
 	require.NoError(t, err)
 	require.Equal(t, digest, after.ToolkitDigest)
-	bound, err := NewCredentialGrants(pool, nil).AgentToolkitBinding(ctx, refTestBinding, toolkit)
+	bound, err := NewCredentialGrants(pool, nil).AgentToolkitBinding(ctx, refTestBinding, objectids.ToolkitID(toolkit))
 	require.NoError(t, err)
 	require.Equal(t, digest, bound.ToolkitDigest)
 
@@ -251,22 +252,22 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 	// Refusals: another provider, a private reference, a toolkit with no
 	// configuration reference (MCP), another tenant, a missing toolkit.
 	confluence := refTestToolkit(t, pool, "confluence", `{"c": {"elitea_title": "x", "private": false}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: confluence}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: objectids.ToolkitID(confluence)}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceProvider)
 	private := refTestToolkit(t, pool, "jira", `{"c": {"elitea_title": "x", "private": true}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: private}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: objectids.ToolkitID(private)}, "100")
 	require.ErrorIs(t, err, ErrToolkitPrivateConfiguration)
 	bare := refTestToolkit(t, pool, "jira", `{"url": "https://mcp.example.com/mcp"}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: bare}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: objectids.ToolkitID(bare)}, "100")
 	require.ErrorIs(t, err, ErrToolkitNoConfigurationRef)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 8, ToolkitID: toolkit}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 8, ToolkitID: objectids.ToolkitID(toolkit)}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceTenant)
 	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: 7, ToolkitID: 999999}, "100")
 	require.ErrorIs(t, err, ErrToolkitNotFound)
 
 	require.NoError(t, store.UnpinToolkit(ctx, refTestBinding, target, "100"))
 	require.ErrorIs(t, store.UnpinToolkit(ctx, refTestBinding, target, "100"), ErrToolkitNotFound)
-	_, err = store.PinToolkit(ctx, refTestBinding, ToolkitAttachment{ProjectID: 8, ToolkitID: toolkit}, "100")
+	_, err = store.PinToolkit(ctx, refTestBinding, ToolkitAttachment{ProjectID: 8, ToolkitID: objectids.ToolkitID(toolkit)}, "100")
 	require.ErrorIs(t, err, ErrAgentBindingNotUsable)
 }
 

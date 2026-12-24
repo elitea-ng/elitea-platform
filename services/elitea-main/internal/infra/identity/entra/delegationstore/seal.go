@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
@@ -46,7 +47,7 @@ var ErrCustodyIntegrity = errors.New("delegationstore: assertion ciphertext does
 // tenant_project_id | delegation_id | tid | oid | agent_binding_id |
 // audience | expires_at.
 type DelegationAAD struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	DelegationID    string
 	TenantID        string
 	ObjectID        string
@@ -135,7 +136,7 @@ func DelegationsTable() vaultseal.Table {
 			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
 				return nil, err
 			}
-			return DelegationAAD{TenantProjectID: tenant, DelegationID: id, TenantID: tid, ObjectID: oid,
+			return DelegationAAD{TenantProjectID: objectids.ProjectIDFromInt64(tenant), DelegationID: id, TenantID: tid, ObjectID: oid,
 				AgentBindingID: agent, Audience: audience, ExpiresAt: expires}.bytes(), nil
 		},
 	}

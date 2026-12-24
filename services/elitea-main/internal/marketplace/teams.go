@@ -24,6 +24,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // KindTeam is the listing kind of a saved team.
@@ -33,22 +35,22 @@ const KindTeam = "team"
 // and the project that owns it (the team's own, or the public project).
 type TeamMemberSource struct {
 	Position      int
-	ApplicationID int64
-	ProjectID     int64
+	ApplicationID objectids.ApplicationID
+	ProjectID     objectids.ProjectID
 	Name          string
 }
 
 // TeamSource is the saved team being published.
 type TeamSource struct {
-	ProjectID   int64
-	TeamID      int64
+	ProjectID   objectids.ProjectID
+	TeamID      objectids.AgentTeamID
 	Name        string
 	Description string
 	FloorPolicy string
 	// LeadPosition is the lead member's position (1-based); 0 under addressed.
 	LeadPosition    int
 	Members         []TeamMemberSource
-	PublicProjectID int64
+	PublicProjectID objectids.ProjectID
 }
 
 // TeamMemberRef is one member as a team version stores it.
@@ -104,7 +106,7 @@ func ParseTeamDefinition(raw json.RawMessage) (TeamDefinition, error) {
 
 // memberListing finds the listed agent listing of a member and its current
 // version: the newest that is neither yanked nor withdrawn.
-func memberListing(ctx context.Context, db DB, member TeamMemberSource, publicProjectID int64) (StoredVersion, bool, error) {
+func memberListing(ctx context.Context, db DB, member TeamMemberSource, publicProjectID objectids.ProjectID) (StoredVersion, bool, error) {
 	var listingID, versionID int64
 	err := db.QueryRow(ctx, `
 SELECT l.id, cv.version_id
@@ -201,7 +203,7 @@ func mergeRequirements(collect *collector, into *Requirements, member Requiremen
 
 // NextTeamVersionID is the number the next version of a team's listing takes:
 // one above its highest, or 1. The caller holds the team's publish lock.
-func NextTeamVersionID(ctx context.Context, db DB, sourceProjectID, teamID int64) (int64, error) {
+func NextTeamVersionID(ctx context.Context, db DB, sourceProjectID objectids.ProjectID, teamID objectids.AgentTeamID) (int64, error) {
 	var next int64
 	if err := db.QueryRow(ctx, `
 SELECT COALESCE(max(v.version_id), 0) + 1
@@ -242,8 +244,8 @@ type TeamDetailJSON struct {
 
 // ReusableInstall is the project's live installed agent of a listing version:
 // what a team install reuses. found is false when the project has none.
-func ReusableInstall(ctx context.Context, db DB, projectID, listingID, versionID int64) (int64, bool, error) {
-	var entityID int64
+func ReusableInstall(ctx context.Context, db DB, projectID objectids.ProjectID, listingID, versionID int64) (objectids.ApplicationID, bool, error) {
+	var entityID objectids.ApplicationID
 	err := db.QueryRow(ctx, `
 SELECT entity_id FROM elitea_marketplace.installs
 WHERE project_id = $1 AND entity_kind = 'agent' AND listing_id = $2 AND version_id = $3
@@ -258,7 +260,7 @@ ORDER BY created_at, entity_id LIMIT 1`, projectID, listingID, versionID).Scan(&
 	return entityID, true, nil
 }
 
-func fillTeamDetail(ctx context.Context, db DB, listingID, projectID int64, detail *Detail) error {
+func fillTeamDetail(ctx context.Context, db DB, listingID int64, projectID objectids.ProjectID, detail *Detail) error {
 	var definition []byte
 	var versionID int64
 	err := db.QueryRow(ctx, `
@@ -292,7 +294,7 @@ ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&versionID
 	return nil
 }
 
-func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID int64) (TeamMemberJSON, error) {
+func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID objectids.ProjectID) (TeamMemberJSON, error) {
 	member := TeamMemberJSON{
 		Position: ref.Position, ListingID: strconv.FormatInt(ref.ListingID, 10),
 		VersionID: strconv.FormatInt(ref.VersionID, 10), Name: ref.Name,
@@ -324,7 +326,7 @@ func teamMemberJSON(ctx context.Context, db DB, ref TeamMemberRef, projectID int
 			return TeamMemberJSON{}, err
 		}
 		if found {
-			id := strconv.FormatInt(hired, 10)
+			id := hired.String()
 			member.HiredApplicationID = &id
 		}
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -69,7 +70,7 @@ func TestDimensionPromotionRequiresCreateInTheRouter(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			agent := 11
-			repo := &promotionRepo{stored: v2evaluation.Dimension{ID: "1", Tier: v2evaluation.TierAgentAdhoc, ApplicationID: &agent}}
+			repo := &promotionRepo{stored: v2evaluation.Dimension{ID: "1", Tier: v2evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(agent)))}}
 			request := httptest.NewRequest(http.MethodPut,
 				"/api/v2/elitea_core/eval_dimension/prompt_lib/7/1", strings.NewReader(promotionBody))
 			request.Header.Set("Content-Type", "application/json")

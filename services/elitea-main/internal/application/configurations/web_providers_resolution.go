@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // WebProviderPolicy is the platform policy of the web toolkits, as Main's
@@ -38,9 +40,9 @@ type CurrentWebProviderSource interface {
 	// FindConfigurationByType returns the first configuration of the type in
 	// the project; sharedOnly restricts it to shared rows (the public-project
 	// fallback).
-	FindConfigurationByType(ctx context.Context, projectID int32, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error)
-	PublicProjectID(context.Context) (int32, error)
-	ToolkitTypeAllowed(ctx context.Context, projectID int32, toolkitType string) (bool, error)
+	FindConfigurationByType(ctx context.Context, projectID objectids.ProjectID, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error)
+	PublicProjectID(context.Context) (objectids.ProjectID, error)
+	ToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID, toolkitType string) (bool, error)
 }
 
 // The settings keys Main writes into a web toolkit at freeze time. A stored
@@ -210,7 +212,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data = unsecreted
 	}
 	data["configuration_uuid"] = configuration.UUID
-	data["configuration_project_id"] = configuration.ProjectID
+	data["configuration_project_id"] = int32(configuration.ProjectID.Int64())
 	data["configuration_type"] = configuration.Type
 	if w.request.Mode == CurrentToolkitSettingsReferenceMode {
 		data[CurrentFrozenConfigurationMarker] = true

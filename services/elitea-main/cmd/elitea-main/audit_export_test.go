@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationretention"
@@ -214,7 +215,7 @@ func TestEachInstrumentGroupIsExportedAfterItRecords(t *testing.T) {
 		}, "security_audit_relay_errors_total"},
 		{"retention", func(t *testing.T) {
 			sweeper, err := conversationretention.New(noPolicies{}, noConversations{},
-				func(context.Context, int64, []conversationretention.AttachmentRef) error { return nil },
+				func(context.Context, objectids.ProjectID, []conversationretention.AttachmentRef) error { return nil },
 				func(context.Context) (bool, error) { return false, errors.New("switch unreadable") },
 				conversationretention.Config{}, slog.New(slog.DiscardHandler))
 			if err != nil {

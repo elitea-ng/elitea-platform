@@ -36,6 +36,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 
@@ -211,7 +212,7 @@ func (c *exportClosure) follow(ctx context.Context, toolkit map[string]any) erro
 		c.addToolkits(read.toolkits)
 	}
 	added := toAnyMaps(entry["versions"])
-	for _, version := range pinnedVersions(read.versions, versionID, c.pinned) {
+	for _, version := range pinnedVersions(read.versions, objectids.ApplicationVersionIDFromInt64(int64(versionID)), c.pinned) {
 		id, _ := version["id"].(string)
 		if c.included[appID][id] {
 			continue
@@ -247,12 +248,12 @@ func (c *exportClosure) read(ctx context.Context, appID int) (childRead, error) 
 // pinnedVersions is what of a child the document carries: every version for
 // an export of every version; else the version the parent references, or the
 // newest when the reference names none the child still has.
-func pinnedVersions(versions []map[string]any, versionID int, pinned bool) []map[string]any {
+func pinnedVersions(versions []map[string]any, versionID objectids.ApplicationVersionID, pinned bool) []map[string]any {
 	if !pinned || len(versions) == 0 {
 		return versions
 	}
 	for _, version := range versions {
-		if version["id"] == strconv.Itoa(versionID) {
+		if version["id"] == strconv.Itoa(int(versionID.Int64())) {
 			return []map[string]any{version}
 		}
 	}
@@ -345,7 +346,7 @@ func (c *exportClosure) importKeysOf(toolkit map[string]any) (string, string, bo
 	if appUUID == "" || len(versions) == 0 {
 		return "", "", false
 	}
-	chosen := pinnedVersions(versions, versionID, true)[0]
+	chosen := pinnedVersions(versions, objectids.ApplicationVersionIDFromInt64(int64(versionID)), true)[0]
 	return appUUID, versionImportKey(chosen), true
 }
 

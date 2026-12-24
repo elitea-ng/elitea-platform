@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"strconv"
@@ -132,7 +133,7 @@ VALUES
 	}
 	assertPurposeRow(ctx, t, pool, systemPrincipal.TokenID, PurposeProjectSystem, before)
 
-	for _, projectID := range []int64{45, 46, 48, 49} {
+	for _, projectID := range []objectids.ProjectID{45, 46, 48, 49} {
 		if _, err := minter.MintProjectSystemToken(ctx, projectID); !errors.Is(err, ErrTokenRejected) {
 			t.Fatalf("project %d error = %v, want ErrTokenRejected", projectID, err)
 		}

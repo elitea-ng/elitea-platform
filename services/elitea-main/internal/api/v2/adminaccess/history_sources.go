@@ -13,6 +13,7 @@ package adminaccess
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"time"
@@ -267,21 +268,21 @@ func elevationEntryOf(row sqlcgen.ListAccessHistoryElevationsRow, now time.Time,
 // (v2.yaml AdministrationCentralOverrideEntry). It carries the reason code
 // and never the reason text.
 type centralOverrideEntry struct {
-	Kind           string    `json:"kind"`
-	ID             int64     `json:"id"`
-	OccurredAt     time.Time `json:"occurred_at"`
-	ActorUserID    *int32    `json:"actor_user_id"`
-	ActorName      *string   `json:"actor_name"`
-	ActorEmail     *string   `json:"actor_email"`
-	Source         *string   `json:"source"`
-	CredentialKind *string   `json:"credential_kind"`
-	Action         string    `json:"action"`
-	HTTPMethod     *string   `json:"http_method"`
-	HTTPRoute      *string   `json:"http_route"`
-	StatusCode     *int16    `json:"status_code"`
-	ProjectID      *int32    `json:"project_id"`
-	ElevationID    *string   `json:"elevation_id"`
-	ReasonCode     *string   `json:"reason_code"`
+	Kind           string               `json:"kind"`
+	ID             int64                `json:"id"`
+	OccurredAt     time.Time            `json:"occurred_at"`
+	ActorUserID    *int32               `json:"actor_user_id"`
+	ActorName      *string              `json:"actor_name"`
+	ActorEmail     *string              `json:"actor_email"`
+	Source         *string              `json:"source"`
+	CredentialKind *string              `json:"credential_kind"`
+	Action         string               `json:"action"`
+	HTTPMethod     *string              `json:"http_method"`
+	HTTPRoute      *string              `json:"http_route"`
+	StatusCode     *int16               `json:"status_code"`
+	ProjectID      *objectids.ProjectID `json:"project_id"`
+	ElevationID    *string              `json:"elevation_id"`
+	ReasonCode     *string              `json:"reason_code"`
 }
 
 type centralOverrideHistory struct{ queries *sqlcgen.Queries }
@@ -317,7 +318,7 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 			ActorUserID: row.UserID, ActorName: row.ActorName, ActorEmail: row.ActorEmail,
 			Source: sourceOfCredential(row.CredentialKind), CredentialKind: row.CredentialKind,
 			Action: row.Action, HTTPMethod: row.HttpMethod, HTTPRoute: row.HttpRoute, StatusCode: row.StatusCode,
-			ProjectID: row.ProjectID, ReasonCode: row.ReasonCode,
+			ProjectID: projectIDOf(row.ProjectID), ReasonCode: row.ReasonCode,
 		}
 		// A row with no account to resolve names its actor by the stored
 		// label: actor_label from shared 0336 on (ADR-0058 E11.1b), the
@@ -440,4 +441,13 @@ func timeOf(at pgtype.Timestamptz) *time.Time {
 	}
 	utc := at.Time.UTC()
 	return &utc
+}
+
+// projectIDOf types a stored optional project number.
+func projectIDOf(n *int32) *objectids.ProjectID {
+	if n == nil {
+		return nil
+	}
+	id := objectids.ProjectIDFromInt64(int64(*n))
+	return &id
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -521,7 +522,7 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 	// not from a `project_user_` literal spelled again here: the package that
 	// WRITES that name and the two places that read it have to agree, and an
 	// inline literal is how they would come to disagree silently.
-	var projectID int
+	var projectID objectids.ProjectID
 	err := h.pool.QueryRow(ctx, `
 		SELECT candidate.id
 		FROM (
@@ -553,7 +554,7 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 	if err != nil || projectID <= 0 {
 		return ""
 	}
-	return intToStr(projectID)
+	return intToStr(int(projectID.Int64()))
 }
 
 func (h *Handler) UpdateAuthor(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,7 @@
  * "why can I not see X?". A missing page cannot be told from a broken one
  * without it.
  *
- * It gives the number of missing pages and lists them by area, folded until
+ * It gives the number of missing pages and lists them by work view, folded until
  * the person opens it. It names no person: it links to Access when the
  * document opens it, and shows the deployment's support contact when not.
  * When Kill switch is among the missing pages it says whom to ask to stop an
@@ -22,17 +22,17 @@ import { AdminAccessLink } from './AdminAccessLink';
 import { AdminSupportContact } from './AdminItemAccessDenied';
 import type { AdminConsoleNavArea } from './adminConsoleAreas';
 import { ADMIN_ITEM } from './adminItemIds';
-import { missingPageCount, missingPagesByArea } from './adminMissingPages';
+import { missingPageCount, missingPagesByView } from './adminMissingPages';
 
 const mutedSx = (theme: Theme) => ({ color: theme.vars.palette.role.text, margin: 0 });
 
 export function HomeMissingPages({ areas }: { readonly areas: readonly AdminConsoleNavArea[] }): ReactNode {
   const [expanded, setExpanded] = useState(false);
-  const missing = missingPagesByArea(areas);
+  const missing = missingPagesByView(areas);
   const count = missingPageCount(missing);
   if (count === 0) return null;
   const opensAccess = areas.some((area) => area.items.some((entry) => entry.id === ADMIN_ITEM.access));
-  const killSwitchMissing = missing.some((area) => area.pages.some((page) => page.id === ADMIN_ITEM.killSwitch));
+  const killSwitchMissing = missing.some((view) => view.pages.some((page) => page.id === ADMIN_ITEM.killSwitch));
   return (
     <Box
       component="section"
@@ -57,9 +57,9 @@ export function HomeMissingPages({ areas }: { readonly areas: readonly AdminCons
         {expanded ? t('pages.admin.home.missing.hide', 'Hide the pages') : t('pages.admin.home.missing.show', 'Show the pages')}
       </Button>
       <Box id="admin-home-missing-list" hidden={!expanded} data-testid="admin-home-missing-list">
-        {missing.map((area) => (
-          <Typography key={area.id} variant="bodyMedium" component="p" sx={{ margin: 0 }} data-testid={`admin-home-missing-${area.id}`}>
-            <strong>{area.label}:</strong> {area.pages.map((page) => page.label).join(', ')}
+        {missing.map((view) => (
+          <Typography key={view.id} variant="bodyMedium" component="p" sx={{ margin: 0 }} data-testid={`admin-home-missing-${view.id}`}>
+            <strong>{view.label}:</strong> {view.pages.map((page) => page.label).join(', ')}
           </Typography>
         ))}
       </Box>

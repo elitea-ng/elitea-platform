@@ -2,6 +2,7 @@ package credentialadapters
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 )
@@ -36,7 +37,7 @@ func (o ProbeOutcome) Valid() bool {
 // reference only; the Prober takes custody of the material itself, for the
 // one call, and drops it before returning.
 type ProbeRequest struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	Reference       credentialgrant.CredentialReference
 	Operation       credentialgrant.OperationID
 	// Descriptor is a copy of the provider's descriptor.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/indexcatalog"
@@ -14,7 +16,7 @@ import (
 // embedding space the row was stamped with, empty for a row that holds no
 // vectors yet.
 type CatalogRow struct {
-	ToolkitID int32
+	ToolkitID objectids.ToolkitID
 	Name      string
 	IndexID   string
 	State     string
@@ -31,7 +33,7 @@ type CatalogSource interface {
 	// stamped or not (the Indexes tab lists the same rows), ordered by toolkit then oldest first, at most
 	// indexcatalog.MaxEntries+1 per toolkit (the extra row tells the caller
 	// the toolkit was truncated). A toolkit with no such rows yields none.
-	CatalogEntries(ctx context.Context, projectID int32, toolkitIDs []int32) ([]CatalogRow, error)
+	CatalogEntries(ctx context.Context, projectID objectids.ProjectID, toolkitIDs []objectids.ToolkitID) ([]CatalogRow, error)
 }
 
 // ToolkitIndexCatalog projects one toolkit's catalog rows into the frozen
@@ -100,17 +102,17 @@ func NewCatalogResolver(store CatalogSource) (*CatalogResolver, error) {
 // indexes maps to `[]`. A repeated id is asked for once.
 func (r *CatalogResolver) ToolkitIndexCatalogs(
 	ctx context.Context,
-	projectID int32,
-	toolkitIDs []int32,
-) (map[int32][]map[string]any, error) {
+	projectID objectids.ProjectID,
+	toolkitIDs []objectids.ToolkitID,
+) (map[objectids.ToolkitID][]map[string]any, error) {
 	if r == nil || r.store == nil {
 		return nil, errors.New("index catalog resolver is unavailable")
 	}
 	if projectID <= 0 {
 		return nil, fmt.Errorf("%w: project %d", ErrInvalid, projectID)
 	}
-	result := make(map[int32][]map[string]any, len(toolkitIDs))
-	distinct := make([]int32, 0, len(toolkitIDs))
+	result := make(map[objectids.ToolkitID][]map[string]any, len(toolkitIDs))
+	distinct := make([]objectids.ToolkitID, 0, len(toolkitIDs))
 	for _, toolkitID := range toolkitIDs {
 		if toolkitID <= 0 {
 			return nil, fmt.Errorf("%w: toolkit %d", ErrInvalid, toolkitID)
@@ -128,7 +130,7 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 	if err != nil {
 		return nil, fmt.Errorf("list index registry for the toolkit catalogs: %w", err)
 	}
-	byToolkit := make(map[int32][]CatalogRow, len(distinct))
+	byToolkit := make(map[objectids.ToolkitID][]CatalogRow, len(distinct))
 	for _, row := range rows {
 		if _, asked := result[row.ToolkitID]; !asked {
 			return nil, fmt.Errorf("index registry answered for toolkit %d, which was not asked", row.ToolkitID)
@@ -140,8 +142,8 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 		if dropped > 0 || truncated {
 			slog.WarnContext(ctx, "index catalog: rows left out of the frozen catalog",
 				"event", "index_catalog_rows_left_out",
-				"project_id", projectID,
-				"toolkit_id", toolkitID,
+				"project_id", projectID.Int64(),
+				"toolkit_id", toolkitID.Int64(),
 				"dropped_outside_rule", dropped,
 				"truncated_at", indexcatalog.MaxEntries,
 				"truncated", truncated)
@@ -152,8 +154,8 @@ func (r *CatalogResolver) ToolkitIndexCatalogs(
 }
 
 // ToolkitIndexCatalog lists one toolkit's searchable indexes.
-func (r *CatalogResolver) ToolkitIndexCatalog(ctx context.Context, projectID, toolkitID int32) ([]map[string]any, error) {
-	catalogs, err := r.ToolkitIndexCatalogs(ctx, projectID, []int32{toolkitID})
+func (r *CatalogResolver) ToolkitIndexCatalog(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]map[string]any, error) {
+	catalogs, err := r.ToolkitIndexCatalogs(ctx, projectID, []objectids.ToolkitID{toolkitID})
 	if err != nil {
 		return nil, err
 	}

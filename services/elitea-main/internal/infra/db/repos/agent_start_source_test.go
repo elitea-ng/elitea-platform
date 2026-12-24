@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -30,8 +31,8 @@ type rootSourceProjectStore struct {
 	projects []int64
 }
 
-func (s *rootSourceProjectStore) WithinProjectTx(ctx context.Context, project int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projects = append(s.projects, project)
+func (s *rootSourceProjectStore) WithinProjectTx(ctx context.Context, project objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+	s.projects = append(s.projects, project.Int64())
 	return fn(s.rootSourceVersionExecutor)
 }
 func rawRootVersionWithNestedSkill() json.RawMessage {

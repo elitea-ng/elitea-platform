@@ -1990,7 +1990,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// are the limit of five, a partial unique index the one default) and
 	// chat_template_participants, which store ids, not names. No permission:
 	// the project settings write and the project read already exist.
-	require.EqualValues(t, 417, Head(shared))
+	//
+	// 418: shared/0418_sandbox_dependency_cache.sql, project-scoped
+	// content-addressed dependency bundle cache index:
+	// elitea_runtime.sandbox_dependency_cache, with TTL expiry, per-project
+	// quota eviction, and fenced two-phase garbage collection. No permission:
+	// access is strictly bound to an active verified execution claim.
+	//
+	// 419: shared/0419_inbound_webhook_directory.sql, which project owns an
+	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
+	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
+	// No permission.
+	require.EqualValues(t, 419, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2414,7 +2425,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 271: tenant/0271_monitoring_run_reservation.sql, monitoring_runs
 	// .reserved_count and one running run per agent (issue 4131). No
 	// permission.
-	require.EqualValues(t, 271, Head(tenant))
+	//
+	// 272: tenant/0272_inbound_webhooks.sql, inbound_webhooks and
+	// inbound_webhook_deliveries (ADR-0069, issue 4550): a webhook is a resource
+	// of its own with a uuid id, an owner and a state. No permission.
+	require.EqualValues(t, 272, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

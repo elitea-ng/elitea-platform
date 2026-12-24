@@ -76,6 +76,9 @@ impl DockerSupervisor {
             }
             let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
             let is_skill_wheels = bundle.is_skill_wheels();
+            if is_skill_wheels && let Some(expected) = self.native_platform.as_ref() {
+                verify_skill_wheels_lock_platform(bundle, delivery, expected).await?;
+            }
             let identity = match self
                 .provision_inert(
                     scope,
@@ -138,6 +141,35 @@ impl DockerSupervisor {
             }
         }
     }
+}
+
+async fn verify_skill_wheels_lock_platform(
+    bundle: &DependencyBundle,
+    delivery: DependencyDelivery<'_>,
+    expected: &crate::sandbox::native_bundle::NativePlatform,
+) -> Result<(), SupervisorError> {
+    use tokio::io::AsyncReadExt as _;
+    let lock_idx = bundle
+        .files()
+        .iter()
+        .position(|f| f.name() == "elitea-python-lock.json")
+        .ok_or(SupervisorError::Invalid)?;
+    let (lock_stage, mut lock_file) = delivery
+        .client
+        .download_index(bundle, lock_idx, delivery.grant)
+        .await?;
+    let mut lock_bytes = Vec::new();
+    let read_result = (&mut lock_file)
+        .take(4 * 1024 * 1024 + 1)
+        .read_to_end(&mut lock_bytes)
+        .await;
+    drop(lock_file);
+    let _ = lock_stage.close();
+    read_result.map_err(|_| SupervisorError::Receipt)?;
+    if !crate::sandbox::dependency_cache::matches_lock_platform(&lock_bytes, expected) {
+        return Err(SupervisorError::Invalid);
+    }
+    Ok(())
 }
 
 /// Read exact retained state before reserving another execution slot.

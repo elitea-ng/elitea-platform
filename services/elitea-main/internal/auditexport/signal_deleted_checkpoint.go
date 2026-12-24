@@ -30,6 +30,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -169,7 +170,8 @@ func (r *AuditEventsRelay) deletedCheckpointsFor(ctx context.Context, sink Sink)
 			h.length, h.headHash = chainSeq, chainHash
 		}
 		if id, err := strconv.ParseInt(position, 10, 64); err == nil && id > 0 {
-			h.projectID = &id
+			p := objectids.ProjectIDFromInt64(id)
+			h.projectID = &p
 		}
 		todo = append(todo, recordCheckpoint{position: position, head: h})
 	}

@@ -58,6 +58,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sort"
 	"strconv"
@@ -97,7 +98,7 @@ type PlatformReader interface {
 // ProjectReader reads a project's own entries (its `worker_egress` project
 // setting); none is an empty list.
 type ProjectReader interface {
-	WorkerEgressProjectEntries(ctx context.Context, projectID int64) ([]string, error)
+	WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error)
 }
 
 // InputReader returns the content of the named entries of an input bundle,
@@ -179,7 +180,7 @@ func (r *Resolver) WorkerEgressPolicy(ctx context.Context, command *runtimev1.Wo
 	if err != nil || projectID <= 0 {
 		return nil, refuse("The run names no project, so its worker egress allowlist cannot be assembled.")
 	}
-	project, err := r.project.WorkerEgressProjectEntries(ctx, projectID)
+	project, err := r.project.WorkerEgressProjectEntries(ctx, objectids.ProjectIDFromInt64(projectID))
 	if errors.Is(err, ErrProjectSettingCorrupt) {
 		return nil, refuse("The project's worker egress setting cannot be read. %s", projectFixer)
 	}
