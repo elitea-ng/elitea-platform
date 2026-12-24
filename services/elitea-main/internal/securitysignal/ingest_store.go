@@ -64,7 +64,7 @@ func scanEvent(r pgx.Row) (Row, bool, error) {
 // generation of the execution, and its agent admission row when there is
 // one. The primary keys (execution_id, generation) serve both reads.
 const executionFactsSQL = `
-SELECT j.resource_project_id::bigint, a.release_id, a.application_id
+SELECT j.resource_project_id, a.release_id, a.application_id
   FROM elitea_runtime.execution_jobs j
   LEFT JOIN elitea_runtime.agent_execution_jobs a
          ON a.execution_id = j.execution_id AND a.generation = j.generation

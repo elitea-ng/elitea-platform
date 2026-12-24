@@ -119,7 +119,8 @@ SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_
        coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid)
   FROM elitea_runtime.audit_export_sinks
  WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
-   AND (origin <> 'project' OR ($2::boolean AND project_id > 0 AND name LIKE 'p' || project_id::text || '\_%'))
+   AND (origin <> 'project' OR ($2::boolean AND project_id IS NOT NULL AND project_id <> '00000000-0000-0000-0000-000000000000'::uuid
+                                  AND name LIKE 'p' || replace(project_id::text, '-', '') || '\_%'))
  ORDER BY name`
 
 // PostgresSinkSource reads the records with one query.

@@ -1081,7 +1081,7 @@ func resolveRoleID(ctx context.Context, db queryRower, projectID objectids.Proje
 func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 	var binding Group
 	err := tx.QueryRow(ctx,
-		`SELECT id, display_name, external_id, COALESCE(project_id, 0), role_name, mode, created_at, updated_at
+		`SELECT id, display_name, external_id, COALESCE(project_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, mode, created_at, updated_at
 		   FROM elitea_auth.scim_group_bindings WHERE id = $1 FOR UPDATE`, id).
 		Scan(&binding.ID, &binding.DisplayName, &binding.ExternalID,
 			&binding.ProjectID, &binding.RoleName, &binding.Mode, &binding.CreatedAt, &binding.UpdatedAt)
