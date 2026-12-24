@@ -263,15 +263,15 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	}
 
 	var body struct {
-		ID            *int64 `json:"id"`
-		Steps         []any  `json:"steps"`
-		RollbackSteps []any  `json:"rollback_steps"`
+		ID            *string `json:"id"`
+		Steps         []any   `json:"steps"`
+		RollbackSteps []any   `json:"rollback_steps"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body.ID == nil || *body.ID != 42 {
-		t.Errorf("response id = %v, want 42", body.ID)
+	if want := objectids.ProjectIDFromTestNumber(42).String(); body.ID == nil || *body.ID != want {
+		t.Errorf("response id = %v, want %s", body.ID, want)
 	}
 	if body.Steps == nil || body.RollbackSteps == nil {
 		t.Error("steps and rollback_steps must be arrays, never null")
