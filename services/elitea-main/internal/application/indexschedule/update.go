@@ -105,9 +105,9 @@ func (service *Service) Update(
 	update Update,
 ) (MutationResult, error) {
 	if service == nil || service.store == nil || service.now == nil || ctx == nil ||
-		update.ProjectID <= 0 || update.ProjectID > math.MaxInt32 ||
+		!update.ProjectID.Valid() ||
 		update.ActorUserID <= 0 || update.ActorUserID > math.MaxInt32 ||
-		update.ToolkitID <= 0 || update.ToolkitID > math.MaxInt32 ||
+		!update.ToolkitID.Valid() ||
 		!validIndexMetaID(update.IndexMetaID) {
 		return MutationResult{}, ErrInvalidRequest
 	}

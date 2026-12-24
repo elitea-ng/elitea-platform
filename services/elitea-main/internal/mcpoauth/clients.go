@@ -70,6 +70,15 @@ func ClientsTable() vaultseal.Table {
 	}
 }
 
+// ClientsTableAfterSwitch is ClientsTable for a database that holds GUIDs: the
+// same table, with the project in the additional data as its GUID text. Key
+// rotation after the switch uses this one.
+func ClientsTableAfterSwitch() vaultseal.Table {
+	table := ClientsTable()
+	table.AAD = ClientsAADAfterSwitch
+	return table
+}
+
 // ClientsAADAfterSwitch is the additional data of a DCR client's credentials
 // after the switch to GUIDs: the layout of the table's own, with the project as
 // its GUID text.
@@ -150,7 +159,7 @@ func (c *Clients) Save(ctx context.Context, binding Binding, secret string, expi
 		return "", fmt.Errorf("prune DCR clients: %w", err)
 	}
 	err := c.queries.InsertMCPOAuthClient(ctx, sqlcgen.InsertMCPOAuthClientParams{
-		ID: reference, ProjectID: int32(binding.ProjectID.Int64()), ActorID: binding.ActorID,
+		ID: reference, ProjectID: binding.ProjectID, ActorID: binding.ActorID,
 		ClientID: binding.ClientID, TokenEndpoint: binding.TokenEndpoint, Resource: binding.Resource,
 		EncryptedCredentials: encrypted,
 		SecretExpiresAt:      pgtype.Timestamptz{Time: expires, Valid: !expires.IsZero()},
@@ -166,7 +175,7 @@ func (c *Clients) Load(ctx context.Context, reference string, binding Binding) (
 		return "", ErrClientUnavailable
 	}
 	encrypted, err := c.queries.LoadMCPOAuthClient(ctx, sqlcgen.LoadMCPOAuthClientParams{
-		ID: reference, ProjectID: int32(binding.ProjectID.Int64()), ActorID: binding.ActorID,
+		ID: reference, ProjectID: binding.ProjectID, ActorID: binding.ActorID,
 		ClientID: binding.ClientID, TokenEndpoint: binding.TokenEndpoint, Resource: binding.Resource,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

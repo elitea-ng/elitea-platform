@@ -104,8 +104,6 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	idempotencyKey string,
 ) (ExecutionOutcome, error) {
 	if executor == nil || ctx == nil || !validCandidate(candidate) ||
-		candidate.ProjectID > math.MaxInt32 ||
-		candidate.ToolkitID > math.MaxInt32 ||
 		candidate.Schedule.CreatedBy > math.MaxInt32 ||
 		candidate.ScheduleUserID > math.MaxInt32 ||
 		idempotencyKey == "" ||

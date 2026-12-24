@@ -66,7 +66,7 @@ func (c CurrentManualStopCleanup) Validate() error {
 		c.IndexGeneration > math.MaxInt64 ||
 		c.IndexName == "" ||
 		len(c.IndexName) > maxIndexAdmissionStringBytes ||
-		c.ToolkitID <= 0 {
+		!c.ToolkitID.Valid() {
 		return ErrCurrentIndexMetaInitializationInvalid
 	}
 	return nil

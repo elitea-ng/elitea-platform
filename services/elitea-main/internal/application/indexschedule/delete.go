@@ -53,9 +53,9 @@ func (service *DeleteService) Delete(
 	request DeleteRequest,
 ) (DeleteResult, error) {
 	if service == nil || service.store == nil || ctx == nil ||
-		request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
+		!request.ProjectID.Valid() ||
 		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
-		request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 ||
+		!request.ToolkitID.Valid() ||
 		!validIndexMetaID(request.IndexMetaID) ||
 		(request.TargetUserID != nil &&
 			(len(*request.TargetUserID) > 64 ||

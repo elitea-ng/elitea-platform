@@ -87,7 +87,7 @@ type IndexMetaInitializationWork struct {
 
 func (w IndexMetaInitializationWork) Validate() error {
 	if err := w.Claim.Validate(); err != nil ||
-		w.Request.ToolkitID <= 0 ||
+		!w.Request.ToolkitID.Valid() ||
 		w.Request.Inputs.validate() != nil ||
 		w.Outcome.ExecutionID != w.Claim.ExecutionID ||
 		w.Outcome.Generation != w.Claim.Generation ||
