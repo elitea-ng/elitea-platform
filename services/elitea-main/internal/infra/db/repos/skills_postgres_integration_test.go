@@ -352,10 +352,10 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 // entity_version_id, then asserts the answer holds only the first version's
 // agent skills.
 
-func TestSkillsRepoPostgres_WritesVersionUUIDWithoutDatabaseDefault(t *testing.T) {
+func TestSkillsRepoPostgres_WritesVersionMetaWithoutDatabaseDefault(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "1"})
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.skill_versions ALTER COLUMN uuid DROP DEFAULT, ALTER COLUMN uuid SET NOT NULL, ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.skill_versions ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewSkillsRepo(pool)
@@ -367,7 +367,7 @@ func TestSkillsRepoPostgres_WritesVersionUUIDWithoutDatabaseDefault(t *testing.T
 		t.Fatal(err)
 	}
 	var versions, identities int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(DISTINCT uuid) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id=$1`, created.ID).Scan(&versions, &identities); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(DISTINCT id) FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id=$1`, created.ID).Scan(&versions, &identities); err != nil {
 		t.Fatal(err)
 	}
 	if versions != 2 || identities != 2 {
