@@ -93,18 +93,25 @@ describe('isVersionNotFound', () => {
 });
 
 describe('defaultRunVersionId (issue 1941)', () => {
+  const v = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
   it('prefers meta.default_version_id, then base, then the first usable version', () => {
-    expect(defaultRunVersionId([{ id: 3, name: 'base' }, { id: '5', name: 'v5' }], 5)).toBe(5);
-    expect(defaultRunVersionId([{ id: 2, name: 'draft' }, { id: 3, name: 'base' }], undefined)).toBe(3);
-    expect(defaultRunVersionId([{ id: 0, name: 'base' }, { id: 7, name: 'x' }], '')).toBe(7);
-    expect(defaultRunVersionId([], 1)).toBeUndefined();
+    expect(defaultRunVersionId([{ id: v(3), name: 'base' }, { id: v(5), name: 'v5' }], v(5))).toBe(v(5));
+    expect(defaultRunVersionId([{ id: v(2), name: 'draft' }, { id: v(3), name: 'base' }], undefined)).toBe(v(3));
+    expect(defaultRunVersionId([{ name: 'base' }, { id: v(7), name: 'x' }], '')).toBe(v(7));
+    expect(defaultRunVersionId([], v(1))).toBeUndefined();
+  });
+
+  it('skips a version that has no id, and an old number is no id', () => {
+    expect(defaultRunVersionId([{ id: 3, name: 'base' }, { id: null, name: 'x' }], 5)).toBeUndefined();
+    expect(defaultRunVersionId([{ id: 3, name: 'base' }, { id: v(8), name: 'x' }], undefined)).toBe(v(8));
   });
 
   it('ignores is_default: a disagreeing flag does not beat meta.default_version_id', () => {
     const versions = [
-      { id: 4, name: 'v2', is_default: true },
-      { id: 5, name: 'v3' },
+      { id: v(4), name: 'v2', is_default: true },
+      { id: v(5), name: 'v3' },
     ];
-    expect(defaultRunVersionId(versions, 5)).toBe(5);
+    expect(defaultRunVersionId(versions, v(5))).toBe(v(5));
   });
 });

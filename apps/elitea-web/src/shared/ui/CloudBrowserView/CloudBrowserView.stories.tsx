@@ -72,7 +72,8 @@ function fakeStream(script: (socket: FakeBrowserViewSocket) => unknown, failure:
 
 /** The view is on screen after its first frame is drawn: the client then acknowledges the frame. */
 async function frameIsDrawn(socket: () => FakeBrowserViewSocket, seq = 1): Promise<void> {
-  await waitFor(() => expect(socket().sent).toContainEqual({ type: 'ack', seq }));
+  // Decoding the first JPEG in a cold browser on a busy runner can take more than the default second.
+  await waitFor(() => expect(socket().sent).toContainEqual({ type: 'ack', seq }), { timeout: 5000 });
 }
 
 const meta = {
