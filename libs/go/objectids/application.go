@@ -1,44 +1,75 @@
 package objectids
 
 import (
-	"cmp"
-	"strconv"
+	"database/sql/driver"
+	"encoding/json"
 )
 
 // ApplicationID is the id of an agent or a pipeline. The zero value is no agent or pipeline. See the package comment
 // for the rules every id type follows.
-type ApplicationID int64
+type ApplicationID [16]byte
 
-// ParseApplicationID reads an agent or pipeline id from text, exactly as strconv.ParseInt(s, 10, 64)
-// does, with the same error and the same number beside it. A caller that needs a
-// positive number asks Valid.
+// ParseApplicationID reads a canonical GUID. Anything else is an error, and so is the
+// text of an old number. The nil GUID parses: the caller asks Valid.
 func ParseApplicationID(s string) (ApplicationID, error) {
-	n, err := strconv.ParseInt(s, 10, 64)
-	return ApplicationID(n), err
+	b, err := parse(s)
+	return ApplicationID(b), err
 }
 
-// ParseApplicationID32 is ParseApplicationID with the range of an int32, for a handler that refuses a
-// larger number today. New code uses ParseApplicationID.
-func ParseApplicationID32(s string) (ApplicationID, error) {
-	n, err := strconv.ParseInt(s, 10, 32)
-	return ApplicationID(n), err
-}
-
-// ApplicationIDFromInt64 is the seam to code that still holds the id as a number. It does
-// not check n.
-func ApplicationIDFromInt64(n int64) ApplicationID { return ApplicationID(n) }
-
-// Int64 is the seam to code that still takes the id as a number.
-func (id ApplicationID) Int64() int64 { return int64(id) }
+// ApplicationIDFromTestNumber builds a fixed id for tests: 42 is
+// 00000000-0000-0000-0000-000000000042. Production code never calls it.
+func ApplicationIDFromTestNumber(n uint64) ApplicationID { return ApplicationID(fromTestNumber(n)) }
 
 // IsZero reports whether id is the zero value, no agent or pipeline.
-func (id ApplicationID) IsZero() bool { return id == 0 }
+func (id ApplicationID) IsZero() bool { return isNil(id) }
 
-// Valid reports whether id can name an agent or pipeline: it is positive.
-func (id ApplicationID) Valid() bool { return id > 0 }
+// Valid reports whether id can name an agent or a pipeline: it is not the nil GUID.
+func (id ApplicationID) Valid() bool { return !isNil(id) }
 
-// Compare orders ids for sorting: -1, 0 or 1.
-func (id ApplicationID) Compare(other ApplicationID) int { return cmp.Compare(id, other) }
+// Compare orders ids by the bytes of the GUID: -1, 0 or 1. It is not the order of creation.
+func (id ApplicationID) Compare(other ApplicationID) int { return compare(id, other) }
 
-// String is the decimal text of the id.
-func (id ApplicationID) String() string { return strconv.FormatInt(int64(id), 10) }
+// String is the canonical text of the id.
+func (id ApplicationID) String() string { return format(id) }
+
+// MarshalText writes the canonical text.
+func (id ApplicationID) MarshalText() ([]byte, error) { return []byte(format(id)), nil }
+
+// UnmarshalText reads the canonical text and refuses the nil GUID.
+func (id *ApplicationID) UnmarshalText(text []byte) error {
+	b, err := parseText(text)
+	if err != nil {
+		return err
+	}
+	*id = ApplicationID(b)
+	return nil
+}
+
+// MarshalJSON writes a quoted canonical string.
+func (id ApplicationID) MarshalJSON() ([]byte, error) { return json.Marshal(format(id)) }
+
+// UnmarshalJSON reads a quoted canonical string. A number, other text and the
+// nil GUID are errors. null changes nothing.
+func (id *ApplicationID) UnmarshalJSON(data []byte) error {
+	b, ok, err := parseJSON(data)
+	if err != nil {
+		return err
+	}
+	if ok {
+		*id = ApplicationID(b)
+	}
+	return nil
+}
+
+// Value gives the canonical text, which a uuid column takes.
+func (id ApplicationID) Value() (driver.Value, error) { return format(id), nil }
+
+// Scan reads a uuid column.
+func (id *ApplicationID) Scan(src any) error {
+	b, err := scan(src)
+	if err != nil {
+		return err
+	}
+	*id = ApplicationID(b)
+	return nil
+}

@@ -1,44 +1,75 @@
 package objectids
 
 import (
-	"cmp"
-	"strconv"
+	"database/sql/driver"
+	"encoding/json"
 )
 
 // ToolkitID is the id of a toolkit or an MCP toolkit. The zero value is no toolkit. See the package comment
 // for the rules every id type follows.
-type ToolkitID int64
+type ToolkitID [16]byte
 
-// ParseToolkitID reads a toolkit id from text, exactly as strconv.ParseInt(s, 10, 64)
-// does, with the same error and the same number beside it. A caller that needs a
-// positive number asks Valid.
+// ParseToolkitID reads a canonical GUID. Anything else is an error, and so is the
+// text of an old number. The nil GUID parses: the caller asks Valid.
 func ParseToolkitID(s string) (ToolkitID, error) {
-	n, err := strconv.ParseInt(s, 10, 64)
-	return ToolkitID(n), err
+	b, err := parse(s)
+	return ToolkitID(b), err
 }
 
-// ParseToolkitID32 is ParseToolkitID with the range of an int32, for a handler that refuses a
-// larger number today. New code uses ParseToolkitID.
-func ParseToolkitID32(s string) (ToolkitID, error) {
-	n, err := strconv.ParseInt(s, 10, 32)
-	return ToolkitID(n), err
-}
-
-// ToolkitIDFromInt64 is the seam to code that still holds the id as a number. It does
-// not check n.
-func ToolkitIDFromInt64(n int64) ToolkitID { return ToolkitID(n) }
-
-// Int64 is the seam to code that still takes the id as a number.
-func (id ToolkitID) Int64() int64 { return int64(id) }
+// ToolkitIDFromTestNumber builds a fixed id for tests: 42 is
+// 00000000-0000-0000-0000-000000000042. Production code never calls it.
+func ToolkitIDFromTestNumber(n uint64) ToolkitID { return ToolkitID(fromTestNumber(n)) }
 
 // IsZero reports whether id is the zero value, no toolkit.
-func (id ToolkitID) IsZero() bool { return id == 0 }
+func (id ToolkitID) IsZero() bool { return isNil(id) }
 
-// Valid reports whether id can name a toolkit: it is positive.
-func (id ToolkitID) Valid() bool { return id > 0 }
+// Valid reports whether id can name a toolkit or an MCP toolkit: it is not the nil GUID.
+func (id ToolkitID) Valid() bool { return !isNil(id) }
 
-// Compare orders ids for sorting: -1, 0 or 1.
-func (id ToolkitID) Compare(other ToolkitID) int { return cmp.Compare(id, other) }
+// Compare orders ids by the bytes of the GUID: -1, 0 or 1. It is not the order of creation.
+func (id ToolkitID) Compare(other ToolkitID) int { return compare(id, other) }
 
-// String is the decimal text of the id.
-func (id ToolkitID) String() string { return strconv.FormatInt(int64(id), 10) }
+// String is the canonical text of the id.
+func (id ToolkitID) String() string { return format(id) }
+
+// MarshalText writes the canonical text.
+func (id ToolkitID) MarshalText() ([]byte, error) { return []byte(format(id)), nil }
+
+// UnmarshalText reads the canonical text and refuses the nil GUID.
+func (id *ToolkitID) UnmarshalText(text []byte) error {
+	b, err := parseText(text)
+	if err != nil {
+		return err
+	}
+	*id = ToolkitID(b)
+	return nil
+}
+
+// MarshalJSON writes a quoted canonical string.
+func (id ToolkitID) MarshalJSON() ([]byte, error) { return json.Marshal(format(id)) }
+
+// UnmarshalJSON reads a quoted canonical string. A number, other text and the
+// nil GUID are errors. null changes nothing.
+func (id *ToolkitID) UnmarshalJSON(data []byte) error {
+	b, ok, err := parseJSON(data)
+	if err != nil {
+		return err
+	}
+	if ok {
+		*id = ToolkitID(b)
+	}
+	return nil
+}
+
+// Value gives the canonical text, which a uuid column takes.
+func (id ToolkitID) Value() (driver.Value, error) { return format(id), nil }
+
+// Scan reads a uuid column.
+func (id *ToolkitID) Scan(src any) error {
+	b, err := scan(src)
+	if err != nil {
+		return err
+	}
+	*id = ToolkitID(b)
+	return nil
+}
