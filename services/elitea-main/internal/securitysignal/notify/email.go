@@ -243,7 +243,7 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
 // projectName reads the project's name for the e-mail; "" for the platform
 // or a project without one.
 func projectName(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (string, error) {
-	if projectID <= 0 {
+	if !projectID.Valid() {
 		return "", nil
 	}
 	var name string

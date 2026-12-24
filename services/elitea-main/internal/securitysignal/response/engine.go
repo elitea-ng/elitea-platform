@@ -526,14 +526,14 @@ func auditEvent(r Response, phase string, operatorID int64, at time.Time) securi
 	}
 	e := securityaudit.SecurityEvent{
 		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
-		Type: securityaudit.TypeUserRestriction, Time: at.UTC(), TenantProjectID: r.CauseProjectID,
+		Type: securityaudit.TypeUserRestriction, Time: at.UTC(),
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: principal,
 		ResourceType: "user", ResourceID: strconv.FormatInt(r.TargetUserID, 10),
 	}
 	if r.TargetUserID <= 0 {
 		e.ResourceID = ""
 	}
-	return e
+	return e.InProject(uuid.UUID(r.CauseProjectID))
 }
 
 var auditNamespace = uuid.MustParse("9d2c4e71-3b8a-5f06-a1d7-4e6c2b9f8a15")

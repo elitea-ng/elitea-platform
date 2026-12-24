@@ -128,8 +128,8 @@ type Route struct {
 	MinConfidence securitysignal.Confidence
 	// Categories narrows the route to these categories; empty is all.
 	Categories []string
-	// ProjectIDs narrows the route to these projects (0 is the platform
-	// partition); empty is all.
+	// ProjectIDs narrows the route to these projects (the nil GUID is the
+	// platform partition); empty is all.
 	ProjectIDs []objectids.ProjectID
 	// IncludeFloorTypes makes every floor-type signal eligible whatever its
 	// severity and confidence.
@@ -176,11 +176,6 @@ func (r Route) Validate() error {
 	}
 	if len(r.ProjectIDs) > 256 {
 		return bad("project_ids")
-	}
-	for _, p := range r.ProjectIDs {
-		if p < 0 {
-			return bad("project_ids")
-		}
 	}
 	if len(r.Channels) == 0 || len(r.Channels) > len(Channels) {
 		return bad("channels")

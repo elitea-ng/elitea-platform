@@ -95,8 +95,13 @@ UPDATE elitea_runtime.security_signal_responses SET end_failures = end_failures 
 
 func scanResponse(row pgx.Row) (Response, error) {
 	var r Response
-	err := row.Scan(&r.ID, &r.Kind, &r.TargetUserID, &r.Cause, &r.RuleID, &r.CauseEventID, &r.CauseProjectID,
+	// NULL is the platform: the column holds no project then.
+	var cause *objectids.ProjectID
+	err := row.Scan(&r.ID, &r.Kind, &r.TargetUserID, &r.Cause, &r.RuleID, &r.CauseEventID, &cause,
 		&r.RequestsPerMin, &r.StartedAt, &r.ExpiresAt, &r.EndedAt, &r.EndedBy, &r.GovernanceID, &r.EndFailures)
+	if cause != nil {
+		r.CauseProjectID = *cause
+	}
 	return r, err
 }
 
@@ -144,8 +149,13 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 	if s.operatorID > 0 {
 		operator = &s.operatorID
 	}
+	// The platform is NULL, never the nil GUID.
+	var causeProject *objectids.ProjectID
+	if s.causeProjectID.Valid() {
+		causeProject = &s.causeProjectID
+	}
 	var id int64
-	err := tx.QueryRow(ctx, insertResponseSQL, s.kind, s.userID, s.cause, s.ruleID, s.causeEventID, s.causeProjectID,
+	err := tx.QueryRow(ctx, insertResponseSQL, s.kind, s.userID, s.cause, s.ruleID, s.causeEventID, causeProject,
 		rpm, started, expires, operator).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Response{}, false, nil
