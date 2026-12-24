@@ -35,6 +35,7 @@
 
 #![allow(dead_code)] // Registration follows the ordinary assembler's gate.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::{BTreeSet, HashSet};
 pub(crate) mod boundary;
 mod boundary_ledger;

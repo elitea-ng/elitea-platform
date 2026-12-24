@@ -7,6 +7,7 @@
 
 #![allow(dead_code)] // Production provider/session assembly remains disabled.
 
+use elitea_object_ids::ProjectId;
 use adk_rust::Content;
 use elitea_agent_runtime::edit_profile::EditProfile;
 use serde_json::{Map, Value};

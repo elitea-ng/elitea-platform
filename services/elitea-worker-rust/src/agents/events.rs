@@ -11,6 +11,7 @@
 
 #![allow(dead_code)] // Production construction waits for authorized progress delivery.
 
+use elitea_object_ids::ToolkitId;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
 

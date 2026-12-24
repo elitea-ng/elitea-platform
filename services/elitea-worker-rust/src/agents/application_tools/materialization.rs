@@ -1,5 +1,6 @@
 //! One bounded assembly path across saved graphs and ordinary Agents.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

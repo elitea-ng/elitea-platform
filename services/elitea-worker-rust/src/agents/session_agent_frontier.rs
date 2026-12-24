@@ -13,6 +13,7 @@
 //! authorizes (`recovery.v3`), and assembly re-enters the node only for the
 //! proven `(node, step, call_id)` (`scoped_runtime.rs` `RootAgentReentry`).
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeMap;
 
 use adk_rust::graph::{Checkpoint, GraphError};

@@ -24,6 +24,7 @@
 //!
 //! Every failure is a tool RESULT the model reads, never a failed turn.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::sync::Arc;
 
 use adk_rust::tool::BasicToolset;

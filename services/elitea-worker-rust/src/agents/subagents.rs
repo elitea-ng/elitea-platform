@@ -48,6 +48,7 @@
 //! under the same claim (so the same budget gate and egress). Any other
 //! name is refused with `SUBAGENT_MODEL_NOT_ALLOWED`.
 
+use elitea_object_ids::ProjectId;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 

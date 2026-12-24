@@ -8,6 +8,7 @@
 
 #![allow(dead_code)] // Production registration remains capability-gated.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;

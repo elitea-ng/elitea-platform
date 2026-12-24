@@ -21,7 +21,7 @@ use elitea_agent_runtime::approval_policy::ApprovalRule;
 use elitea_agent_runtime::delegation::{
     Delegation, DelegationEvidence, DelegationScope, RefusedDelegation,
 };
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde_json::{Map, Value};
 use sqlx::PgPool;
 use tracing::Instrument as _;

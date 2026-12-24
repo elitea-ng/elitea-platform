@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use elitea_agent_runtime::delegation::DelegationScope;
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 

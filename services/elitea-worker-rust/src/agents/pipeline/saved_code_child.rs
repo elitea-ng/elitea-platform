@@ -8,6 +8,7 @@
 //! pipeline on the Agent node's own subgraph thread, so a visit can never
 //! borrow another use's scope.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

@@ -5,6 +5,7 @@
 //! claim; future artifact read/write grants belong here as additional typed
 //! capabilities rather than being hidden inside toolkits or model clients.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::sync::Arc;
 use std::time::Duration;
 

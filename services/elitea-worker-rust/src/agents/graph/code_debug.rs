@@ -1,4 +1,5 @@
 //! Claim-bound debug export. User data never enters trace metadata.
+use elitea_object_ids::ProjectId;
 use super::{
     code::CodeLanguage, code_runtime::CodeInvocation, node_recovery_runtime::NodeAttemptAuthority,
 };

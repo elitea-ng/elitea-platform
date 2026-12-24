@@ -27,6 +27,7 @@
 //! `condition_resume` continuation answers the call with the decision's
 //! result (`direct_hitl`, `into_external_condition_replay`).
 
+use elitea_object_ids::ToolkitId;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 

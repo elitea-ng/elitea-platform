@@ -5,6 +5,7 @@
 //! claim-bound registration and caching provider (`RegisteredSavedChildScopeProvider`)
 //! without duplicating wire encoding, parent chaining, or fail-closed checks.
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;

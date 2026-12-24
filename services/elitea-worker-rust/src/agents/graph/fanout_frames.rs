@@ -8,6 +8,7 @@
 //! compare against the schema fixtures). Frames carry display data the card
 //! shows and nothing else: no checkpoint ids, tokens, headers or values.
 
+use elitea_object_ids::ToolkitId;
 use std::sync::Mutex;
 
 use ring::digest;
