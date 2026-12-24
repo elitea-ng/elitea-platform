@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -63,10 +62,10 @@ func (h *Handler) checkMemoryAuto(w http.ResponseWriter, r *http.Request, projec
 		return memoryAutoUnreadable(w, r, projectID, applicationID, err)
 	}
 	tier := agentlifecycle.TierLow
-	project, _ := strconv.ParseInt(projectID, 10, 64)
-	application, _ := strconv.ParseInt(applicationID, 10, 64)
-	if project > 0 && application > 0 {
-		if tier, err = h.memoryAuto.AgentTier(r.Context(), objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)); err != nil {
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	application, applicationOK := objectids.Param[objectids.ApplicationID](applicationID)
+	if projectOK && applicationOK {
+		if tier, err = h.memoryAuto.AgentTier(r.Context(), project, application); err != nil {
 			return memoryAutoUnreadable(w, r, projectID, applicationID, err)
 		}
 	}

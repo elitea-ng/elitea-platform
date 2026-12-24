@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -68,15 +67,16 @@ func (h *Handler) recordProjectSkillsChange(ctx context.Context, actorID int64, 
 	if on {
 		value = "on"
 	}
-	project, _ := strconv.ParseInt(projectID, 10, 64)
-	version, _ := strconv.ParseInt(versionID, 10, 64)
+	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
+	version, _ := objectids.Param[objectids.ApplicationVersionID](versionID)
+	// The audit row's entity id is a number; a version is named by its GUID.
 	event := audit.Event{
 		Timestamp: time.Now().UTC(), UserID: audit.ID(actorID), EventType: audit.EventTypeAPI,
 		Action:     "Turned " + value + " \"Use project skills\" in an agent version",
-		EntityType: "application_version", EntityID: audit.ID(version),
+		EntityType: "application_version", EntityName: version.String(),
 	}
-	if project > 0 {
-		event.ProjectID = audit.ID(objectids.ProjectIDFromInt64(project))
+	if projectOK {
+		event.ProjectID = &project
 	}
 	h.audit.Record(ctx, event)
 }
