@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/go-chi/chi/v5"
 )
@@ -29,15 +30,15 @@ func TestApplicationListHTTPForwardsValidatedFiltersAndExactOffset(t *testing.T)
 	router := chi.NewRouter()
 	router.Get("/apps/{projectID}", NewHandler(repo).List)
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?ids=3,4&tags=red,blue&statuses=draft,published&author_id=9&my_liked=true&without_tags=false&agents_type=all&limit=3&offset=4&sort_by=name&sort_order=asc&trend_start_period=2026-01-01T00:00:00&trend_end_period=2026-02-01T00:00:00", nil))
+	router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?ids="+objectids.ApplicationIDFromTestNumber(3).String()+","+objectids.ApplicationIDFromTestNumber(4).String()+"&tags=red,blue&statuses=draft,published&author_id=9&my_liked=true&without_tags=false&agents_type=all&limit=3&offset=4&sort_by=name&sort_order=asc&trend_start_period=2026-01-01T00:00:00&trend_end_period=2026-02-01T00:00:00", nil))
 	req := repo.request
-	if response.Code != 200 || repo.calls != 1 || req.ProjectID != "7" || req.Offset == nil || *req.Offset != 4 || req.Page != 2 || req.PageSize != 3 || !req.MyLiked || req.AuthorID != 9 || req.SortBy != "name" || req.SortOrder != "asc" || req.TrendStart == nil || req.TrendEnd == nil || !reflect.DeepEqual(req.IDs, []int32{3, 4}) || !reflect.DeepEqual(req.Statuses, []string{"draft", "published"}) || req.Tags != "red,blue" {
+	if response.Code != 200 || repo.calls != 1 || req.ProjectID != "7" || req.Offset == nil || *req.Offset != 4 || req.Page != 2 || req.PageSize != 3 || !req.MyLiked || req.AuthorID != 9 || req.SortBy != "name" || req.SortOrder != "asc" || req.TrendStart == nil || req.TrendEnd == nil || !reflect.DeepEqual(req.IDs, []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(4)}) || !reflect.DeepEqual(req.Statuses, []string{"draft", "published"}) || req.Tags != "red,blue" {
 		t.Fatalf("status=%d request=%+v", response.Code, req)
 	}
 }
 
 func TestApplicationListRejectsUnboundedOrInvalidFilters(t *testing.T) {
-	for _, query := range []string{"ids=0", "ids=3.5", "ids=" + strings.Repeat("1,", 100) + "2", "limit=101", "offset=100001", "offset=-1", "author_id=2147483648", "statuses=,draft", "my_liked=maybe", "agents_type=wrong", "sort_by=name;DROP", "sort_order=DESC;DROP", "trend_end_period=2026-01-01T00:00:00", "trend_start_period=bad", "trend_start_period=2026-02-01T00:00:00&trend_end_period=2026-01-01T00:00:00", "query=" + strings.Repeat("x", 1025), "folder_id=abc", "folder_id=1;DROP", "folder_id=-4", "folder_id=1234567890"} {
+	for _, query := range []string{"ids=" + strings.Repeat("1,", 100) + "2", "limit=101", "offset=100001", "offset=-1", "author_id=2147483648", "statuses=,draft", "my_liked=maybe", "agents_type=wrong", "sort_by=name;DROP", "sort_order=DESC;DROP", "trend_end_period=2026-01-01T00:00:00", "trend_start_period=bad", "trend_start_period=2026-02-01T00:00:00&trend_end_period=2026-01-01T00:00:00", "query=" + strings.Repeat("x", 1025), "folder_id=abc", "folder_id=1;DROP", "folder_id=-4", "folder_id=1234567890"} {
 		t.Run(query[:min(len(query), 40)], func(t *testing.T) {
 			repo := &applicationListRecorder{}
 			router := chi.NewRouter()
@@ -80,6 +81,24 @@ func TestApplicationListHTTPForwardsIncludeNestingTiers(t *testing.T) {
 		router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?"+query, nil))
 		if response.Code != 200 || repo.request.IncludeNestingTiers != want {
 			t.Fatalf("%q: status=%d include=%v, want %v", query, response.Code, repo.request.IncludeNestingTiers, want)
+		}
+	}
+}
+
+// An id that is not an agent GUID asks for an agent nobody has: the request
+// still reaches the list, carrying the nil GUID that matches nothing (never a
+// 400 that tells a number from an unknown GUID).
+func TestApplicationListIDsThatAreNotGUIDsMatchNothing(t *testing.T) {
+	known := objectids.ApplicationIDFromTestNumber(3)
+	for _, bad := range []string{"0", "3.5", "7", strings.ToUpper(known.String()), "00000000-0000-0000-0000-000000000000"} {
+		repo := &applicationListRecorder{}
+		router := chi.NewRouter()
+		router.Get("/apps/{projectID}", NewHandler(repo).List)
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest("GET", "/apps/7?ids="+bad+","+known.String(), nil))
+		want := []objectids.ApplicationID{{}, known}
+		if response.Code != 200 || repo.calls != 1 || !reflect.DeepEqual(repo.request.IDs, want) {
+			t.Fatalf("ids=%s: status=%d calls=%d ids=%v", bad, response.Code, repo.calls, repo.request.IDs)
 		}
 	}
 }

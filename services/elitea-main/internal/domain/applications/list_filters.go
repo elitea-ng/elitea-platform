@@ -29,11 +29,6 @@ func (req *ListRequest) ValidateList() error {
 	if len(req.IDs) > 100 {
 		return apierr.BadRequest("ids accepts at most 100 entries")
 	}
-	for _, id := range req.IDs {
-		if id <= 0 {
-			return apierr.BadRequest("ids must contain positive integers")
-		}
-	}
 	if req.AuthorID < 0 || req.AuthorID > 2147483647 {
 		return apierr.BadRequest("invalid author_id")
 	}

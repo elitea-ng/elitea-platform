@@ -281,7 +281,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	}
 	// Select one stable version for list metadata. Filters match the whole application.
 	join := fmt.Sprintf(` JOIN LATERAL (SELECT v.meta, v.agent_type, v.author_id FROM %s.application_versions v
- WHERE v.application_id=a.id ORDER BY v.id ASC LIMIT 1) av ON TRUE`, s)
+ WHERE v.application_id=a.id ORDER BY v.created_at ASC, v.id ASC LIMIT 1) av ON TRUE`, s)
 	args := []any{}
 	// A system application (the evaluation code scorer) is nobody's to list.
 	conditions := []string{"NOT " + systemApplicationSQL("a")}
@@ -294,7 +294,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		conditions = append(conditions, operator+" "+applicationHasPipelineVersionSQL(s, "a"))
 	}
 	if len(req.IDs) > 0 {
-		conditions = append(conditions, "a.id=ANY("+bind(req.IDs)+"::integer[])")
+		conditions = append(conditions, "a.id=ANY("+bind(req.IDs)+"::uuid[])")
 	}
 	if req.AuthorID > 0 {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.application_versions fv WHERE fv.application_id=a.id AND fv.author_id=%s)", s, bind(req.AuthorID)))
@@ -315,7 +315,8 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// `folder_id` narrows the list to ONE project folder (migration 0247). The
 	// item rows carry the kind, so a folder id of the other list matches nothing.
 	if req.FolderID != "" {
-		if !isNumericRowID(req.FolderID) {
+		// A folder keeps its number; only the agents in it have GUIDs.
+		if folder, folderErr := strconv.ParseInt(req.FolderID, 10, 32); folderErr != nil || folder <= 0 {
 			return empty, apierr.BadRequest("folder_id must be a folder id")
 		}
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::integer)", s, bind(kinds), bind(req.FolderID)))
@@ -388,13 +389,13 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// A newer hireable version of the listing the agent came from. The CASE
 	// keeps the casts away from rows whose origin ids are not numbers.
 	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9]{1,18}$'
-		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9]{1,18}$' THEN EXISTS (
+		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
 			SELECT 1 FROM elitea_marketplace.listing_versions cv
 			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::bigint
 			  AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
 			  AND (cv.published_at, cv.version_id) > (
 				SELECT pv.published_at, pv.version_id FROM elitea_marketplace.listing_versions pv
-				WHERE pv.listing_id = cv.listing_id AND pv.version_id = (av.meta->>'origin_version_id')::bigint))
+				WHERE pv.listing_id = cv.listing_id AND pv.version_id = (av.meta->>'origin_version_id')::uuid))
 		ELSE false END)`
 	// A database that has not run shared 0250 has no listings to compare with,
 	// and a statement that names a missing table fails at parse time even when
@@ -418,10 +419,11 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	if err != nil {
 		return empty, err
 	}
-	if projectNumber, convErr := strconv.ParseInt(req.ProjectID, 10, 64); hasRegistry && convErr == nil {
+	if registryProject, convErr := objectids.ParseProjectID(req.ProjectID); hasRegistry && convErr == nil && registryProject.Valid() {
+		// The text is a parsed GUID, so it carries nothing but hex digits and dashes.
 		probation := fmt.Sprintf(`FROM elitea_lifecycle.agent_registry reg
-			WHERE reg.tenant_project_id = %d AND reg.application_id = a.id
-			  AND reg.auto_hired_at IS NOT NULL AND reg.probation_reviewed_at IS NULL`, projectNumber)
+			WHERE reg.tenant_project_id = '%s'::uuid AND reg.application_id = a.id
+			  AND reg.auto_hired_at IS NOT NULL AND reg.probation_reviewed_at IS NULL`, registryProject.String())
 		probationOnSQL = "EXISTS (SELECT 1 " + probation + ")"
 		probationUntilSQL = `COALESCE((SELECT to_char(reg.probation_until AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') ` + probation + `), '')`
 	}
@@ -523,7 +525,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
-			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, 0),
+			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, '00000000-0000-0000-0000-000000000000'::uuid),
 			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
@@ -655,7 +657,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 }
 
 const applicationColumns = `id, name, COALESCE(description, ''), COALESCE(icon, ''),
-	owner_id, created_at, updated_at, COALESCE(uuid::text, '')`
+	owner_id, created_at, updated_at, id::text`
 
 func scanApplication(row rowScanner, projectID string) (applications.Application, error) {
 	var app applications.Application
@@ -958,9 +960,9 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	if hasOrphans {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.agent_memory_orphans (application_id)
-SELECT $1::bigint
-WHERE EXISTS (SELECT 1 FROM %[1]s.agent_memory_entries WHERE application_id = $1::bigint)
-   OR EXISTS (SELECT 1 FROM %[1]s.agent_memory_subject_optouts WHERE application_id = $1::bigint)
+SELECT $1::uuid
+WHERE EXISTS (SELECT 1 FROM %[1]s.agent_memory_entries WHERE application_id = $1::uuid)
+   OR EXISTS (SELECT 1 FROM %[1]s.agent_memory_subject_optouts WHERE application_id = $1::uuid)
 ON CONFLICT (application_id) DO NOTHING`, s), applicationID); err != nil {
 			return fmt.Errorf("applications: delete: record the agent's memory orphan: %w", err)
 		}
@@ -980,9 +982,9 @@ const embeddedCopyDepth = 6
 func embeddedCopiesOf(ctx context.Context, tx pgx.Tx, s, applicationID string) ([]string, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 WITH RECURSIVE copies (app_id, depth) AS (
-    SELECT $1::bigint, 0
+    SELECT $1::uuid, 0
     UNION
-    SELECT child_version.application_id::bigint, copies.depth + 1
+    SELECT child_version.application_id, copies.depth + 1
     FROM copies
     JOIN %[1]s.application_versions AS parent_version ON parent_version.application_id = copies.app_id
     JOIN %[1]s.entity_tool_mapping AS mapping
@@ -998,7 +1000,7 @@ WITH RECURSIVE copies (app_id, depth) AS (
 )
 SELECT doomed.app_id::text
 FROM doomed
-WHERE doomed.depth > 0 AND doomed.app_id <> $1::bigint
+WHERE doomed.depth > 0 AND doomed.app_id <> $1::uuid
   AND NOT EXISTS (
     SELECT 1
     FROM %[1]s.elitea_tools AS tool
@@ -1252,7 +1254,7 @@ func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, sche
 		FROM %s.application_versions AS source
 		JOIN %s.application_versions AS target ON target.application_id = source.application_id
 		JOIN %s.entity_tool_mapping AS mapping ON mapping.entity_version_id = source.id
-		WHERE source.id = $1::integer AND target.id = $2::text::integer AND source.id <> target.id`,
+		WHERE source.id = $1::uuid AND target.id = $2::uuid AND source.id <> target.id`,
 		schema, columns, values, schema, schema, schema), sourceVersionID, targetVersionID)
 	return err
 }
@@ -1935,7 +1937,7 @@ func (r *ApplicationsRepo) BatchReplaceVersion(ctx context.Context, projectID, o
 
 	var bothExist bool
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COUNT(*) = 2 FROM %s.application_versions WHERE id = ANY($1::int[])`, s),
+		`SELECT COUNT(*) = 2 FROM %s.application_versions WHERE id = ANY($1::uuid[])`, s),
 		[]string{oldVersionID, newVersionID}).Scan(&bothExist); err != nil {
 		return fmt.Errorf("applications: batch replace version: %w", err)
 	}
@@ -1965,7 +1967,8 @@ func applicationListSort(schema, sortBy string) string {
 	case "name":
 		return "LOWER(a.name)"
 	case "id":
-		return "a.id"
+		// A GUID carries no order of creation: the oldest first is the creation time.
+		return "a.created_at"
 	case "updated_at":
 		return "a.updated_at"
 	case "author", "authors":
@@ -2044,7 +2047,7 @@ func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, 
 func cardVersionJoin(schema string) string {
 	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.id, cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
  WHERE cv.application_id=a.id
- ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.id ASC
+ ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.created_at ASC, cv.id ASC
  LIMIT 1) dv ON TRUE`, schema)
 }
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -155,13 +156,6 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 			t.Fatal(err)
 		}
 	}
-	number := func(id string) int32 {
-		n, err := strconv.ParseInt(id, 10, 32)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return int32(n)
-	}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	offset := 1
@@ -177,7 +171,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		{"AND tags across versions", applications.ListRequest{Tags: "red,blue"}, []string{"Alpha"}, 1},
 		{"author any version", applications.ListRequest{AuthorID: 2}, []string{"Alpha", "Gamma"}, 2},
 		{"status any version", applications.ListRequest{Statuses: []string{"published"}}, []string{"Alpha"}, 1},
-		{"IDs with page", applications.ListRequest{IDs: []int32{number(alpha.ID), number(gamma.ID)}, PageSize: 1}, []string{"Alpha"}, 2},
+		{"IDs with page", applications.ListRequest{IDs: []objectids.ApplicationID{mustAppID(t, alpha.ID), mustAppID(t, gamma.ID)}, PageSize: 1}, []string{"Alpha"}, 2},
 		{"exact offset", applications.ListRequest{PageSize: 2, Offset: &offset}, []string{"Beta", "Gamma"}, 3},
 		{"actor likes", applications.ListRequest{MyLiked: true}, []string{"Alpha", "Gamma"}, 2},
 		{"trend period", applications.ListRequest{TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
@@ -185,7 +179,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		{"combined", applications.ListRequest{Tags: "red", AuthorID: 2, Statuses: []string{"published"}, MyLiked: true, TrendStart: &start, TrendEnd: &end}, []string{"Alpha"}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.req.ProjectID = "1"
+			tc.req.ProjectID = testProjectID
 			tc.req.SortBy = "name"
 			tc.req.SortOrder = "asc"
 			result, err := repo.List(ctx, tc.req)
@@ -201,7 +195,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 			}
 		})
 	}
-	likes, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", SortBy: "likes", SortOrder: "desc"})
+	likes, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, SortBy: "likes", SortOrder: "desc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +212,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	if _, err = pool.Exec(ctx, `INSERT INTO p_1.social_folder_items VALUES(1,'agent',$1),(1,'pipeline',$2)`, beta.ID, gamma.ID); err != nil {
 		t.Fatal(err)
 	}
-	hidden, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", PageSize: 1, IDs: []int32{number(alpha.ID), number(beta.ID), number(gamma.ID)}})
+	hidden, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, PageSize: 1, IDs: []objectids.ApplicationID{mustAppID(t, alpha.ID), mustAppID(t, beta.ID), mustAppID(t, gamma.ID)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +220,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		t.Fatalf("folder exclusion total/page=%+v", hidden)
 	}
 	otherCtx := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
-	other, err := repo.List(otherCtx, applications.ListRequest{ProjectID: "1", MyLiked: true, SortBy: "name", SortOrder: "asc"})
+	other, err := repo.List(otherCtx, applications.ListRequest{ProjectID: testProjectID, MyLiked: true, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}

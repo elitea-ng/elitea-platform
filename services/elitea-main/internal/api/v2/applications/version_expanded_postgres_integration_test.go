@@ -31,6 +31,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -78,7 +79,7 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 	if err := runner.ApplyShared(ctx); err != nil {
 		t.Fatalf("apply shared migrations: %v", err)
 	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
+	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant migrations to p_1: %v", err)
 	}
 	seedHandlerUser(t, pool, 7, "expanded@example.com")

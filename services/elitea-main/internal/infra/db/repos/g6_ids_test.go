@@ -55,3 +55,13 @@ func mustVersionID(t *testing.T, text string) objectids.ApplicationVersionID {
 	}
 	return id
 }
+
+// mustAppID reads the GUID text an application carries on the wire.
+func mustAppID(t *testing.T, text string) objectids.ApplicationID {
+	t.Helper()
+	id, err := objectids.ParseApplicationID(text)
+	if err != nil {
+		t.Fatalf("not an application GUID %q: %v", text, err)
+	}
+	return id
+}

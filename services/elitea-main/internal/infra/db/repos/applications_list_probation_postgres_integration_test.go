@@ -43,7 +43,7 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET auto_hired_at = EX
 		t.Fatalf("seed the other project: %v", err)
 	}
 
-	result, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", SortBy: "name", SortOrder: "asc"})
+	result, err := repo.List(ctx, applications.ListRequest{ProjectID: testProjectID, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package applications
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strconv"
 	"strings"
@@ -52,11 +53,10 @@ func parseApplicationList(values url.Values) (applications.ListRequest, error) {
 			return req, apierr.BadRequest("ids accepts at most 100 entries")
 		}
 		for _, part := range parts {
-			id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 32)
-			if err != nil || id <= 0 {
-				return req, apierr.BadRequest("ids must contain positive integers")
-			}
-			req.IDs = append(req.IDs, int32(id))
+			// Text that is not an agent GUID asks for an agent that does not exist:
+			// the nil GUID matches nothing, so the page is empty for it.
+			id, _ := objectids.Param[objectids.ApplicationID](strings.TrimSpace(part))
+			req.IDs = append(req.IDs, id)
 		}
 	}
 	if raw := values.Get("author_id"); raw != "" {

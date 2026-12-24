@@ -134,7 +134,8 @@ func noticeTx(executor sqlExecutor) (pgx.Tx, bool) {
 }
 
 // DelegationEditors names the people to ask about an agent's delegations: its
-// registry owners (ADR-0040), else its owner. It implements
+// registry owners (ADR-0040), else the person who wrote its newest version
+// (an agent's owner column names its project, not a person). It implements
 // delegationnotice.EditorLister.
 type DelegationEditors struct {
 	pool *pgxpool.Pool
@@ -150,7 +151,7 @@ func NewDelegationEditors(pool *pgxpool.Pool) (*DelegationEditors, error) {
 
 // EditorNames answers up to limit display names, registry owners first. A
 // tenant without the registry (a fresh install that never ran the lifecycle
-// migrations) falls back to the agent's owner.
+// migrations) falls back to the author of the agent's newest version.
 func (e *DelegationEditors) EditorNames(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]string, error) {
 	if !projectID.Valid() || !applicationID.Valid() || limit <= 0 {
 		return nil, nil
@@ -179,10 +180,11 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 	}
 	if len(owners) == 0 {
 		var owner *int64
-		err := e.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint FROM %s.applications WHERE id = $1`, schema),
-			applicationID).Scan(&owner)
+		err := e.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT author_id FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1`, schema), applicationID).Scan(&owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("delegation editors: read the owner: %w", err)
+			return nil, fmt.Errorf("delegation editors: read the author: %w", err)
 		}
 		if owner != nil && *owner > 0 {
 			owners = append(owners, *owner)

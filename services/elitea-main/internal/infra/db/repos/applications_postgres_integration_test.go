@@ -28,7 +28,7 @@ import (
 // was previously unexecuted in any environment; these exercise all twelve
 // Repository methods against the actual DDL.
 
-const testProjectID = "1"
+var testProjectID = pn(1).String()
 
 func newApplicationsTestRepo(t *testing.T) (*ApplicationsRepo, *pgxpool.Pool) {
 	t.Helper()

@@ -37,8 +37,8 @@ UPDATE p_1.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"groun
 	}
 	// The calling agent is a saved one: the stored notice names it, whatever label the worker sent.
 	if _, err := pool.Exec(t.Context(), tq(`CREATE TABLE IF NOT EXISTS p_1.applications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL);
-INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', 11)`)); err != nil {
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL);
+INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001')`)); err != nil {
 		t.Fatal(err)
 	}
 	store, err := newPostgresSharedStore(pool)
@@ -117,7 +117,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	ctx := t.Context()
 	// The application tables belong to the agent editor, not the ledgered schema.
 	if _, err := pool.Exec(ctx, tq(`CREATE TABLE IF NOT EXISTS p_1.applications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id INTEGER NOT NULL)`)); err != nil {
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL)`)); err != nil {
 		t.Fatal(err)
 	}
 	var ada, grace, nameless int64
@@ -139,6 +139,13 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		owner int64
 	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
 		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.applications (id, name, description, owner_id) VALUES ($1, 'Fixture', 'fixture', $2)`),
+			app.id, pn(1)); err != nil {
+			t.Fatal(err)
+		}
+		// The agent's person is the author of its newest version: the owner column names the project.
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_1.application_versions (application_id, name, status, author_id, llm_settings, instructions,
+    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
+VALUES ($1, 'base', 'draft', $2, '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
 			app.id, app.owner); err != nil {
 			t.Fatal(err)
 		}
@@ -159,7 +166,7 @@ VALUES ($3, $4, 'medium', $1, $2)`, grace, ada, pn(1), na(216102)); err != nil {
 		limit int
 		want  []string
 	}{
-		{"the application's owner when there is no registry row", na(216101), 3, []string{"Ada"}},
+		{"the newest version's author when there is no registry row", na(216101), 3, []string{"Ada"}},
 		{"registry owners first, in order", na(216102), 3, []string{"Grace", "Ada"}},
 		{"bounded", na(216102), 1, []string{"Grace"}},
 		{"an owner with no name is not offered", na(216103), 3, nil},
