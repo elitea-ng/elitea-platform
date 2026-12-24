@@ -130,20 +130,27 @@ export interface CustomCommand {
   ignored: string[];
 }
 
+/** The all-zero GUID: it means "no object" and is never sent. */
+const NIL_GUID = '00000000-0000-0000-0000-000000000000';
+
 /**
  * The request as the host reads it: a model choice or a project skill pick that holds an id from before contract 2.0 (a
- * number, or text that is not a GUID) is dropped, not sent. The host refuses a start that carries one, so a value kept
+ * number, text that is not a GUID, or the all-zero GUID) is dropped, not sent. The host refuses a start that carries one, so a value kept
  * by an older version must never reach it. By-name skills and the other fields stay as they are.
  */
 export function withReadableIds(request: TurnStartRequest): TurnStartRequest {
   const { agent_models: models, ...rest } = request;
+  const readableId = (value: unknown): string | null => {
+    const id = parseObjectId(value);
+    return id === NIL_GUID ? null : id;
+  };
   const skills = request.skills.flatMap((pick): (string | ProjectSkillPick)[] => {
     if (typeof pick === 'string') return [pick];
-    const id = parseObjectId(pick.id);
+    const id = readableId(pick.id);
     return id === null ? [] : [{ ...pick, id }];
   });
   const readable = (models ?? []).flatMap((entry) => {
-    const id = parseObjectId(entry.application_id);
+    const id = readableId(entry.application_id);
     return id === null ? [] : [{ ...entry, application_id: id }];
   });
   return { ...rest, skills, ...(readable.length === 0 ? {} : { agent_models: readable }) };

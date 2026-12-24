@@ -218,6 +218,27 @@ describe('createFakeWorkspaceIpc', () => {
     expect(second).not.toHaveProperty('agent_models');
   });
 
+  it('drops the all-zero GUID from a model choice and a project skill pick', async () => {
+    const invoke = vi.fn().mockResolvedValue({ turn_id: 't1' });
+    const ipc = createWorkspaceIpc(invoke, noListen);
+    const nil = '00000000-0000-0000-0000-000000000000';
+    await ipc.startTurn({
+      workspace_id: 'w1',
+      project_id: '00000007-0000-4000-8001-000000000000',
+      conversation_id: 'c1',
+      application_id: '00000003-0000-4000-8001-000000000000',
+      version_id: '00000009-0000-4000-8001-000000000000',
+      prompt: 'hi',
+      plan_mode: false,
+      mentions: [],
+      skills: [{ source: 'project', id: nil }],
+      agent_models: [{ application_id: nil, name: 'none' }],
+    });
+    const [, sent] = invoke.mock.calls[0] as [string, Record<string, unknown>];
+    expect(sent.skills).toEqual([]);
+    expect(sent).not.toHaveProperty('agent_models');
+  });
+
   it('delivers emitted events to subscribers until they unsubscribe', async () => {
     const ipc = createFakeWorkspaceIpc();
     const seen: number[] = [];
