@@ -187,3 +187,30 @@ func TestAFreshScratchNameIsNotStale(t *testing.T) {
 		t.Fatalf("staleScratchAge %v is not above buildDeadline %v", staleScratchAge, buildDeadline)
 	}
 }
+
+func TestConvertedFingerprintIsStableAndSeparateFromTheHistoryOnes(t *testing.T) {
+	converted := fingerprint(t, ConvertedSpec())
+	if again := fingerprint(t, ConvertedSpec()); converted != again {
+		t.Fatalf("the converted fingerprint changed between two reads: %s %s", converted, again)
+	}
+	if without := fingerprint(t, Spec{Converted: true, WithoutNaiveClockProbe: true}); without == converted {
+		t.Fatal("the naive clock probe is not part of the converted fingerprint")
+	}
+	plain := fingerprint(t, Spec{Files: newCorpus("CREATE TABLE a (id INTEGER);", "CREATE TABLE b (id INTEGER);")})
+	if plain == converted {
+		t.Fatal("a history template and the converted template share a name")
+	}
+}
+
+func TestDatabaseDSNKeepsTheFormOfTheConnectionString(t *testing.T) {
+	for in, want := range map[string]string{
+		"postgres://u:p@h:5432/postgres?sslmode=disable&timezone=America%2FToronto": "postgres://u:p@h:5432/x?sslmode=disable&timezone=America%2FToronto",
+		"host=h port=5432 user=u dbname=postgres sslmode=disable":                   "host=h port=5432 user=u dbname=x sslmode=disable",
+		"host=h user=u": "host=h user=u dbname=x",
+	} {
+		got, err := databaseDSN(in, "x")
+		if err != nil || got != want {
+			t.Errorf("databaseDSN(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
