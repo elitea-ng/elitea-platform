@@ -83,7 +83,7 @@ func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::integer LIMIT 1`, conversation.ID); err != nil {
+FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1`, conversation.ID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}
 	after := time.Now().UTC()
@@ -93,10 +93,10 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 		query string
 		id    string
 	}{
-		{"chat_conversations.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::integer`, conversation.ID},
-		{"chat_conversations.updated_at", `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::integer`, conversation.ID},
-		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1::integer`, conversation.ID},
-		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::integer`, folder.ID},
+		{"chat_conversations.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
+		{"chat_conversations.updated_at", `SELECT updated_at FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversation.ID},
+		{"chat_participant_mapping.created_at", `SELECT min(created_at) FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1::uuid`, conversation.ID},
+		{"chat_conversation_folders.created_at", `SELECT created_at FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::uuid`, folder.ID},
 	}
 	for _, stamp := range stamps {
 		name := stamp.name
@@ -155,7 +155,7 @@ func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), m.participant_id, m.conversation_id, '{}'::jsonb, TRUE, now() AT TIME ZONE 'UTC'
-FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::integer LIMIT 1
+FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid LIMIT 1
 RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		t.Fatalf("seed message group: %v", err)
 	}

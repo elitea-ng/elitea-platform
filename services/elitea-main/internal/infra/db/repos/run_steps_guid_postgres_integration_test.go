@@ -79,7 +79,7 @@ func verifyRunOf(t *testing.T, store *RunSteps, project objectids.ProjectID, run
 func TestRunStepsOfBothFormsVerifyInOneTable(t *testing.T) {
 	pool, store, _, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	project, app := objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31)
+	project, app := runStepsProject, objectids.ApplicationIDFromTestNumber(31)
 	writeLegacyRun(t, pool, "exec-old-1", project, app, 3, 31, 3)
 	run := runevidence.RunContext{RunID: "exec-new-1", Generation: 1, ProjectID: project, ApplicationID: &app, Actor: "user:actor-1"}
 	if n, err := store.Append(ctx, run, []runevidence.Record{
@@ -134,7 +134,7 @@ func TestChangingAnIdOfAStepIsFoundInEitherForm(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			pool, store, _, _ := setUpRunSteps(t)
 			ctx := context.Background()
-			project, app := objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31)
+			project, app := runStepsProject, objectids.ApplicationIDFromTestNumber(31)
 			writeLegacyRun(t, pool, "exec-old-1", project, app, 3, 31, 3)
 			run := runevidence.RunContext{RunID: "exec-new-1", Generation: 1, ProjectID: project, ApplicationID: &app, Actor: "user:actor-1"}
 			if _, err := store.Append(ctx, run, []runevidence.Record{

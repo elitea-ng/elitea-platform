@@ -31,7 +31,7 @@ func TestSocialPinsValidateIdentityBeforeStorage(t *testing.T) {
 		{"number as project", auth.User{ID: "7"}, "1", "conversation", entity, http.StatusForbidden},
 		{"zero project", auth.User{ID: "7"}, "0", "conversation", entity, http.StatusForbidden},
 		{"nil GUID project", auth.User{ID: "7"}, "00000000-0000-0000-0000-000000000000", "conversation", entity, http.StatusForbidden},
-		{"upper case project", auth.User{ID: "7"}, strings.ToUpper(project), "conversation", entity, http.StatusForbidden},
+		{"upper case project", auth.User{ID: "7"}, strings.ToUpper("0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1501"), "conversation", entity, http.StatusForbidden},
 		{"unknown entity type", auth.User{ID: "7"}, project, "unknown", entity, http.StatusBadRequest},
 		// An entity that is not a GUID passes validation like a GUID nobody has and meets the storage.
 		{"number as entity", auth.User{ID: "7"}, project, "conversation", "1", http.StatusServiceUnavailable},

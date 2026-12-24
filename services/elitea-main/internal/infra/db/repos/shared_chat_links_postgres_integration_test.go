@@ -34,7 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 )
 
-const sharedChatLinksProject = "1"
+const sharedChatLinksProject = "00000000-0000-0000-0000-000000000001"
 
 func sharedChatLinkInput(token string, expiresAt time.Time) sharedchat.CreateInput {
 	return sharedChatLinkInputPtr(token, &expiresAt)

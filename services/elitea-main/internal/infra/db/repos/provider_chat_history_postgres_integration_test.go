@@ -285,8 +285,8 @@ FROM %s.chat_conversations c WHERE c.meta->>'wiki_chat_key' = $1`,
 	if source != providerchat.DeepWikiSource {
 		t.Errorf("source = %q, want %q", source, providerchat.DeepWikiSource)
 	}
-	if entityName != providerchat.ParticipantEntity || entityID != "77" {
-		t.Errorf("single_participant = %q/%q, want %q/77", entityName, entityID, providerchat.ParticipantEntity)
+	if entityName != providerchat.ParticipantEntity || entityID != objectids.ToolkitIDFromTestNumber(77).String() {
+		t.Errorf("single_participant = %q/%q, want %q/%s", entityName, entityID, providerchat.ParticipantEntity, objectids.ToolkitIDFromTestNumber(77))
 	}
 	if name != "a question" {
 		t.Errorf("name = %q, want the question that opened it", name)

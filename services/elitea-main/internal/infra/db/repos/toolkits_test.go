@@ -69,7 +69,7 @@ func TestCurrentToolkitsRepositoryLoadsProviderNeutralCurrentRow(t *testing.T) {
 	if !reflect.DeepEqual(toolkit.Settings, wantSettings) || !reflect.DeepEqual(toolkit.Meta, wantMeta) {
 		t.Fatalf("JSON mapping settings=%#v meta=%#v", toolkit.Settings, toolkit.Meta)
 	}
-	if !reflect.DeepEqual(projects.projectIDs, []int64{7}) || len(projects.options) != 1 ||
+	if !reflect.DeepEqual(projects.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) || len(projects.options) != 1 ||
 		projects.options[0].IsoLevel != pgx.ReadCommitted || projects.options[0].AccessMode != pgx.ReadOnly {
 		t.Fatalf("project transaction ids=%v options=%#v", projects.projectIDs, projects.options)
 	}

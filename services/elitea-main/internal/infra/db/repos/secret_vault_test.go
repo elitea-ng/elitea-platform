@@ -45,7 +45,7 @@ func TestCurrentSecretVaultRepositoryMutatesExistingProjectAtomically(t *testing
 	if !strings.Contains(store.query, "FOR UPDATE OF k, d") || !strings.Contains(store.query, "centry.secrets_key") || !strings.Contains(store.execSQL, "centry.secrets_data") {
 		t.Fatalf("query=%q update=%q", store.query, store.execSQL)
 	}
-	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-7" || len(store.execArgs) != 2 || store.execArgs[0] != "project-7" {
+	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-"+objectids.ProjectIDFromTestNumber(7).String() || len(store.execArgs) != 2 || store.execArgs[0] != "project-"+objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("query args=%#v update args=%#v", store.queryArgs, store.execArgs)
 	}
 

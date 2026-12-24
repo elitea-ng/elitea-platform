@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -204,6 +205,9 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	// The project-admin bypass reads the auth tables, which this service does
 	// not own and the migration corpus therefore does not create.
 	seedAuthCoreTables(t, pool)
+	dbtest.On(pool).CreateProject(t, project, "artifact project")
+	dbtest.On(pool).CreateProject(t, otherProject, "other artifact project")
+	ensurePinUser(t, pool, int(adminActor))
 	seedProjectAdmin(t, pool, project, adminActor)
 
 	buckets, err := NewArtifactBucketsRepository(pool)

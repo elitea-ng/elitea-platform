@@ -14,7 +14,7 @@ import (
 // real PostgreSQL: the keyset page of active projects, and whether another row
 // still serves a model name.
 func TestPlatformModelDefaultRowsPostgres(t *testing.T) {
-	pool := newPostgresIntegrationPool(t)
+	pool := newMigratedPostgresIntegrationPool(t)
 	prepareCurrentConfigurationLifecycleEffectsPostgres(t, pool)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

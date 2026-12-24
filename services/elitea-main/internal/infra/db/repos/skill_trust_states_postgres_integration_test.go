@@ -101,10 +101,17 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 func seedListedSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instructions, meta string) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', 1, 1, (now() AT TIME ZONE 'utc'))`, id, name); err != nil {
+	// The seed meta names numbers; the stored forms are GUID text.
+	meta = trustMetaNumber.ReplaceAllStringFunc(meta, func(m string) string {
+		parts := trustMetaNumber.FindStringSubmatch(m)
+		n, _ := strconv.ParseUint(parts[2], 10, 64)
+		return `"` + parts[1] + `": "` + objectids.FromTestNumber[objectids.ObjectID](n).String() + `"`
+	})
+	skill := objectids.SkillIDFromTestNumber(uint64(id))
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta, author_id, created_at) VALUES ($1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, id, instructions, meta); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, skill, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
 }

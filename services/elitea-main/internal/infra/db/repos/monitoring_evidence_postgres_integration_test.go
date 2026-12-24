@@ -27,22 +27,22 @@ import (
 func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response int) int {
 	var run int
 	// A run is made under the consent that is the newest when it starts.
-	f.scan(&run, `INSERT INTO p_00000000000000000000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
-VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 1,
-        (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001')) RETURNING id`)
+	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
+VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000009', 'history', 'finished', 1,
+        (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
 	var id int
-	f.scan(&id, `INSERT INTO p_00000000000000000000000000000001.monitoring_turn_results
+	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results
  (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid, text_digest,
   answering_version_id, label, status, score, rationale)
 VALUES ($1, $2, $2::uuid,
-        (SELECT uuid FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $3), (SELECT uuid FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $4),
-        decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
+        (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
+        decode(repeat('ab', 32), 'hex'), '00000000-0000-4000-8000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
 	return id
 }
 
 func (f *monitoringFixture) rationaleOf(id int) (text *string, erasedAt *time.Time, score float64) {
 	f.t.Helper()
-	if err := f.pool.QueryRow(f.t.Context(), `SELECT rationale, rationale_erased_at, score FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE id = $1`, id).
+	if err := f.pool.QueryRow(f.t.Context(), `SELECT rationale, rationale_erased_at, score FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id).
 		Scan(&text, &erasedAt, &score); err != nil {
 		f.t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	// One message: erased, score kept.
 	c1, _, r1, res1 := mk(7)
 	_, _, _, other := mk(8)
-	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, r1)
+	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
 	if _, err := conversations.DeleteMessage(t.Context(), projectOneText, responseUUID, "7"); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	}
 
 	// Withdrawn.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-0000-0000-000000000001', 'revoked', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	fresh := f.conversation(9, "elitea")
 	q3, r3 := f.turn(monitoringTurn{conversation: fresh, user: 9, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	a, b, c := f.resultOf(old, q1, r1), f.resultOf(held, q2, r2), f.resultOf(fresh, q3, r3)
-	f.exec(`UPDATE p_00000000000000000000000000000001.monitoring_turn_results SET created_at = now() - interval '200 days' WHERE id IN ($1, $2)`, a, b)
+	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET created_at = now() - interval '200 days' WHERE id IN ($1, $2)`, a, b)
 	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 8, 'case', 1)`)
 	grantedBeforeTheTurns(f)
 
@@ -190,14 +190,14 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	}
 	exists := func(id int) bool {
 		var n int
-		f.scan(&n, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE id = $1`, id)
+		f.scan(&n, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id)
 		return n == 1
 	}
 	if exists(a) || !exists(b) || !exists(c) {
 		t.Fatalf("past the maximum kept %v, held deleted %v, fresh deleted %v", exists(a), !exists(b), !exists(c))
 	}
 	var runs int
-	f.scan(&runs, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_runs WHERE judged_count = 1`)
+	f.scan(&runs, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_runs WHERE judged_count = 1`)
 	if runs != 3 {
 		t.Fatalf("the runs' figures were touched: %d", runs)
 	}
@@ -212,10 +212,10 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 // that names ids and codes and no content.
 func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
-	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 12, Actor: 7, ConsentID: 3, Mode: "history"}); err != nil {
+	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: 7, ConsentID: 3, Mode: "history"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 12, Viewer: 9, ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
+	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: 9, ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
 		t.Fatal(err)
 	}
 	var dump string
@@ -243,11 +243,11 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	real := watch.audit
 	watch.audit = failingAudit{}
 
-	record, changed, err := watch.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "revoked", 7, "", time.Time{})
+	record, changed, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
 	if err != nil || !changed || record.State != "revoked" {
 		t.Fatalf("withdrawal: %+v changed %v err = %v", record, changed, err)
 	}
-	if latest, found, err := watch.LatestConsent(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || !found || latest.State != "revoked" {
+	if latest, found, err := watch.LatestConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1)); err != nil || !found || latest.State != "revoked" {
 		t.Fatalf("the newest row must be the withdrawal: %+v %v err = %v", latest, found, err)
 	}
 	var pending int
@@ -259,7 +259,7 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	// A grant is refused, and writes no row.
 	var before int
 	f.scan(&before, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents`)
-	if _, _, err := watch.AppendConsent(t.Context(), objectids.ProjectIDFromTestNumber(1), "granted", 7, "", time.Time{}); err == nil {
+	if _, _, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 7, "", time.Time{}); err == nil {
 		t.Fatal("a grant was made without its audit event")
 	}
 	var after int
@@ -293,8 +293,8 @@ func TestAConsentGrantedAgainDoesNotBringBackTheTextOfTheOneThatWasWithdrawn(t *
 	q1, r1 := f.turn(monitoringTurn{conversation: c1, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	before := f.resultOf(c1, q1, r1)
 	// Withdrawn and granted again, with no pass in between.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-0000-0000-000000000001', 'revoked', 7)`)
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-0000-0000-000000000001', 'granted', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7)`)
 	c2 := f.conversation(7, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: c2, user: 7, version: 9, agoMinutes: 0, question: "Q", answer: "A"})
 	after := f.resultOf(c2, q2, r2)
@@ -333,8 +333,8 @@ func storingWhileDeletingAndWithdrawing(t *testing.T, withdrawing bool) {
 	f, store, conversations := evidenceFixture(t)
 	grantedBeforeTheTurns(f)
 	var run int
-	f.scan(&run, `INSERT INTO p_00000000000000000000000000000001.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
-VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001')) RETURNING id`)
+	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
+VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
 
 	const turns = 24
 	type source struct {
@@ -347,9 +347,9 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 		c := f.conversation(7+i%3, "elitea")
 		q, r := f.turn(monitoringTurn{conversation: c, user: 7 + i%3, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		s := source{conversation: c}
-		f.scan(&s.conversationUUID, `SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, c)
-		f.scan(&s.q, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, q)
-		f.scan(&s.resp, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, r)
+		f.scan(&s.conversationUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, c)
+		f.scan(&s.q, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
+		f.scan(&s.resp, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
 		s.digest = digestsNow(t, f.pool, s.q, s.resp)
 		sources = append(sources, s)
 	}
@@ -402,7 +402,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 	})
 	if withdrawing {
 		spawn("withdraw", func() error {
-			_, _, err := watch.AppendConsent(ctx, objectids.ProjectIDFromTestNumber(1), "revoked", 7, "", time.Time{})
+			_, _, err := watch.AppendConsent(ctx, objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
 			return err
 		})
 		spawn("sweep", func() error {
@@ -428,9 +428,9 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 	if !withdrawing {
 		// Deleted conversations have no text; the ones that stay have theirs.
 		var deletedWithText, keptWithText int
-		f.scan(&deletedWithText, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results r
-WHERE r.rationale IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversations c WHERE c.id = r.conversation_id)`)
-		f.scan(&keptWithText, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results r WHERE r.rationale IS NOT NULL`)
+		f.scan(&deletedWithText, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results r
+WHERE r.rationale IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p_00000000000040008000000000000001.chat_conversations c WHERE c.id = r.conversation_id)`)
+		f.scan(&keptWithText, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results r WHERE r.rationale IS NOT NULL`)
 		if deletedWithText != 0 || keptWithText == 0 {
 			t.Fatalf("text kept for a deleted source: %d; texts kept in all: %d", deletedWithText, keptWithText)
 		}
@@ -440,13 +440,13 @@ WHERE r.rationale IS NOT NULL AND NOT EXISTS (SELECT 1 FROM p_000000000000000000
 			t.Fatal(err)
 		}
 		var kept int
-		f.scan(&kept, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE rationale IS NOT NULL`)
+		f.scan(&kept, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE rationale IS NOT NULL`)
 		if kept != 0 {
 			t.Fatalf("%d texts are still stored after the withdrawal, the deletes and the sweep", kept)
 		}
 	}
 	var scores int
-	f.scan(&scores, `SELECT count(*) FROM p_00000000000000000000000000000001.monitoring_turn_results WHERE score IS NOT NULL`)
+	f.scan(&scores, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE score IS NOT NULL`)
 	if scores == 0 {
 		t.Fatal("the run stored no result at all: the test proved nothing")
 	}

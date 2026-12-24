@@ -406,7 +406,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-
 			}
 			_, err := tx.Exec(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
-VALUES ($1::uuid, 1, 1, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() AT TIME ZONE 'UTC')`), message)
+VALUES ($1::uuid, 1, $2::uuid, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() AT TIME ZONE 'UTC')`), message, conversation)
 			return err
 		}); err != nil {
 			t.Fatal(err)

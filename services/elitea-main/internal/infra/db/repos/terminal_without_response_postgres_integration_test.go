@@ -221,14 +221,14 @@ func (h *terminalHarness) noAnswer() {
 // answerDeletes are the four ways an answer is deleted.
 var answerDeletes = map[string]func(*terminalHarness) error{
 	"conversation": func(h *terminalHarness) error {
-		_, err := h.conversations.Delete(h.t.Context(), "1", h.conversation)
+		_, err := h.conversations.Delete(h.t.Context(), projectOneText, h.conversation)
 		return err
 	},
 	"all messages": func(h *terminalHarness) error {
-		return h.conversations.DeleteMessages(h.t.Context(), "1", h.conversation)
+		return h.conversations.DeleteMessages(h.t.Context(), projectOneText, h.conversation)
 	},
 	"one message": func(h *terminalHarness) error {
-		_, err := h.conversations.DeleteMessage(h.t.Context(), "1", h.response, "7")
+		_, err := h.conversations.DeleteMessage(h.t.Context(), projectOneText, h.response, "7")
 		return err
 	},
 	"retention sweep": func(h *terminalHarness) error {

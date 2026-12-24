@@ -42,8 +42,8 @@ VALUES ('00000000-0000-0000-0000-000000000201', 'api_key_ref', 'secret-default',
 
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
     ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, 11, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools) VALUES
-    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb);
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES
+    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb, now() AT TIME ZONE 'UTC');
 
 INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES
     ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),

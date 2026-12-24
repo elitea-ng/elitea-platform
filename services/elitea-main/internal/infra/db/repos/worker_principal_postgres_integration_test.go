@@ -111,6 +111,9 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 		t.Fatalf("no folder access: hidden = %v, err = %v", hidden, err)
 	}
 	exec(fmt.Sprintf(`
+CREATE TABLE %[1]s.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE %[1]s.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
+CREATE TABLE %[1]s.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO %[1]s.entity_folders (id, entity_type) VALUES (3, 'toolkit'), (4, 'agent');
 INSERT INTO %[1]s.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 3, 'toolkit', '%[2]s'), (2, 3, 'mcp', '%[3]s'), (3, 4, 'agent', '%[4]s');

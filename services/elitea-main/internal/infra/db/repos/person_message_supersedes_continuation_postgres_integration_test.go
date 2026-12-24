@@ -310,7 +310,7 @@ func TestTheCostOfAStoppedContinuationIsKept(t *testing.T) {
 	f.writes("Some of the work")
 	f.exec(`INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), 1, $2, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 0.5)`, f.execution, interruptAsker)
+VALUES (now(), '00000000-0000-0000-0000-000000000001', $2, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 0.5)`, f.execution, interruptAsker)
 	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
 		t.Fatal(err)
 	}

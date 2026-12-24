@@ -28,30 +28,32 @@ func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	}
 	require.False(t, held("exec-hold-a"))
 
-	// A hold made before the switch: numbers only. It holds the run, and it still
-	// does after the switch has put the GUIDs beside the numbers (the evidence of
-	// the run is not changed, so it is found by the number).
+	// A hold made before the switch: numbers only. The evidence of a run of the
+	// converted catalog names its project and agent by GUID, so the number alone
+	// holds nothing of it (it holds the old audit rows, which are numbered). The
+	// switch puts the GUIDs beside the numbers, and then the hold finds the run.
 	var holdID int64
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
-	require.True(t, held("exec-hold-a"), "an old hold holds old evidence")
-	require.False(t, held("exec-hold-b"), "another agent of the project is not held")
-	project, agent := uuid.New(), uuid.New()
+	require.False(t, held("exec-hold-a"), "a hold of numbers only names no evidence of the converted catalog")
+	project, agent := uuid.MustParse(g7Project(3).String()), uuid.MustParse(g7App(32).String())
 	_, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET project_guid = $1, agent_guid = $2 WHERE id = $3`, project, agent, holdID)
 	require.NoError(t, err)
-	require.True(t, held("exec-hold-a"), "the hold still holds after the GUIDs came beside the numbers")
+	require.True(t, held("exec-hold-a"), "the hold holds once the GUIDs came beside the numbers")
+	require.False(t, held("exec-hold-b"), "another agent of the project is not held")
 
 	// A hold made after the switch has no number. Evidence that a converted table
 	// names by the GUID is held; a run that carries a number is not mistaken for it.
 	_, err = pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'x' WHERE id = $1`, holdID)
 	require.NoError(t, err)
 	require.False(t, held("exec-hold-a"))
-	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'new hold', 1)`, project)
+	other := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'new hold', 1)`, other)
 	require.NoError(t, err)
 	require.False(t, held("exec-hold-a"), "a hold of another project's GUID does not hold a run of project 3")
 	var byGUID bool
 	require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds lh WHERE lh.released_at IS NULL AND lh.scope = 'project' AND `+
-		holdOnProject("lh", "$1::uuid::text")+`)`, project).Scan(&byGUID))
+		holdOnProject("lh", "$1::uuid::text")+`)`, other).Scan(&byGUID))
 	require.True(t, byGUID, "evidence named by the GUID is held by the GUID")
 	require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds lh WHERE lh.released_at IS NULL AND `+
 		holdOnProject("lh", "$1::uuid::text")+`)`, uuid.New()).Scan(&byGUID))
@@ -62,11 +64,12 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 	require.NoError(t, err)
 	require.False(t, projectHeld)
 	require.Empty(t, agents)
-	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', $1, 'agent by guid', 1)`, agent)
+	agent2 := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'agent by guid', 1)`, project, agent2)
 	require.NoError(t, err)
 	_, agents, err = legalHolds(ctx, pool, g7Project(3))
 	require.NoError(t, err)
-	require.True(t, agents[agent.String()])
+	require.True(t, agents[agent2.String()])
 	isHeld, err := legalHold(ctx, pool, g7Project(3), g7App(32))
 	require.NoError(t, err)
 	require.False(t, isHeld, "a GUID hold does not name agent number 32")

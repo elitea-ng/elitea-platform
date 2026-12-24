@@ -228,7 +228,7 @@ ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
 	// A cloud agent whose participant is another project's agent cannot be
 	// relayed: its start is refused.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id": 7, "project_id": 2, "name": "Reviewer"}'::jsonb WHERE id = $1`,
+UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id": "00000000-0000-0000-0000-000000000007", "project_id": "00000000-0000-0000-0000-000000000002", "name": "Reviewer"}'::jsonb WHERE id = $1`,
 		reviewer); err != nil {
 		t.Fatal(err)
 	}

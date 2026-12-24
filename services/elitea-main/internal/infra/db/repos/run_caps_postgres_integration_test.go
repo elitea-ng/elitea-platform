@@ -41,7 +41,7 @@ task_id = $3 WHERE uuid = $1::uuid`), responseID, cap, h.executions[responseID])
 func (h *interruptHarness) bindToConversation(responseID string) string {
 	h.t.Helper()
 	var conversation string
-	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
+	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
 		h.conversationID).Scan(&conversation); err != nil {
 		h.t.Fatal(err)
 	}

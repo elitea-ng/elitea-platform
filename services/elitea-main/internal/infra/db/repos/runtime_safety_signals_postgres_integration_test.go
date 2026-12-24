@@ -113,7 +113,7 @@ WHERE table_schema = 'elitea_runtime' AND table_name LIKE 'security_signal%'`)
 // marker (the ledger keeps their digest only).
 func approvalEntryFor(interrupt, path, phase, outcome, action string, actor int64) approvalEntry {
 	return approvalEntry{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ExecutionID: "exec-2377", ResponseMessageID: "resp-" + safetyMarker,
+		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ExecutionID: "exec-2377", ResponseMessageID: "resp-" + safetyMarker,
 		InterruptID: interrupt + "-" + safetyMarker, Path: path, Phase: phase, Outcome: outcome, Action: action,
 		ActorUserID: actor, TriggerOrigin: "manual",
 		Call: approvalCall{
@@ -158,7 +158,7 @@ func TestPostgresApprovalRejectionGivesOneSignal(t *testing.T) {
 		t.Fatalf("signals = %+v, want one (the rejection, once)", signals)
 	}
 	s := signals[0]
-	if s.ProjectGUID != objectids.ProjectIDFromTestNumber(1).String() || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
+	if s.ProjectGUID != objectids.V4FromTestNumber[objectids.ProjectID](1).String() || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
 		t.Fatalf("signal = %+v", s)
 	}
 	if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == "42" || s.Actor.Role != "subject" {

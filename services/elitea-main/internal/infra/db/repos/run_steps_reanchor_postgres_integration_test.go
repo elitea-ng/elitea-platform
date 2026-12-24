@@ -21,7 +21,7 @@ import (
 func TestRunStepsVerifyResumesFromAReanchor(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-anchor", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
+	seedEgressExecution(t, pool, "exec-rs-anchor", runStepsProject, objectids.ApplicationIDFromTestNumber(31))
 	steps := twoToolsAndARetrieval()
 	for i, id := range []string{stepOutput, "6c1f9a52-0d3b-4e7a-9c8d-1f2e3a4b5c6d", "7d2fab63-1e4c-4f8b-8d9e-2a3b4c5d6e7f"} {
 		steps = append(steps, reportedStep(id, runevidence.KindOutput, time.Duration(3+i)*time.Second))
@@ -32,7 +32,7 @@ func TestRunStepsVerifyResumesFromAReanchor(t *testing.T) {
 	keys := chainlinktest.NewKeys(t)
 	store.WithChainLinkKeys(keys)
 	verify := func() (RunVerification, error) {
-		return store.VerifyRun(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-anchor")
+		return store.VerifyRun(ctx, runStepsProject, "exec-rs-anchor")
 	}
 	link := func(brk, ack int64, forge bool) int64 {
 		return keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamRunSteps, Partition: "run:exec-rs-anchor",

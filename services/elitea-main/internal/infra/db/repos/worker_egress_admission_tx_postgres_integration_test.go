@@ -77,7 +77,7 @@ func TestPostgresToolCallAdmissionResolvesEgressInItsTransaction(t *testing.T) {
 	}
 	request := toolRunSubmitRequest("egress-in-tx", `{"repo":"a"}`)
 	request.Inputs.Settings = json.RawMessage(
-		`{"id":19,"type":"github","toolkit_name":"gh","settings":{"github_configuration":{"base_url":"https://github.corp.example/api/v3"},"token":"secret-ref://toolkit/19"}}`)
+		`{"id":"00000000-0000-0000-0000-000000000019","type":"github","toolkit_name":"gh","settings":{"github_configuration":{"base_url":"https://github.corp.example/api/v3"},"token":"secret-ref://toolkit/19"}}`)
 	admitted, err := newToolRunAdmissionService(t, repository, "egress-in-tx").Submit(ctx, request)
 	if err != nil {
 		t.Fatalf("an allowlist tool call was not admitted: %v", err)

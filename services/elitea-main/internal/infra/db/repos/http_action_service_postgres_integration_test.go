@@ -94,7 +94,7 @@ func newHTTPServiceWorld(t *testing.T) *httpServiceWorld {
 		t.Fatal(err)
 	}
 	w.snapshot = snapshot
-	application, _ := json.Marshal(map[string]any{"id": 31, "version_id": 41, "version_details": map[string]any{"instructions": httpServicePipeline, "http_action_snapshot": snapshot}})
+	application, _ := json.Marshal(map[string]any{"id": objectids.ApplicationIDFromTestNumber(31).String(), "version_id": objectids.ApplicationVersionIDFromTestNumber(41).String(), "version_details": map[string]any{"instructions": httpServicePipeline, "http_action_snapshot": snapshot}})
 	payload, _ := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("root-thread"), Application: application, ToolkitGuardrails: []byte(`{}`)})
 	w.exec(`UPDATE elitea_runtime.input_bundle_entries SET content_bytes=$1, content_size=$2 WHERE input_bundle_id=$3`, payload, len(payload), "bundle-"+httpWorldExecution)
 	w.thread = app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
