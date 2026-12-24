@@ -135,8 +135,11 @@ describe('choosing a view', () => {
     // The name is the row's own text with the count spelled out, never a label beside it.
     expect(view('security')).toHaveAccessibleName('Security 3 pages');
     expect(view('security')).not.toHaveAttribute('aria-label');
-    expect(screen.getByTestId('admin-nav-tag-item-audit-trail')).toHaveTextContent('Read only');
+    // Nobody can change the audit trail, so it carries no tag.
+    expect(screen.queryByTestId('admin-nav-tag-item-audit-trail')).toBeNull();
     expect(screen.queryByTestId('admin-nav-tag-item-break-glass')).toBeNull();
+    await userEvent.click(view('people_projects'));
+    expect(await screen.findByTestId('admin-nav-tag-item-access')).toHaveTextContent('Read only');
   }, testTimeout(30_000));
 
   it('tags no page for a person who can change them', async () => {

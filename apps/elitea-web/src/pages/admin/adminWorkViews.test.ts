@@ -151,11 +151,17 @@ describe('what each built-in role gets', () => {
     });
   }
 
-  it('marks the pages a role can only read', () => {
+  it('marks the pages a role can only read and another role can change', () => {
     const level = levelOf('security_auditor');
     const views = visibleWorkViews(visibleConsoleNavAreas(level));
     const readOnly = views.flatMap((view) => view.items).filter((entry) => itemIsReadOnly(entry, level)).map((entry) => entry.id);
-    expect(readOnly).toEqual(['access', 'security-signals', 'audit-trail']);
+    expect(readOnly).toEqual(['access']);
+  });
+
+  it('marks no page of a super administrator', () => {
+    const level = levelOf('super_admin');
+    const views = visibleWorkViews(visibleConsoleNavAreas(level));
+    expect(views.flatMap((view) => view.items).filter((entry) => itemIsReadOnly(entry, level))).toEqual([]);
   });
 });
 

@@ -167,9 +167,19 @@ function itemCanChange(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boo
   return [entry.id, ...(entry.standsFor ?? [])].some((id) => level(id) === 'write');
 }
 
-/** A page the caller can open but not change: it carries the tag "Read only". */
+/**
+ * Pages whose document item has no write level for anybody. Usage, Logs and
+ * Audit are reports. The changes of Security signals have rights of their own
+ * (`rulesWritable`, `exportActionsWritable`), which the level does not show.
+ */
+const NO_WRITE_LEVEL: ReadonlySet<string> = new Set(['usage', 'logs', 'security-signals', 'audit-trail']);
+
+/**
+ * A page the caller can open but not change, and another role can: it carries
+ * the tag "Read only". A page that has no write level carries no tag.
+ */
 export function itemIsReadOnly(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boolean {
-  return !itemCanChange(entry, level);
+  return !NO_WRITE_LEVEL.has(entry.id) && !itemCanChange(entry, level);
 }
 
 export interface WorkViewChoice {
