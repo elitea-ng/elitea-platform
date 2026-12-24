@@ -268,16 +268,16 @@ ON CONFLICT (project_id) DO UPDATE
 			if err != nil {
 				return err
 			}
-			remaining, groupConflicts := check.GetRemaining(), check.GetConflicts()
-			if remaining > 0 {
+			groupConflicts := check.GetConflicts()
+			if check.GetRemaining() > 0 {
 				// A group that needed a write is compared again next round.
 				pending++
-				n, left, again, err := j.stamp(ctx, p, group, owner)
+				n, again, err := j.stamp(ctx, p, group, owner)
 				if err != nil {
 					return err
 				}
 				stamped += n
-				remaining, groupConflicts = left, again
+				groupConflicts = again
 			}
 			conflicts += int(groupConflicts)
 			if owner == "" && OwnerOf(group.GetSource()) != NoOwner {
@@ -350,7 +350,7 @@ func (j *Job) check(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 
 // stamp writes one group until the service says nothing is left, in batches
 // with a pause between them.
-func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (written int64, remaining, conflicts uint64, err error) {
+func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, owner string) (written int64, conflicts uint64, err error) {
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 		response, err := j.vectors.StampGuidKeys(callCtx, &vectorv1.StampGuidKeysRequest{
@@ -358,17 +358,17 @@ func (j *Job) stamp(ctx context.Context, p live, group *vectorv1.GuidKeyGroup, o
 		})
 		cancel()
 		if err != nil {
-			return written, 0, 0, fmt.Errorf("write the GUID keys: %w", err)
+			return written, 0, fmt.Errorf("write the GUID keys: %w", err)
 		}
 		written += int64(response.GetStamped())
 		// Stopped when the group needs nothing more, or when a call wrote
 		// nothing (a point that keeps coming back would loop for ever).
 		if response.GetRemaining() == 0 || response.GetStamped() == 0 {
-			return written, response.GetRemaining(), response.GetConflicts(), nil
+			return written, response.GetConflicts(), nil
 		}
 		select {
 		case <-ctx.Done():
-			return written, response.GetRemaining(), response.GetConflicts(), context.Cause(ctx)
+			return written, response.GetConflicts(), context.Cause(ctx)
 		case <-time.After(j.wait):
 		}
 	}

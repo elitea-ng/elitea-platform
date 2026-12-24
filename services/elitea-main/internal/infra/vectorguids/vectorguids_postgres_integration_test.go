@@ -72,8 +72,6 @@ func (s *store) remove(match func(*point) bool) {
 	s.points = slices.DeleteFunc(s.points, match)
 }
 
-func hasOwner(source vectorv1.Source) bool { return OwnerOf(source) != NoOwner }
-
 type groupKey struct {
 	source    vectorv1.Source
 	namespace string
