@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -38,9 +39,9 @@ func TestNodeRecoveryProjectionSharesAcceptedEventAndSuspensionTransaction(t *te
 	for _, fail := range []bool{false, true} {
 		t.Run(map[bool]string{false: "commit", true: "suspension fails"}[fail], func(t *testing.T) {
 			frame := testNodeEventFrame()
-			frame.ResourceProjectID = "7"
-			frame.ProjectionProjectID = "7"
-			frame.TenantID = "7"
+			frame.ResourceProjectID = objectids.ProjectIDFromTestNumber(7).String()
+			frame.ProjectionProjectID = objectids.ProjectIDFromTestNumber(7).String()
+			frame.TenantID = objectids.ProjectIDFromTestNumber(7).String()
 			frame.BrowserData, _ = json.Marshal(map[string]any{"type": "agent_node_recovery_required", "stream_id": "stream-1", "message_id": "message-1", "execution_generation": "logical-1", "sio_event": "chat_predict", "response_metadata": map[string]any{"node_recovery_required_v1": json.RawMessage(receipt)}})
 			e := &recoveryProjectionExecutor{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{{err: pgx.ErrNoRows}, {values: []any{"claim-node-1"}}, {values: []any{int64(0), "", []byte{}, []byte{}, int64(0), int64(0), int64(0), int64(0)}}, {values: []any{int64(17), "claim-node-1", "RUNNING", executiondomain.AgentApplicationCapability, false, false}}, {values: []any{int64(41)}}}, execTags: []pgconn.CommandTag{pgconn.NewCommandTag("INSERT 0 1"), pgconn.NewCommandTag("INSERT 0 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1")}}, binding: sqlcgen.GetCurrentAgentTraceBindingRow{ClientStreamID: "stream-1", ClientMessageID: "message-1", ClientExecutionGeneration: "logical-1", SioEvent: "chat_predict"}}
 			if fail {

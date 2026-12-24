@@ -50,7 +50,7 @@ UPDATE elitea_marketplace.listing_versions
 		eliteacore.WithMediaSourceReadable(readable)))
 
 	for i, user := range []int{11, 12, 13} {
-		j.hire(4+i%2, 700+int64(i), j.v2)
+		j.hire(4+i%2, app(uint64(700+i)), j.v2)
 		status, body := j.post(user, 4+i%2, "marketplace_feedback", map[string]any{"rating": []int{5, 4, 4}[i], "version_id": j.v2, "body": "Fine."})
 		if status != http.StatusCreated {
 			t.Fatalf("review by %d = %d %v", user, status, body)
@@ -67,7 +67,7 @@ UPDATE elitea_marketplace.listing_versions
 	app, _ := applied["application_id"].(float64)
 
 	var pack string
-	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_3.application_versions WHERE application_id = $1`, int64(app)).Scan(&pack); err != nil {
+	if err := j.pool.QueryRow(ctx, `SELECT COALESCE(avatar_pack::text, '') FROM p_00000000000000000000000000000003.application_versions WHERE application_id = $1`, int64(app)).Scan(&pack); err != nil {
 		t.Fatal(err)
 	}
 	if pack == "" {

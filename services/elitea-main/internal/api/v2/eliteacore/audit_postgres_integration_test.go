@@ -31,7 +31,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -49,7 +48,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -973,94 +971,7 @@ func nonNullBuckets(series heatmapSeries) int {
 // rather than a second copy that could drift from it.
 func newAuditPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_audit_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	// The readers take a row's actor label from actor_label (shared 0336,
-	// ADR-0058 E11.1b); every migrated deployment has the column.
-	if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events ADD COLUMN IF NOT EXISTS actor_label varchar(256)`); err != nil {
-		t.Fatalf("add actor_label: %v", err)
-	}
-	// Shared 0399 adds what an agent's step carries (ADR-0064 F.3).
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events
-    ADD COLUMN via varchar(16), ADD COLUMN mcp_client varchar(128), ADD COLUMN tool varchar(128),
-    ADD COLUMN plan_id varchar(64), ADD COLUMN approval_id varchar(64), ADD COLUMN critical_apply varchar(16)`); err != nil {
-		t.Fatalf("add the agent columns as shared 0399 does: %v", err)
-	}
-	// Shared 0336 also widens id and entity_id to bigint, and the id
-	// sequence with them: 001_initial.sql still creates id SERIAL, but every
-	// migrated deployment pages ids above 2^31 (E11.6b's keyset cursor).
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events ALTER COLUMN id TYPE bigint, ALTER COLUMN entity_id TYPE bigint;
-ALTER SEQUENCE centry.audit_events_id_seq AS bigint`); err != nil {
-		t.Fatalf("widen the audit ids as shared 0336 does: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return newConvertedPool(t, 2, 3)
 }
 
 /* ── default window (ADR-0058 E11.6a, issue 2486) ──────────────────────── */

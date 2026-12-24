@@ -2,12 +2,12 @@ package eliteacore_test
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -23,7 +23,7 @@ func TestApprovalRevalidatesTheBindings(t *testing.T) {
 	id := h.listingID("Issue Reader")
 	appID, _, toolkit := h.installed(id)
 	if _, err := h.pool.Exec(ctx, `
-UPDATE p_2.entity_tool_mapping SET selected_tools = '["list_issues", "create_issue"]'::jsonb WHERE entity_version_id = $1`, agent.versionID); err != nil {
+UPDATE p_00000000000000000000000000000002.entity_tool_mapping SET selected_tools = '["list_issues", "create_issue"]'::jsonb WHERE entity_version_id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v2", "Can open issues.")
@@ -34,10 +34,10 @@ UPDATE p_2.entity_tool_mapping SET selected_tools = '["list_issues", "create_iss
 		t.Fatalf("upgrade = %d %v, want a change request awaiting approval", status, body)
 	}
 	changeID := mustInt(t, body["change_request_id"].(string))
-	if _, err := h.pool.Exec(ctx, `DELETE FROM p_2.elitea_tools WHERE id = $1`, toolkit); err != nil {
+	if _, err := h.pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000002.elitea_tools WHERE id = $1`, toolkit); err != nil {
 		t.Fatalf("delete the toolkit: %v", err)
 	}
-	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
+	_, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err == nil || !strings.Contains(err.Error(), "deleted or changed") {
 		t.Fatalf("approval after the toolkit was deleted = %v, want a stale refusal that says so", err)
 	}
@@ -53,21 +53,21 @@ func TestUpgradeUpdatesTheAvatarAndDropsRemovedMetaKeys(t *testing.T) {
 	h := newMarketplaceHarness(t)
 	ctx := context.Background()
 	agent := h.seedAgent(2, "Plain Helper", nil)
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET meta = '{"category":"Development","feature_flag":"on"}'::jsonb WHERE id = $1`, agent.versionID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET meta = '{"category":"Development","feature_flag":"on"}'::jsonb WHERE id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v1", "")
 	id := h.listingID("Plain Helper")
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, h.currentVersionID(id), "install"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, h.currentVersionID(id), "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
-	appID := mustInt(t, body["application_id"].(string))
+	appID := mustApp(t, body["application_id"].(string))
 	if _, err := h.pool.Exec(ctx, `
-UPDATE p_2.application_versions SET meta = meta || '{"project_note":"ours"}'::jsonb, avatar_pack = '{"stale":true}'::jsonb WHERE application_id = $1`, appID); err != nil {
+UPDATE p_00000000000000000000000000000002.application_versions SET meta = meta || '{"project_note":"ours"}'::jsonb, avatar_pack = '{"stale":true}'::jsonb WHERE application_id = $1`, appID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET meta = '{"category":"Development"}'::jsonb WHERE id = $1`, agent.versionID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET meta = '{"category":"Development"}'::jsonb WHERE id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v2", "")
@@ -77,7 +77,7 @@ UPDATE p_2.application_versions SET meta = meta || '{"project_note":"ours"}'::js
 	}
 	var meta string
 	var hasAvatar bool
-	if err := h.pool.QueryRow(ctx, `SELECT meta::text, avatar_pack IS NOT NULL FROM p_2.application_versions WHERE application_id = $1`, appID).Scan(&meta, &hasAvatar); err != nil {
+	if err := h.pool.QueryRow(ctx, `SELECT meta::text, avatar_pack IS NOT NULL FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).Scan(&meta, &hasAvatar); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(meta, "feature_flag") || !strings.Contains(meta, "project_note") || !strings.Contains(meta, `"origin_version_id": "`+v2+`"`) {
@@ -97,15 +97,15 @@ func TestPublishSettlesEveryAutoInstall(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Plain Helper")
 	const installs = 25
-	var apps []int64
+	var apps []objectids.ApplicationID
 	for i := 0; i < installs; i++ {
-		status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, h.currentVersionID(id), "install"))
+		status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, h.currentVersionID(id), "install"))
 		if status != http.StatusCreated {
 			t.Fatalf("hire %d = %d %v", i, status, body)
 		}
-		app := mustInt(t, body["application_id"].(string))
+		app := mustApp(t, body["application_id"].(string))
 		apps = append(apps, app)
-		url := "/elitea_core/marketplace_upgrade_policy/prompt_lib/2/" + strconv.FormatInt(app, 10)
+		url := "/elitea_core/marketplace_upgrade_policy/prompt_lib/00000000-0000-0000-0000-000000000002/" + app.String()
 		if status, _ := h.do(h.router, http.MethodPut, url, map[string]any{"policy": "auto"}); status != http.StatusOK {
 			t.Fatalf("policy %d = %d", i, status)
 		}
@@ -117,7 +117,7 @@ func TestPublishSettlesEveryAutoInstall(t *testing.T) {
 	v2 := h.versionIDByName(id, "v2")
 	for _, app := range apps {
 		if h.pinnedVersion(app) != v2 {
-			t.Fatalf("agent %d was not settled onto v2", app)
+			t.Fatalf("agent %s was not settled onto v2", app)
 		}
 	}
 }

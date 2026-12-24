@@ -10,6 +10,7 @@ import (
 
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -151,10 +152,10 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 		t.Fatalf("editor tracing update: status=%d error=%v body=%s", updated.status, err, updated.body)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_73' WHERE id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_73' WHERE id = $1`, dbtest.DefaultProject); err != nil {
 		t.Fatalf("mark personal project: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 73`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 73`, dbtest.DefaultProject); err != nil {
 		t.Fatalf("remove personal-project role assignment: %v", err)
 	}
 	read, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetConfiguration, map[string]any{
@@ -178,18 +179,18 @@ func assignConfigurationRole(t *testing.T, pool interface {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_role (project_id, name)
-		VALUES (1, 'admin'), (1, 'editor')
-		ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
+		VALUES ($1, 'admin'), ($1, 'editor')
+		ON CONFLICT (project_id, name) DO NOTHING`, dbtest.DefaultProject); err != nil {
 		t.Fatalf("seed project roles: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = $1`, userID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`, dbtest.DefaultProject, userID); err != nil {
 		t.Fatalf("clear actor roles: %v", err)
 	}
 	command, err := pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-		SELECT 1, $1, id
+		SELECT $1, $2, id
 		FROM public.auth_core__project_role
-		WHERE project_id = 1 AND name = $2`, userID, role)
+		WHERE project_id = $1 AND name = $3`, dbtest.DefaultProject, userID, role)
 	if err != nil {
 		t.Fatalf("assign %s role: %v", role, err)
 	}

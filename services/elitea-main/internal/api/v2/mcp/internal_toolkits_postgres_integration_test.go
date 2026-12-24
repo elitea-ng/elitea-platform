@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
@@ -63,8 +62,8 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 
 	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      true,
 	})
 	if err != nil || attached.status != http.StatusCreated {
@@ -83,8 +82,8 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 
 	selectedEmpty, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      true,
 		"selected_tools":    []any{},
 	})
@@ -104,8 +103,8 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 
 	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateToolRelation, map[string]any{
 		"toolkit_id":        toolkitID,
-		"entity_id":         fmt.Sprintf("%d", applicationID),
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_id":         applicationID.String(),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      false,
 	})
 	if err != nil || detached.status != http.StatusCreated {

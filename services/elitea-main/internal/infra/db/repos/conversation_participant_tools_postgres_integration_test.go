@@ -67,8 +67,7 @@ VALUES ($1, $2, '', 1, 1) RETURNING id`, toolkitName, toolkitType).Scan(&toolID)
 			t.Fatalf("seed toolkit %s: %v", toolkitName, err)
 		}
 		if _, err := repo.pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
-VALUES ($1, 1, 'agent', $2, '["read"]'::jsonb)`, versionID, toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, 1, 'agent', $2, '["read"]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID, toolID); err != nil {
 			t.Fatalf("attach toolkit %s: %v", toolkitName, err)
 		}
 	}

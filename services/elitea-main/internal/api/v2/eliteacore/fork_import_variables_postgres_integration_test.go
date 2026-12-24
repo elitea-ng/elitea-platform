@@ -47,7 +47,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -55,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	applicationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -142,12 +142,12 @@ ON CONFLICT (id) DO NOTHING`, importLinkPrincipal)
 // onlyCopiedVersion returns the single application/version the copy wrote. Both
 // cases copy exactly one agent with exactly one version, so more than one row
 // means the case built something other than what it asserts on.
-func onlyCopiedVersion(t *testing.T, pool *pgxpool.Pool) (applicationID, versionID int) {
+func onlyCopiedVersion(t *testing.T, pool *pgxpool.Pool) (applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rows, err := pool.Query(ctx, `
-SELECT application_id, id FROM p_1.application_versions ORDER BY id`)
+SELECT application_id, id FROM p_00000000000000000000000000000001.application_versions ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read the copied versions: %v", err)
 	}
@@ -163,22 +163,22 @@ SELECT application_id, id FROM p_1.application_versions ORDER BY id`)
 		t.Fatalf("iterate the copied versions: %v", err)
 	}
 	if found != 1 {
-		t.Fatalf("p_1.application_versions holds %d rows, want exactly the one copied version", found)
+		t.Fatalf("p_00000000000000000000000000000001.application_versions holds %d rows, want exactly the one copied version", found)
 	}
 	return applicationID, versionID
 }
 
 // assertStoredVariables reads `application_variables`, the store the export and
 // both HTTP reads are built on.
-func assertStoredVariables(t *testing.T, pool *pgxpool.Pool, versionID int, want map[string]string) {
+func assertStoredVariables(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, want map[string]string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rows, err := pool.Query(ctx, `
-SELECT name, COALESCE(value, '') FROM p_1.application_variables
+SELECT name, COALESCE(value, '') FROM p_00000000000000000000000000000001.application_variables
 WHERE application_version_id = $1 ORDER BY id`, versionID)
 	if err != nil {
-		t.Fatalf("read p_1.application_variables: %v", err)
+		t.Fatalf("read p_00000000000000000000000000000001.application_variables: %v", err)
 	}
 	defer rows.Close()
 	got := map[string]string{}
@@ -197,14 +197,14 @@ WHERE application_version_id = $1 ORDER BY id`, versionID)
 
 // assertGetVersionVariables reads the version-detail GET the agent editor
 // reloads through, and the API a caller reads an agent back with.
-func assertGetVersionVariables(t *testing.T, pool *pgxpool.Pool, applicationID, versionID int, want map[string]string) {
+func assertGetVersionVariables(t *testing.T, pool *pgxpool.Pool, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, want map[string]string) {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		applicationsapi.NewHandler(nil, pool).GetVersion)
 
 	request := httptest.NewRequest(http.MethodGet,
-		versionPath("/version/prompt_lib/1", applicationID, versionID), nil)
+		versionPath("/version/prompt_lib/00000000-0000-0000-0000-000000000001", applicationID, versionID), nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -237,7 +237,7 @@ func assertGetVersionVariables(t *testing.T, pool *pgxpool.Pool, applicationID, 
 // (services/elitea-worker-rust/src/agents/variables.rs). Asserting the stored
 // rows or the HTTP read alone cannot see this key at all: it is built by a
 // separate SQL expression over a separate store.
-func assertProjectedVariables(t *testing.T, pool *pgxpool.Pool, applicationID, versionID int, want map[string]string) {
+func assertProjectedVariables(t *testing.T, pool *pgxpool.Pool, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, want map[string]string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -247,14 +247,14 @@ func assertProjectedVariables(t *testing.T, pool *pgxpool.Pool, applicationID, v
 		t.Fatalf("begin the projection transaction: %v", err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatalf("bind the tenant schema: %v", err)
 	}
 
 	row, err := sqlcgen.New(tx).ResolveCurrentApplicationVersionDetails(ctx,
 		sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: int32(versionID),
-			ApplicationID:        int32(applicationID),
+			ApplicationVersionID: versionID,
+			ApplicationID:        applicationID,
 		})
 	if err != nil {
 		t.Fatalf("resolve the version details projection: %v", err)
@@ -289,6 +289,6 @@ func compareVariables(t *testing.T, surface string, got, want map[string]string)
 	}
 }
 
-func versionPath(prefix string, applicationID, versionID int) string {
-	return prefix + "/" + strconv.Itoa(applicationID) + "/" + strconv.Itoa(versionID)
+func versionPath(prefix string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) string {
+	return prefix + "/" + applicationID.String() + "/" + versionID.String()
 }

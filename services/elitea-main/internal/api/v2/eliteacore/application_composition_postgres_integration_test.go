@@ -25,19 +25,22 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-type savedVersion struct{ appID, versionID int }
+type savedVersion struct {
+	appID     objectids.ApplicationID
+	versionID objectids.ApplicationVersionID
+}
 
 func seedComposed(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) savedVersion {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var saved savedVersion
-	if err := pool.QueryRow(ctx, `INSERT INTO p_1.applications (name, description, owner_id) VALUES ($1, 'seeded', 1) RETURNING id`, name).
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id`, name).
 		Scan(&saved.appID); err != nil {
 		t.Fatalf("seed application %s: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
 VALUES ($1, 'latest', 'draft', 1, $2, $3) RETURNING id`, saved.appID, instructions, agentType).
 		Scan(&saved.versionID); err != nil {
 		t.Fatalf("seed version %s: %v", name, err)
@@ -140,7 +143,7 @@ func TestAPausingPipelineUnderAPipelineAgentNodeIsRefusedAtAttachAndAtSave(t *te
 		t.Fatalf("save err = %v", err)
 	}
 	var stored string
-	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE id = $1`, other.versionID).Scan(&stored); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, other.versionID).Scan(&stored); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
 	if strings.Contains(stored, "type: agent") {
@@ -200,7 +203,7 @@ func TestAParallelInASavedChildPipelineIsCheckedAtAttachAndAtSave(t *testing.T) 
 		t.Fatalf("save err = %v", err)
 	}
 	var stored string
-	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_1.application_versions WHERE id = $1`, tool.versionID).Scan(&stored); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT instructions FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, tool.versionID).Scan(&stored); err != nil {
 		t.Fatalf("read back: %v", err)
 	}
 	if strings.Contains(stored, "type: parallel") {
@@ -220,11 +223,11 @@ func TestTheCompositionCheckAtItsHopBudgetIsFast(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(root.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(root.versionID))}
+	id := applicationcomposition.Identity{ApplicationID: root.appID, VersionID: root.versionID}
 	var slowest time.Duration
 	for range 20 {
 		started := time.Now()
-		if err := applicationcomposition.Check(ctx, repos.NewCompositionSource(pool, `"p_1"`), id, nil); err != nil {
+		if err := applicationcomposition.Check(ctx, repos.NewCompositionSource(pool, `"p_00000000000000000000000000000001"`), id, nil); err != nil {
 			t.Fatalf("the hop budget itself must pass: %v", err)
 		}
 		slowest = max(slowest, time.Since(started))
@@ -257,7 +260,7 @@ func TestTurningAnAgentIntoAPipelineWalksItsStoredInstructions(t *testing.T) {
 		t.Fatalf("switch err = %v", err)
 	}
 	var agentType string
-	if err := pool.QueryRow(ctx, `SELECT agent_type FROM p_1.application_versions WHERE id = $1`, switcher.versionID).Scan(&agentType); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT agent_type FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, switcher.versionID).Scan(&agentType); err != nil {
 		t.Fatal(err)
 	}
 	if agentType != "agent" {
@@ -290,13 +293,13 @@ func TestJudgingParticipantsCostsAFixedNumberOfStatements(t *testing.T) {
 	for n := range 8 {
 		orchestrator := seedComposed(t, pool, fmt.Sprintf("Orchestrator %d", n), "agent", "o")
 		mustAttach(t, pool, orchestrator, seedComposed(t, pool, fmt.Sprintf("Worker %d", n), "agent", "w"))
-		participants = append(participants, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(orchestrator.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(orchestrator.versionID))})
+		participants = append(participants, applicationcomposition.Identity{ApplicationID: orchestrator.appID, VersionID: orchestrator.versionID})
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cost := func(ids []applicationcomposition.Identity) int {
 		reader := &countingReader{pool: pool}
-		fits, err := applicationcomposition.ChatToolFits(ctx, repos.NewCompositionSource(reader, `"p_1"`), ids)
+		fits, err := applicationcomposition.ChatToolFits(ctx, repos.NewCompositionSource(reader, `"p_00000000000000000000000000000001"`), ids)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,8 +352,8 @@ func TestTheAncestorWalkCostsAFixedNumberOfStatementsPerLevel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	reader := &countingReader{pool: pool}
-	id := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(leaf.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(leaf.versionID))}
-	if err := applicationcomposition.CheckWithAncestors(ctx, repos.NewCompositionSource(reader, `"p_1"`), id, nil); err != nil {
+	id := applicationcomposition.Identity{ApplicationID: leaf.appID, VersionID: leaf.versionID}
+	if err := applicationcomposition.CheckWithAncestors(ctx, repos.NewCompositionSource(reader, `"p_00000000000000000000000000000001"`), id, nil); err != nil {
 		t.Fatal(err)
 	}
 	// The leaf and its attachments (2), the legacy probe (1), three parent

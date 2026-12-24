@@ -27,7 +27,7 @@ import (
 
 // installed hires the listing's current version into project 2 as an install
 // bound to a fresh github toolkit, and answers the agent id and the binding key.
-func (h *marketplaceHarness) installed(listingID string) (appID int64, bindingKey string, toolkit int) {
+func (h *marketplaceHarness) installed(listingID string) (appID objectids.ApplicationID, bindingKey string, toolkit objectids.ToolkitID) {
 	h.t.Helper()
 	versionID := h.currentVersionID(listingID)
 	toolkit = h.projectToolkit(2, "github")
@@ -36,12 +36,12 @@ func (h *marketplaceHarness) installed(listingID string) (appID int64, bindingKe
 			bindingKey = m["key"].(string)
 		}
 	}
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(listingID, versionID, "install", map[string]any{"requirement_key": bindingKey, "toolkit_id": strconv.Itoa(toolkit)}))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(listingID, versionID, "install", map[string]any{"requirement_key": bindingKey, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
 		h.t.Fatalf("hire = %d %v", status, body)
 	}
-	return mustInt(h.t, body["application_id"].(string)), bindingKey, toolkit
+	return mustApp(h.t, body["application_id"].(string)), bindingKey, toolkit
 }
 
 func (h *marketplaceHarness) versionIDByName(listingID, name string) string {
@@ -58,44 +58,44 @@ func (h *marketplaceHarness) versionIDByName(listingID, name string) string {
 func (h *marketplaceHarness) setInstructions(agent seededAgent, text string) {
 	h.t.Helper()
 	if _, err := h.pool.Exec(context.Background(),
-		`UPDATE p_2.application_versions SET instructions = $2 WHERE id = $1`, agent.versionID, text); err != nil {
+		`UPDATE p_00000000000000000000000000000002.application_versions SET instructions = $2 WHERE id = $1`, agent.versionID, text); err != nil {
 		h.t.Fatalf("edit the source: %v", err)
 	}
 }
 
-func (h *marketplaceHarness) installedInstructions(appID int64) string {
+func (h *marketplaceHarness) installedInstructions(appID objectids.ApplicationID) string {
 	h.t.Helper()
 	var text string
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT instructions FROM p_2.application_versions WHERE application_id = $1 ORDER BY id LIMIT 1`, appID).Scan(&text); err != nil {
+		`SELECT instructions FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1 ORDER BY id LIMIT 1`, appID).Scan(&text); err != nil {
 		h.t.Fatalf("read the installed instructions: %v", err)
 	}
 	return text
 }
 
-func (h *marketplaceHarness) pinnedVersion(appID int64) string {
+func (h *marketplaceHarness) pinnedVersion(appID objectids.ApplicationID) string {
 	h.t.Helper()
-	var version int64
+	var version objectids.ObjectID
 	if err := h.pool.QueryRow(context.Background(),
-		`SELECT version_id FROM elitea_marketplace.installs WHERE project_id = 2 AND entity_kind = 'agent' AND entity_id = $1`, appID).Scan(&version); err != nil {
+		`SELECT version_id FROM elitea_marketplace.installs WHERE project_id = '00000000-0000-0000-0000-000000000002' AND entity_kind = 'agent' AND entity_id = $1`, appID).Scan(&version); err != nil {
 		h.t.Fatalf("read the pinned version: %v", err)
 	}
-	return strconv.FormatInt(version, 10)
+	return version.String()
 }
 
-func (h *marketplaceHarness) toolMappings(appID int64, toolID int) int {
+func (h *marketplaceHarness) toolMappings(appID objectids.ApplicationID, toolID objectids.ToolkitID) int {
 	h.t.Helper()
 	var n int
 	if err := h.pool.QueryRow(context.Background(), `
-SELECT count(*) FROM p_2.entity_tool_mapping m JOIN p_2.application_versions v ON v.id = m.entity_version_id
+SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m JOIN p_00000000000000000000000000000002.application_versions v ON v.id = m.entity_version_id
 WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolID).Scan(&n); err != nil {
 		h.t.Fatalf("count the tool mappings: %v", err)
 	}
 	return n
 }
 
-func upgradeURL(appID int64) string {
-	return "/elitea_core/marketplace_upgrade/prompt_lib/2/" + strconv.FormatInt(appID, 10)
+func upgradeURL(appID objectids.ApplicationID) string {
+	return "/elitea_core/marketplace_upgrade/prompt_lib/00000000-0000-0000-0000-000000000002/" + appID.String()
 }
 
 // TestUpgradeToAnyVersionAtLowTierIsOneClick walks T3: the plan shows the diff
@@ -168,7 +168,7 @@ SELECT kind, state FROM elitea_lifecycle.change_requests WHERE application_id = 
 		t.Errorf("change request = %q %q (%v), want an approved upgrade", kind, state, err)
 	}
 	// The origin names the new pin.
-	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+strconv.FormatInt(appID, 10), nil)
+	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+appID.String(), nil)
 	if origin["version_id"] != v2 || origin["latest_version"] != nil {
 		t.Errorf("origin = %v, want pinned to v2 and up to date", origin)
 	}
@@ -199,8 +199,8 @@ func TestAutoUpgradeNeverTakesAWiderVersion(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Issue Reader")
 	appID, _, toolkit := h.installed(id)
-	app := strconv.FormatInt(appID, 10)
-	policyURL := "/elitea_core/marketplace_upgrade_policy/prompt_lib/2/" + app
+	app := appID.String()
+	policyURL := "/elitea_core/marketplace_upgrade_policy/prompt_lib/00000000-0000-0000-0000-000000000002/" + app
 
 	if status, _ := h.do(h.router, http.MethodPut, policyURL, map[string]any{"policy": "sometimes"}); status != http.StatusBadRequest {
 		t.Errorf("an unknown policy answered %d, want 400", status)
@@ -208,7 +208,7 @@ func TestAutoUpgradeNeverTakesAWiderVersion(t *testing.T) {
 	if status, body := h.do(h.router, http.MethodPut, policyURL, map[string]any{"policy": "auto"}); status != http.StatusOK || body["policy"] != "auto" {
 		t.Fatalf("set the policy = %d %v", status, body)
 	}
-	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if origin["upgrade_policy"] != "auto" {
 		t.Errorf("origin policy = %v, want auto", origin["upgrade_policy"])
 	}
@@ -222,7 +222,7 @@ func TestAutoUpgradeNeverTakesAWiderVersion(t *testing.T) {
 	}
 	// A version that adds a write tool is not.
 	if _, err := h.pool.Exec(ctx, `
-UPDATE p_2.entity_tool_mapping SET selected_tools = '["list_issues", "create_issue"]'::jsonb WHERE entity_version_id = $1`, agent.versionID); err != nil {
+UPDATE p_00000000000000000000000000000002.entity_tool_mapping SET selected_tools = '["list_issues", "create_issue"]'::jsonb WHERE entity_version_id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v3", "Can now open issues.")
@@ -230,7 +230,7 @@ UPDATE p_2.entity_tool_mapping SET selected_tools = '["list_issues", "create_iss
 	if h.pinnedVersion(appID) != v2 {
 		t.Fatalf("the auto policy took v3, which adds a write tool: pinned %s", h.pinnedVersion(appID))
 	}
-	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	wider, _ := origin["update_widening"].([]any)
 	if len(wider) == 0 {
 		t.Errorf("update_widening = %v, want what v3 adds", origin["update_widening"])
@@ -255,10 +255,10 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 		t.Fatalf("the agent moved before the approval")
 	}
 	changeID := mustInt(t, body["change_request_id"].(string))
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
 		t.Fatal("the proposer approved their own upgrade")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err != nil {
 		t.Fatalf("approve the upgrade: %v", err)
 	}
@@ -272,7 +272,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 		t.Errorf("the toolkit is mapped %d times after the approved upgrade, want 1", n)
 	}
 	var tier string
-	if err := h.pool.QueryRow(ctx, `SELECT risk_tier FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = 2 AND application_id = $1`, appID).
+	if err := h.pool.QueryRow(ctx, `SELECT risk_tier FROM elitea_lifecycle.agent_registry WHERE tenant_project_id = '00000000-0000-0000-0000-000000000002' AND application_id = $1`, appID).
 		Scan(&tier); err != nil || tier == "" {
 		t.Errorf("registry tier = %q (%v)", tier, err)
 	}
@@ -285,15 +285,15 @@ func TestUpgradeIsRefusedForAYankedTargetAndForAFork(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Plain Helper")
 	v1 := h.currentVersionID(id)
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "install"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
-	appID := mustInt(t, body["application_id"].(string))
+	appID := mustApp(t, body["application_id"].(string))
 	h.setInstructions(agent, "second text")
 	h.publish(agent, "v2", "")
 	v2 := h.versionIDByName(id, "v2")
-	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/2/" + id + "/" + v2
+	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000002/" + id + "/" + v2
 	if status, _ := h.do(h.router, http.MethodPost, stateURL, map[string]any{"state": "yanked", "reason": "broken"}); status != http.StatusOK {
 		t.Fatalf("yank v2 = %d", status)
 	}
@@ -301,11 +301,11 @@ func TestUpgradeIsRefusedForAYankedTargetAndForAFork(t *testing.T) {
 		t.Errorf("upgrade to a yanked version = %d %v, want 409 version_not_hireable", status, body)
 	}
 	// A fork has no upgrade: its update is the upstream review.
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "fork"))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "fork"))
 	if status != http.StatusCreated {
 		t.Fatalf("fork = %d %v", status, body)
 	}
-	forkID := mustInt(t, body["application_id"].(string))
+	forkID := mustApp(t, body["application_id"].(string))
 	if status, body = h.do(h.router, http.MethodPost, upgradeURL(forkID), map[string]any{"version_id": v1}); status != http.StatusConflict || body["error"] != "fork_has_no_upgrade" {
 		t.Errorf("upgrade of a fork = %d %v, want 409 fork_has_no_upgrade", status, body)
 	}
@@ -319,7 +319,7 @@ type fakeSuspender struct {
 func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, strconv.FormatInt(project.Int64(), 10)+"/"+strconv.FormatInt(app.Int64(), 10)+"/"+reason)
+	f.calls = append(f.calls, project.String()+"/"+app.String()+"/"+reason)
 	_ = actor
 	return nil
 }
@@ -339,12 +339,12 @@ func TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend(t *testing.T) {
 	h.publish(h.seedAgent(2, "Plain Helper", nil), "v1", "")
 	id := h.listingID("Plain Helper")
 	v1 := h.currentVersionID(id)
-	status, body := h.do(h.newRouter(11), http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "install"))
+	status, body := h.do(h.newRouter(11), http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
-	appID := mustInt(t, body["application_id"].(string))
-	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/2/" + id + "/" + v1
+	appID := mustApp(t, body["application_id"].(string))
+	stateURL := "/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000002/" + id + "/" + v1
 
 	// A publisher who is not an administrator cannot ask for a suspension.
 	if status, _ := h.do(h.router, http.MethodPost, stateURL, map[string]any{"state": "yanked", "reason": "bad", "suspend": true}); status != http.StatusForbidden {
@@ -362,7 +362,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 		!strings.Contains(message, "was yanked") || !strings.Contains(message, "leaks data") {
 		t.Fatalf("yank notification = %q (%v)", message, err)
 	}
-	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+strconv.FormatInt(appID, 10), nil)
+	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+appID.String(), nil)
 	if origin["version_state"] != "yanked" || origin["version_state_reason"] != "leaks data" {
 		t.Errorf("origin = %v, want the yank banner's state and reason", origin)
 	}
@@ -392,7 +392,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 	if status, body := h.do(router, http.MethodPost, stateURL, map[string]any{"state": "yanked", "reason": "leaks data", "suspend": true}); status != http.StatusOK {
 		t.Fatalf("administrator yank with suspend = %d %v", status, body)
 	}
-	if len(suspender.calls) != 1 || !strings.HasPrefix(suspender.calls[0], "2/"+strconv.FormatInt(appID, 10)+"/listing_yanked") {
+	if len(suspender.calls) != 1 || !strings.HasPrefix(suspender.calls[0], projectOf(2).String()+"/"+appID.String()+"/listing_yanked") {
 		t.Errorf("suspensions = %v, want the installed agent with reason listing_yanked", suspender.calls)
 	}
 }
@@ -408,33 +408,33 @@ func TestForkUpstreamUpdateIsThreeWayAndNeverAutomatic(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Release Writer")
 	v1 := h.currentVersionID(id)
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "fork"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "fork"))
 	if status != http.StatusCreated {
 		t.Fatalf("fork = %d %v", status, body)
 	}
-	forkID := mustInt(t, body["application_id"].(string))
-	app := strconv.FormatInt(forkID, 10)
-	url := "/elitea_core/marketplace_upstream/prompt_lib/2/" + app
+	forkID := mustApp(t, body["application_id"].(string))
+	app := forkID.String()
+	url := "/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000002/" + app
 
 	// The fork edits its welcome message and its instructions; upstream changes
 	// its instructions and its agent type.
 	if _, err := h.pool.Exec(ctx, `
-UPDATE p_2.application_versions SET instructions = 'our instructions', welcome_message = 'our welcome' WHERE application_id = $1`, forkID); err != nil {
+UPDATE p_00000000000000000000000000000002.application_versions SET instructions = 'our instructions', welcome_message = 'our welcome' WHERE application_id = $1`, forkID); err != nil {
 		t.Fatal(err)
 	}
 	h.setInstructions(agent, "their instructions")
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET welcome_message = 'their welcome' WHERE id = $1`, agent.versionID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET welcome_message = 'their welcome' WHERE id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	// The fork leaves the welcome message as the base had it, so only the
 	// instructions conflict.
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET welcome_message = 'hello' WHERE application_id = $1`, forkID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET welcome_message = 'hello' WHERE application_id = $1`, forkID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v2", "New wording.")
 	v2 := h.versionIDByName(id, "v2")
 
-	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if latest, _ := origin["latest_version"].(map[string]any); latest["id"] != v2 || origin["upgrade_policy"] != "" {
 		t.Fatalf("origin = %v, want an upstream update and no policy for a fork", origin)
 	}
@@ -465,13 +465,13 @@ UPDATE p_2.application_versions SET instructions = 'our instructions', welcome_m
 		t.Fatalf("merge with a conflict = %d %v, want 409 unresolved_conflicts", status, body)
 	}
 	// Nothing moved.
-	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if origin["version_id"] != v1 {
 		t.Fatalf("the fork's origin moved without a merge: %v", origin["version_id"])
 	}
 
 	// The fork is above low tier: the merge waits for an approver.
-	if _, err := h.pool.Exec(ctx, `UPDATE elitea_lifecycle.agent_registry SET risk_tier = 'medium' WHERE tenant_project_id = 2 AND application_id = $1`, forkID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE elitea_lifecycle.agent_registry SET risk_tier = 'medium' WHERE tenant_project_id = '00000000-0000-0000-0000-000000000002' AND application_id = $1`, forkID); err != nil {
 		t.Fatal(err)
 	}
 	author := h.newRouter(11)
@@ -481,16 +481,16 @@ UPDATE p_2.application_versions SET instructions = 'our instructions', welcome_m
 	if status != http.StatusCreated || body["applied"] != false || body["awaiting_approval"] != true || body["change_request_id"] == nil {
 		t.Fatalf("merge = %d %v, want a draft awaiting approval", status, body)
 	}
-	draftID := mustInt(t, body["draft_version_id"].(string))
+	draftID := mustAppVersion(t, body["draft_version_id"].(string))
 	var draftInstructions, draftWelcome, draftStatus string
-	if err := h.pool.QueryRow(ctx, `SELECT instructions, welcome_message, status FROM p_2.application_versions WHERE id = $1`, draftID).
+	if err := h.pool.QueryRow(ctx, `SELECT instructions, welcome_message, status FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, draftID).
 		Scan(&draftInstructions, &draftWelcome, &draftStatus); err != nil {
 		t.Fatal(err)
 	}
 	if draftInstructions != "merged instructions" || draftWelcome != "their welcome" || draftStatus != "draft" {
 		t.Errorf("draft = %q %q %q, want the edit, their welcome and a draft", draftInstructions, draftWelcome, draftStatus)
 	}
-	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if origin["version_id"] != v1 {
 		t.Fatalf("the fork's origin moved before the approval: %v", origin["version_id"])
 	}
@@ -499,10 +499,10 @@ UPDATE p_2.application_versions SET instructions = 'our instructions', welcome_m
 	if err := h.pool.QueryRow(ctx, `SELECT kind FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&kind); err != nil || kind != "upstream_merge" {
 		t.Fatalf("change request kind = %q (%v), want upstream_merge", kind, err)
 	}
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(forkID), ChangeID: changeID, ApproverID: 12, Governance: true}); err != nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: forkID, ChangeID: changeID, ApproverID: 12, Governance: true}); err != nil {
 		t.Fatalf("approve the merge: %v", err)
 	}
-	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if origin["version_id"] != v2 || origin["latest_version"] != nil {
 		t.Errorf("origin after the approval = %v, want the fork on v2", origin)
 	}
@@ -522,18 +522,18 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 		t.Fatal(err)
 	}
 	var forkApp int64
-	if err := h.pool.QueryRow(ctx, `INSERT INTO p_2.applications (name, description, owner_id) VALUES ('Old fork', 'd', 2) RETURNING id`).Scan(&forkApp); err != nil {
+	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id) VALUES ('Old fork', 'd', 2) RETURNING id`).Scan(&forkApp); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `
-INSERT INTO p_2.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta)
+INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta)
 VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
         jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text))`,
 		forkApp, strconv.FormatInt(catalogueAgent, 10), "1"); err != nil {
 		t.Fatal(err)
 	}
 	app := strconv.FormatInt(forkApp, 10)
-	status, review := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_upstream/prompt_lib/2/"+app, nil)
+	status, review := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if status != http.StatusOK || review["mode"] != "two_way" || review["base"] != nil {
 		t.Fatalf("review = %d %v, want a two-way view with no base", status, review)
 	}
@@ -543,13 +543,13 @@ VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
 	}
 	// Merging records the fork's first origin version, at low tier applied by
 	// the person who merged.
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_upstream/prompt_lib/2/"+app, map[string]any{"resolutions": map[string]any{
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, map[string]any{"resolutions": map[string]any{
 		"instructions": map[string]any{"choice": "theirs"},
 	}})
 	if status != http.StatusCreated || body["applied"] != true {
 		t.Fatalf("merge = %d %v", status, body)
 	}
-	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/2/"+app, nil)
+	_, origin := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if origin["mode"] != "forked" || origin["base_known"] != true || origin["version_id"] == "" {
 		t.Errorf("origin after the first merge = %v, want a recorded origin version", origin)
 	}
@@ -567,27 +567,27 @@ func TestReviewsShowOnlyVersionsTheProjectCanUse(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Review Writer")
 	v1 := h.currentVersionID(id)
-	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "fork"))
+	status, body := h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "fork"))
 	if status != http.StatusCreated {
 		t.Fatalf("fork = %d %v", status, body)
 	}
-	forkID := mustInt(t, body["application_id"].(string))
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(id, v1, "install"))
+	forkID := mustApp(t, body["application_id"].(string))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("install = %d %v", status, body)
 	}
-	installID := mustInt(t, body["application_id"].(string))
+	installID := mustApp(t, body["application_id"].(string))
 	h.setInstructions(agent, "secret second text")
 	h.publish(agent, "v2", "")
 	v2 := h.versionIDByName(id, "v2")
 	h.setInstructions(agent, "third text")
 	h.publish(agent, "v3", "")
 	v3 := h.versionIDByName(id, "v3")
-	upstream := "/elitea_core/marketplace_upstream/prompt_lib/2/" + strconv.FormatInt(forkID, 10)
+	upstream := "/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000002/" + forkID.String()
 	withVersion := func(url, version string) string { return url + "?version_id=" + version }
 	setState := func(version, state string) {
 		t.Helper()
-		url := "/elitea_core/marketplace_listing_version/prompt_lib/2/" + id + "/" + version
+		url := "/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000002/" + id + "/" + version
 		if status, _ := h.do(h.router, http.MethodPost, url, map[string]any{"state": state, "reason": "test"}); status != http.StatusOK {
 			t.Fatalf("set %s to %s = %d", version, state, status)
 		}

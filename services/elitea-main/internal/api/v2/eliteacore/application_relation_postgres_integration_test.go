@@ -34,43 +34,30 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 type relationFixture struct {
-	parentAppID     int
-	parentVersionID int
-	childAppID      int
-	childVersionID  int
+	parentAppID     objectids.ApplicationID
+	parentVersionID objectids.ApplicationVersionID
+	childAppID      objectids.ApplicationID
+	childVersionID  objectids.ApplicationVersionID
 }
 
 func seedRelationFixture(t *testing.T, pool *pgxpool.Pool) relationFixture {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
 	var fixture relationFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('relation parent', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.parentAppID); err != nil {
-		t.Fatalf("seed parent application: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "relation parent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "delegate"})
+		fixture.parentAppID, fixture.parentVersionID = agent.ID, agent.VersionID
 	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'delegate', 'agent') RETURNING id`, fixture.parentAppID).
-		Scan(&fixture.parentVersionID); err != nil {
-		t.Fatalf("seed parent version: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('relation child', 'seeded', 1) RETURNING id`).
-		Scan(&fixture.childAppID); err != nil {
-		t.Fatalf("seed child application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'do the child thing', 'agent') RETURNING id`, fixture.childAppID).
-		Scan(&fixture.childVersionID); err != nil {
-		t.Fatalf("seed child version: %v", err)
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "relation child", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "do the child thing"})
+		fixture.childAppID, fixture.childVersionID = agent.ID, agent.VersionID
 	}
 	return fixture
 }
@@ -87,7 +74,7 @@ func relationDo(t *testing.T, router chi.Router, fixture relationFixture, body m
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/application_relation/prompt_lib/1/%d/%d",
+	target := fmt.Sprintf("/elitea_core/application_relation/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s",
 		fixture.childAppID, fixture.childVersionID)
 	request := httptest.NewRequest(http.MethodPatch, target, bytes.NewReader(encoded))
 	recorder := httptest.NewRecorder()
@@ -95,19 +82,19 @@ func relationDo(t *testing.T, router chi.Router, fixture relationFixture, body m
 	return recorder
 }
 
-func countRelationRows(t *testing.T, pool *pgxpool.Pool, parentVersionID int) (mappings int, tools int) {
+func countRelationRows(t *testing.T, pool *pgxpool.Pool, parentVersionID objectids.ApplicationVersionID) (mappings int, tools int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := pool.QueryRow(ctx, `
-SELECT COUNT(*) FROM p_1.entity_tool_mapping AS mapping
-JOIN p_1.elitea_tools AS tool ON tool.id = mapping.tool_id
+SELECT COUNT(*) FROM p_00000000000000000000000000000001.entity_tool_mapping AS mapping
+JOIN p_00000000000000000000000000000001.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent' AND tool.type = 'application'`,
 		parentVersionID).Scan(&mappings); err != nil {
 		t.Fatalf("count mappings: %v", err)
 	}
 	if err := pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM p_1.elitea_tools WHERE type = 'application'`).Scan(&tools); err != nil {
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE type = 'application'`).Scan(&tools); err != nil {
 		t.Fatalf("count tool rows: %v", err)
 	}
 	return mappings, tools
@@ -129,25 +116,25 @@ func TestApplicationRelationAttachWritesTheRealPairAndRefusesADuplicate(t *testi
 		t.Fatalf("attach status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 
-	// The settings pair must come back as NUMBERS: the freeze
-	// (freezeCurrentStoredApplicationReference) refuses strings there.
+	// The settings pair must come back as GUID strings: the freeze
+	// (freezeCurrentStoredApplicationReference) refuses anything else there.
 	var settingsRaw []byte
 	if err := pool.QueryRow(ctx, `
-SELECT tool.settings FROM p_1.entity_tool_mapping AS mapping
-JOIN p_1.elitea_tools AS tool ON tool.id = mapping.tool_id
+SELECT tool.settings FROM p_00000000000000000000000000000001.entity_tool_mapping AS mapping
+JOIN p_00000000000000000000000000000001.elitea_tools AS tool ON tool.id = mapping.tool_id
 WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent' AND tool.type = 'application'`,
 		fixture.parentVersionID).Scan(&settingsRaw); err != nil {
 		t.Fatalf("read back the attached relation: %v", err)
 	}
 	var settings struct {
-		ApplicationID        int `json:"application_id"`
-		ApplicationVersionID int `json:"application_version_id"`
+		ApplicationID        objectids.ApplicationID        `json:"application_id"`
+		ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
 	}
 	if err := json.Unmarshal(settingsRaw, &settings); err != nil {
-		t.Fatalf("settings %s do not carry the numeric pair: %v", settingsRaw, err)
+		t.Fatalf("settings %s do not carry the GUID pair: %v", settingsRaw, err)
 	}
 	if settings.ApplicationID != fixture.childAppID || settings.ApplicationVersionID != fixture.childVersionID {
-		t.Fatalf("settings = %s, want the child pair (%d, %d)", settingsRaw, fixture.childAppID, fixture.childVersionID)
+		t.Fatalf("settings = %s, want the child pair (%s, %s)", settingsRaw, fixture.childAppID, fixture.childVersionID)
 	}
 
 	if recorder := relationDo(t, router, fixture, attach); recorder.Code != http.StatusBadRequest {
@@ -199,17 +186,17 @@ func TestApplicationRelationDetachKeepsThePublishedClone(t *testing.T) {
 
 	// The clone publish performs: a second version whose mapping reuses the
 	// SAME tool_id (handler.go, the entity_tool_mapping copy in Publish).
-	var publishedVersionID int
+	var publishedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
 VALUES ($1, 'v-one', 'published', 1, 'delegate', 'agent') RETURNING id`, fixture.parentAppID).
 		Scan(&publishedVersionID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
 SELECT $2, entity_id, entity_type, tool_id, selected_tools, now() AT TIME ZONE 'UTC'
-FROM p_1.entity_tool_mapping WHERE entity_version_id = $1`,
+FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1`,
 		fixture.parentVersionID, publishedVersionID); err != nil {
 		t.Fatalf("clone mapping onto the published version: %v", err)
 	}
@@ -256,9 +243,9 @@ func TestApplicationRelationSeesAndClearsTheLegacyTable(t *testing.T) {
 	// embed_skill_copy_postgres_integration_test.go's createLegacyApplicationTools),
 	// holding the same reference under the legacy settings key `version_id`.
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE p_1.application_tools (
+CREATE TABLE p_00000000000000000000000000000001.application_tools (
     id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL REFERENCES p_1.application_versions(id),
+    application_version_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
     type VARCHAR NOT NULL,
@@ -276,7 +263,7 @@ CREATE TABLE p_1.application_tools (
 		t.Fatalf("marshal legacy settings: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.application_tools (application_version_id, name, type, settings)
+INSERT INTO p_00000000000000000000000000000001.application_tools (application_version_id, name, type, settings)
 VALUES ($1, 'relation child', 'application', $2)`, fixture.parentVersionID, legacySettings); err != nil {
 		t.Fatalf("seed the legacy reference: %v", err)
 	}
@@ -300,7 +287,7 @@ VALUES ($1, 'relation child', 'application', $2)`, fixture.parentVersionID, lega
 	}
 	var legacyLeft int
 	if err := pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM p_1.application_tools WHERE application_version_id = $1`,
+		`SELECT COUNT(*) FROM p_00000000000000000000000000000001.application_tools WHERE application_version_id = $1`,
 		fixture.parentVersionID).Scan(&legacyLeft); err != nil {
 		t.Fatalf("count legacy rows: %v", err)
 	}

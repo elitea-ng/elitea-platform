@@ -176,8 +176,8 @@ WHERE message_group.uuid = $1
 
 	requestTwo := postgresIndexSubmitRequest("activity-project-2", "activity-project-2")
 	requestTwo.Identity.TenantID = "tenant-postgres-2"
-	requestTwo.Identity.ResourceProjectID = "2"
-	requestTwo.Identity.ProjectionProjectID = "2"
+	requestTwo.Identity.ResourceProjectID = objectids.ProjectIDFromTestNumber(2).String()
+	requestTwo.Identity.ProjectionProjectID = objectids.ProjectIDFromTestNumber(2).String()
 	requestTwo.ClientStreamID = "10000000-0000-4000-8000-000000000002"
 	requestTwo.ClientMessageID = "20000000-0000-4000-8000-000000000002"
 	admittedTwo, err := newPostgresIndexAdmissionService(t, jobs, "activity-project-2").Submit(t.Context(), requestTwo)

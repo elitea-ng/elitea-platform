@@ -50,8 +50,7 @@ VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-0000000
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at)
 VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, 12,
     '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type)
-VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent')`)); err != nil {
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 }

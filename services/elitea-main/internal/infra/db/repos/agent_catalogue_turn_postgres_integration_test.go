@@ -304,8 +304,7 @@ INSERT INTO %s.application_versions (
 		Settings: json.RawMessage(`{"selected_tools":["list_products"]}`), AuthorID: 11,
 	})
 	if _, err := pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ($1, $2, $3, 'agent', '["list_products"]'::jsonb)`, catalogueSchema),
+INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ($1, $2, $3, 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
 		toolkit, catalogueTurnAgent, catalogueTurnToolingVersion); err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	osexec "os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -341,7 +340,7 @@ func TestSecretsSurviveAKillInTheMiddle(t *testing.T) {
 			child.Env = append(os.Environ(), sealChildEnv+"="+parsed.String(), sealKillAtEnv+"="+tc.killAt)
 			stdout, err := child.StdoutPipe()
 			require.NoError(t, err)
-			var childErr strings.Builder
+			var childErr lockedBuffer
 			child.Stderr = &childErr
 			require.NoError(t, child.Start())
 			stalled := false

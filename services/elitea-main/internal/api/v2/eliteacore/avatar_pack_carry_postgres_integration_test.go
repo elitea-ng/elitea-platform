@@ -124,7 +124,7 @@ func storedPackAndIcon(t *testing.T, pool *pgxpool.Pool, where string) (agentmed
 	var icon string
 	if err := pool.QueryRow(ctx, `
 SELECT avatar_pack::text, COALESCE(meta->'icon_meta'->>'url', '')
-FROM p_1.application_versions `+where).Scan(&packText, &icon); err != nil {
+FROM p_00000000000000000000000000000001.application_versions `+where).Scan(&packText, &icon); err != nil {
 		t.Fatalf("read the copied version: %v", err)
 	}
 	if packText == nil {
@@ -217,7 +217,7 @@ func TestExportEmbedsTheMediaAndImportRestoresThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	roundTripExec(t, pool, `
-UPDATE p_1.application_versions
+UPDATE p_00000000000000000000000000000001.application_versions
    SET avatar_pack = $2::jsonb,
        meta = jsonb_build_object('icon_meta', jsonb_build_object('url', $3::text))
  WHERE id = $1`, seeded.versionID, string(packJSON), still)

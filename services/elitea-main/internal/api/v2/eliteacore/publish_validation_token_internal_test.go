@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 )
 
@@ -21,22 +22,22 @@ const testContentHash = "1111111111111111111111111111111111111111111111111111111
 
 func TestAnIssuedTokenVerifiesForItsOwnVersion(t *testing.T) {
 	now := time.Now()
-	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	token := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now.Add(publishValidationTokenTTL))
 
 	// The fallback kid signs the form without a tag (issue 2972).
 	if len(token) != publishLegacyTokenLen || !isLowerHex(token) {
 		t.Fatalf("token = %q, want %d lowercase hexadecimal characters", token, publishLegacyTokenLen)
 	}
-	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenValid {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now); verdict != publishTokenValid {
 		t.Fatalf("verdict = %d (%s), want valid", verdict, publishTokenRefusal(verdict))
 	}
 }
 
 func TestATokenIssuedForAnotherVersionIsRefused(t *testing.T) {
 	now := time.Now()
-	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	token := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now.Add(publishValidationTokenTTL))
 
-	verdict := verifyPublishValidationToken(token, "43", testContentHash, now)
+	verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(43), testContentHash, now)
 	if verdict != publishTokenForged {
 		t.Fatalf("verdict = %d, want forged", verdict)
 	}
@@ -53,7 +54,7 @@ func TestAWellFormedTokenNobodyIssuedIsRefused(t *testing.T) {
 	if len(forged) != publishValidationTokenLen || !isLowerHex(forged) {
 		t.Fatalf("the forged token is not well formed: %q", forged)
 	}
-	if verdict := verifyPublishValidationToken(forged, "42", testContentHash, time.Now()); verdict != publishTokenForged {
+	if verdict := verifyPublishValidationToken(forged, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, time.Now()); verdict != publishTokenForged {
 		t.Fatalf("verdict = %d, want forged", verdict)
 	}
 }
@@ -62,10 +63,10 @@ func TestATokenOfTheWrongShapeIsRefusedAsMalformed(t *testing.T) {
 	for name, token := range map[string]string{
 		"the old sixteen-character shape": "0123456789abcdef",
 		"another platform's claim":        "X:42:0123456789abcdef:1700000000",
-		"upper case":                      strings.ToUpper(issuePublishValidationToken("42", testContentHash, time.Now().Add(time.Hour))),
+		"upper case":                      strings.ToUpper(issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, time.Now().Add(time.Hour))),
 		"empty":                           "",
 	} {
-		if verdict := verifyPublishValidationToken(token, "42", testContentHash, time.Now()); verdict != publishTokenMalformed {
+		if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, time.Now()); verdict != publishTokenMalformed {
 			t.Errorf("%s: verdict = %d, want malformed", name, verdict)
 		}
 	}
@@ -73,15 +74,15 @@ func TestATokenOfTheWrongShapeIsRefusedAsMalformed(t *testing.T) {
 
 func TestAnExpiredTokenIsRefused(t *testing.T) {
 	issued := time.Now().Add(-2 * publishValidationTokenTTL)
-	token := issuePublishValidationToken("42", testContentHash, issued.Add(publishValidationTokenTTL))
+	token := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, issued.Add(publishValidationTokenTTL))
 
-	verdict := verifyPublishValidationToken(token, "42", testContentHash, time.Now())
+	verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, time.Now())
 	if verdict != publishTokenExpired {
 		t.Fatalf("verdict = %d, want expired", verdict)
 	}
 	// …and the same token verified while it was still alive, so what this
 	// measures is the expiry and not a broken signature.
-	if verdict := verifyPublishValidationToken(token, "42", testContentHash, issued); verdict != publishTokenValid {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, issued); verdict != publishTokenValid {
 		t.Fatalf("verdict inside the window = %d, want valid", verdict)
 	}
 }
@@ -91,15 +92,15 @@ func TestAnExpiredTokenIsRefused(t *testing.T) {
 // agent edited afterwards has not been checked.
 func TestATokenIsRefusedWhenTheVersionChanged(t *testing.T) {
 	now := time.Now()
-	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	token := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now.Add(publishValidationTokenTTL))
 	changed := strings.Repeat("2", 64)
 
-	if verdict := verifyPublishValidationToken(token, "42", changed, now); verdict != publishTokenStale {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), changed, now); verdict != publishTokenStale {
 		t.Fatalf("verdict = %d, want stale", verdict)
 	}
 	// A version that cannot be read at all fingerprints as the empty string,
 	// which no token matches.
-	if verdict := verifyPublishValidationToken(token, "42", "", now); verdict != publishTokenStale {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), "", now); verdict != publishTokenStale {
 		t.Fatalf("verdict for an unreadable version = %d, want stale", verdict)
 	}
 }
@@ -124,12 +125,12 @@ func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
 	}
 
 	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
-	token := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	token := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now.Add(publishValidationTokenTTL))
 	if len(token) != publishLegacyTokenLen {
 		t.Fatalf("the fallback kid did not sign the form before kids: %q", token)
 	}
 	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
-	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenValid {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now); verdict != publishTokenValid {
 		t.Fatalf("another replica refused the token: %d", verdict)
 	}
 	// The form before kids: today's key under the same label, no tag.
@@ -140,7 +141,7 @@ func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
 	if old != token {
 		t.Fatalf("the fallback kid's token differs from the previous release's: %q != %q", token, old)
 	}
-	if verdict := verifyPublishValidationToken(old, "42", testContentHash, now); verdict != publishTokenValid {
+	if verdict := verifyPublishValidationToken(old, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now); verdict != publishTokenValid {
 		t.Fatalf("a token issued before the upgrade is refused: %d", verdict)
 	}
 	// A keys-file kid names itself, and the fallback kid's token still
@@ -155,18 +156,18 @@ func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	SetPublishValidationKeys(rotated.Purpose(keys.PublishValidation))
-	tagged := issuePublishValidationToken("42", testContentHash, now.Add(publishValidationTokenTTL))
+	tagged := issuePublishValidationToken(objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now.Add(publishValidationTokenTTL))
 	if len(tagged) != publishValidationTokenLen || !strings.HasSuffix(tagged, keys.KeyIDTag("k2")) {
 		t.Fatalf("a keys-file kid's token does not name its kid: %q", tagged)
 	}
 	for name, candidate := range map[string]string{"tagged": tagged, "fallback": token} {
-		if verdict := verifyPublishValidationToken(candidate, "42", testContentHash, now); verdict != publishTokenValid {
+		if verdict := verifyPublishValidationToken(candidate, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now); verdict != publishTokenValid {
 			t.Fatalf("the %s token is refused after rotation: %d", name, verdict)
 		}
 	}
 	SetPublishValidationKeys(replica("shared-application-key-of-32-bytes!!"))
 	SetPublishValidationKeys(replica("another-application-key-of-32-bytes!"))
-	if verdict := verifyPublishValidationToken(token, "42", testContentHash, now); verdict != publishTokenForged {
+	if verdict := verifyPublishValidationToken(token, objectids.ApplicationVersionIDFromTestNumber(42), testContentHash, now); verdict != publishTokenForged {
 		t.Fatalf("a replica with another key accepted the token: %d", verdict)
 	}
 	// An unconfigured purpose keeps the key in place.

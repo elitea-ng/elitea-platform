@@ -269,7 +269,7 @@ func agentCapacityInput(generation string) *runtimev1.AgentExecutionInputV1 {
 		ChatHistory:              []byte(`[]`),
 		UserInput:                []byte(`"hello"`),
 		Tools:                    []byte(`[]`),
-		Application:              []byte(`{"id":7,"version_id":"00000000-0000-0000-0000-000000000009"}`),
+		Application:              []byte(`{"id":"00000000-0000-0000-0000-000000000007","version_id":"00000000-0000-0000-0000-000000000009"}`),
 		InternalTools:            []byte(`[]`),
 		StepsLimit:               &steps,
 		McpTokens:                []byte(`{}`),

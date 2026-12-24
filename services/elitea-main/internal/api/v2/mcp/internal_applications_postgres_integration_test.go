@@ -20,8 +20,8 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 	original := "First rule.\nSecond rule."
 
 	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
-		"application_id":               applicationID,
-		"version_id":                   versionID,
+		"application_id":               applicationID.String(),
+		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
 		"old_text":                     "Second rule.",
 		"replacement":                  "Updated second rule.",
@@ -37,8 +37,11 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 		t.Fatalf("decode patch response: %v", err)
 	}
 	backup := response["mcp_backup_version"].(map[string]any)
-	backupID := int64(backup["id"].(float64))
-	if !strings.HasPrefix(backup["name"].(string), fmt.Sprintf("mcp-backup-%d-", versionID)) {
+	backupID, ok := objectids.Param[objectids.ApplicationVersionID](backup["id"].(string))
+	if !ok {
+		t.Fatalf("backup id is not a GUID: %v", backup["id"])
+	}
+	if !strings.HasPrefix(backup["name"].(string), "mcp-backup-"+versionID.String()+"-") {
 		t.Fatalf("backup = %v", backup)
 	}
 
@@ -77,8 +80,8 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 		t.Fatalf("count backups: %v", err)
 	}
 	stale, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
-		"application_id":               applicationID,
-		"version_id":                   versionID,
+		"application_id":               applicationID.String(),
+		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
 		"replace_all":                  true,
 		"replacement":                  "A stale rewrite.",
@@ -106,8 +109,8 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 	executor := newPostgresInternalApplicationExecutor(pool)
 
 	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
-		"application_id":  applicationID,
-		"version_id":      versionID,
+		"application_id":  applicationID.String(),
+		"version_id":      versionID.String(),
 		"welcome_message": "Ready.",
 		"notes":           "Changed through internal MCP.",
 		"pipeline_settings": map[string]any{
@@ -141,8 +144,8 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 		t.Fatalf("count backups: %v", err)
 	}
 	rejected, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
-		"application_id": applicationID,
-		"version_id":     versionID,
+		"application_id": applicationID.String(),
+		"version_id":     versionID.String(),
 		"instructions":   "Bypass the hash guard.",
 	})
 	if err != nil {
@@ -166,24 +169,24 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	applicationID, baseVersionID := seedInternalApplicationVersion(t, pool)
 	ctx := context.Background()
-	var defaultVersionID int64
+	var defaultVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.application_versions
-			(application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES ($1, 'selected', 'draft', 7, 'react', 'Selected instructions.', now() AT TIME ZONE 'UTC')
+			(id, application_id, name, status, author_id, agent_type, instructions, created_at)
+		VALUES (gen_random_uuid(), $1, 'selected', 'draft', 7, 'react', 'Selected instructions.', now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID).Scan(&defaultVersionID); err != nil {
 		t.Fatalf("seed selected version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 		UPDATE p_00000000000000000000000000000001.applications
-		SET meta = jsonb_build_object('default_version_id', $2::bigint)
+		SET meta = jsonb_build_object('default_version_id', ($2::uuid)::text)
 		WHERE id = $1`, applicationID, defaultVersionID); err != nil {
 		t.Fatalf("set default version: %v", err)
 	}
 
 	executor := newPostgresInternalApplicationExecutor(pool)
 	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
-		"application_id": applicationID,
+		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
 		t.Fatalf("get default application: status=%d error=%v body=%s", result.status, err, result.body)
@@ -193,7 +196,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 		t.Fatalf("decode default application: %v", err)
 	}
 	details := response["version_details"].(map[string]any)
-	if details["id"] != fmt.Sprintf("%d", defaultVersionID) ||
+	if details["id"] != defaultVersionID.String() ||
 		details["instructions_sha256"] != instructionsSHA256("Selected instructions.") {
 		t.Fatalf("default version details = %v", details)
 	}
@@ -202,7 +205,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 		t.Fatalf("clear default version: %v", err)
 	}
 	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
-		"application_id": applicationID,
+		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
 		t.Fatalf("get base fallback: status=%d error=%v body=%s", result.status, err, result.body)
@@ -211,7 +214,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 		t.Fatalf("decode base fallback: %v", err)
 	}
 	details = response["version_details"].(map[string]any)
-	if details["id"] != fmt.Sprintf("%d", baseVersionID) {
+	if details["id"] != baseVersionID.String() {
 		t.Fatalf("base fallback details = %v", details)
 	}
 }
@@ -291,13 +294,13 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 	ctx := context.Background()
 	applicationID, versionID := seedInternalApplicationVersion(t, pool)
 	executor := newPostgresInternalApplicationExecutor(pool)
-	var seeded, added int64
+	var seeded, added objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `SELECT tool_id FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1`, versionID).Scan(&seeded); err != nil {
 		t.Fatalf("read seeded link: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, settings, created_at)
-		VALUES ('second-tool', 'openapi', 1, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&added); err != nil {
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, settings, created_at)
+		VALUES (gen_random_uuid(), 'second-tool', 'openapi', $1, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, dbtest.DefaultProject).Scan(&added); err != nil {
 		t.Fatalf("seed second toolkit: %v", err)
 	}
 	backups := func() int {
@@ -310,10 +313,10 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 
 	// A toolkit that is not in this project: refused, nothing written, no backup.
 	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
-		"application_id": applicationID, "version_id": versionID,
-		"tools": []any{map[string]any{"toolkit_id": added}, map[string]any{"toolkit_id": int64(987654)}},
+		"application_id": applicationID.String(), "version_id": versionID.String(),
+		"tools": []any{map[string]any{"toolkit_id": added.String()}, map[string]any{"toolkit_id": guidText(987654)}},
 	})
-	if err != nil || refused.status != 400 || !strings.Contains(string(refused.body), "987654") {
+	if err != nil || refused.status != 400 || !strings.Contains(string(refused.body), guidText(987654)) {
 		t.Fatalf("foreign toolkit: status=%d err=%v body=%s", refused.status, err, refused.body)
 	}
 	var links int
@@ -324,22 +327,22 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 	// tools alone is a valid update: it adds, keeps the toolkit already linked,
 	// and keeps the old link's selection when the entry gives none.
 	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
-		"application_id": applicationID, "version_id": versionID,
+		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"tools": []any{
-			map[string]any{"toolkit_id": added, "selected_tools": []any{"get", "list"}},
-			map[string]any{"toolkit_id": seeded},
+			map[string]any{"toolkit_id": added.String(), "selected_tools": []any{"get", "list"}},
+			map[string]any{"toolkit_id": seeded.String()},
 		},
 	})
 	if err != nil || result.status != 201 {
 		t.Fatalf("tools update: status=%d err=%v body=%s", result.status, err, result.body)
 	}
-	selections := map[int64]string{}
+	selections := map[objectids.ToolkitID]string{}
 	rows, err := pool.Query(ctx, `SELECT tool_id, COALESCE(selected_tools::text, '') FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`, versionID)
 	if err != nil {
 		t.Fatalf("read links: %v", err)
 	}
 	for rows.Next() {
-		var id int64
+		var id objectids.ToolkitID
 		var selected string
 		if err := rows.Scan(&id, &selected); err != nil {
 			t.Fatalf("scan link: %v", err)

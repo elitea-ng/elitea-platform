@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -59,9 +60,21 @@ func TestInternalApplicationListFiltersReachSharedRepository(t *testing.T) {
 	if page.Total != 1 || len(page.Rows) != 0 {
 		t.Fatalf("offset changed total: %+v", page)
 	}
-	arguments["ids"] = "0"
-	result = invoke()
-	if result["isError"] != true {
-		t.Fatalf("invalid IDs accepted: %v", result)
+	// An id that is no GUID in a filter names no application: an empty page, as
+	// for a GUID that no row has.
+	for _, unknown := range []string{"0", "7", "00000000-0000-0000-0000-000000000000", strings.ToUpper(appID.String())} {
+		arguments["ids"] = unknown
+		arguments["offset"] = 0
+		result = invoke()
+		if result["isError"] == true {
+			t.Fatalf("ids=%q: %v", unknown, result)
+		}
+		page.Rows = nil
+		if err := json.Unmarshal([]byte(textOf(t, result)), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Total != 0 || len(page.Rows) != 0 {
+			t.Fatalf("ids=%q matched: %+v", unknown, page)
+		}
 	}
 }

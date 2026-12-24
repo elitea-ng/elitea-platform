@@ -229,7 +229,7 @@ func TestListPassesTheAgentFilterThrough(t *testing.T) {
 	repo := &recordingRepo{}
 	router := newTestRouter(repo)
 
-	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id=42&include_platform=false", "")
+	do(t, router, http.MethodGet, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001?agent_id=00000000-0000-0000-0000-000000000042&include_platform=false", "")
 	if repo.lastFilter.ApplicationID == nil || *repo.lastFilter.ApplicationID != objectids.ApplicationIDFromTestNumber(42) {
 		t.Fatalf("agent_id must reach the repository, got %+v", repo.lastFilter)
 	}

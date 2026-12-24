@@ -115,7 +115,7 @@ func newEvalRunFixture(t *testing.T) evalRunFixture {
 		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id INTEGER PRIMARY KEY)`,
 		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id INTEGER`,
 		`ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS meta JSONB`,
-		`INSERT INTO p_00000000000000000000000000000001.applications (id, meta) VALUES ('00000000-0000-0000-0000-000000000900', NULL), ('00000000-0000-0000-0000-000000000901', '{}'), ('00000000-0000-0000-0000-000000000902', '{"system":"evaluation_code_scorer"}')`,
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, meta, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000900', NULL, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000901', '{}', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000902', '{"system":"evaluation_code_scorer"}', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed agents: %v", err)

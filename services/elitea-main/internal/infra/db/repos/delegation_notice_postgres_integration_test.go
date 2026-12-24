@@ -38,7 +38,7 @@ UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = COALESCE
 	// The calling agent is a saved one: the stored notice names it, whatever label the worker sent.
 	if _, err := pool.Exec(t.Context(), tq(`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL);
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001')`)); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000002', 'Real Agent2', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	store, err := newPostgresSharedStore(pool)
@@ -138,7 +138,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		id    objectids.ApplicationID
 		owner int64
 	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
-		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Fixture', 'fixture', $2)`),
+		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($1, 'Fixture', 'fixture', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`),
 			app.id, pn(1)); err != nil {
 			t.Fatal(err)
 		}

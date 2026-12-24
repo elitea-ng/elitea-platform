@@ -8,12 +8,13 @@ package eliteacore
 import (
 	"archive/zip"
 	"bytes"
+	"gopkg.in/yaml.v3"
 	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func nestedDocument() map[string]any {
@@ -148,13 +149,13 @@ func TestNestedExportTooLargeMatchesTheImportLimit(t *testing.T) {
 
 func TestPinnedVersionsKeepsTheReferencedVersion(t *testing.T) {
 	versions := []map[string]any{{"id": "1"}, {"id": "2"}, {"id": "3"}}
-	if got := pinnedVersions(versions, 2, true); len(got) != 1 || got[0]["id"] != "2" {
+	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(2), true); len(got) != 1 || got[0]["id"] != "2" {
 		t.Errorf("pinned = %v, want version 2", got)
 	}
-	if got := pinnedVersions(versions, 99, true); len(got) != 1 || got[0]["id"] != "3" {
+	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(99), true); len(got) != 1 || got[0]["id"] != "3" {
 		t.Errorf("pinned to a gone version = %v, want the newest", got)
 	}
-	if got := pinnedVersions(versions, 2, false); len(got) != 3 {
+	if got := pinnedVersions(versions, objectids.ApplicationVersionIDFromTestNumber(2), false); len(got) != 3 {
 		t.Errorf("unpinned = %v, want every version", got)
 	}
 }

@@ -54,7 +54,7 @@ INSERT INTO elitea_identity.external_agent_identities (
     id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state,
     created_by, last_transition_by)
 VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-' || $1, 'active', '100', '100')
-ON CONFLICT (id) DO NOTHING`, id, tenant)
+ON CONFLICT (id) DO NOTHING`, id, objectids.ProjectIDFromTestNumber(uint64(tenant)))
 		require.NoError(t, err)
 	}
 }
@@ -699,7 +699,7 @@ func TestMandateDelegationMustShareTenantAndBinding(t *testing.T) {
 INSERT INTO elitea_identity.delegations
     (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id, consent_recorded_at, expires_at, state)
 VALUES ($1::uuid, $2, 'https://login.example/tenant', 'tenant', 'subject', $3::uuid, now(), now() + interval '1 hour', 'active')`,
-			d.id, d.tenant, d.binding)
+			d.id, objectids.ProjectIDFromTestNumber(uint64(d.tenant)), d.binding)
 		require.NoError(t, err)
 	}
 

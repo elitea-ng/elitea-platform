@@ -9,12 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -50,27 +51,27 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 		t.Fatalf("publish response %s (%v): no release id", recorder.Body, err)
 	}
 	releaseID, _ := strconv.ParseInt(published.ReleaseID, 10, 64)
-	versionID, _ := strconv.ParseInt(published.PublicVersionID, 10, 64)
+	versionID, _ := objectids.ParseApplicationVersionID(published.PublicVersionID)
 
-	releases, err := store.ListReleases(context.Background(), 1, objectids.ApplicationIDFromInt64(int64(fixture.appID)))
+	releases, err := store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
 	if err != nil || len(releases) != 1 || releases[0].ID != releaseID || !releases[0].IsHead ||
-		releases[0].ApplicationVersionID.Int64() != versionID || releases[0].Name != "v-release" {
+		releases[0].ApplicationVersionID != versionID || releases[0].Name != "v-release" {
 		t.Fatalf("releases %+v (%v)", releases, err)
 	}
-	detail, err := store.GetRelease(context.Background(), 1, objectids.ApplicationIDFromInt64(int64(fixture.appID)), releaseID)
-	if err != nil || len(detail.Release.ToolkitPins) != 1 || detail.Release.ToolkitPins[0].ToolkitID.Int64() != int64(fixture.toolID) {
+	detail, err := store.GetRelease(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID, releaseID)
+	if err != nil || len(detail.Release.ToolkitPins) != 1 || detail.Release.ToolkitPins[0].ToolkitID != fixture.toolID {
 		t.Fatalf("release pins %+v (%v)", detail.Release.ToolkitPins, err)
 	}
 
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/1/%d", versionID), strings.NewReader(`{}`))
+		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
 	unpublished := httptest.NewRecorder()
 	router.ServeHTTP(unpublished, request)
 	if unpublished.Code != http.StatusOK {
 		t.Fatalf("unpublish status = %d, body = %s", unpublished.Code, unpublished.Body.String())
 	}
-	releases, err = store.ListReleases(context.Background(), 1, objectids.ApplicationIDFromInt64(int64(fixture.appID)))
+	releases, err = store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
 	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead || releases[0].WithdrawnBy != 1 {
 		t.Fatalf("after the unpublish %+v (%v)", releases, err)
 	}
@@ -97,10 +98,10 @@ func (f *failingReleaseRecorder) WithdrawVersionsTx(ctx context.Context, tx pgx.
 	return f.AgentReleases.WithdrawVersionsTx(ctx, tx, projectID, versionIDs, actorID)
 }
 
-func releaseTestUnpublishDo(t *testing.T, router chi.Router, versionID int64) *httptest.ResponseRecorder {
+func releaseTestUnpublishDo(t *testing.T, router chi.Router, versionID objectids.ApplicationVersionID) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/1/%d", versionID), strings.NewReader(`{}`))
+		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -128,7 +129,7 @@ func TestPublishAndUnpublishRecordTheReleaseAtomically(t *testing.T) {
 		t.Helper()
 		var count int
 		if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND status = 'published'`, fixture.appID).Scan(&count); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1 AND status = 'published'`, fixture.appID).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -143,7 +144,7 @@ SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND stat
 	if got := publishedRows(); got != 0 {
 		t.Fatalf("a publish whose release failed left %d published rows", got)
 	}
-	if releases, err := store.ListReleases(ctx, 1, objectids.ApplicationIDFromInt64(int64(fixture.appID))); err != nil || len(releases) != 0 {
+	if releases, err := store.ListReleases(ctx, objectids.ProjectIDFromTestNumber(1), fixture.appID); err != nil || len(releases) != 0 {
 		t.Fatalf("releases after the failed publish: %+v (%v)", releases, err)
 	}
 
@@ -161,7 +162,7 @@ SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND stat
 	if err := json.Unmarshal(ok.Body.Bytes(), &published); err != nil || published.ReleaseID == "" {
 		t.Fatalf("publish retry response %s (%v)", ok.Body, err)
 	}
-	versionID, _ := strconv.ParseInt(published.PublicVersionID, 10, 64)
+	versionID, _ := objectids.ParseApplicationVersionID(published.PublicVersionID)
 
 	recorder.failWithdraw = true
 	if got := releaseTestUnpublishDo(t, router, versionID); got.Code != http.StatusInternalServerError {
@@ -170,7 +171,7 @@ SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND stat
 	if got := publishedRows(); got != 1 {
 		t.Fatalf("a failed unpublish left %d published rows, want the version still published", got)
 	}
-	releases, err := store.ListReleases(ctx, 1, objectids.ApplicationIDFromInt64(int64(fixture.appID)))
+	releases, err := store.ListReleases(ctx, objectids.ProjectIDFromTestNumber(1), fixture.appID)
 	if err != nil || len(releases) != 1 || releases[0].State != "published" || !releases[0].IsHead {
 		t.Fatalf("releases after the failed unpublish: %+v (%v)", releases, err)
 	}
@@ -179,7 +180,7 @@ SELECT count(*) FROM p_1.application_versions WHERE application_id = $1 AND stat
 	if got := releaseTestUnpublishDo(t, router, versionID); got.Code != http.StatusOK {
 		t.Fatalf("unpublish retry: status %d, body %s", got.Code, got.Body)
 	}
-	releases, err = store.ListReleases(ctx, 1, objectids.ApplicationIDFromInt64(int64(fixture.appID)))
+	releases, err = store.ListReleases(ctx, objectids.ProjectIDFromTestNumber(1), fixture.appID)
 	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead {
 		t.Fatalf("releases after the unpublish retry: %+v (%v)", releases, err)
 	}

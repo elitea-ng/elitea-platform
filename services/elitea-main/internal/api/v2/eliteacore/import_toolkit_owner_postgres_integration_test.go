@@ -35,24 +35,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 const (
@@ -83,7 +79,8 @@ func TestToolkitImportStoresTheProjectAsOwnerAndTheCallerAsAuthor(t *testing.T) 
 
 	toolkitID := onlyImportedToolkitID(t, body)
 
-	var ownerID, authorID int
+	var ownerID objectids.ProjectID
+	var authorID int
 	var name, toolkitType string
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id, name, type FROM %s.elitea_tools WHERE id = $1`,
@@ -92,14 +89,11 @@ func TestToolkitImportStoresTheProjectAsOwnerAndTheCallerAsAuthor(t *testing.T) 
 		t.Fatalf("read the imported toolkit row back: %v", err)
 	}
 
-	if ownerID != importProjectID {
-		t.Errorf("owner_id = %d, want %d — the project the toolkit was imported INTO", ownerID, importProjectID)
+	if ownerID != projectOf(importProjectID) {
+		t.Errorf("owner_id = %s, want %s — the project the toolkit was imported INTO", ownerID, projectOf(importProjectID))
 	}
 	if authorID != importCallerID {
 		t.Errorf("author_id = %d, want %d — the principal that performed the import", authorID, importCallerID)
-	}
-	if ownerID == authorID {
-		t.Errorf("owner_id and author_id are both %d; the fixture chose distinct numbers precisely so a copy of one into the other would be visible", ownerID)
 	}
 	if name != "corpus-toolkit" || toolkitType != "github" {
 		t.Errorf("the row is not the toolkit that was imported: name=%q type=%q", name, toolkitType)
@@ -150,7 +144,8 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 
 	toolkitID := onlyImportedToolkitID(t, body)
 
-	var ownerID, authorID int
+	var ownerID objectids.ProjectID
+	var authorID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id FROM %s.elitea_tools WHERE id = $1`,
 		tenantSchema(importProjectID)), toolkitID,
@@ -164,8 +159,8 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 	if authorID == 1 {
 		t.Errorf("author_id = 1: the foreign id was turned into the fallback user rather than ignored")
 	}
-	if ownerID != importProjectID {
-		t.Errorf("owner_id = %d, want %d — the destination project", ownerID, importProjectID)
+	if ownerID != projectOf(importProjectID) {
+		t.Errorf("owner_id = %s, want %s — the destination project", ownerID, projectOf(importProjectID))
 	}
 	if authorID != importCallerID {
 		t.Errorf("author_id = %d, want %d — the principal that performed the import", authorID, importCallerID)
@@ -253,21 +248,22 @@ func TestImportPathWritesEveryTableItNames(t *testing.T) {
 
 	// And the toolkit the agent links to is owned by the destination project,
 	// not by the caller, even on the mixed agent-and-toolkit payload.
-	var ownerID, authorID int
+	var ownerID objectids.ProjectID
+	var authorID int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id FROM %s.elitea_tools WHERE name = 'corpus-toolkit'`, schema),
 	).Scan(&ownerID, &authorID); err != nil {
 		t.Fatalf("read the linked toolkit row: %v", err)
 	}
-	if ownerID != importProjectID || authorID != importCallerID {
-		t.Errorf("linked toolkit owner_id=%d author_id=%d, want %d and %d", ownerID, authorID, importProjectID, importCallerID)
+	if ownerID != projectOf(importProjectID) || authorID != importCallerID {
+		t.Errorf("linked toolkit owner_id=%s author_id=%d, want %s and %d", ownerID, authorID, projectOf(importProjectID), importCallerID)
 	}
 }
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 func tenantSchema(projectID int) string {
-	return fmt.Sprintf("p_%d", projectID)
+	return schemaOf(projectID)
 }
 
 // importRouter mounts the import route the way internal/api/router.go does,
@@ -288,7 +284,7 @@ func importToolkits(t *testing.T, pool *pgxpool.Pool, entities []any) map[string
 		t.Fatalf("marshal import body: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/import_wizard/prompt_lib/%d", importProjectID),
+		fmt.Sprintf("/elitea_core/import_wizard/prompt_lib/%s", projectOf(importProjectID)),
 		bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
@@ -334,17 +330,7 @@ func provisionTenantProject(t *testing.T, pool *pgxpool.Pool, projectID int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES ($1, 'import fixture project', 1, true) ON CONFLICT (id) DO NOTHING`, projectID); err != nil {
-		t.Fatalf("create project %d: %v", projectID, err)
-	}
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, tenantSchema(projectID)); err != nil {
-		t.Fatalf("create tenant schema for project %d: %v", projectID, err)
-	}
-	if err := migrate.New(pool, migrations.Files).ApplyTenant(ctx, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
-		t.Fatalf("apply the tenant history to project %d: %v", projectID, err)
-	}
+	dbtest.On(pool).CreateProject(t, projectOf(projectID), "import fixture project")
 	// The caller must be a principal this deployment really holds, so that the
 	// "user we do not hold" test below is about the payload and not about the
 	// caller.
@@ -360,66 +346,7 @@ VALUES ($1, 'importer@example.invalid', 'Import Caller') ON CONFLICT (id) DO NOT
 // shared and tenant histories, applied by the same runner elitea-migrate uses.
 func newImportCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_import_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The bootstrap schema, then the ledgered corpus. Nothing is created here by
-	// hand — that is the whole point of the file.
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply the bootstrap schema: %v", err)
-	}
-	runner := migrate.New(pool, migrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply tenant migrations to p_1: %v", err)
-	}
-	return pool
+	return newConvertedPool(t, 2)
 }
 
 // An imported Inventory toolkit starts with automatic refresh off (issue 4213,

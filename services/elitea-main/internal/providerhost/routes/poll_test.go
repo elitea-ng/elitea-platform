@@ -28,7 +28,7 @@ func TestPollReplacesTheHopOnGetInvocationOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if w := do(handler, http.MethodGet, "/x/invocations/1/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
+	if w := do(handler, http.MethodGet, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
 		t.Fatalf("polling answered %d", w.Code)
 	}
 	if len(polled) != 1 || polled[0].path != "/tools/Wikis/ask/invocations/inv-1" {
@@ -42,10 +42,10 @@ func TestPollReplacesTheHopOnGetInvocationOnly(t *testing.T) {
 	}
 
 	polled = nil
-	if w := do(handler, http.MethodGet, "/x/slots/1", "all"); w.Code != http.StatusOK {
+	if w := do(handler, http.MethodGet, "/x/slots/00000000-0000-0000-0000-000000000001", "all"); w.Code != http.StatusOK {
 		t.Fatalf("slots answered %d", w.Code)
 	}
-	if w := do(handler, http.MethodDelete, "/x/invocations/1/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
+	if w := do(handler, http.MethodDelete, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
 		t.Fatalf("cancelling answered %d", w.Code)
 	}
 	if len(polled) != 0 {
@@ -64,7 +64,7 @@ func TestWithoutAPollHookEveryRouteStillTakesThePlainHop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := do(handler, http.MethodGet, "/x/invocations/1/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
+	if w := do(handler, http.MethodGet, "/x/invocations/00000000-0000-0000-0000-000000000001/Wikis/ask/inv-1", "all"); w.Code != http.StatusOK {
 		t.Fatalf("polling answered %d", w.Code)
 	}
 	if len(plain) != 1 {

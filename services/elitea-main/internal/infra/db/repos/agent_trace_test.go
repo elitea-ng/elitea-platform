@@ -515,7 +515,7 @@ func TestCurrentAgentToolCallAttrsCarryTheWorkersToolkitID(t *testing.T) {
 			wantID: objectids.ToolkitID{},
 		},
 		"a number is not an id": {
-			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000003"}}`,
+			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":3}}`,
 			wantID: objectids.ToolkitID{},
 		},
 		"fractional id": {
@@ -781,9 +781,19 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 				name: "launch_capability_id_fallback",
 				entry: map[string]any{
 					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "agent", "id": "00000000-0000-0000-0000-000000000007", "task": "secret prompt"},
+				},
+				wantTarget:  "agent 00000000-0000-0000-0000-000000000007",
+				wantAgentTp: "application",
+			},
+			{
+				// A number is no id any more: no target is made of it.
+				name: "launch_capability_number_id_is_no_target",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
 					"tool_inputs": map[string]any{"kind": "agent", "id": 7, "task": "secret prompt"},
 				},
-				wantTarget:  "agent #7",
+				wantTarget:  "",
 				wantAgentTp: "application",
 			},
 			{

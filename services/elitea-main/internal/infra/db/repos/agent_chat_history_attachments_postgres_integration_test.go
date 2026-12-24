@@ -290,7 +290,7 @@ func TestPostgresChatHistoryMarksAnotherPersonsAttachmentAsNotTheActors(t *testi
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (27, '90000000-0000-4000-8000-000000002566', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (1, 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	theirs := insertPostgresHistoryGroup(t, tx, 2566001, 27, 0, "see the plan", 2)

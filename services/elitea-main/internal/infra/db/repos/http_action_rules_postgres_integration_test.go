@@ -27,7 +27,7 @@ func newHTTPActionRulesTestRepo(t *testing.T) (*HTTPActionRulesRepo, *pgxpool.Po
 	pool := newMigratedPostgresIntegrationPool(t)
 	if _, err := pool.Exec(httpActionRuleContext(t), `
 INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000701',1,'shared_openapi','openapi','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user',7,now() AT TIME ZONE 'UTC')`,
+VALUES ($1,'60000000-0000-4000-8000-000000000701','00000000-0000-0000-0000-000000000001','shared_openapi','openapi','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user',7,now() AT TIME ZONE 'UTC')`,
 		testHTTPActionRuleConfigID); err != nil {
 		t.Fatal(err)
 	}
@@ -288,9 +288,9 @@ func TestHTTPActionRulesRepoPostgres_ConfigurationAccessCheckedAtWrite(t *testin
 	ctx := httpActionRuleContext(t)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at) VALUES
- (710,'60000000-0000-4000-8000-000000000710',1,'own_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user',7,now() AT TIME ZONE 'UTC'),
- (711,'60000000-0000-4000-8000-000000000711',1,'other_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user',99,now() AT TIME ZONE 'UTC'),
- (712,'60000000-0000-4000-8000-000000000712',1,'wrong_type','github','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user',7,now() AT TIME ZONE 'UTC')`); err != nil {
+ (710,'60000000-0000-4000-8000-000000000710','00000000-0000-0000-0000-000000000001','own_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user',7,now() AT TIME ZONE 'UTC'),
+ (711,'60000000-0000-4000-8000-000000000711','00000000-0000-0000-0000-000000000001','other_private','openapi','credentials','{}'::jsonb,'{}'::jsonb,false,true,'user',99,now() AT TIME ZONE 'UTC'),
+ (712,'60000000-0000-4000-8000-000000000712','00000000-0000-0000-0000-000000000001','wrong_type','github','credentials','{}'::jsonb,'{}'::jsonb,true,true,'user',7,now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	// Own private openapi config is accepted.

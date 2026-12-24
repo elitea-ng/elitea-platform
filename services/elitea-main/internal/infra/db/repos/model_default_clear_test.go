@@ -47,7 +47,7 @@ func TestClearCurrentModelDefaultRemovesAMatchingDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleared, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm", Match: &configurationapp.CurrentModelDefault{Name: "gpt-all", ProjectID: "1"},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm", Match: &configurationapp.CurrentModelDefault{Name: "gpt-all", ProjectID: objectids.ProjectIDFromTestNumber(1).String()},
 	})
 	if err != nil || !cleared {
 		t.Fatalf("cleared=%v err=%v", cleared, err)
@@ -75,8 +75,8 @@ func TestClearCurrentModelDefaultRemovesAMatchingDefault(t *testing.T) {
 
 func TestClearCurrentModelDefaultKeepsADifferentChoice(t *testing.T) {
 	for _, match := range []configurationapp.CurrentModelDefault{
-		{Name: "other-model", ProjectID: "1"},
-		{Name: "gpt-all", ProjectID: "7"},
+		{Name: "other-model", ProjectID: objectids.ProjectIDFromTestNumber(1).String()},
+		{Name: "gpt-all", ProjectID: objectids.ProjectIDFromTestNumber(7).String()},
 	} {
 		store := &currentVaultSharedStore{
 			key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", pn(1)),
@@ -181,7 +181,7 @@ func vaultWithHiddenModelDefault(t *testing.T, name string, targetProjectID obje
 }
 
 func TestClearCurrentModelDefaultRemovesAHiddenProjectDefault(t *testing.T) {
-	for _, match := range []*configurationapp.CurrentModelDefault{nil, {Name: "gpt-all", ProjectID: "1"}} {
+	for _, match := range []*configurationapp.CurrentModelDefault{nil, {Name: "gpt-all", ProjectID: objectids.ProjectIDFromTestNumber(1).String()}} {
 		store := &currentVaultSharedStore{
 			key: []byte(currentVaultProjectKey), vault: vaultWithHiddenModelDefault(t, "gpt-all", pn(1)),
 			updateTag: pgconn.NewCommandTag("UPDATE 1"),

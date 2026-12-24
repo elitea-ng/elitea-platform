@@ -166,7 +166,7 @@ func (f *bindingFixture) exchange(t *testing.T, body string) *httptest.ResponseR
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
-	routeContext.URLParams.Add("projectID", "7")
+	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "11"}))
 	recorder := httptest.NewRecorder()
@@ -433,7 +433,7 @@ func TestAPublicClientsHintFallsBackToWellKnown(t *testing.T) {
 	require.NoError(t, err)
 	bind := func(hint string) bindingOutcome {
 		return f.handler.mcpDiscoveryBindsTokenEndpoint(context.Background(), mcpBindingRequest{
-			projectID: 7, toolkitID: 19, startURL: "https://own.example/mcp", tokenEndpoint: endpoint, advertised: hint,
+			projectID: objectids.ProjectIDFromTestNumber(7), toolkitID: objectids.ToolkitIDFromTestNumber(19), startURL: "https://own.example/mcp", tokenEndpoint: endpoint, advertised: hint,
 		})
 	}
 
@@ -486,8 +486,8 @@ func TestCatalogueAndOwnBindingsDoNotEvictEachOther(t *testing.T) {
 
 	// Churn the own-secret cache far past its capacity.
 	now := time.Now()
-	for toolkit := objectids.ToolkitID(100); toolkit < 110; toolkit++ {
-		f.handler.mcpBindings.store(mcpBindingKey{projectID: 7, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"},
+	for toolkit := uint64(100); toolkit < 110; toolkit++ {
+		f.handler.mcpBindings.store(mcpBindingKey{projectID: objectids.ProjectIDFromTestNumber(7), toolkitID: objectids.ToolkitIDFromTestNumber(toolkit), startURL: "https://t.example/mcp"},
 			[]string{"https://i.example/token"}, now)
 	}
 	// The catalogue binding survived: a metadata outage still releases.
@@ -536,16 +536,16 @@ func TestBindingCacheIsAnLRUNotAWipeAll(t *testing.T) {
 	endpoint, err := url.Parse("https://idp.example/token")
 	require.NoError(t, err)
 	key := func(toolkit objectids.ToolkitID) mcpBindingKey {
-		return mcpBindingKey{projectID: 1, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"}
+		return mcpBindingKey{projectID: objectids.ProjectIDFromTestNumber(1), toolkitID: toolkit, startURL: "https://t.example/mcp"}
 	}
-	cache.store(key(1), []string{endpoint.String()}, now)
-	cache.store(key(2), []string{endpoint.String()}, now)
-	require.True(t, cache.lookup(key(1), endpoint, now), "touching 1 makes 2 the oldest")
-	cache.store(key(3), []string{endpoint.String()}, now)
-	require.True(t, cache.lookup(key(1), endpoint, now), "a fresh entry survives another tenant's churn")
-	require.True(t, cache.lookup(key(3), endpoint, now))
-	require.False(t, cache.lookup(key(2), endpoint, now), "only the least recently used entry was evicted")
-	require.False(t, cache.lookup(key(1), endpoint, now.Add(mcpBindingCacheTTL+time.Second)), "expired entries go")
+	cache.store(key(objectids.ToolkitIDFromTestNumber(1)), []string{endpoint.String()}, now)
+	cache.store(key(objectids.ToolkitIDFromTestNumber(2)), []string{endpoint.String()}, now)
+	require.True(t, cache.lookup(key(objectids.ToolkitIDFromTestNumber(1)), endpoint, now), "touching 1 makes 2 the oldest")
+	cache.store(key(objectids.ToolkitIDFromTestNumber(3)), []string{endpoint.String()}, now)
+	require.True(t, cache.lookup(key(objectids.ToolkitIDFromTestNumber(1)), endpoint, now), "a fresh entry survives another tenant's churn")
+	require.True(t, cache.lookup(key(objectids.ToolkitIDFromTestNumber(3)), endpoint, now))
+	require.False(t, cache.lookup(key(objectids.ToolkitIDFromTestNumber(2)), endpoint, now), "only the least recently used entry was evicted")
+	require.False(t, cache.lookup(key(objectids.ToolkitIDFromTestNumber(1)), endpoint, now.Add(mcpBindingCacheTTL+time.Second)), "expired entries go")
 }
 
 func TestBoundEndpointIsCachedAndInvalidatedWhenTheToolkitURLChanges(t *testing.T) {

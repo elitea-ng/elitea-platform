@@ -488,9 +488,14 @@ func (e *enginePlatform) ready(ctx context.Context, env Env, saved []Item) error
 }
 
 func (e *enginePlatform) waitReady(ctx context.Context, services []string) error {
+	last := services // until a pass says better, all of them are waited for
 	for {
 		all, err := e.all(ctx)
 		if err != nil {
+			if ctx.Err() != nil && len(last) > 0 {
+				// the time ended inside a call: say what was waited for
+				return fmt.Errorf("not running and healthy: %s: %w", strings.Join(last, ", "), err)
+			}
 			return err
 		}
 		var waiting []string
@@ -508,6 +513,7 @@ func (e *enginePlatform) waitReady(ctx context.Context, services []string) error
 		if len(waiting) == 0 {
 			return nil
 		}
+		last = waiting
 		if err := e.sleep(ctx, e.poll); err != nil {
 			return fmt.Errorf("not running and healthy: %s: %w", strings.Join(waiting, ", "), err)
 		}

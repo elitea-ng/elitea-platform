@@ -18,7 +18,7 @@ package eliteacore_test
 // All cases build the schema from the REAL migration corpus — db.RunMigrations
 // followed by migrate.Runner.ApplyShared/ApplyTenant, the production chain — and
 // then make ONE recorded adjustment, in `relaxImportLinkToolkitOwner`:
-// `p_1.elitea_tools.owner_id` gets its NOT NULL dropped.
+// `p_00000000000000000000000000000001.elitea_tools.owner_id` gets its NOT NULL dropped.
 //
 // That adjustment is not convenience. The bootstrap table declares
 // `owner_id INTEGER NOT NULL` (internal/infra/db/migrations/001_initial.sql:434-447)
@@ -43,23 +43,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -174,22 +171,22 @@ func TestImportWritesToolLinkRows(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	var rowVersionID, rowEntityID, rowToolID int
+	var rowVersionID, rowEntityID, rowToolID string
 	var rowEntityType, rowSelected string
 	if err := pool.QueryRow(ctx, `
 SELECT entity_version_id, entity_id, entity_type, tool_id, COALESCE(selected_tools::text, '')
-FROM p_1.entity_tool_mapping`).
+FROM p_00000000000000000000000000000001.entity_tool_mapping`).
 		Scan(&rowVersionID, &rowEntityID, &rowEntityType, &rowToolID, &rowSelected); err != nil {
 		t.Fatalf("the import wrote no tool link: %v", err)
 	}
 	if rowVersionID != versionID {
-		t.Errorf("link entity_version_id = %d, want %d", rowVersionID, versionID)
+		t.Errorf("link entity_version_id = %s, want %s", rowVersionID, versionID)
 	}
 	// The chat read joins entity_id to the owning application
 	// (internal/db/queries/agent_chat.sql:107), so a link that names the wrong
 	// agent resolves to no toolkit at run time.
 	if rowEntityID != appID {
-		t.Errorf("link entity_id = %d, want the owning application %d", rowEntityID, appID)
+		t.Errorf("link entity_id = %s, want the owning application %s", rowEntityID, appID)
 	}
 	// The run reads only `agent` rows (#3349). The import wrote
 	// `application`, and an imported agent ran without its toolkits.
@@ -198,26 +195,27 @@ FROM p_1.entity_tool_mapping`).
 	}
 	assertImportedToolkitReachesTheRun(t, pool, appID, versionID, toolID)
 	if rowToolID != toolID {
-		t.Errorf("link tool_id = %d, want %d", rowToolID, toolID)
+		t.Errorf("link tool_id = %s, want %s", rowToolID, toolID)
 	}
 	if rowSelected != `{"get_issue": true}` {
 		t.Errorf("link selected_tools = %q, want the requested selection", rowSelected)
 	}
 
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_tool_mapping`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping`); count != 1 {
 		t.Errorf("tool link rows = %d, want 1", count)
 	}
 
 	// The author columns carry the caller, not user 1 (#505). The owner column
-	// carries the DESTINATION PROJECT, and the destination schema is p_1
+	// carries the DESTINATION PROJECT, and the destination schema is p_00000000000000000000000000000001
 	// (#533): `applications.owner_id` is the project, as it is on `skills` and
 	// on `elitea_tools`.
-	var applicationOwner, versionAuthor, toolkitAuthor int
+	var applicationOwner objectids.ProjectID
+	var versionAuthor, toolkitAuthor int
 	if err := pool.QueryRow(ctx, `
 SELECT a.owner_id, v.author_id, t.author_id
-FROM p_1.applications a
-JOIN p_1.application_versions v ON v.application_id = a.id
-CROSS JOIN p_1.elitea_tools t`).Scan(&applicationOwner, &versionAuthor, &toolkitAuthor); err != nil {
+FROM p_00000000000000000000000000000001.applications a
+JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
+CROSS JOIN p_00000000000000000000000000000001.elitea_tools t`).Scan(&applicationOwner, &versionAuthor, &toolkitAuthor); err != nil {
 		t.Fatalf("read the imported owners: %v", err)
 	}
 	for _, author := range []struct {
@@ -231,11 +229,8 @@ CROSS JOIN p_1.elitea_tools t`).Scan(&applicationOwner, &versionAuthor, &toolkit
 			t.Errorf("%s = %d, want the caller %d", author.column, author.value, importLinkPrincipal)
 		}
 	}
-	if applicationOwner != 1 {
-		t.Errorf("applications.owner_id = %d, want the destination project 1", applicationOwner)
-	}
-	if applicationOwner == importLinkPrincipal {
-		t.Error("applications.owner_id holds the caller; the fixture picks a principal that is not project 1 precisely so this is visible")
+	if applicationOwner != dbtest.DefaultProject {
+		t.Errorf("applications.owner_id = %s, want the destination project %s", applicationOwner, dbtest.DefaultProject)
 	}
 }
 
@@ -287,8 +282,8 @@ func TestImportNamesTheLinkedToolkit(t *testing.T) {
 	defer cancel()
 	var storedName, storedType string
 	if err := pool.QueryRow(ctx, `
-SELECT t.name, t.type FROM p_1.elitea_tools t
-JOIN p_1.entity_tool_mapping m ON m.tool_id = t.id`).Scan(&storedName, &storedType); err != nil {
+SELECT t.name, t.type FROM p_00000000000000000000000000000001.elitea_tools t
+JOIN p_00000000000000000000000000000001.entity_tool_mapping m ON m.tool_id = t.id`).Scan(&storedName, &storedType); err != nil {
 		t.Fatalf("read the linked toolkit row: %v", err)
 	}
 	if attached.Name != storedName || attached.Type != storedType {
@@ -340,7 +335,7 @@ func TestImportRefusesWithNoPrincipal(t *testing.T) {
 		t.Fatalf("import status = %d, want %d, body = %s", recorder.Code, http.StatusUnauthorized, recorder.Body.String())
 	}
 	for _, table := range []string{"applications", "application_versions", "elitea_tools", "entity_tool_mapping"} {
-		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.`+table); count != 0 {
+		if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.`+table); count != 0 {
 			t.Errorf("%s rows = %d, want 0 — a refused import must write nothing", table, count)
 		}
 	}
@@ -359,7 +354,7 @@ func TestImportReportsAFailedToolLink(t *testing.T) {
 	// Break the link statement and nothing before it. Every row the import can
 	// write carries a positive entity_version_id and cannot satisfy this.
 	if _, err := pool.Exec(ctx, `
-ALTER TABLE p_1.entity_tool_mapping ADD CONSTRAINT link_must_fail CHECK (entity_version_id < 0)`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.entity_tool_mapping ADD CONSTRAINT link_must_fail CHECK (entity_version_id < 0)`); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -405,11 +400,11 @@ ALTER TABLE p_1.entity_tool_mapping ADD CONSTRAINT link_must_fail CHECK (entity_
 		t.Errorf("version_details.tools = %+v, want empty after the link failed", details.Tools)
 	}
 
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_tool_mapping`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping`); count != 0 {
 		t.Errorf("tool link rows = %d, want 0", count)
 	}
 	// The toolkit itself imported. The report must be about the link only.
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.elitea_tools`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`); count != 1 {
 		t.Errorf("toolkit rows = %d, want 1", count)
 	}
 }
@@ -444,7 +439,7 @@ func TestImportReportsADuplicateToolLink(t *testing.T) {
 	if len(details.Tools) != 1 {
 		t.Errorf("version_details.tools = %+v, want the one link that was written", details.Tools)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_tool_mapping`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping`); count != 1 {
 		t.Errorf("tool link rows = %d, want 1", count)
 	}
 }
@@ -462,7 +457,7 @@ func TestImportReportsAFailedVersionInsert(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'boom')`); err != nil {
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'boom')`); err != nil {
 		t.Fatalf("install failing constraint: %v", err)
 	}
 
@@ -481,7 +476,7 @@ ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (nam
 	if !bytes.Contains([]byte(answer.Errors.Agents[0].Msg), []byte("unable to import version boom")) {
 		t.Errorf("reported msg = %q, want the failed-version message", answer.Errors.Agents[0].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_versions`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`); count != 0 {
 		t.Errorf("application_versions rows = %d, want 0", count)
 	}
 }
@@ -524,7 +519,7 @@ func importLinkDo(t *testing.T, router chi.Router, body any) *httptest.ResponseR
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/1", bytes.NewReader(encoded))
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -540,13 +535,13 @@ func decodeImportLink(t *testing.T, recorder *httptest.ResponseRecorder) importL
 	return answer
 }
 
-func importLinkAtoi(t *testing.T, value string) int {
+// importLinkAtoi checks that the import answered a GUID and returns its text.
+func importLinkAtoi(t *testing.T, value string) string {
 	t.Helper()
-	var parsed int
-	if _, err := fmt.Sscanf(value, "%d", &parsed); err != nil {
-		t.Fatalf("import returned identifier %q: %v", value, err)
+	if _, ok := objectids.Param[objectids.ObjectID](value); !ok {
+		t.Fatalf("import returned identifier %q, want a GUID", value)
 	}
-	return parsed
+	return value
 }
 
 func importLinkCount(t *testing.T, pool *pgxpool.Pool, query string) int {
@@ -564,69 +559,8 @@ func importLinkCount(t *testing.T, pool *pgxpool.Pool, query string) int {
 // ELITEA_TEST_DATABASE_URL and applies the production migration chain to it.
 func newImportLinkPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL import tool-link integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 4
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_imptool_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not 20 s to 30 s: this DROP queues behind the CREATE DATABASE
-		// calls of every package that `go test ./...` runs at the same time, so
-		// the wait is server load and not a hang (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply bootstrap migrations: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
-	if err := runner.ApplyTenant(ctx, 1); err != nil {
-		t.Fatalf("apply embedded tenant migrations: %v", err)
-	}
+	pool := newConvertedPool(t, 2)
 	assertImportLinkColumns(t, pool)
-	relaxImportLinkToolkitOwner(t, pool)
 	return pool
 }
 
@@ -642,12 +576,12 @@ func assertImportLinkColumns(t *testing.T, pool *pgxpool.Pool) {
 		var notNull bool
 		if err := pool.QueryRow(ctx, `
 SELECT attnotnull FROM pg_attribute
-WHERE attrelid = 'p_1.entity_tool_mapping'::regclass AND attname = $1 AND NOT attisdropped`,
+WHERE attrelid = 'p_00000000000000000000000000000001.entity_tool_mapping'::regclass AND attname = $1 AND NOT attisdropped`,
 			column).Scan(&notNull); err != nil {
-			t.Fatalf("read p_1.entity_tool_mapping.%s: %v", column, err)
+			t.Fatalf("read p_00000000000000000000000000000001.entity_tool_mapping.%s: %v", column, err)
 		}
 		if !notNull {
-			t.Fatalf("p_1.entity_tool_mapping.%s is not NOT NULL — the migration corpus no longer carries the deployed shape", column)
+			t.Fatalf("p_00000000000000000000000000000001.entity_tool_mapping.%s is not NOT NULL — the migration corpus no longer carries the deployed shape", column)
 		}
 	}
 }
@@ -665,16 +599,16 @@ func relaxImportLinkToolkitOwner(t *testing.T, pool *pgxpool.Pool) {
 	var notNull bool
 	err := pool.QueryRow(ctx, `
 SELECT attnotnull FROM pg_attribute
-WHERE attrelid = 'p_1.elitea_tools'::regclass AND attname = 'owner_id' AND NOT attisdropped`).Scan(&notNull)
+WHERE attrelid = 'p_00000000000000000000000000000001.elitea_tools'::regclass AND attname = 'owner_id' AND NOT attisdropped`).Scan(&notNull)
 	if err != nil {
-		t.Logf("p_1.elitea_tools has no owner_id column; the corpus now matches the deployed shape (%v)", err)
+		t.Logf("p_00000000000000000000000000000001.elitea_tools has no owner_id column; the corpus now matches the deployed shape (%v)", err)
 		return
 	}
 	if !notNull {
 		return
 	}
-	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.elitea_tools ALTER COLUMN owner_id DROP NOT NULL`); err != nil {
-		t.Fatalf("relax p_1.elitea_tools.owner_id: %v", err)
+	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.elitea_tools ALTER COLUMN owner_id DROP NOT NULL`); err != nil {
+		t.Fatalf("relax p_00000000000000000000000000000001.elitea_tools.owner_id: %v", err)
 	}
 }
 
@@ -682,8 +616,10 @@ WHERE attrelid = 'p_1.elitea_tools'::regclass AND attname = 'owner_id' AND NOT a
 // projection a run resolves its definition from (ResolveCurrentApplication
 // VersionDetails, the copy of the turn's version block) and requires the
 // imported toolkit among its tools (#3349).
-func assertImportedToolkitReachesTheRun(t *testing.T, pool *pgxpool.Pool, appID, versionID, toolID int) {
+func assertImportedToolkitReachesTheRun(t *testing.T, pool *pgxpool.Pool, appIDText, versionIDText, toolID string) {
 	t.Helper()
+	appID, _ := objectids.ParseApplicationID(appIDText)
+	versionID, _ := objectids.ParseApplicationVersionID(versionIDText)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	tx, err := pool.Begin(ctx)
@@ -691,18 +627,18 @@ func assertImportedToolkitReachesTheRun(t *testing.T, pool *pgxpool.Pool, appID,
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	row, err := sqlcgen.New(tx).ResolveCurrentApplicationVersionDetails(ctx, sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-		ApplicationVersionID: int32(versionID), ApplicationID: int32(appID),
+		ApplicationVersionID: versionID, ApplicationID: appID,
 	})
 	if err != nil {
 		t.Fatalf("resolve the imported version as a run does: %v", err)
 	}
 	var details struct {
 		Tools []struct {
-			ID int `json:"id"`
+			ID string `json:"id"`
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal([]byte(row.ApplicationVersionDetailsJson), &details); err != nil {
@@ -713,5 +649,5 @@ func assertImportedToolkitReachesTheRun(t *testing.T, pool *pgxpool.Pool, appID,
 			return
 		}
 	}
-	t.Fatalf("the run's version tools = %+v, want the imported toolkit %d", details.Tools, toolID)
+	t.Fatalf("the run's version tools = %+v, want the imported toolkit %s", details.Tools, toolID)
 }

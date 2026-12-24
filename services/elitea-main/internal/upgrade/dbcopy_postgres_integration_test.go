@@ -34,6 +34,9 @@ type pgWorld struct {
 	session              upgrade.Session
 }
 
+// pgWorldPassword is the password of every role the world creates.
+const pgWorldPassword = "world-pass"
+
 func newPGWorld(t *testing.T) *pgWorld {
 	t.Helper()
 	dsn := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
@@ -49,8 +52,8 @@ func newPGWorld(t *testing.T) *pgWorld {
 	defer conn.Close(ctx)
 	for _, sql := range []string{
 		fmt.Sprintf("CREATE ROLE %s NOLOGIN", w.owner),
-		fmt.Sprintf("CREATE ROLE %s LOGIN", w.app),
-		fmt.Sprintf("CREATE ROLE %s LOGIN CREATEDB IN ROLE %s, pg_signal_backend", w.admin, w.owner),
+		fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", w.app, pgWorldPassword),
+		fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' CREATEDB IN ROLE %s, pg_signal_backend", w.admin, pgWorldPassword, w.owner),
 		fmt.Sprintf("CREATE DATABASE %s", w.control),
 		fmt.Sprintf("CREATE DATABASE %s OWNER %s", w.main, w.owner),
 		fmt.Sprintf("CREATE DATABASE %s OWNER %s", w.agent, w.owner),
@@ -76,7 +79,9 @@ func (w *pgWorld) dsnAs(role, database string) string {
 	u, err := url.Parse(w.super)
 	require.NoError(w.t, err)
 	if role != "" {
-		u.User = url.User(role)
+		// Every role of the world has one password, so that a server that asks
+		// for passwords (CI's) accepts it. The superuser keeps the password of the URL.
+		u.User = url.UserPassword(role, pgWorldPassword)
 	}
 	u.Path = "/" + database
 	return u.String()
@@ -230,7 +235,7 @@ func TestProbeLeavesNothingBehindAndTestsTheRights(t *testing.T) {
 func TestProbeRefusesAnAdminRoleThatCannotCreateDatabases(t *testing.T) {
 	w := newPGWorld(t)
 	env := w.env(t)
-	w.exec("postgres", fmt.Sprintf("CREATE ROLE nodb_%s LOGIN IN ROLE %s", w.id, w.owner))
+	w.exec("postgres", fmt.Sprintf("CREATE ROLE nodb_%s LOGIN PASSWORD '%s' IN ROLE %s", w.id, pgWorldPassword, w.owner))
 	c := upgrade.NewPgCopierIn(w.dsnAs("nodb_"+w.id, w.control), w.control)
 	err := c.Probe(pgCtx(t), env())
 	require.ErrorIs(t, err, upgrade.ErrRefused)
@@ -386,7 +391,7 @@ SELECT coalesce(string_agg(array_to_string(s.setconfig, ';'), '|' ORDER BY s.set
 	app.Close(ctx)
 	// A role that the ACL does not name cannot connect to the original, and so
 	// not to the copy: the revoke of PUBLIC came with it.
-	w.exec("postgres", fmt.Sprintf("CREATE ROLE oth_%s LOGIN", w.id))
+	w.exec("postgres", fmt.Sprintf("CREATE ROLE oth_%s LOGIN PASSWORD '%s'", w.id, pgWorldPassword))
 	t.Cleanup(func() { w.exec("postgres", fmt.Sprintf("DROP ROLE IF EXISTS oth_%s", w.id)) })
 	_, err = pgx.Connect(ctx, w.dsnAs("oth_"+w.id, w.main))
 	require.Error(t, err, "the original refuses a role that is not in the ACL")

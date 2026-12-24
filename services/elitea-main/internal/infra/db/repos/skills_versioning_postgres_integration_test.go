@@ -23,7 +23,7 @@ import (
 
 func createSkillWithBase(t *testing.T, repo *SkillsRepo, ctx context.Context, name string) skills.Skill {
 	t.Helper()
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
 		Name: name, Description: "d", Instructions: "base instructions", Tags: []string{"base-tag"},
 	})
 	if err != nil {
@@ -40,7 +40,7 @@ func TestSkillsRepoPostgres_CreateVersionClonesBaseWhenNoContentGiven(t *testing
 
 	sk := createSkillWithBase(t, repo, ctx, "Cloner")
 
-	created, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestSkillsRepoPostgres_CreateVersionClonesBaseWhenNoContentGiven(t *testing
 
 	// Persisted effect: a fresh Get sees both versions, still with the
 	// lineage — not just the mutating call's own response.
-	fetched, err := repo.Get(ctx, "1", sk.ID)
+	fetched, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get after create version: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 
 	sk := createSkillWithBase(t, repo, ctx, "Explicit Content")
 
-	created, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
 		Name: "release-1", Instructions: "release instructions", Tags: []string{"release"},
 	})
 	if err != nil {
@@ -106,7 +106,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 	}
 
 	// A duplicate name is a 409, not a silent overwrite or a second row.
-	_, err = repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	_, err = repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
 		Name: "release-1", Instructions: "different content",
 	})
 	if err == nil {
@@ -116,7 +116,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 		t.Errorf("duplicate-name error = %v", err)
 	}
 
-	fetched, err := repo.Get(ctx, "1", sk.ID)
+	fetched, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestSkillsRepoPostgres_CompareTwoVersionsReadsIndependentPersistedContent(t
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Comparable")
-	v2, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	v2, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
 		Name: "v2", Instructions: "v2 instructions", Tags: []string{"v2-tag"},
 	})
 	if err != nil {
@@ -168,11 +168,11 @@ func TestSkillsRepoPostgres_CompareTwoVersionsReadsIndependentPersistedContent(t
 		baseID = sk.VersionDetails.ID
 	}
 
-	left, err := repo.GetVersion(ctx, "1", sk.ID, baseID)
+	left, err := repo.GetVersion(ctx, skillsProject, sk.ID, baseID)
 	if err != nil {
 		t.Fatalf("get base for compare: %v", err)
 	}
-	right, err := repo.GetVersion(ctx, "1", sk.ID, v2ID)
+	right, err := repo.GetVersion(ctx, skillsProject, sk.ID, v2ID)
 	if err != nil {
 		t.Fatalf("get v2 for compare: %v", err)
 	}
@@ -205,13 +205,13 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Editable Version")
-	created, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "draft-2", Instructions: "v1"})
+	created, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "draft-2", Instructions: "v1"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	versionID := created.VersionDetails.ID
 
-	updated, err := repo.UpdateVersion(ctx, "1", sk.ID, versionID, skills.Skill{AuthorID: 1,
+	updated, err := repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: 1,
 		Name: sk.Name, Description: sk.Description, Instructions: "v2", Tags: []string{"edited"},
 	})
 	if err != nil {
@@ -222,7 +222,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	}
 
 	// Persisted effect via a fresh read, not the mutation's own response.
-	fetched, err := repo.GetVersion(ctx, "1", sk.ID, versionID)
+	fetched, err := repo.GetVersion(ctx, skillsProject, sk.ID, versionID)
 	if err != nil {
 		t.Fatalf("get after update: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE id = $1`, versionID); err != nil {
 		t.Fatalf("mark published: %v", err)
 	}
-	_, err = repo.UpdateVersion(ctx, "1", sk.ID, versionID, skills.Skill{AuthorID: 1,
+	_, err = repo.UpdateVersion(ctx, skillsProject, sk.ID, versionID, skills.Skill{AuthorID: 1,
 		Name: sk.Name, Description: sk.Description, Instructions: "v3",
 	})
 	if err == nil {
@@ -249,7 +249,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 		t.Errorf("update-published error = %v", err)
 	}
 	// And the refusal really left the content untouched.
-	stillV2, err := repo.GetVersion(ctx, "1", sk.ID, versionID)
+	stillV2, err := repo.GetVersion(ctx, skillsProject, sk.ID, versionID)
 	if err != nil {
 		t.Fatalf("get after refused update: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 
 	// 1. `base` itself can never be deleted — the unversioned GET/PUT/DELETE
 	// contract has nowhere else to point.
-	if err := repo.DeleteVersion(ctx, "1", sk.ID, baseID); err == nil {
+	if err := repo.DeleteVersion(ctx, skillsProject, sk.ID, baseID); err == nil {
 		t.Fatal("expected deleting the base version to be refused")
 	} else if !strings.Contains(err.Error(), `"base"`) {
 		t.Errorf("delete-base error = %v", err)
@@ -278,33 +278,33 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 	// 2. The current DEFAULT version cannot be deleted until a different one
 	// is set — deleting it would leave a fresh attachment's proposed version
 	// pointing at nothing.
-	named, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "candidate", Instructions: "c"})
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "candidate", Instructions: "c"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	namedID := named.VersionDetails.ID
-	if _, err := repo.SetDefaultVersion(ctx, "1", sk.ID, namedID); err != nil {
+	if _, err := repo.SetDefaultVersion(ctx, skillsProject, sk.ID, namedID); err != nil {
 		t.Fatalf("set default: %v", err)
 	}
-	if err := repo.DeleteVersion(ctx, "1", sk.ID, namedID); err == nil {
+	if err := repo.DeleteVersion(ctx, skillsProject, sk.ID, namedID); err == nil {
 		t.Fatal("expected deleting the default version to be refused")
 	} else if !strings.Contains(err.Error(), "default version") {
 		t.Errorf("delete-default error = %v", err)
 	}
 
 	// Repoint the default back to base, and the delete works.
-	if _, err := repo.SetDefaultVersion(ctx, "1", sk.ID, baseID); err != nil {
+	if _, err := repo.SetDefaultVersion(ctx, skillsProject, sk.ID, baseID); err != nil {
 		t.Fatalf("reset default: %v", err)
 	}
-	if err := repo.DeleteVersion(ctx, "1", sk.ID, namedID); err != nil {
+	if err := repo.DeleteVersion(ctx, skillsProject, sk.ID, namedID); err != nil {
 		t.Fatalf("delete after clearing default: %v", err)
 	}
-	if _, err := repo.GetVersion(ctx, "1", sk.ID, namedID); err == nil {
+	if _, err := repo.GetVersion(ctx, skillsProject, sk.ID, namedID); err == nil {
 		t.Error("expected the deleted version to be gone")
 	}
 
 	// 3. A published version is frozen, same as application_versions.
-	published, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "shipped", Instructions: "s"})
+	published, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "shipped", Instructions: "s"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
@@ -312,12 +312,12 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET status = 'published' WHERE id = $1`, publishedID); err != nil {
 		t.Fatalf("mark published: %v", err)
 	}
-	if err := repo.DeleteVersion(ctx, "1", sk.ID, publishedID); err == nil {
+	if err := repo.DeleteVersion(ctx, skillsProject, sk.ID, publishedID); err == nil {
 		t.Fatal("expected deleting a published version to be refused")
 	} else if !strings.Contains(err.Error(), "Unpublish first") {
 		t.Errorf("delete-published error = %v", err)
 	}
-	if _, err := repo.GetVersion(ctx, "1", sk.ID, publishedID); err != nil {
+	if _, err := repo.GetVersion(ctx, skillsProject, sk.ID, publishedID); err != nil {
 		t.Errorf("published version should still exist after the refused delete: %v", err)
 	}
 }
@@ -334,7 +334,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Rollback Target")
-	old, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	old, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
 		Name: "v1.0", Instructions: "the good version", Tags: []string{"stable"},
 	})
 	if err != nil {
@@ -343,12 +343,12 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 	oldID := old.VersionDetails.ID
 
 	// Drift base away from the good version, the way ordinary editing would.
-	if _, err := repo.Update(ctx, "1", sk.ID, skills.Skill{AuthorID: 1,
+	if _, err := repo.Update(ctx, skillsProject, sk.ID, skills.Skill{AuthorID: 1,
 		Name: sk.Name, Description: sk.Description, Instructions: "a broken edit", Tags: []string{"broken"},
 	}); err != nil {
 		t.Fatalf("drift base: %v", err)
 	}
-	drifted, err := repo.Get(ctx, "1", sk.ID)
+	drifted, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get after drift: %v", err)
 	}
@@ -356,7 +356,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 		t.Fatalf("precondition failed: base=%q", drifted.Instructions)
 	}
 
-	restored, err := repo.RestoreVersion(ctx, "1", sk.ID, oldID)
+	restored, err := repo.RestoreVersion(ctx, skillsProject, sk.ID, oldID)
 	if err != nil {
 		t.Fatalf("restore version: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 
 	// Persisted effect: a completely fresh Get (unversioned — the contract
 	// every existing caller of this skill relies on) sees the rollback.
-	fetched, err := repo.Get(ctx, "1", sk.ID)
+	fetched, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get after restore: %v", err)
 	}
@@ -386,7 +386,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 	}
 
 	// The SOURCE version itself is untouched by the restore.
-	sourceStillIntact, err := repo.GetVersion(ctx, "1", sk.ID, oldID)
+	sourceStillIntact, err := repo.GetVersion(ctx, skillsProject, sk.ID, oldID)
 	if err != nil {
 		t.Fatalf("get source after restore: %v", err)
 	}
@@ -402,13 +402,13 @@ func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Default Pointer")
-	named, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2", Instructions: "x"})
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v2", Instructions: "x"})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 	namedID := named.VersionDetails.ID
 
-	updated, err := repo.SetDefaultVersion(ctx, "1", sk.ID, namedID)
+	updated, err := repo.SetDefaultVersion(ctx, skillsProject, sk.ID, namedID)
 	if err != nil {
 		t.Fatalf("set default: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t
 
 	// Persisted effect + exactly one version flagged, mirroring
 	// TestHandlerPostgres_ExactlyOneVersionIsDefault's assertion for agents.
-	fetched, err := repo.Get(ctx, "1", sk.ID)
+	fetched, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get after set default: %v", err)
 	}
@@ -439,7 +439,7 @@ func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t
 	}
 
 	// Setting an unknown version id is refused, not silently accepted.
-	if _, err := repo.SetDefaultVersion(ctx, "1", sk.ID, "999999"); err == nil {
+	if _, err := repo.SetDefaultVersion(ctx, skillsProject, sk.ID, "999999"); err == nil {
 		t.Error("expected setting an unknown version id as default to be refused")
 	}
 }
@@ -460,7 +460,7 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Attached Skill")
-	named, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1,
+	named, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1,
 		Name: "pinned", Instructions: "the pinned version's instructions",
 	})
 	if err != nil {
@@ -471,7 +471,7 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	// Set a DIFFERENT version as default, so a naive read keyed off the
 	// default pointer (rather than skill_version_id) would answer the wrong
 	// content.
-	if _, err := repo.SetDefaultVersion(ctx, "1", sk.ID, sk.VersionDetails.ID); err != nil {
+	if _, err := repo.SetDefaultVersion(ctx, skillsProject, sk.ID, sk.VersionDetails.ID); err != nil {
 		t.Fatalf("set default to base: %v", err)
 	}
 
@@ -528,11 +528,11 @@ func TestSkillsRepoPostgres_GetResolvesVersionAuthorFromUserTable(t *testing.T) 
 	}
 
 	sk := createSkillWithBase(t, repo, ctx, "Authored")
-	if _, err := repo.CreateVersion(ctx, "1", sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
+	if _, err := repo.CreateVersion(ctx, skillsProject, sk.ID, skills.VersionCreateInput{AuthorID: 1, Name: "v1"}); err != nil {
 		t.Fatalf("create version: %v", err)
 	}
 
-	reread, err := repo.Get(ctx, "1", sk.ID)
+	reread, err := repo.Get(ctx, skillsProject, sk.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}

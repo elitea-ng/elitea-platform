@@ -23,7 +23,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET meta = COALES
 	const stored = "First rule.\nSecond rule."
 
 	patch, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
-		"application_id": applicationID, "version_id": versionID,
+		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(stored),
 		"replace_all":                  true, "replacement": "Changed rule.",
 	})
@@ -31,7 +31,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET meta = COALES
 		t.Fatal(err)
 	}
 	update, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateVersion, map[string]any{
-		"application_id": applicationID, "version_id": versionID, "instructions": "Changed rule.",
+		"application_id": applicationID.String(), "version_id": versionID.String(), "instructions": "Changed rule.",
 	})
 	if err != nil {
 		t.Fatal(err)

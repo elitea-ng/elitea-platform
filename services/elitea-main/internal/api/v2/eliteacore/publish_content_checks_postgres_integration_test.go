@@ -30,7 +30,7 @@ func setPubContentInstructions(t *testing.T, pool *pgxpool.Pool, versionID int64
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET instructions = $2 WHERE id = $1`, versionID, instructions); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET instructions = $2 WHERE id = $1`, versionID, instructions); err != nil {
 		t.Fatalf("set instructions: %v", err)
 	}
 }
@@ -44,12 +44,12 @@ func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID int64, na
 	defer cancel()
 	var skillID, skillVersionID int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
 		Scan(&skillID); err != nil {
 		t.Fatalf("seed skill %q: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, created_at)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
 VALUES ($1, 'base', $2, 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, skillID, content).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version for %q: %v", name, err)
 	}
@@ -58,7 +58,7 @@ VALUES ($1, 'base', $2, 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, ski
 		mapped = skillVersionID
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, versionID, skillID, mapped); err != nil {
 		t.Fatalf("attach skill %q: %v", name, err)
 	}

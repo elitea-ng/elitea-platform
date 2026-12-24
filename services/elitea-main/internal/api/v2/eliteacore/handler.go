@@ -604,12 +604,14 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	// `environment_settings` row must not be able to tell a client that some
 	// OTHER project is the public one.
 	//
-	// A NUMBER, not a string. `p_{id}` schema names, `model_project_id` in
-	// llm_settings and the `project_id` in every entity_meta are numeric, and
-	// the one client-side comparison that matters is against a project id the
-	// SPA already holds as a string — one conversion at the edge is safer than
-	// two representations on the wire.
-	defaults["public_project_id"] = publicproject.ID()
+	// The GUID text, the form every project id has on the wire. A deployment
+	// with no public project sends null, never the nil GUID: the client reads
+	// null as "use the build-time copy", and the nil GUID would name a project.
+	if public := publicproject.ID(); public.Valid() {
+		defaults["public_project_id"] = public
+	} else {
+		defaults["public_project_id"] = nil
+	}
 	// The cost-budget switch, which gates Settings → Usage exactly as the
 	// reference's own platform_settings endpoint gated it
 	// (legacy/plugins/elitea_core/api/v2/platform_settings.py

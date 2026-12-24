@@ -407,7 +407,7 @@ func admitManualStopPostgresExecution(
 		t.Fatal(err)
 	}
 	request := postgresIndexSubmitRequest(idempotencyKey, indexName)
-	request.Identity.TenantID = "1"
+	request.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 	request.Inputs.ToolkitConfiguration = json.RawMessage(
 		`{"id":19,"type":"confluence","settings":{"token":"secret-ref://toolkit/19"}}`,
 	)

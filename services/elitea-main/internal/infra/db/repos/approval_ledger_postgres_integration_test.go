@@ -150,12 +150,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 
 func (h *interruptHarness) conversationUUID() string {
 	h.t.Helper()
-	var id string
-	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`),
-		h.conversationID).Scan(&id); err != nil {
-		h.t.Fatal(err)
-	}
-	return id
+	return h.conversationID.String()
 }
 
 // raiseLedgered raises a card as the frame ingest does: the card and its

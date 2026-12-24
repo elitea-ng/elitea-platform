@@ -37,13 +37,14 @@ func seedExecutionJob(
 ) {
 	t.Helper()
 	bundleID := "bundle-" + executionID
+	project := objectids.ProjectIDFromTestNumber(uint64(projectID))
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
 ) VALUES ($1, '1', 'application/x-protobuf', $2,
           sha256('m'::bytea), 1, '\x00'::bytea, 'test')
-ON CONFLICT (input_bundle_id) DO NOTHING`, bundleID, projectID); err != nil {
+ON CONFLICT (input_bundle_id) DO NOTHING`, bundleID, project); err != nil {
 		t.Fatalf("seed input bundle: %v", err)
 	}
 	// The eight configuration columns stay NULL. `execution_jobs_capability_payload`
@@ -59,8 +60,8 @@ INSERT INTO elitea_runtime.execution_jobs (
 ) VALUES (
     $1, 1, 'cmd-' || $1, $7, $2, $2, '42', 'user:42', $3,
     '1', $4, sha256('r'::bytea), 'scope', 'key-' || $1, $5, $6, now()
-)`, executionID, projectID, capabilityID, bundleID, state, desiredState,
-		strconv.FormatInt(projectID, 10)); err != nil {
+)`, executionID, project, capabilityID, bundleID, state, desiredState,
+		project.String()); err != nil {
 		t.Fatalf("seed execution job: %v", err)
 	}
 }

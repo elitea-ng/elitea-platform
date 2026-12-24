@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -27,7 +29,7 @@ func TestImportToolkitInsertSQLBindsTheOwnerAndTheAuthorSeparately(t *testing.T)
 	}
 	statement := importToolkitInsertSQL(schema)
 
-	columns := regexp.MustCompile(`INSERT INTO "p_1"\.elitea_tools \(([^)]*)\)`).FindStringSubmatch(statement)
+	columns := regexp.MustCompile(`INSERT INTO "p_00000000000000000000000000000001"\.elitea_tools \(([^)]*)\)`).FindStringSubmatch(statement)
 	if columns == nil {
 		t.Fatalf("importToolkitInsertSQL produced an unrecognisable INSERT:\n%s", statement)
 	}
@@ -67,16 +69,16 @@ func TestImportToolkitInsertSQLBindsTheOwnerAndTheAuthorSeparately(t *testing.T)
 func TestTenantOwnerIDRejectsWhatIsNotAProjectID(t *testing.T) {
 	t.Parallel()
 
-	for _, projectID := range []string{"", "prompt_lib", "0", "-3", "1; DROP SCHEMA p_1"} {
+	for _, projectID := range []string{"", "prompt_lib", "0", "-3", "5", "1; DROP SCHEMA p_00000000000000000000000000000001", "00000000-0000-0000-0000-00000000000A", "00000000-0000-0000-0000-000000000000"} {
 		if _, err := tenantOwnerID(projectID); err == nil {
 			t.Errorf("tenantOwnerID(%q) succeeded, want an error", projectID)
 		}
 	}
-	ownerID, err := tenantOwnerID("5")
+	ownerID, err := tenantOwnerID(objectids.ProjectIDFromTestNumber(5).String())
 	if err != nil {
-		t.Fatalf("tenantOwnerID(\"5\"): %v", err)
+		t.Fatalf("tenantOwnerID(project 5): %v", err)
 	}
-	if ownerID != 5 {
-		t.Errorf("tenantOwnerID(\"5\") = %d, want 5", ownerID)
+	if ownerID != ownership.ProjectID(objectids.ProjectIDFromTestNumber(5)) {
+		t.Errorf("tenantOwnerID(project 5) = %v, want project 5", ownerID)
 	}
 }

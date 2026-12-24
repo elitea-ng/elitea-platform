@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
@@ -55,7 +54,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 	attached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSkillRelation, map[string]any{
 		"skill_id":          skillID,
 		"skill_version_id":  versionID,
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      true,
 	})
 	if err != nil || attached.status != http.StatusCreated {
@@ -63,7 +62,7 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 	}
 
 	listed, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListAttachedSkills, map[string]any{
-		"app_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"app_version_id": applicationVersionID.String(),
 	})
 	if err != nil || listed.status != http.StatusOK {
 		t.Fatalf("list attached skills: status=%d error=%v body=%s", listed.status, err, listed.body)
@@ -91,14 +90,14 @@ func TestInternalSkillLifecyclePersistsAndChangesAgentAttachment(t *testing.T) {
 
 	detached, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateSkillRelation, map[string]any{
 		"skill_id":          skillID,
-		"entity_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"entity_version_id": applicationVersionID.String(),
 		"has_relation":      false,
 	})
 	if err != nil || detached.status != http.StatusOK {
 		t.Fatalf("detach skill: status=%d error=%v body=%s", detached.status, err, detached.body)
 	}
 	listed, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalListAttachedSkills, map[string]any{
-		"app_version_id": fmt.Sprintf("%d", applicationVersionID),
+		"app_version_id": applicationVersionID.String(),
 	})
 	if err != nil || listed.status != http.StatusOK {
 		t.Fatalf("list after detach: status=%d error=%v body=%s", listed.status, err, listed.body)

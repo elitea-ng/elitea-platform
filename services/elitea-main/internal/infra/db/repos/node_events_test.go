@@ -209,7 +209,7 @@ func TestNodeEventsRepositoryProjectsAgentTextInTheReplayTransaction(t *testing.
 func TestNodeEventsRepositoryReplaysIdenticalEventAndRejectsDifferentBytes(t *testing.T) {
 	frame := testNodeEventFrame()
 	digest := runtimedomain.SHA256(frame.BrowserData)
-	row := scriptedRow{values: []any{int64(19), frame.Fence.ExecutionID, int64(1), int64(42), replayEventNodeEvent, []byte(frame.BrowserData), digest[:]}}
+	row := scriptedRow{values: []any{int64(19), frame.Fence.ExecutionID, int64(1), objectids.ProjectIDFromTestNumber(42), replayEventNodeEvent, []byte(frame.BrowserData), digest[:]}}
 
 	repository, err := newNodeEventsRepository(&scriptedStore{scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{row}}})
 	if err != nil {

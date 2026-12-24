@@ -25,7 +25,7 @@ func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
 	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + still + `","media_type":"image/png"}}}`
 
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000061', 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001');
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000061', 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
@@ -84,7 +84,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// A participant of THIS project whose agent is another application, bound
 	// (wrongly) to version 71: the version is not its agent's, so no pack
 	// (#1856 keeps the same-application guard through the fold).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ('00000000-0000-0000-0000-000000000062', 'Other Agent', 'fixture', '00000000-0000-0000-0000-000000000001')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000062', 'Other Agent', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

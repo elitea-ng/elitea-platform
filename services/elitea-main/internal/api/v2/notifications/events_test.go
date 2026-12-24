@@ -96,7 +96,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		},
 		admission: newCurrentNotificationAdmission(4, 2),
 	}
-	request := currentNotificationRequest(ctx, "7")
+	request := currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007")
 	response := newCurrentNotificationStreamingRecorder()
 
 	handler.serve(response, request)
@@ -121,7 +121,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		"id: 5\nevent: notifications_notify\ndata: ",
 		`"id":5`,
 		`"uuid":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
-		`"project_id":8`,
+		`"project_id":"00000000-0000-0000-0000-000000000008"`,
 		`"user_id":42`,
 		`"meta":{"message":"Scheduled indexing completed"}`,
 		`"created_at":"2026-07-31T16:30:00Z"`,
@@ -145,7 +145,7 @@ func TestCurrentNotificationEventsResumesFromLastEventIDWithoutSnapshot(t *testi
 		},
 		admission: newCurrentNotificationAdmission(4, 2),
 	}
-	request := currentNotificationRequest(ctx, "7")
+	request := currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007")
 	request.Header.Set("Last-Event-ID", "19")
 	response := newCurrentNotificationStreamingRecorder()
 
@@ -197,7 +197,7 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 	}
 	response := newCurrentNotificationStreamingRecorder()
 
-	handler.serve(response, currentNotificationRequest(ctx, "7"))
+	handler.serve(response, currentNotificationRequest(ctx, "00000000-0000-0000-0000-000000000007"))
 
 	body := response.Body.String()
 	if !strings.Contains(body, "id: 5\nevent: notifications_ready") {
@@ -222,7 +222,7 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 			name: "missing authenticated provenance",
 			request: func() *http.Request {
 				request := httptest.NewRequest(http.MethodGet, "/", nil)
-				return withCurrentNotificationProject(request, "7")
+				return withCurrentNotificationProject(request, "00000000-0000-0000-0000-000000000007")
 			},
 			resolver: currentNotificationPermissionResolver{
 				userID:      42,
@@ -233,7 +233,7 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 		{
 			name: "permission missing",
 			request: func() *http.Request {
-				return currentNotificationRequest(context.Background(), "7")
+				return currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 			},
 			resolver:   currentNotificationPermissionResolver{userID: 42},
 			wantStatus: http.StatusForbidden,
@@ -241,7 +241,7 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 		{
 			name: "permission database fails",
 			request: func() *http.Request {
-				return currentNotificationRequest(context.Background(), "7")
+				return currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 			},
 			resolver: currentNotificationPermissionResolver{
 				err: errors.New("database unavailable"),
@@ -251,7 +251,7 @@ func TestCurrentNotificationEventsFailsClosed(t *testing.T) {
 		{
 			name: "negative cursor",
 			request: func() *http.Request {
-				request := currentNotificationRequest(context.Background(), "7")
+				request := currentNotificationRequest(context.Background(), "00000000-0000-0000-0000-000000000007")
 				request.Header.Set("Last-Event-ID", "-1")
 				return request
 			},

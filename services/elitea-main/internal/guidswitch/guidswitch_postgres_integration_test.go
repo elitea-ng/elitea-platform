@@ -28,6 +28,26 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
+// lockedBuffer is the stderr of a child that is killed: the copy of the
+// pipe may still write while the test reads what it holds, and a plain
+// strings.Builder is a data race there.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 const list = `[
  {"scope":"shared","table":"centry.project","column":"id","type":"bigint","object":"project","decision":"moves","on_deleted":"none"},
  {"scope":"shared","table":"elitea_chat.agent_teams","column":"id","type":"bigint","object":"agent_team","decision":"moves","on_deleted":"none"},
@@ -542,7 +562,7 @@ func killAndContinue(t *testing.T, killAt string) {
 	child.Env = append(os.Environ(), childEnv+"="+childURL, killAtEnv+"="+killAt)
 	stdout, err := child.StdoutPipe()
 	require.NoError(t, err)
-	var childErr strings.Builder
+	var childErr lockedBuffer
 	child.Stderr = &childErr
 	require.NoError(t, child.Start())
 	stalled := false

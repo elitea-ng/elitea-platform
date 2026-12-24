@@ -12,21 +12,14 @@ package eliteacore_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 type publishedAgentVersionBody struct {
@@ -92,7 +85,7 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 		// The naive created_at/updated_at columns are named with the UTC wall
 		// clock: their DEFAULT now() is the session clock, which the naive-clock
 		// probe refuses.
-		`INSERT INTO p_1.applications (id, name, description, owner_id, shared_owner_id, meta, created_at, updated_at)
+		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, shared_owner_id, meta, created_at, updated_at)
 		SELECT id, name, description, owner_id, shared_owner_id, meta::jsonb,
 		       now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
 		FROM (VALUES
@@ -100,7 +93,7 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 			(2, 'Quiet Agent',   'published, unmeasured', 1, 8, '{}'),
 			(3, 'Draft Agent',   'never published',       1, 9, '{}')
 		) AS seed (id, name, description, owner_id, shared_owner_id, meta)`,
-		`INSERT INTO p_1.application_versions (application_id, name, status, author_id, meta, created_at)
+		`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, meta, created_at)
 		SELECT application_id, name, status, author_id, meta::jsonb, now() AT TIME ZONE 'UTC'
 		FROM (VALUES
 			(1, 'v1', 'published', 1, '{"published_by": 42}'),
@@ -113,11 +106,11 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 		// listing reads the PUBLIC project; a handler that walked every `p_%`
 		// schema — which the dead code this endpoint replaces did — would
 		// include it.
-		`SELECT create_tenant_schema('p_2')`,
-		`INSERT INTO p_2.applications (id, name, description, owner_id, created_at, updated_at) VALUES
-			(1, 'Tenant Agent', 'not in the public catalogue', 1,
+		`SELECT create_tenant_schema('p_00000000000000000000000000000002')`,
+		`INSERT INTO p_00000000000000000000000000000002.applications (id, name, description, owner_id, created_at, updated_at) VALUES
+			(1, 'Tenant Agent', 'not in the public catalogue', '00000000-0000-0000-0000-000000000001',
 			 now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO p_2.application_versions (application_id, name, status, author_id, created_at) VALUES
+		`INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, created_at) VALUES
 			(1, 'v1', 'published', 1, now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -218,74 +211,5 @@ func TestPublishedAgentsPagesAndSorts(t *testing.T) {
 
 func newPublishedAgentsPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	t.Setenv("PUBLIC_PROJECT_ID", "1")
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_published_agents_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s, not the old 20 s to 30 s. This DROP queues behind the
-		// CREATE DATABASE calls of every package that `go test ./...` runs at
-		// the same time, so the wait is server load and not a hang. Two full
-		// runs failed here with "drop isolated ... database: timeout" (#409).
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	initial, err := os.ReadFile(filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql"))
-	if err != nil {
-		t.Fatalf("read 001_initial.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply 001_initial.sql: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return newConvertedPool(t, 2)
 }

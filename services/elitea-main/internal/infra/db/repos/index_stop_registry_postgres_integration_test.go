@@ -76,7 +76,7 @@ func submitIndexRun(t *testing.T, jobs *IndexIngestJobsRepository, executionID, 
 		t.Fatal(err)
 	}
 	request := postgresIndexSubmitRequest(key, name)
-	request.Identity.TenantID = "1"
+	request.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 	request.Inputs.ToolkitConfiguration = json.RawMessage(`{"id":19,"type":"confluence","settings":{"token":"secret-ref://toolkit/19"}}`)
 	_, err = service.Submit(context.Background(), request)
 	return err

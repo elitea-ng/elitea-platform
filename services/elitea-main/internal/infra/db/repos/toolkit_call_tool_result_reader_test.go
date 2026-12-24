@@ -20,7 +20,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	}
 	ctx := context.Background()
 	input := toolRunSubmitRequest("result-ownership", `{}`)
-	input.Identity.TenantID = "1"
+	input.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 	admitted, err := newToolRunAdmissionService(t, repo, "result-owner").Submit(ctx, input)
 	if err != nil {
 		t.Fatal(err)

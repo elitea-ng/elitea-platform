@@ -55,7 +55,7 @@ func setPublishFixtureModel(
 		t.Fatalf("marshal llm_settings: %v", err)
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(
-		`UPDATE p_%d.application_versions SET llm_settings = $2::jsonb WHERE id = $1`, fixture.projectID),
+		`UPDATE %s.application_versions SET llm_settings = $2::jsonb WHERE id = $1`, schemaOf(fixture.projectID)),
 		fixture.versionID, string(settings)); err != nil {
 		t.Fatalf("set llm_settings: %v", err)
 	}
@@ -71,8 +71,8 @@ func publishedVersionNames(
 	defer cancel()
 
 	rows, err := pool.Query(ctx, fmt.Sprintf(
-		`SELECT name FROM p_%d.application_versions WHERE application_id = $1 AND status = 'published' ORDER BY name`,
-		fixture.projectID), fixture.appID)
+		`SELECT name FROM %s.application_versions WHERE application_id = $1 AND status = 'published' ORDER BY name`,
+		schemaOf(fixture.projectID)), fixture.appID)
 	if err != nil {
 		t.Fatalf("read published versions: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestPublishKeepsAPublicProjectModelOnTheCatalogueTwin(t *testing.T) {
 	defer cancel()
 	var settings string
 	if err := pool.QueryRow(ctx,
-		`SELECT COALESCE(llm_settings::text, '{}') FROM p_1.application_versions WHERE id = $1`,
+		`SELECT COALESCE(llm_settings::text, '{}') FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		twinVersionID).Scan(&settings); err != nil {
 		t.Fatalf("read the twin: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestAWithdrawnReleaseNameCanBePublishedAgain(t *testing.T) {
 	var withdrawnName, withdrawnStatus, withdrawnFrom string
 	if err := pool.QueryRow(ctx, `
 SELECT name, status, COALESCE(meta->>'withdrawn_from_name', '')
-FROM p_1.application_versions WHERE id = $1`, firstCloneID).
+FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, firstCloneID).
 		Scan(&withdrawnName, &withdrawnStatus, &withdrawnFrom); err != nil {
 		t.Fatalf("read the withdrawn clone: %v", err)
 	}
@@ -298,7 +298,7 @@ FROM p_1.application_versions WHERE id = $1`, firstCloneID).
 	// …and exactly ONE row of this agent carries the release name now: the one
 	// the second publish created, and it is the live one.
 	rows, err := pool.Query(ctx, `
-SELECT id, status FROM p_1.application_versions WHERE application_id = $1 AND name = 'v-one'`, fixture.appID)
+SELECT id, status FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1 AND name = 'v-one'`, fixture.appID)
 	if err != nil {
 		t.Fatalf("read the republished version: %v", err)
 	}
@@ -358,7 +358,7 @@ func TestASecondWithdrawalOfTheSameNameGetsItsOwnName(t *testing.T) {
 	for _, cloneID := range cloneIDs {
 		var name string
 		if err := pool.QueryRow(ctx,
-			`SELECT name FROM p_1.application_versions WHERE id = $1`, cloneID).Scan(&name); err != nil {
+			`SELECT name FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, cloneID).Scan(&name); err != nil {
 			t.Fatalf("read clone %s: %v", cloneID, err)
 		}
 		if !strings.HasPrefix(name, "v-one-withdrawn-") {
@@ -371,7 +371,7 @@ func TestASecondWithdrawalOfTheSameNameGetsItsOwnName(t *testing.T) {
 	}
 	var stillTaken bool
 	if err := pool.QueryRow(ctx,
-		`SELECT EXISTS(SELECT 1 FROM p_1.application_versions WHERE application_id = $1 AND name = 'v-one')`,
+		`SELECT EXISTS(SELECT 1 FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1 AND name = 'v-one')`,
 		fixture.appID).Scan(&stillTaken); err != nil {
 		t.Fatalf("read the release name: %v", err)
 	}

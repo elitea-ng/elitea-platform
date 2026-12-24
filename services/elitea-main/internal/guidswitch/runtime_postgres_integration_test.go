@@ -12,7 +12,6 @@ import (
 	"os"
 	osexec "os/exec"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -297,7 +296,7 @@ func TestRuntimeStepsAreKilledInTheMiddleAndContinue(t *testing.T) {
 			child.Env = append(os.Environ(), runtimeChildMain+"="+withName(mainName), runtimeChildAgent+"="+withName(agentName), killAtEnv+"="+killAt)
 			stdout, err := child.StdoutPipe()
 			require.NoError(t, err)
-			var childErr strings.Builder
+			var childErr lockedBuffer
 			child.Stderr = &childErr
 			require.NoError(t, child.Start())
 			stalled := false

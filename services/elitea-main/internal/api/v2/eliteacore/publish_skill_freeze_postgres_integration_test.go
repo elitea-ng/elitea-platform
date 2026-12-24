@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,10 +30,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -72,7 +73,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 
 	// The author edits the skill after the publish, through the editor's save.
 	skillsRepo := repos.NewSkillsRepo(pool)
-	if _, err := skillsRepo.UpdateVersion(ctx, "1", strconv.Itoa(fixture.skillID), strconv.Itoa(fixture.skillVersionID), skills.Skill{
+	if _, err := skillsRepo.UpdateVersion(ctx, "1", fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: freezeTextEdited,
 	}); err != nil {
 		t.Fatalf("edit the skill: %v", err)
@@ -86,7 +87,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 	}
 
 	// The skill lists no extra version: the copy is part of the published agent.
-	skill, err := skillsRepo.Get(ctx, "1", strconv.Itoa(fixture.skillID))
+	skill, err := skillsRepo.Get(ctx, "1", fixture.skillID.String())
 	if err != nil {
 		t.Fatalf("read the skill: %v", err)
 	}
@@ -100,12 +101,12 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 
 	// The copy can be neither edited nor deleted by id.
 	frozenID := pinnedSkillVersionID(t, ctx, pool, publishedVersionID)
-	if _, err := skillsRepo.UpdateVersion(ctx, "1", strconv.Itoa(fixture.skillID), strconv.Itoa(frozenID), skills.Skill{
+	if _, err := skillsRepo.UpdateVersion(ctx, "1", fixture.skillID.String(), frozenID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: "Seal: SHIP-A-3",
 	}); !isConflict(err) {
 		t.Fatalf("editing the frozen copy answered %v, want a conflict", err)
 	}
-	if err := skillsRepo.DeleteVersion(ctx, "1", strconv.Itoa(fixture.skillID), strconv.Itoa(frozenID)); !isConflict(err) {
+	if err := skillsRepo.DeleteVersion(ctx, "1", fixture.skillID.String(), frozenID.String()); !isConflict(err) {
 		t.Fatalf("deleting the frozen copy answered %v, want a conflict", err)
 	}
 	if got := chatSkillTexts(t, ctx, pool, publishedVersionID); len(got) != 1 || got[0] != freezeTextAtPublish {
@@ -115,7 +116,7 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 	// Unpublish: the reverted version is a draft again and follows the skill;
 	// the copy nothing pins any more is gone.
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/1/%d", publishedVersionID), bytes.NewReader([]byte(`{}`)))
+		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", publishedVersionID), bytes.NewReader([]byte(`{}`)))
 	request.Header.Set("Content-Type", "application/json")
 	unpublish := httptest.NewRecorder()
 	router.ServeHTTP(unpublish, request)
@@ -123,13 +124,13 @@ func TestPublishedAgentKeepsTheSkillTextItWasPublishedWith(t *testing.T) {
 		t.Fatalf("unpublish status = %d, body = %s", unpublish.Code, unpublish.Body.String())
 	}
 	if pinned := pinnedSkillVersionID(t, ctx, pool, publishedVersionID); pinned != fixture.skillVersionID {
-		t.Errorf("reverted version pins skill version %d, want the live version %d", pinned, fixture.skillVersionID)
+		t.Errorf("reverted version pins skill version %s, want the live version %s", pinned, fixture.skillVersionID)
 	}
 	if got := chatSkillTexts(t, ctx, pool, publishedVersionID); len(got) != 1 || got[0] != freezeTextEdited {
 		t.Errorf("reverted version sends %q, want the live text %q", got, freezeTextEdited)
 	}
 	var frozenLeft int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded'`).Scan(&frozenLeft); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE status = 'embedded'`).Scan(&frozenLeft); err != nil {
 		t.Fatal(err)
 	}
 	if frozenLeft != 0 {
@@ -152,7 +153,7 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 	// ...and the skill is saved with placeholder text before the publish.
-	if _, err := repos.NewSkillsRepo(pool).UpdateVersion(ctx, "1", strconv.Itoa(fixture.skillID), strconv.Itoa(fixture.skillVersionID), skills.Skill{
+	if _, err := repos.NewSkillsRepo(pool).UpdateVersion(ctx, "1", fixture.skillID.String(), fixture.skillVersionID.String(), skills.Skill{
 		Name: "qa5-ship-a", Description: "seeded", Instructions: "TODO: write the steps",
 	}); err != nil {
 		t.Fatalf("edit the skill: %v", err)
@@ -186,8 +187,8 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 	}
 	var published, frozen int
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM p_1.application_versions WHERE status = 'published'),
-       (SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded')`).Scan(&published, &frozen); err != nil {
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE status = 'published'),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE status = 'embedded')`).Scan(&published, &frozen); err != nil {
 		t.Fatal(err)
 	}
 	if published != 0 || frozen != 0 {
@@ -198,8 +199,10 @@ SELECT (SELECT count(*) FROM p_1.application_versions WHERE status = 'published'
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
 type freezeFixture struct {
-	appID, versionID        int
-	skillID, skillVersionID int
+	appID          objectids.ApplicationID
+	versionID      objectids.ApplicationVersionID
+	skillID        objectids.SkillID
+	skillVersionID objectids.SkillVersionID
 }
 
 // seedFreezeFixture creates one agent whose draft version has one skill
@@ -209,28 +212,16 @@ func seedFreezeFixture(t *testing.T, pool *pgxpool.Pool, instructions string) fr
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var fixture freezeFixture
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('QA5-ship', 'seeded', 1) RETURNING id`).Scan(&fixture.appID); err != nil {
-		t.Fatalf("seed application: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'Report the status of the shipment in one short line.', 'agent') RETURNING id`, fixture.appID).
-		Scan(&fixture.versionID); err != nil {
-		t.Fatalf("seed application version: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ('qa5-ship-a', 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`).
-		Scan(&fixture.skillID); err != nil {
-		t.Fatalf("seed skill: %v", err)
-	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
-VALUES ($1, 'base', $2, 1, now() AT TIME ZONE 'UTC') RETURNING id`, fixture.skillID, instructions).Scan(&fixture.skillVersionID); err != nil {
-		t.Fatalf("seed skill version: %v", err)
-	}
+	database := dbtest.On(pool)
+	agent := database.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		Name: "QA5-ship", Description: "seeded", VersionName: "latest", Type: "agent",
+		Instructions: "Report the status of the shipment in one short line."})
+	fixture.appID, fixture.versionID = agent.ID, agent.VersionID
+	skill := database.SeedSkill(t, dbtest.DefaultProject, dbtest.SkillSeed{
+		Name: "qa5-ship-a", Description: "seeded", Instructions: instructions})
+	fixture.skillID, fixture.skillVersionID = skill.ID, skill.VersionID
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fixture.versionID, fixture.skillID, fixture.skillVersionID); err != nil {
 		t.Fatalf("seed skill attachment: %v", err)
 	}
@@ -239,17 +230,17 @@ VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fixture.versionID, fixt
 
 // chatSkillTexts is the skill text a turn of the version sends, through the
 // chat read's join and predicate (internal/db/queries/agent_chat.sql).
-func chatSkillTexts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID int) []string {
+func chatSkillTexts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT COALESCE(skill_version.instructions, '')
-FROM p_1.entity_skill_mapping AS skill_mapping
-JOIN p_1.skills AS skill ON skill.id = skill_mapping.skill_id
-LEFT JOIN p_1.skill_versions AS skill_version ON skill_version.id = skill_mapping.skill_version_id
+FROM p_00000000000000000000000000000001.entity_skill_mapping AS skill_mapping
+JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = skill_mapping.skill_id
+LEFT JOIN p_00000000000000000000000000000001.skill_versions AS skill_version ON skill_version.id = skill_mapping.skill_version_id
 WHERE skill_mapping.entity_version_id = $1 AND skill_mapping.entity_type = 'agent'
 ORDER BY skill_mapping.id`, versionID)
 	if err != nil {
-		t.Fatalf("read the skills of version %d: %v", versionID, err)
+		t.Fatalf("read the skills of version %s: %v", versionID, err)
 	}
 	defer rows.Close()
 	var texts []string
@@ -266,37 +257,37 @@ ORDER BY skill_mapping.id`, versionID)
 	return texts
 }
 
-func pinnedSkillVersionID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID int) int {
+func pinnedSkillVersionID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID) objectids.SkillVersionID {
 	t.Helper()
-	var pinned int
+	var pinned objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-SELECT skill_version_id FROM p_1.entity_skill_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`, versionID).Scan(&pinned); err != nil {
-		t.Fatalf("read the pinned skill version of version %d: %v", versionID, err)
+SELECT skill_version_id FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id = $1 AND entity_type = 'agent'`, versionID).Scan(&pinned); err != nil {
+		t.Fatalf("read the pinned skill version of version %s: %v", versionID, err)
 	}
 	return pinned
 }
 
 // assertFrozenSkillCopy checks that frozenID is a frozen copy of sourceID: the
 // same skill and text, the frozen status, and the lineage back to the source.
-func assertFrozenSkillCopy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, frozenID, sourceID int) {
+func assertFrozenSkillCopy(t *testing.T, ctx context.Context, pool *pgxpool.Pool, frozenID, sourceID objectids.SkillVersionID) {
 	t.Helper()
 	var sameSkill, sameText bool
 	var status string
-	var parent *int
+	var parent *objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 SELECT frozen.skill_id = source.skill_id, frozen.instructions = source.instructions, frozen.status, frozen.parent_version_id
-FROM p_1.skill_versions AS frozen, p_1.skill_versions AS source
+FROM p_00000000000000000000000000000001.skill_versions AS frozen, p_00000000000000000000000000000001.skill_versions AS source
 WHERE frozen.id = $1 AND source.id = $2`, frozenID, sourceID).Scan(&sameSkill, &sameText, &status, &parent); err != nil {
-		t.Fatalf("read frozen skill version %d: %v", frozenID, err)
+		t.Fatalf("read frozen skill version %s: %v", frozenID, err)
 	}
 	if !sameSkill || !sameText {
-		t.Errorf("frozen skill version %d: same skill = %v, same text = %v, want both", frozenID, sameSkill, sameText)
+		t.Errorf("frozen skill version %s: same skill = %v, same text = %v, want both", frozenID, sameSkill, sameText)
 	}
 	if status != "embedded" {
-		t.Errorf("frozen skill version %d: status = %q, want %q", frozenID, status, "embedded")
+		t.Errorf("frozen skill version %s: status = %q, want %q", frozenID, status, "embedded")
 	}
 	if parent == nil || *parent != sourceID {
-		t.Errorf("frozen skill version %d: parent_version_id = %v, want %d", frozenID, parent, sourceID)
+		t.Errorf("frozen skill version %s: parent_version_id = %v, want %s", frozenID, parent, sourceID)
 	}
 }
 
@@ -314,16 +305,16 @@ func TestPublishRefusesASkillAttachmentPinnedToAnotherSkillsVersion(t *testing.T
 	fixture := seedFreezeFixture(t, pool, freezeTextAtPublish)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	var otherVersionID int
+	var otherVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 WITH other AS (
-  INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
-  VALUES ('other-skill', 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id)
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at)
+  VALUES ('other-skill', 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, created_at)
 SELECT id, 'base', 'other text', 1, now() AT TIME ZONE 'UTC' FROM other RETURNING id`).Scan(&otherVersionID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.entity_skill_mapping SET skill_version_id = $1 WHERE entity_version_id = $2`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.entity_skill_mapping SET skill_version_id = $1 WHERE entity_version_id = $2`,
 		otherVersionID, fixture.versionID); err != nil {
 		t.Fatal(err)
 	}
@@ -339,8 +330,8 @@ SELECT id, 'base', 'other text', 1, now() AT TIME ZONE 'UTC' FROM other RETURNIN
 	}
 	var published, frozen int
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM p_1.application_versions WHERE status = 'published'),
-       (SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded')`).Scan(&published, &frozen); err != nil {
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE status = 'published'),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE status = 'embedded')`).Scan(&published, &frozen); err != nil {
 		t.Fatal(err)
 	}
 	if published != 0 || frozen != 0 {
@@ -367,16 +358,16 @@ func TestPurgeDropsFrozenCopiesOfDeletedVersions(t *testing.T) {
 	defer cancel()
 	// The version goes, its attachment stays: what a delete path that skips
 	// entity_skill_mapping leaves behind.
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.application_versions WHERE id = $1`, publishedVersionID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, publishedVersionID); err != nil {
 		t.Fatal(err)
 	}
-	purgeFrozen(t, ctx, pool, `"p_1"`)
+	purgeFrozen(t, ctx, pool, `"p_00000000000000000000000000000001"`)
 
 	var frozen, dangling, live int
 	if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded'),
-       (SELECT count(*) FROM p_1.entity_skill_mapping WHERE entity_version_id = $1),
-       (SELECT count(*) FROM p_1.entity_skill_mapping WHERE entity_version_id = $2)`,
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions WHERE status = 'embedded'),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id = $1),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.entity_skill_mapping WHERE entity_version_id = $2)`,
 		publishedVersionID, fixture.versionID).Scan(&frozen, &dangling, &live); err != nil {
 		t.Fatal(err)
 	}
@@ -397,10 +388,10 @@ func TestFreezeHelpersLeaveASchemaWithoutSkillStatusAlone(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 CREATE SCHEMA p_977;
-CREATE TABLE p_977.skills (id SERIAL PRIMARY KEY, name VARCHAR NOT NULL);
-CREATE TABLE p_977.skill_versions (id SERIAL PRIMARY KEY, skill_id INTEGER NOT NULL REFERENCES p_977.skills(id), name VARCHAR NOT NULL, instructions TEXT NOT NULL);
-CREATE TABLE p_977.entity_skill_mapping (id SERIAL PRIMARY KEY, entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL, skill_id INTEGER NOT NULL, skill_version_id INTEGER, updated_at TIMESTAMP);
-CREATE TABLE p_977.application_versions (id SERIAL PRIMARY KEY);`); err != nil {
+CREATE TABLE p_00000000000000000000000000000977.skills (id UUID PRIMARY KEY, name VARCHAR NOT NULL);
+CREATE TABLE p_00000000000000000000000000000977.skill_versions (id UUID PRIMARY KEY, skill_id UUID NOT NULL REFERENCES p_00000000000000000000000000000977.skills(id), name VARCHAR NOT NULL, instructions TEXT NOT NULL);
+CREATE TABLE p_00000000000000000000000000000977.entity_skill_mapping (id SERIAL PRIMARY KEY, entity_version_id UUID NOT NULL, entity_type VARCHAR NOT NULL, skill_id UUID NOT NULL, skill_version_id UUID, updated_at TIMESTAMP);
+CREATE TABLE p_00000000000000000000000000000977.application_versions (id UUID PRIMARY KEY);`); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(ctx)
@@ -408,10 +399,10 @@ CREATE TABLE p_977.application_versions (id SERIAL PRIMARY KEY);`); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := repos.ThawSkillAttachmentsTx(ctx, tx, `"p_977"`, 1); err != nil {
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, `"p_00000000000000000000000000000977"`, objectids.ApplicationVersionIDFromTestNumber(1)); err != nil {
 		t.Fatalf("thaw: %v", err)
 	}
-	if err := repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, `"p_977"`, "977"); err != nil {
+	if err := repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, `"p_00000000000000000000000000000977"`, projectOf(977).String()); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
 }
@@ -419,7 +410,7 @@ CREATE TABLE p_977.application_versions (id SERIAL PRIMARY KEY);`); err != nil {
 func purgeFrozen(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema string) {
 	t.Helper()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, "1")
+		return repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, projectOf(1).String())
 	}); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
@@ -444,9 +435,9 @@ func TestFrozenCopiesCountOnlyForTheirOwnVersion(t *testing.T) {
 	defer cancel()
 	for _, tc := range []struct {
 		name      string
-		versionID int
+		versionID objectids.ApplicationVersionID
 	}{{"draft", fixture.versionID}, {"published", publishedVersionID}} {
-		attached, err := skilllimit.CheckRoom(ctx, pool, `"p_1"`, tc.versionID, "agent")
+		attached, err := skilllimit.CheckRoom(ctx, pool, `"p_00000000000000000000000000000001"`, tc.versionID, "agent")
 		if err != nil {
 			t.Fatalf("%s: check room: %v", tc.name, err)
 		}

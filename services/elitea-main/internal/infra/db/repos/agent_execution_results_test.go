@@ -934,7 +934,7 @@ func (r pgxScriptedRow) Scan(dest ...any) error {
 
 func TestPersistCurrentAgentTerminalMarksIsPipelineBeforeUnattendedFailure(t *testing.T) {
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "42",
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(42).String(),
 		ExecutionID:         "exec-unattended-1",
 		ClientStreamID:      "stream-unattended-1",
 		ClientMessageID:     "msg-unattended-1",

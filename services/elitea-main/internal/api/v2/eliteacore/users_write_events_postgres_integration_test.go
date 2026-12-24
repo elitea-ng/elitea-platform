@@ -14,11 +14,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -160,7 +161,7 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 		}
 	}
 
-	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromInt64(int64(usersWriteProjectID)), 1)
+	report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, objectids.ProjectIDFromTestNumber(uint64(usersWriteProjectID)), 1)
 	if err != nil || report.Break != nil || report.Checked != 4 {
 		t.Fatalf("verify = %+v, %v", report, err)
 	}

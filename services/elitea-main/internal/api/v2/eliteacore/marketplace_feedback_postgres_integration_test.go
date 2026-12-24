@@ -16,19 +16,19 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 const (
@@ -65,7 +65,7 @@ func managesAgents(r *http.Request, _ string) (bool, error) {
 type feedbackFixture struct {
 	*marketplaceHarness
 	listing  string
-	listingN int64
+	listingN int64 // listing ids stay numbers
 	v1, v2   string
 	handler  *eliteacore.Handler
 }
@@ -78,23 +78,13 @@ func newFeedbackFixture(t *testing.T) *feedbackFixture {
 	ctx := context.Background()
 	agent := h.seedAgent(2, "Flake Finder", nil)
 	h.publish(agent, "v1", "First release.")
-	if _, err := h.pool.Exec(ctx, `UPDATE p_2.application_versions SET instructions = 'v2 text' WHERE id = $1`, agent.versionID); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000002.application_versions SET instructions = 'v2 text' WHERE id = $1`, agent.versionID); err != nil {
 		t.Fatal(err)
 	}
 	h.publish(agent, "v2", "Changed the text.")
 
-	runner := migrate.New(h.pool, platformmigrations.Files)
 	for project, name := range map[int]string{3: secretProjectName, 4: otherProjectName, 5: "Fifth Project"} {
-		if _, err := h.pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
-VALUES ($1, $2, 1, true, false) ON CONFLICT (id) DO NOTHING`, project, name); err != nil {
-			t.Fatalf("seed project %d: %v", project, err)
-		}
-		if _, err := h.pool.Exec(ctx, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, project)); err != nil {
-			t.Fatalf("build tenant %d: %v", project, err)
-		}
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(int64(project))); err != nil {
-			t.Fatalf("apply tenant %d: %v", project, err)
-		}
+		dbtest.On(h.pool).CreateProject(t, projectOf(project), name)
 	}
 	for id, name := range map[int]string{11: "Reviewer Eleven", 12: "Reviewer Twelve", 13: "Reader Thirteen", 7: "Publisher Seven"} {
 		if _, err := h.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)
@@ -138,16 +128,16 @@ func (f *feedbackFixture) router(userID int) chi.Router {
 	return router
 }
 
-func (f *feedbackFixture) hire(project int, entity int64, version string) {
+func (f *feedbackFixture) hire(project int, entity objectids.ApplicationID, version string) {
 	f.t.Helper()
 	listingID, _ := strconv.ParseInt(f.listing, 10, 64)
-	versionID, _ := strconv.ParseInt(version, 10, 64)
+	versionID, _ := objectids.ParseObjectID(version)
 	stored, err := marketplace.LoadVersion(context.Background(), f.pool, listingID, versionID)
 	if err != nil {
 		f.t.Fatalf("load the version: %v", err)
 	}
 	if err := marketplace.RecordInstall(context.Background(), f.pool, marketplace.Install{
-		ProjectID: objectids.ProjectIDFromInt64(int64(project)), EntityKind: marketplace.KindAgent, EntityID: entity, ListingID: listingID,
+		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(entity), ListingID: listingID,
 		VersionID: versionID, Digest: stored.Digest, Mode: marketplace.ModeInstall, ToolsOn: true, InstalledBy: 1,
 	}); err != nil {
 		f.t.Fatalf("record the hire: %v", err)
@@ -155,20 +145,20 @@ func (f *feedbackFixture) hire(project int, entity int64, version string) {
 }
 
 // workforceManager seeds a published agent that may review agents in the project.
-func (f *feedbackFixture) workforceManager(project int, name string, manager bool) int64 {
+func (f *feedbackFixture) workforceManager(project int, name string, manager bool) objectids.ApplicationID {
 	f.t.Helper()
 	ctx := context.Background()
-	var id int64
-	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO p_%d.applications (name, description, owner_id)
-VALUES ($1, 'a seeded agent', $2) RETURNING id`, project), name, project).Scan(&id); err != nil {
+	var id objectids.ApplicationID
+	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.applications (name, description, owner_id)
+VALUES ($1, 'a seeded agent', $2) RETURNING id`, schemaOf(project)), name, projectOf(project)).Scan(&id); err != nil {
 		f.t.Fatalf("seed the agent: %v", err)
 	}
 	meta := `{}`
 	if manager {
 		meta = `{"capabilities":{"can_review_agents":true}}`
 	}
-	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.application_versions (application_id, name, status, author_id, meta)
-VALUES ($1, 'v1', 'published', 1, $2::jsonb)`, project), id, meta); err != nil {
+	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, meta)
+VALUES ($1, 'v1', 'published', 1, $2::jsonb)`, schemaOf(project)), id, meta); err != nil {
 		f.t.Fatalf("seed the agent version: %v", err)
 	}
 	return id
@@ -177,9 +167,9 @@ VALUES ($1, 'v1', 'published', 1, $2::jsonb)`, project), id, meta); err != nil {
 // draftReport stores the feedback_report proposal a workforce manager's
 // suggest_feedback leaves (shared 0253), for the tests that start at the
 // publish. It answers the proposal id the report endpoint takes.
-func (f *feedbackFixture) draftReport(project int, manager, hired int64, version, stage, outcome, text string) int64 {
+func (f *feedbackFixture) draftReport(project int, manager, hired objectids.ApplicationID, version, stage, outcome, text string) int64 {
 	f.t.Helper()
-	versionID, _ := strconv.ParseInt(version, 10, 64)
+	versionID, _ := objectids.ParseObjectID(version)
 	payload, _ := json.Marshal(map[string]any{
 		"outcome": outcome, "reason_code": "stage:" + stage,
 		"scorecard": map[string]any{"failure_rate": 0.9, "breaker_trips": 2, "cost_vs_median": 1.5, "active_days": 12},
@@ -190,7 +180,7 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals
     (project_id, application_id, kind, stage, source, proposer_application_id, execution_id, rationale, narrowing,
      evidence, evidence_digest, listing_id, listing_version_id, payload)
 VALUES ($1, $2, 'feedback_report', $3, 'workforce_manager', $4, 'exec-test', $5, '{}'::jsonb, '{}'::jsonb, $6, $7, $8, $9::jsonb)
-RETURNING id`, project, hired, stage, manager, text, strings.Repeat("a", 64), f.listingN, versionID, string(payload)).Scan(&id); err != nil {
+RETURNING id`, projectOf(project), hired, stage, manager, text, strings.Repeat("a", 64), f.listingN, versionID, string(payload)).Scan(&id); err != nil {
 		f.t.Fatalf("draft the report: %v", err)
 	}
 	return id
@@ -240,8 +230,8 @@ func (f *feedbackFixture) countRows(query string, args ...any) int {
 // filter follow.
 func TestReviewsComeOnlyFromVerifiedHiresOneEach(t *testing.T) {
 	f := newFeedbackFixture(t)
-	f.hire(3, 501, f.v1)
-	f.hire(4, 601, f.v2)
+	f.hire(3, app(501), f.v1)
+	f.hire(4, app(601), f.v2)
 
 	status, body := f.post(11, 5, "marketplace_feedback", map[string]any{"rating": 4})
 	if status != http.StatusForbidden || body["code"] != "not_verified_hire" {
@@ -333,12 +323,12 @@ func TestReviewsComeOnlyFromVerifiedHiresOneEach(t *testing.T) {
 // another project or carry a project id.
 func TestNoOtherProjectNameIsReturned(t *testing.T) {
 	f := newFeedbackFixture(t)
-	f.hire(3, 501, f.v1)
+	f.hire(3, app(501), f.v1)
 	manager := f.workforceManager(3, "Warden", true)
 	if status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 4, "body": "Good."}); status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
 	}
-	draft := f.draftReport(3, manager, 501, f.v1, "retire", "dismissed", "It kept failing on large repositories.")
+	draft := f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It kept failing on large repositories.")
 	if status, body := f.post(11, 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(draft, 10)}); status != http.StatusCreated {
 		t.Fatalf("report = %d %v", status, body)
 	}
@@ -365,8 +355,8 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 	}
 	// The listing page itself and the search do not name it either.
 	for _, target := range []string{
-		"/elitea_core/marketplace_listing/prompt_lib/4/" + f.listing,
-		"/elitea_core/marketplace_listings/prompt_lib/4",
+		"/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000004/" + f.listing,
+		"/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000004",
 	} {
 		_, _, raw := f.doRaw(f.router(13), http.MethodGet, target, nil)
 		if strings.Contains(raw, secretProjectName) {
@@ -374,7 +364,7 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 		}
 	}
 	// The row keeps the id, for the project's own management and the guards.
-	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_feedback WHERE project_id = 3`); n != 2 {
+	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_feedback WHERE project_id = '00000000-0000-0000-0000-000000000003'`); n != 2 {
 		t.Errorf("project_id stored on %d rows, want 2", n)
 	}
 	// A hidden item is shown to its author's side only.
@@ -398,8 +388,8 @@ func anyMine(items []map[string]any) bool {
 func TestWorkforceReportAuthorPaths(t *testing.T) {
 	f := newFeedbackFixture(t)
 	ctx := context.Background()
-	f.hire(3, 501, f.v1)
-	f.hire(3, 502, f.v1)
+	f.hire(3, app(501), f.v1)
+	f.hire(3, app(502), f.v1)
 	manager := f.workforceManager(3, "Warden", true)
 	plain := f.workforceManager(3, "Plain helper", false)
 	// A report publishes only from the proposal the agent drafted (ADR-0051
@@ -409,19 +399,20 @@ func TestWorkforceReportAuthorPaths(t *testing.T) {
 	}
 
 	// An agent and the approving person.
-	status, body := report(11, f.draftReport(3, manager, 501, f.v1, "retire", "dismissed", "It failed."))
+	status, body := report(11, f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It failed."))
 	if status != http.StatusCreated {
 		t.Fatalf("agent report = %d %v", status, body)
 	}
 	var kind, label string
-	var author, agentID int64
-	var version int64
+	var author int64
+	var agentID objectids.ApplicationID
+	var version objectids.ObjectID
 	if err := f.pool.QueryRow(ctx, `SELECT author_kind, author_label, author_user_id, author_agent_id, version_id
 FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind, &label, &author, &agentID, &version); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "agent" || label != "" || author != 11 || agentID != manager || strconv.FormatInt(version, 10) != f.v1 {
-		t.Errorf("agent report row = %s %q %d %d %d, want agent, the approver 11, the manager and the hired version", kind, label, author, agentID, version)
+	if kind != "agent" || label != "" || author != 11 || agentID != manager || version.String() != f.v1 {
+		t.Errorf("agent report row = %s %q %d %s %s, want agent, the approver 11, the manager and the hired version", kind, label, author, agentID, version)
 	}
 	// The scorecard is the platform's, from the proposal, never the request's.
 	var scorecard string
@@ -433,28 +424,28 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind,
 	// One report per hired agent and stage (the store holds it; the proposals
 	// table holds it too, so a second draft for the stage cannot even be made).
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 501, AgentID: objectids.ApplicationIDFromInt64(manager), ApprovedBy: 11,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(501), AgentID: manager, ApprovedBy: 11,
 		Outcome: marketplace.OutcomeDismissed, Stage: "retire", Body: "Again.",
 	}); err != marketplace.ErrAlreadyDone {
 		t.Errorf("a second report for the stage = %v, want ErrAlreadyDone", err)
 	}
-	if status, _ = report(11, f.draftReport(3, manager, 501, f.v1, "demote", "demoted", "Another stage.")); status != http.StatusCreated {
+	if status, _ = report(11, f.draftReport(3, manager, app(501), f.v1, "demote", "demoted", "Another stage.")); status != http.StatusCreated {
 		t.Errorf("another stage = %d, want 201", status)
 	}
 	// An agent that is not a workforce manager, a hired agent the project does not have.
-	if status, body = report(11, f.draftReport(3, plain, 502, f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_workforce_manager" {
+	if status, body = report(11, f.draftReport(3, plain, app(502), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_workforce_manager" {
 		t.Errorf("a plain agent = %d %v, want 403 not_workforce_manager", status, body)
 	}
-	if status, body = report(11, f.draftReport(3, manager, 999, f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_verified_hire" {
+	if status, body = report(11, f.draftReport(3, manager, app(999), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_verified_hire" {
 		t.Errorf("an agent that was not hired = %d %v, want 403 not_verified_hire", status, body)
 	}
-	if status, _ = report(11, f.draftReport(3, manager, 502, f.v1, "watch", "fired", "x")); status != http.StatusBadRequest {
+	if status, _ = report(11, f.draftReport(3, manager, app(502), f.v1, "watch", "fired", "x")); status != http.StatusBadRequest {
 		t.Errorf("an unknown outcome = %d, want 400", status)
 	}
 
 	// The policy path is the platform's: the store takes the person who set it.
 	policyID, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 3, HiredEntityID: 502, AgentID: objectids.ApplicationIDFromInt64(manager), ApprovedBy: 12, Policy: true,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(502), AgentID: manager, ApprovedBy: 12, Policy: true,
 		Outcome: marketplace.OutcomeDismissed, Stage: "dismissal", ReasonCode: "cost", Body: "Cost twice the median.",
 		Scorecard: json.RawMessage(`{"failure_rate":0.2,"cost_vs_median":2.1,"active_days":14,"transcript":"never stored","nested":{"a":1}}`),
 	})
@@ -466,7 +457,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 		t.Fatal(err)
 	}
 	if kind != "policy" || label != "policy:auto_feedback" || author != 12 || agentID != manager {
-		t.Errorf("policy report row = %s %q %d %d, want policy:auto_feedback, the policy setter 12 and the manager", kind, label, author, agentID)
+		t.Errorf("policy report row = %s %q %d %s, want policy:auto_feedback, the policy setter 12 and the manager", kind, label, author, agentID)
 	}
 	if strings.Contains(scorecard, "transcript") || strings.Contains(scorecard, "nested") ||
 		!strings.Contains(scorecard, "failure_rate") || !strings.Contains(scorecard, "cost_vs_median") {
@@ -474,10 +465,10 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 	}
 
 	// The project that published the listing cannot report on it.
-	f.hire(2, 900, f.v1)
+	f.hire(2, app(900), f.v1)
 	ownManager := f.workforceManager(2, "Own warden", true)
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: 2, HiredEntityID: 900, AgentID: objectids.ApplicationIDFromInt64(ownManager), ApprovedBy: 7,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(2), HiredEntityID: objectids.ApplicationIDFromTestNumber(900), AgentID: ownManager, ApprovedBy: 7,
 		Outcome: marketplace.OutcomeKept, Stage: "review",
 	}); err != marketplace.ErrOwnListing {
 		t.Errorf("a report from the publisher's project = %v, want ErrOwnListing", err)
@@ -505,7 +496,7 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 // readers and the rating and leaves an audit event; nobody else can.
 func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 	f := newFeedbackFixture(t)
-	f.hire(3, 501, f.v1)
+	f.hire(3, app(501), f.v1)
 	status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 1, "body": "Rude text about a person."})
 	if status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
@@ -607,7 +598,7 @@ WHERE action = 'hide' AND feedback_id = $1`, id).Scan(&actor, &reason); err != n
 		t.Errorf("an unknown action = %d, want 400", status)
 	}
 	if status, _ = f.do(f.router(moderatorUser), http.MethodPost,
-		fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/4/%s/999999", f.listing), map[string]any{"action": "hide"}); status != http.StatusNotFound {
+		fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/00000000-0000-0000-0000-000000000004/%s/999999", f.listing), map[string]any{"action": "hide"}); status != http.StatusNotFound {
 		t.Errorf("hiding an item that does not exist = %d, want 404", status)
 	}
 }
@@ -643,19 +634,19 @@ func TestSignalsAndAdoptionCounters(t *testing.T) {
 		t.Errorf("adoption with no hire = %v, want project_count 0 and conversation_count null", a)
 	}
 
-	f.hire(3, 501, f.v1)
-	f.hire(4, 601, f.v1)
-	f.hire(5, 801, f.v1)
+	f.hire(3, app(501), f.v1)
+	f.hire(4, app(601), f.v1)
+	f.hire(5, app(801), f.v1)
 	// 501: hired 40 days ago and kept. 601: hired 40 days ago, dismissed on day 5.
 	// 801: hired now.
 	if _, err := f.pool.Exec(ctx, `
-UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '40 days' WHERE entity_id IN (501, 601)`); err != nil {
+UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '40 days' WHERE entity_id IN ($1, $2)`, app(501), app(601)); err != nil {
 		t.Fatal(err)
 	}
-	if err := marketplace.MarkDismissed(ctx, f.pool, 4, marketplace.KindAgent, 601, 1); err != nil {
+	if err := marketplace.MarkDismissed(ctx, f.pool, objectids.ProjectIDFromTestNumber(4), marketplace.KindAgent, objectids.ObjectIDFromTestNumber(601), 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET dismissed_at = created_at + interval '5 days' WHERE entity_id = 601`); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET dismissed_at = created_at + interval '5 days' WHERE entity_id = $1`, app(601)); err != nil {
 		t.Fatal(err)
 	}
 	// Make the current version (v2) newer than the 40-day-old hires.
@@ -687,13 +678,13 @@ UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval
 
 	// 501 upgrades: the adoption follows the next pass, and a second pass the
 	// same day replaces the row instead of adding one.
-	if _, err := f.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET version_id = $1 WHERE entity_id = 501`, f.v2); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET version_id = $1 WHERE entity_id = $2`, f.v2, app(501)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := marketplace.ComputeSignals(ctx, f.pool); err != nil {
 		t.Fatal(err)
 	}
-	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_signals_daily WHERE listing_id = $1 AND version_id = 0`, f.listingN); n != 1 {
+	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_signals_daily WHERE listing_id = $1 AND version_id = '00000000-0000-0000-0000-000000000000'`, f.listingN); n != 1 {
 		t.Errorf("version 0 rows = %d after two passes in a day, want 1", n)
 	}
 	set, _ = marketplace.ReadSignals(ctx, f.pool, f.listingN)
@@ -746,28 +737,28 @@ func TestReconcileDismissesHiresWhoseEntityIsGone(t *testing.T) {
 	f := newFeedbackFixture(t)
 	ctx := context.Background()
 	live := f.workforceManager(3, "Still Hired", false)
-	f.hire(3, live, f.v1)  // the agent exists
-	f.hire(4, 9001, f.v1)  // the agent was removed by a path that does not record it
-	f.hire(5, 9002, f.v1)  // removed, but hired a minute ago: left for the next pass
-	f.hire(99, 9003, f.v1) // the project and its schema are gone
+	f.hire(3, live, f.v1)       // the agent exists
+	f.hire(4, app(9001), f.v1)  // the agent was removed by a path that does not record it
+	f.hire(5, app(9002), f.v1)  // removed, but hired a minute ago: left for the next pass
+	f.hire(99, app(9003), f.v1) // the project and its schema are gone
 	if _, err := f.pool.Exec(ctx, `
-UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '2 days' WHERE entity_id IN ($1, 9001, 9003)`, live); err != nil {
+UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '2 days' WHERE entity_id IN ($1, $2, $3)`, live, app(9001), app(9003)); err != nil {
 		t.Fatal(err)
 	}
-	dismissed := func(entity int64) bool {
+	dismissed := func(entity objectids.ApplicationID) bool {
 		return f.countRows(`SELECT count(*) FROM elitea_marketplace.installs WHERE entity_id = $1 AND dismissed_at IS NOT NULL`, entity) == 1
 	}
 	if n, err := marketplace.ReconcileDismissals(ctx, f.pool); err != nil || n != 2 {
 		t.Fatalf("reconcile = %d (%v), want 2 (the removed agent and the deleted project)", n, err)
 	}
-	if dismissed(live) || !dismissed(9001) || !dismissed(9003) || dismissed(9002) {
-		t.Fatalf("dismissed: live %v, removed %v, project gone %v, fresh %v", dismissed(live), dismissed(9001), dismissed(9003), dismissed(9002))
+	if dismissed(live) || !dismissed(app(9001)) || !dismissed(app(9003)) || dismissed(app(9002)) {
+		t.Fatalf("dismissed: live %v, removed %v, project gone %v, fresh %v", dismissed(live), dismissed(app(9001)), dismissed(app(9003)), dismissed(app(9002)))
 	}
 	// A second pass changes nothing.
 	if n, err := marketplace.ReconcileDismissals(ctx, f.pool); err != nil || n != 0 {
 		t.Fatalf("second reconcile = %d (%v), want 0", n, err)
 	}
-	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.installs WHERE entity_id = 9001 AND dismissed_by IS NULL`); n != 1 {
+	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.installs WHERE entity_id = $1 AND dismissed_by IS NULL`, app(9001)); n != 1 {
 		t.Errorf("a reconciled hire records no actor, got %d rows", n)
 	}
 }

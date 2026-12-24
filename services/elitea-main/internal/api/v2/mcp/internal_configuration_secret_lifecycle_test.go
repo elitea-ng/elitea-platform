@@ -11,7 +11,9 @@ import (
 
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/idforms"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -59,7 +61,7 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 		if !strings.HasPrefix(reference, "{{secret.") || !strings.HasSuffix(reference, "}}") {
 			t.Fatal("credential reference missing")
 		}
-		if err := pool.QueryRow(ctx, `SELECT k.data,d.data FROM centry.secrets_key k JOIN centry.secrets_data d USING(id) WHERE k.id='project-1'`).Scan(&key, &encrypted); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT k.data,d.data FROM centry.secrets_key k JOIN centry.secrets_data d USING(id) WHERE k.id=$1`, idforms.ProjectVaultRowID(dbtest.DefaultProject.String())).Scan(&key, &encrypted); err != nil {
 			t.Fatal(err)
 		}
 		if bytes.Contains(encrypted, []byte(expected)) {

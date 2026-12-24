@@ -16,7 +16,7 @@ func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
 	handler := secretsapi.NewHandler(pool, secretsapi.WithPlatformDefaultSecretPolicy(pool))
 	executor := newHandlerInternalSecretExecutor(handler)
 	created, err := invokeInternalHandler(ctx, http.MethodPost, nil,
-		map[string]any{"name": "protected", "value": "private-marker"}, map[string]string{"projectID": "1"}, handler.Create)
+		map[string]any{"name": "protected", "value": "private-marker"}, map[string]string{"projectID": homeProjectText}, handler.Create)
 	if err != nil || created.status != http.StatusCreated {
 		t.Fatalf("seed status=%d error=%v", created.status, err)
 	}

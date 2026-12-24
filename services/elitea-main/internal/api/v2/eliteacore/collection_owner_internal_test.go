@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -17,9 +18,9 @@ import (
 func TestCreateCollectionSQLGivesOwnerAndAuthorTheirOwnPlaceholders(t *testing.T) {
 	t.Parallel()
 
-	statement := createCollectionInsertSQL("p_7")
+	statement := createCollectionInsertSQL("p_00000000000000000000000000000007")
 
-	if !strings.Contains(statement, "INSERT INTO p_7.prompt_collections") {
+	if !strings.Contains(statement, "INSERT INTO p_00000000000000000000000000000007.prompt_collections") {
 		t.Fatalf("statement addresses the wrong table:\n%s", statement)
 	}
 	if !strings.Contains(statement, "(name, description, owner_id, author_id, status, meta)") {
@@ -47,7 +48,7 @@ func TestImportSkillTakesAProjectAndAUserAndNotTwoInts(t *testing.T) {
 	ownerParameter := signature.In(3)
 	authorParameter := signature.In(4)
 
-	if ownerParameter != reflect.TypeOf(ownership.ProjectID(0)) {
+	if ownerParameter != reflect.TypeOf(ownership.ProjectID{}) {
 		t.Errorf("importSkill takes %s as the owner, want ownership.ProjectID", ownerParameter)
 	}
 	if authorParameter != reflect.TypeOf(ownership.UserID(0)) {
@@ -63,12 +64,12 @@ func TestImportSkillTakesAProjectAndAUserAndNotTwoInts(t *testing.T) {
 func TestTenantOwnerIDAnswersATypedProjectID(t *testing.T) {
 	t.Parallel()
 
-	owner, err := tenantOwnerID("42")
+	owner, err := tenantOwnerID(objectids.ProjectIDFromTestNumber(42).String())
 	if err != nil {
-		t.Fatalf("tenantOwnerID(\"42\"): %v", err)
+		t.Fatalf("tenantOwnerID(a project GUID): %v", err)
 	}
-	if owner != ownership.ProjectID(42) {
-		t.Errorf("tenantOwnerID(\"42\") = %d, want 42", owner.Int64())
+	if owner != ownership.ProjectID(objectids.ProjectIDFromTestNumber(42)) {
+		t.Errorf("tenantOwnerID(a project GUID) = %v, want project 42", owner)
 	}
 	if reflect.TypeOf(owner) == reflect.TypeOf(ownership.UserID(0)) {
 		t.Error("tenantOwnerID answers a UserID, so a project id can reach an author column")

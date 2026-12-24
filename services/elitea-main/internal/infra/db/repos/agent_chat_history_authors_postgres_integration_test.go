@@ -33,8 +33,8 @@ INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (26, 'a0000000-0000-4000-8000-000000001603', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
     (27, '90000000-0000-4000-8000-000000001603', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// The asker's question, a peer's answer to it, another person's message
@@ -95,7 +95,7 @@ func insertPostgresHistoryGroup(
 	minutesAgo int,
 ) int {
 	t.Helper()
-	return insertPostgresHistoryGroupIn(t, tx, 1, id, author, replyTo, text, minutesAgo)
+	return insertPostgresHistoryGroupIn(t, tx, continuationConversationID, id, author, replyTo, text, minutesAgo)
 }
 
 // postgresGroupUUID is the uuid of message group `id`.
@@ -113,7 +113,8 @@ func postgresGroupUUID(t *testing.T, tx pgx.Tx, id int) string {
 func insertPostgresHistoryGroupIn(
 	t *testing.T,
 	tx pgx.Tx,
-	conversation, id, author, replyTo int,
+	conversation objectids.ConversationID,
+	id, author, replyTo int,
 	text string,
 	minutesAgo int,
 ) int {
@@ -154,9 +155,9 @@ func TestPostgresAdhocChatHistoryLabelsAnAgentParticipantsAnswer(t *testing.T) {
 
 	// Conversation 2: the asker (20), the model chat (23, `dummy`) and
 	// `leaf-agent` (30), a named agent participant.
-	question := insertPostgresHistoryGroupIn(t, tx, 2, 1603011, 20, 0, "check the build", 3)
-	insertPostgresHistoryGroupIn(t, tx, 2, 1603012, 30, question, "It is green.", 2)
-	insertPostgresHistoryGroupIn(t, tx, 2, 1603013, 23, question, "Confirmed.", 1)
+	question := insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1603011, 20, 0, "check the build", 3)
+	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1603012, 30, question, "It is green.", 2)
+	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1603013, 23, question, "Confirmed.", 1)
 
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
@@ -198,8 +199,8 @@ INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (26, 'a0000000-0000-4000-8000-000000001604', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
     (27, '90000000-0000-4000-8000-000000001604', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// A question to the reader (21), its answer, and a question to the peer
@@ -264,8 +265,8 @@ INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (26, 'a0000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Planner"}'::json),
     (28, 'a1000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000033","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Coder"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    (1, 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    (1, 28, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', 28, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 UPDATE chat_participant_mapping
 SET created_at = (statement_timestamp() AT TIME ZONE 'UTC') - interval '330 seconds',
     entity_settings = entity_settings || '{"context_history":"since_joined"}'::jsonb
