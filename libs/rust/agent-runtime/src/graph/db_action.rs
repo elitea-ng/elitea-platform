@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use chrono::{DateTime, NaiveDate, Utc};
+use elitea_object_ids::ProjectId;
 use ring::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1202,7 +1203,7 @@ pub fn admit_db_statement_with_options(
 /// materialized for the claimed Worker by Main's `CurrentConfigurationsMaterializer`.
 #[derive(Clone)]
 pub struct DbActionFrozenSnapshotV1 {
-    project_id: i64,
+    project_id: ProjectId,
     application_id: String,
     version_id: String,
     rules: BTreeMap<String, DbActionFrozenRuleV1>,
@@ -1360,7 +1361,7 @@ impl DbActionFrozenRuleV1 {
 #[serde(deny_unknown_fields)]
 struct RawFrozenSnapshot {
     schema_version: String,
-    project_id: i64,
+    project_id: ProjectId,
     application_id: String,
     version_id: String,
     rules: Vec<RawFrozenRule>,
@@ -1390,7 +1391,7 @@ impl DbActionFrozenSnapshotV1 {
         let raw: RawFrozenSnapshot =
             serde_json::from_value(value.clone()).map_err(|_| DbActionError::PolicyDenied)?;
         if raw.schema_version != DB_ACTION_SNAPSHOT_SCHEMA
-            || raw.project_id <= 0
+            || !raw.project_id.is_valid()
             || raw.application_id.is_empty()
             || !raw.application_id.bytes().all(|b| b.is_ascii_digit())
             || raw.version_id.is_empty()
@@ -1482,7 +1483,7 @@ impl DbActionFrozenSnapshotV1 {
     }
 
     #[must_use]
-    pub const fn project_id(&self) -> i64 {
+    pub const fn project_id(&self) -> ProjectId {
         self.project_id
     }
 
@@ -1505,7 +1506,7 @@ impl DbActionFrozenSnapshotV1 {
     /// (`project_id`, `application_id`, `version_id`).
     pub fn verify_scope(
         &self,
-        project_id: i64,
+        project_id: ProjectId,
         application_id: &str,
         version_id: &str,
     ) -> Result<(), DbActionError> {
@@ -1540,7 +1541,7 @@ impl DbActionFrozenSnapshotV1 {
     )]
     #[must_use]
     pub fn from_test_rule(
-        project_id: i64,
+        project_id: ProjectId,
         application_id: &str,
         version_id: &str,
         name: &str,
@@ -1809,7 +1810,7 @@ fn reject_merge_keys(value: &serde_yaml_ng::Value) -> Result<(), DbActionConfigu
 )]
 fn compute_rule_policy_digest(
     rule_id: i64,
-    project_id: i64,
+    project_id: ProjectId,
     revision: i64,
     name: &str,
     configuration_id: i32,
@@ -1839,7 +1840,10 @@ fn compute_rule_policy_digest(
     );
     fields.insert("mode".to_owned(), Value::String(mode.as_str().to_owned()));
     fields.insert("name".to_owned(), Value::String(name.to_owned()));
-    fields.insert("project_id".to_owned(), Value::Number(project_id.into()));
+    fields.insert(
+        "project_id".to_owned(),
+        Value::Number(project_id.as_i64().into()),
+    );
     fields.insert("revision".to_owned(), Value::Number(revision.into()));
     fields.insert(
         "schema_version".to_owned(),
@@ -1859,7 +1863,7 @@ fn compute_rule_policy_digest(
 fn compute_frozen_rule_binding_digest(
     application_id: &str,
     version_id: &str,
-    project_id: i64,
+    project_id: ProjectId,
     rule_name: &str,
     rule_id: i64,
     revision: i64,

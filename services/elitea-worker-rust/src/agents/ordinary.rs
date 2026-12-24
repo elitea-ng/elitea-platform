@@ -697,7 +697,7 @@ impl OrdinaryNativeAgentAssembler {
                         platform_channel,
                     ),
                     bearer_token: context.model_facade_token(),
-                    project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                    project_id: context.resource_project(),
                     parent_execution_id: context.execution_id().to_owned(),
                     parent_generation: runtime_context.redemption_binding().generation,
                     fallback_llm_settings: Some(fallback_llm),
@@ -1155,7 +1155,7 @@ impl OrdinaryNativeAgentAssembler {
                         Some(Arc::new(super::skills_runtime::ClaimArtifactStore::new(
                             elitea_platform_rpc::artifacts::ArtifactClient::new(ch),
                             b,
-                            i64::try_from(context.resource_project_id()).unwrap_or(0),
+                            context.resource_project(),
                             runtime_context,
                             Some(super::attachments::ClaimAttachmentBucket::new(
                                 Arc::clone(&self.platform),
@@ -1192,7 +1192,7 @@ impl OrdinaryNativeAgentAssembler {
                 Some(lib)
             };
             let skill_ctx = super::skills_runtime::SkillRuntimeContext {
-                project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                project_id: context.resource_project(),
                 execution_id: context.execution_id().to_owned(),
                 generation: runtime_context.redemption_binding().generation,
                 conversation_id: conversation_id.clone(),

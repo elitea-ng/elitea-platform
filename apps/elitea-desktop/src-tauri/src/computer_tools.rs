@@ -71,6 +71,7 @@ use elitea_local_tools::policy::LocalWorkPolicy;
 use elitea_local_tools::session::{
     BY_PERSON, DECIDED_BY, LocalSession, declined_details, feedback_of,
 };
+use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 
 use crate::computer_control::{ComputerControl as SessionControl, Gate};
@@ -2299,7 +2300,7 @@ pub fn recorded_inputs(
 #[must_use]
 pub fn screenshot_uploader(
     api: &Arc<crate::d0::api::PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: &str,
     settings: &crate::d0::api::ComputerUseStarted,
 ) -> Option<Arc<dyn ScreenshotUploader>> {
@@ -2315,7 +2316,7 @@ pub fn screenshot_uploader(
 /// [`ScreenshotUploader`] over `uploadComputerScreenshot`.
 struct PlatformUploader {
     api: Arc<crate::d0::api::PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: String,
 }
 

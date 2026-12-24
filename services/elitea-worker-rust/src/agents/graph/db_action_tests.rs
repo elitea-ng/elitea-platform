@@ -288,7 +288,7 @@ fn test_snapshot(
         DbActionDialect::MySql => 3306,
     };
     Arc::new(DbActionFrozenSnapshotV1::from_test_rule(
-        7,
+        elitea_object_ids::ProjectId::from_i64(7),
         "31",
         "41",
         name,

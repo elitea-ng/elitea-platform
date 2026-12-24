@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, IntrospectError,
     Introspector, MemoryIntent, TokenGrant, unix_now,
@@ -202,7 +203,7 @@ impl Introspector for Tokens {
 /// A worker claim token: the toolkit index writer and reader.
 fn grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
     TokenGrant {
-        project_id,
+        project_id: ProjectId::from_i64(project_id),
         principal: format!("user:{project_id}"),
         kind: pb::TokenKind::WorkerClaim,
         expires_at_unix,
@@ -210,7 +211,7 @@ fn grant(project_id: i64, expires_at_unix: i64) -> TokenGrant {
         personal_memory_allowed: true,
         project_memory_write_refused: false,
         // The memory toolkits the run was given (TOOLKIT_M and TOOLKIT_OTHER).
-        memory_toolkit_ids: vec![41, 42],
+        memory_toolkit_ids: vec![ToolkitId::from_i64(41), ToolkitId::from_i64(42)],
         // An agent turn: it can be in a conversation.
         conversation_unbound: false,
     }
@@ -340,7 +341,7 @@ fn oracle_with_clock(clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Arc<dyn Intro
         (
             TOKEN_OTHER_TOOLKIT_ONLY.to_owned(),
             TokenGrant {
-                memory_toolkit_ids: vec![TOOLKIT_OTHER],
+                memory_toolkit_ids: vec![ToolkitId::from_i64(TOOLKIT_OTHER)],
                 ..memory_grant(PROJECT_A, "user:15", true, now + 3600)
             },
         ),

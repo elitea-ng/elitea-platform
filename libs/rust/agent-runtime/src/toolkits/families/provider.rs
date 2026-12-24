@@ -24,6 +24,7 @@ use std::sync::Arc;
 use adk_core::{AdkError, ErrorCategory, Tool, ToolContext};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, ToolCallError};
 use elitea_platform_rpc::provider_tools::{InvokeProviderTool, ProviderToolListing};
 use elitea_platform_rpc::{Bearer, InternalRunToken, scrub_internal_obo_tokens};
@@ -93,12 +94,12 @@ pub struct ProviderToolHost {
     client: InternalToolClient,
     bearer: Bearer,
     obo: Option<InternalRunToken>,
-    project_id: i64,
+    project_id: ProjectId,
 }
 
 impl ProviderToolHost {
     #[must_use]
-    pub fn new(client: InternalToolClient, bearer: Bearer, project_id: i64) -> Self {
+    pub fn new(client: InternalToolClient, bearer: Bearer, project_id: ProjectId) -> Self {
         Self {
             client,
             bearer,

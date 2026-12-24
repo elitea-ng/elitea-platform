@@ -18,6 +18,8 @@ elitea-content-source = { path = "../content-source" }
 # (its `documents` feature turns on `elitea-doc-extract/documents`).
 elitea-doc-extract = { path = "../doc-extract" }
 elitea-engine-core = { path = "../engine-core" }
+# The ids of the project and the toolkit that address a graph (ADR-0068).
+elitea-object-ids = { path = "../object-ids" }
 # The repo map's personalized PageRank; no `leiden` (it pulls leiden-rs and
 # its rand, which the desktop does not need).
 elitea-graph-algos = { path = "../graph-algos", default-features = false }

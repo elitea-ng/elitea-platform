@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_local_tools::handoff::apply::{Mode, Outcome};
+use elitea_object_ids::ProjectId;
 use elitea_workspace_store::sync::Backoff;
 use elitea_workspace_store::transport::StoreTransport as _;
 use reqwest::Method;
@@ -40,7 +41,7 @@ struct Live {
     origin: String,
     token: String,
     other_token: Option<String>,
-    project: i64,
+    project: ProjectId,
     sim: String,
 }
 
@@ -57,7 +58,7 @@ fn live() -> Live {
         project: std::env::var("ELITEA_HANDOFF_LIVE_PROJECT")
             .ok()
             .and_then(|p| p.parse().ok())
-            .unwrap_or(1),
+            .unwrap_or(ProjectId::from_i64(1)),
         sim: var("ELITEA_HANDOFF_LIVE_SIM"),
     }
 }

@@ -606,6 +606,7 @@ dependencies = [
  "elitea-graph-algos",
  "elitea-model-client",
  "elitea-model-rpc",
+ "elitea-object-ids",
  "elitea-pg-migrate",
  "elitea-platform-rpc",
  "elitea-repo-ingest",
@@ -740,6 +741,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-object-ids"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "elitea-pg-migrate"
 version = "0.1.0"
 dependencies = [
@@ -754,6 +762,7 @@ name = "elitea-platform-rpc"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "elitea-object-ids",
  "elitea-trace-grpc",
  "futures-util",
  "prost",
@@ -773,6 +782,7 @@ dependencies = [
  "base64 0.23.1",
  "elitea-connectors",
  "elitea-engine-core",
+ "elitea-object-ids",
  "elitea-platform-rpc",
  "gix",
  "regex",

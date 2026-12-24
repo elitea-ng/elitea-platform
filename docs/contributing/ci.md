@@ -292,7 +292,16 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   implements it and changes together with that code (#4465, #4466). A handler parses an id with
   `objectids.Parse<Type>`, passes the type on, and writes `Int64()` where it calls code that still takes a number.
   A package joins `CLOSED` in the pull request that finishes it, and a pull request that renames or removes a
-  closed package changes the list too. `node --test scripts/ci/check-numeric-ids.test.mjs` holds the scenarios.
+  closed package changes the list too.
+
+  **Closed Rust crates (#4468).** `CLOSED_RUST` lists the crates whose ids are typed with `libs/rust/object-ids`
+  (`ProjectId`, `ConversationId`, `ApplicationId`, `ApplicationVersionId`, `ToolkitId`, `SkillId`,
+  `SkillVersionId`, `AgentTeamId`). The rule is the one for `CLOSED`, over the whole tree of the crate: any
+  integer-typed id of these objects fails the pull request, wherever the line is, and test modules and
+  `*_tests.rs` files are not read. `rust` is blocking: a pull request that adds a plain id to a crate that is not
+  closed yet fails when the sum of that area grows. A crate that still holds plain ids (their number is in the
+  wire format or the database) leaves them to shrink by the base-commit rule below, and joins `CLOSED_RUST` in the
+  pull request that removes the last one. `node --test scripts/ci/check-numeric-ids.test.mjs` holds the scenarios.
 
   The baseline of the other packages is the base commit, not a file: the check counts the uses in the changed files before and after, per
   kind and per area (`services/elitea-main`, `libs/go`, `apps/elitea-web`). Moved code passes, and so does a change

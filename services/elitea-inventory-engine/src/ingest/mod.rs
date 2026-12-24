@@ -841,8 +841,8 @@ async fn clone_stopping(
     };
     let scratch = JobScratch(settings.scratch_path.join(format!(
         "inventory-{}-{}-{}",
-        key.project_id,
-        key.application_id,
+        key.project_id.as_i64(),
+        key.application_id.as_i64(),
         uuid_like()
     )));
     std::fs::create_dir_all(&scratch.0).map_err(|error| {

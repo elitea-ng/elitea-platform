@@ -270,6 +270,7 @@ pub fn continuation(record: &ResumeRecord) -> Result<TurnRequest, TurnError> {
 
 #[cfg(test)]
 mod tests {
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
     use serde_json::json;
 
     use super::*;
@@ -284,9 +285,9 @@ mod tests {
             },
             conversation_id: json!(42),
             conversation_uuid: Some("99999999-2222-4333-8444-555555555555".into()),
-            project_id: 1,
-            application_id: 5,
-            version_id: 9,
+            project_id: ProjectId::from_i64(1),
+            application_id: ApplicationId::from_i64(5),
+            version_id: ApplicationVersionId::from_i64(9),
             mode: ResumeMode::Bypass,
             chain_root_execution_id: grant.as_ref().map(|_| "root".to_owned()),
             grant,
