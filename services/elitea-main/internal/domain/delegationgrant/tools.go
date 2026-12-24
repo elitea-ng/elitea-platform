@@ -49,6 +49,7 @@ func FromTools(tools []Tool, dataClasses []string) GrantSet {
 			Key:        key,
 			Tools:      selection(tool.Settings),
 			Credential: credentialReference(tool.Settings),
+			Targets:    targetsOf(tool.Type, tool.Settings),
 		})
 		if tool.Type != "openapi" && len(hosts) < MaxHosts {
 			walkHosts(tool.Settings, 0, hosts)

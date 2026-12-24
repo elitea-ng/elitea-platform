@@ -86,11 +86,6 @@ impl Family {
     }
 }
 
-/// Whether a toolkit type has an allowed-targets list.
-pub(crate) fn has_targets(tool_type: &str) -> bool {
-    Family::of(tool_type).is_some()
-}
-
 /// The list of a toolkit's settings: entries in canonical form, without
 /// duplicates (case ignored), sorted. An absent key, null and an empty array
 /// are the empty list, which is "no restriction".
@@ -303,10 +298,12 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
+    #[cfg(test)]
     pub(crate) const fn code(&self) -> &'static str {
         self.code
     }
 
+    #[cfg(test)]
     pub(crate) fn message(&self) -> &str {
         &self.message
     }

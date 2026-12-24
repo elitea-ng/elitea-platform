@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::{
     SETTING_KEY, TARGET_NOT_ALLOWED, TARGET_REQUIRED, TargetScope, allows, covers, default_target,
-    guard_toolset, has_targets, parse_list,
+    guard_toolset, parse_list,
 };
 
 fn object(value: &Value) -> Map<String, Value> {
@@ -91,9 +91,14 @@ fn the_setting_key_is_the_one_the_catalogue_offers() {
         "ado_wiki",
         "qtest",
     ] {
-        assert!(has_targets(tool_type), "{tool_type}");
+        let scope = TargetScope::from_settings(tool_type, &Map::new()).expect("no list");
+        assert!(scope.is_some(), "{tool_type}");
     }
-    assert!(!has_targets("jira"));
+    assert!(
+        TargetScope::from_settings("jira", &Map::new())
+            .expect("no list")
+            .is_none()
+    );
 }
 
 #[test]
