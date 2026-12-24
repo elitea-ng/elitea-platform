@@ -22,12 +22,13 @@ package api
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -259,10 +260,10 @@ func newGatewayDatabase(t *testing.T) (*pgxpool.Pool, int) {
 	pool := newCredentialJourneyPool(t)
 	var modelID int
 	if err := pool.QueryRow(context.Background(), `
-		INSERT INTO p_1.configuration
+		INSERT INTO p_00000000000000000000000000000001.configuration
 			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), 1, 'r03_model', 'r03_model', 'llm_model', 'llm',
+		VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'r03_model', 'r03_model', 'llm_model', 'llm',
 			'{"name":"r03-model"}'::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&modelID); err != nil {
 		t.Fatalf("seed the platform model: %v", err)

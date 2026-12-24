@@ -4,8 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -56,13 +57,11 @@ type memberOfProject struct {
 }
 
 func (m *memberOfProject) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
+	// The query takes the user, then the project.
 	projectID := ""
-	if len(args) > 0 {
-		switch v := args[0].(type) {
-		case int:
-			projectID = strconv.Itoa(v)
-		case string:
-			projectID = v
+	if len(args) > 1 {
+		if id, ok := args[1].(objectids.ProjectID); ok {
+			projectID = id.String()
 		}
 	}
 	m.asked = append(m.asked, projectID)
@@ -110,186 +109,186 @@ type eliteaCoreProjectScopedRoute struct {
 // group is represented, because the permission is what is under test.
 var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// Agents and versions.
-	{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/7", "/api/v2/elitea_core/applications/prompt_lib/8", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/7", "/api/v2/elitea_core/applications/prompt_lib/8", "models.applications.applications.create"},
-	{http.MethodGet, "/api/v2/elitea_core/application/prompt_lib/7/1", "/api/v2/elitea_core/application/prompt_lib/8/1", "models.applications.application.details"},
-	{http.MethodPut, "/api/v2/elitea_core/application/prompt_lib/7/1", "/api/v2/elitea_core/application/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/application/prompt_lib/7/1", "/api/v2/elitea_core/application/prompt_lib/8/1", "models.applications.application.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/versions/prompt_lib/7/1", "/api/v2/elitea_core/versions/prompt_lib/8/1", "models.applications.versions.get"},
-	{http.MethodPost, "/api/v2/elitea_core/versions/prompt_lib/7/1", "/api/v2/elitea_core/versions/prompt_lib/8/1", "models.applications.versions.create"},
-	{http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/7/1/2", "/api/v2/elitea_core/version/prompt_lib/8/1/2", "models.applications.version.details"},
-	{http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/7/1/2", "/api/v2/elitea_core/version/prompt_lib/8/1/2", "models.applications.version.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/version/prompt_lib/7/1/2", "/api/v2/elitea_core/version/prompt_lib/8/1/2", "models.applications.version.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodGet, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.details"},
+	{http.MethodPut, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.versions.get"},
+	{http.MethodPost, "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/versions/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.versions.create"},
+	{http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version.details"},
+	{http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version.delete"},
 	// PATCH on the version path is the expanded READ the SDK calls, so it
 	// carries the READ permission the GET above carries, not version.update
 	// (#336). The legacy runtime declares the same string on its own PATCH handler.
-	{http.MethodPatch, "/api/v2/elitea_core/version/prompt_lib/7/1/2", "/api/v2/elitea_core/version/prompt_lib/8/1/2", "models.applications.version.details"},
+	{http.MethodPatch, "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version.details"},
 	// Skills.
-	{http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/7", "/api/v2/elitea_core/skills/prompt_lib/8", "models.applications.skills.list"},
-	{http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/7", "/api/v2/elitea_core/skills/prompt_lib/8", "models.applications.skills.create"},
-	{http.MethodGet, "/api/v2/elitea_core/skill/prompt_lib/7/1", "/api/v2/elitea_core/skill/prompt_lib/8/1", "models.applications.skills.details"},
-	{http.MethodPut, "/api/v2/elitea_core/skill/prompt_lib/7/1", "/api/v2/elitea_core/skill/prompt_lib/8/1", "models.applications.skills.update"},
+	{http.MethodGet, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.list"},
+	{http.MethodPost, "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/skills/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.create"},
+	{http.MethodGet, "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.details"},
+	{http.MethodPut, "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.update"},
 	// PATCH on the same path is overloaded: a body with `has_relation`
 	// attaches or detaches a skill (#38). It writes to another project's
 	// entity_skill_mapping, so it takes the same gate as the PUT beside it.
 	// The legacy runtime declares the same permission on its own PATCH handler
 	// (legacy/plugins/elitea_core/api/v2/skill.py:202-207).
-	{http.MethodPatch, "/api/v2/elitea_core/skill/prompt_lib/7/1", "/api/v2/elitea_core/skill/prompt_lib/8/1", "models.applications.skills.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/skill/prompt_lib/7/1", "/api/v2/elitea_core/skill/prompt_lib/8/1", "models.applications.skills.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/skill_export/prompt_lib/7/1", "/api/v2/elitea_core/skill_export/prompt_lib/8/1", "models.applications.skills.export"},
+	{http.MethodPatch, "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/skill/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/skill_export/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/skill_export/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.export"},
 	// NOTE(#395): GET /application_skills/... stood here. #395 deleted the
 	// prototype mount this table exercises; the reviewed route
 	// (internal/api/v2/applicationskills) answers the path now and brings its
 	// own cross-project and under-privileged cases in
 	// TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix.
 	// Folders.
-	{http.MethodGet, "/api/v2/elitea_core/folder/prompt_lib/7", "/api/v2/elitea_core/folder/prompt_lib/8", "models.chat.folders.get"},
-	{http.MethodPost, "/api/v2/elitea_core/folder/prompt_lib/7", "/api/v2/elitea_core/folder/prompt_lib/8", "models.chat.folders.create"},
-	{http.MethodPut, "/api/v2/elitea_core/folder/prompt_lib/7/1", "/api/v2/elitea_core/folder/prompt_lib/8/1", "models.chat.folders.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/folder/prompt_lib/7/1", "/api/v2/elitea_core/folder/prompt_lib/8/1", "models.chat.folders.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000008", "models.chat.folders.get"},
+	{http.MethodPost, "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000008", "models.chat.folders.create"},
+	{http.MethodPut, "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.folders.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/folder/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.folders.delete"},
 	// The Marketplace (ADR-0051): reads take the agent list permission, a hire the
 	// permission that creates an agent.
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_listings/prompt_lib/7", "/api/v2/elitea_core/marketplace_listings/prompt_lib/8", "models.applications.applications.list"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_listing/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_listing/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPatch, "/api/v2/elitea_core/marketplace_listing/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_listing/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_listing_version/prompt_lib/7/1/2", "/api/v2/elitea_core/marketplace_listing_version/prompt_lib/8/1/2", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_hire/prompt_lib/7", "/api/v2/elitea_core/marketplace_hire/prompt_lib/8", "models.applications.applications.create"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_bindings/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_bindings/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPut, "/api/v2/elitea_core/marketplace_bindings/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_bindings/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodPut, "/api/v2/elitea_core/marketplace_upgrade_policy/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_upgrade_policy/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_upstream/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_upstream/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_upstream/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_upstream/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_origin/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_origin/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodGet, "/api/v2/elitea_core/marketplace_feedback/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_feedback/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_feedback/prompt_lib/8/1", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback_report/prompt_lib/7/1", "/api/v2/elitea_core/marketplace_feedback_report/prompt_lib/8/1", "models.applications.application.update"},
-	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback_action/prompt_lib/7/1/3", "/api/v2/elitea_core/marketplace_feedback_action/prompt_lib/8/1/3", "models.applications.applications.list"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.list"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPatch, "/api/v2/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/marketplace_listing_version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_bindings/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_bindings/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPut, "/api/v2/elitea_core/marketplace_bindings/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_bindings/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_upgrade/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodPut, "/api/v2/elitea_core/marketplace_upgrade_policy/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_upgrade_policy/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodGet, "/api/v2/elitea_core/marketplace_feedback/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_feedback/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_feedback/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.application.update"},
+	{http.MethodPost, "/api/v2/elitea_core/marketplace_feedback_action/prompt_lib/00000000-0000-0000-0000-000000000007/1/3", "/api/v2/elitea_core/marketplace_feedback_action/prompt_lib/00000000-0000-0000-0000-000000000008/1/3", "models.applications.applications.list"},
 	// Project folders of the entity lists: each kind is gated by ITS list's permissions.
-	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/7/agent", "/api/v2/elitea_core/entity_folders/prompt_lib/8/agent", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/7/agent", "/api/v2/elitea_core/entity_folders/prompt_lib/8/agent", "models.applications.applications.create"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/agent/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/agent/1", "models.applications.application.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/7/agent/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/agent/1", "models.applications.application.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/agent/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/8/agent/items/5", "models.applications.application.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/7/agent/5", "/api/v2/elitea_core/entity_pins/prompt_lib/8/agent/5", "models.applications.applications.list"},
-	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/7/pipeline", "/api/v2/elitea_core/entity_folders/prompt_lib/8/pipeline", "models.applications.applications.list"},
-	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/7/pipeline", "/api/v2/elitea_core/entity_folders/prompt_lib/8/pipeline", "models.applications.applications.create"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/pipeline/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/pipeline/1", "models.applications.application.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/7/pipeline/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/pipeline/1", "models.applications.application.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/pipeline/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/8/pipeline/items/5", "models.applications.application.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/7/pipeline/5", "/api/v2/elitea_core/entity_pins/prompt_lib/8/pipeline/5", "models.applications.applications.list"},
-	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/7/skill", "/api/v2/elitea_core/entity_folders/prompt_lib/8/skill", "models.applications.skills.list"},
-	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/7/skill", "/api/v2/elitea_core/entity_folders/prompt_lib/8/skill", "models.applications.skills.create"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/skill/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/skill/1", "models.applications.skills.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/7/skill/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/skill/1", "models.applications.skills.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/skill/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/8/skill/items/5", "models.applications.skills.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/7/skill/5", "/api/v2/elitea_core/entity_pins/prompt_lib/8/skill/5", "models.applications.skills.list"},
-	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/7/toolkit", "/api/v2/elitea_core/entity_folders/prompt_lib/8/toolkit", "models.applications.tools.list"},
-	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/7/toolkit", "/api/v2/elitea_core/entity_folders/prompt_lib/8/toolkit", "models.applications.tools.create"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/toolkit/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/toolkit/1", "models.applications.tool.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/7/toolkit/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/toolkit/1", "models.applications.tool.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/toolkit/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/8/toolkit/items/5", "models.applications.tool.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/7/toolkit/5", "/api/v2/elitea_core/entity_pins/prompt_lib/8/toolkit/5", "models.applications.tools.list"},
-	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/7/mcp", "/api/v2/elitea_core/entity_folders/prompt_lib/8/mcp", "models.applications.tools.list"},
-	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/7/mcp", "/api/v2/elitea_core/entity_folders/prompt_lib/8/mcp", "models.applications.tools.create"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/mcp/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/mcp/1", "models.applications.tool.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/7/mcp/1", "/api/v2/elitea_core/entity_folders/prompt_lib/8/mcp/1", "models.applications.tool.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/7/mcp/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/8/mcp/items/5", "models.applications.tool.update"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/7/mcp/5", "/api/v2/elitea_core/entity_pins/prompt_lib/8/mcp/5", "models.applications.tools.list"},
+	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/agent", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/agent", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/agent", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/agent", "models.applications.applications.create"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/agent/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/agent/00000000-0000-0000-0000-000000000001", "models.applications.application.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/agent/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/agent/00000000-0000-0000-0000-000000000001", "models.applications.application.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/agent/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/agent/items/5", "models.applications.application.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000007/agent/00000000-0000-0000-0000-000000000005", "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000008/agent/00000000-0000-0000-0000-000000000005", "models.applications.applications.list"},
+	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline", "models.applications.applications.list"},
+	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline", "models.applications.applications.create"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline/00000000-0000-0000-0000-000000000001", "models.applications.application.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline/00000000-0000-0000-0000-000000000001", "models.applications.application.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline/items/5", "models.applications.application.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000007/pipeline/00000000-0000-0000-0000-000000000005", "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000008/pipeline/00000000-0000-0000-0000-000000000005", "models.applications.applications.list"},
+	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/skill", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/skill", "models.applications.skills.list"},
+	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/skill", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/skill", "models.applications.skills.create"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/skill/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/skill/00000000-0000-0000-0000-000000000001", "models.applications.skills.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/skill/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/skill/00000000-0000-0000-0000-000000000001", "models.applications.skills.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/skill/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/skill/items/5", "models.applications.skills.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000007/skill/00000000-0000-0000-0000-000000000005", "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000008/skill/00000000-0000-0000-0000-000000000005", "models.applications.skills.list"},
+	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit", "models.applications.tools.list"},
+	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit", "models.applications.tools.create"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit/00000000-0000-0000-0000-000000000001", "models.applications.tool.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit/00000000-0000-0000-0000-000000000001", "models.applications.tool.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit/items/5", "models.applications.tool.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000007/toolkit/00000000-0000-0000-0000-000000000005", "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000008/toolkit/00000000-0000-0000-0000-000000000005", "models.applications.tools.list"},
+	{http.MethodGet, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/mcp", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/mcp", "models.applications.tools.list"},
+	{http.MethodPost, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/mcp", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/mcp", "models.applications.tools.create"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/mcp/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/mcp/00000000-0000-0000-0000-000000000001", "models.applications.tool.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/mcp/00000000-0000-0000-0000-000000000001", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/mcp/00000000-0000-0000-0000-000000000001", "models.applications.tool.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000007/mcp/items/5", "/api/v2/elitea_core/entity_folders/prompt_lib/00000000-0000-0000-0000-000000000008/mcp/items/5", "models.applications.tool.update"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000007/mcp/00000000-0000-0000-0000-000000000005", "/api/v2/elitea_core/entity_pins/prompt_lib/00000000-0000-0000-0000-000000000008/mcp/00000000-0000-0000-0000-000000000005", "models.applications.tools.list"},
 	// Tags — the READ only. The two writes have no legacy permission and are
 	// covered by TestEliteaCoreTagWritesStayAtTheMembershipTier below.
-	{http.MethodGet, "/api/v2/elitea_core/tags/prompt_lib/7", "/api/v2/elitea_core/tags/prompt_lib/8", "models.promptlib_shared.tags.list"},
+	{http.MethodGet, "/api/v2/elitea_core/tags/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/tags/prompt_lib/00000000-0000-0000-0000-000000000008", "models.promptlib_shared.tags.list"},
 	// Conversations, messages and the chat side surfaces.
-	{http.MethodGet, "/api/v2/elitea_core/conversations/prompt_lib/7", "/api/v2/elitea_core/conversations/prompt_lib/8", "models.chat.conversations.list"},
-	{http.MethodPost, "/api/v2/elitea_core/conversations/prompt_lib/7", "/api/v2/elitea_core/conversations/prompt_lib/8", "models.chat.conversations.create"},
-	{http.MethodGet, "/api/v2/elitea_core/conversation/prompt_lib/7/1", "/api/v2/elitea_core/conversation/prompt_lib/8/1", "models.chat.conversation.details"},
-	{http.MethodPut, "/api/v2/elitea_core/conversation/prompt_lib/7/1", "/api/v2/elitea_core/conversation/prompt_lib/8/1", "models.chat.conversation.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/conversation/prompt_lib/7/1", "/api/v2/elitea_core/conversation/prompt_lib/8/1", "models.chat.conversations.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000008", "models.chat.conversations.list"},
+	{http.MethodPost, "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000008", "models.chat.conversations.create"},
+	{http.MethodGet, "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.details"},
+	{http.MethodPut, "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversations.delete"},
 	// The project's conversation archive (client contract 1.10) changes every
 	// member's default list: the conversation EDIT permission, which a
 	// default-mode viewer does not hold (shared 0068).
-	{http.MethodPut, "/api/v2/elitea_core/conversation_archive/prompt_lib/7/1", "/api/v2/elitea_core/conversation_archive/prompt_lib/8/1", "models.chat.conversation.edit"},
-	{http.MethodDelete, "/api/v2/elitea_core/conversation_archive/prompt_lib/7/1", "/api/v2/elitea_core/conversation_archive/prompt_lib/8/1", "models.chat.conversation.edit"},
-	{http.MethodGet, "/api/v2/elitea_core/messages/prompt_lib/7/1", "/api/v2/elitea_core/messages/prompt_lib/8/1", "models.chat.messages.list"},
-	{http.MethodDelete, "/api/v2/elitea_core/messages/prompt_lib/7/1", "/api/v2/elitea_core/messages/prompt_lib/8/1", "models.chat.messages.delete"},
-	{http.MethodPost, "/api/v2/elitea_core/participants/prompt_lib/7/1", "/api/v2/elitea_core/participants/prompt_lib/8/1", "models.chat.participants.create"},
-	{http.MethodDelete, "/api/v2/elitea_core/participant/prompt_lib/7/1/2", "/api/v2/elitea_core/participant/prompt_lib/8/1/2", "models.chat.participant.delete"},
-	{http.MethodPut, "/api/v2/elitea_core/entity_settings/prompt_lib/7/1/2", "/api/v2/elitea_core/entity_settings/prompt_lib/8/1/2", "models.chat.entity_settings.update"},
+	{http.MethodPut, "/api/v2/elitea_core/conversation_archive/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/conversation_archive/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.edit"},
+	{http.MethodDelete, "/api/v2/elitea_core/conversation_archive/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/conversation_archive/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.edit"},
+	{http.MethodGet, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.messages.list"},
+	{http.MethodDelete, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.messages.delete"},
+	{http.MethodPost, "/api/v2/elitea_core/participants/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/participants/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.participants.create"},
+	{http.MethodDelete, "/api/v2/elitea_core/participant/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/participant/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.chat.participant.delete"},
+	{http.MethodPut, "/api/v2/elitea_core/entity_settings/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/entity_settings/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.chat.entity_settings.update"},
 	// No regenerate row: the conversations group no longer mounts a stub on
 	// it. The reviewed regeneration declares the same permission
 	// (agentexecution.CurrentRegenerationPermission, pinned in its route_test).
-	{http.MethodPost, "/api/v2/elitea_core/canvases/prompt_lib/7", "/api/v2/elitea_core/canvases/prompt_lib/8", "models.chat.canvas.create"},
-	{http.MethodGet, "/api/v2/elitea_core/canvas/prompt_lib/7/1", "/api/v2/elitea_core/canvas/prompt_lib/8/1", "models.chat.canvas.details"},
-	{http.MethodPut, "/api/v2/elitea_core/canvas/prompt_lib/7/1", "/api/v2/elitea_core/canvas/prompt_lib/8/1", "models.chat.canvas.update"},
+	{http.MethodPost, "/api/v2/elitea_core/canvases/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/canvases/prompt_lib/00000000-0000-0000-0000-000000000008", "models.chat.canvas.create"},
+	{http.MethodGet, "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.canvas.details"},
+	{http.MethodPut, "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.canvas.update"},
 	// Canvas presence (#622) takes the canvas READ permission, not a new one:
 	// announcing presence on a canvas is not a wider claim than opening it.
-	{http.MethodPost, "/api/v2/elitea_core/canvas/prompt_lib/7/1/presence", "/api/v2/elitea_core/canvas/prompt_lib/8/1/presence", "models.chat.canvas.details"},
-	{http.MethodPost, "/api/v2/elitea_core/attachments/prompt_lib/7/1", "/api/v2/elitea_core/attachments/prompt_lib/8/1", "models.chat.attachments.create"},
-	{http.MethodDelete, "/api/v2/elitea_core/attachments/prompt_lib/7/1", "/api/v2/elitea_core/attachments/prompt_lib/8/1", "models.chat.attachments.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/context_strategy/prompt_lib/7/1", "/api/v2/elitea_core/context_strategy/prompt_lib/8/1", "models.chat.conversation.details"},
-	{http.MethodPut, "/api/v2/elitea_core/context_strategy/prompt_lib/7/1", "/api/v2/elitea_core/context_strategy/prompt_lib/8/1", "models.chat.conversation.edit"},
+	{http.MethodPost, "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000007/1/presence", "/api/v2/elitea_core/canvas/prompt_lib/00000000-0000-0000-0000-000000000008/1/presence", "models.chat.canvas.details"},
+	{http.MethodPost, "/api/v2/elitea_core/attachments/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/attachments/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.attachments.create"},
+	{http.MethodDelete, "/api/v2/elitea_core/attachments/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/attachments/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.attachments.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/context_strategy/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/context_strategy/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.details"},
+	{http.MethodPut, "/api/v2/elitea_core/context_strategy/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/context_strategy/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.edit"},
 	// Toolkits (the FEATURE_FLAG_TOOLKIT_PROJECT_ACCESS block, ON by default).
-	{http.MethodGet, "/api/v2/elitea_core/tools/prompt_lib/7", "/api/v2/elitea_core/tools/prompt_lib/8", "models.applications.tools.list"},
-	{http.MethodPost, "/api/v2/elitea_core/tools/prompt_lib/7", "/api/v2/elitea_core/tools/prompt_lib/8", "models.applications.tools.create"},
-	{http.MethodGet, "/api/v2/elitea_core/tool/prompt_lib/7/1", "/api/v2/elitea_core/tool/prompt_lib/8/1", "models.applications.tool.details"},
-	{http.MethodPut, "/api/v2/elitea_core/tool/prompt_lib/7/1", "/api/v2/elitea_core/tool/prompt_lib/8/1", "models.applications.tool.update"},
-	{http.MethodPatch, "/api/v2/elitea_core/tool/prompt_lib/7/1", "/api/v2/elitea_core/tool/prompt_lib/8/1", "models.applications.tool.patch"},
-	{http.MethodDelete, "/api/v2/elitea_core/tool/prompt_lib/7/1", "/api/v2/elitea_core/tool/prompt_lib/8/1", "models.applications.tool.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/toolkits/prompt_lib/7", "/api/v2/elitea_core/toolkits/prompt_lib/8", "models.applications.toolkits.details"},
-	{http.MethodGet, "/api/v2/elitea_core/toolkit_validator/prompt_lib/7/1", "/api/v2/elitea_core/toolkit_validator/prompt_lib/8/1", "models.applications.toolkit_validator.check"},
-	{http.MethodGet, "/api/v2/elitea_core/export_toolkit/prompt_lib/7/1", "/api/v2/elitea_core/export_toolkit/prompt_lib/8/1", "models.applications.export_toolkit.export"},
+	{http.MethodGet, "/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.tools.list"},
+	{http.MethodPost, "/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/tools/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.tools.create"},
+	{http.MethodGet, "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.tool.details"},
+	{http.MethodPut, "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.tool.update"},
+	{http.MethodPatch, "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.tool.patch"},
+	{http.MethodDelete, "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/tool/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.tool.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/toolkits/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.toolkits.details"},
+	{http.MethodGet, "/api/v2/elitea_core/toolkit_validator/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/toolkit_validator/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.toolkit_validator.check"},
+	{http.MethodGet, "/api/v2/elitea_core/export_toolkit/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/export_toolkit/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.export_toolkit.export"},
 	// NOTE(#394): GET /index_types/... stood here, for the same reason and with
 	// the same replacement: TestCurrentIndexTypesHTTPPostgresRBACAndTenantMatrix
 	// (internal/api/v2/indextypes).
-	{http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/7/1", "/api/v2/elitea_core/index_meta/prompt_lib/8/1", "models.applications.index_meta.details"},
-	{http.MethodPatch, "/api/v2/elitea_core/index_meta/prompt_lib/7/1/2", "/api/v2/elitea_core/index_meta/prompt_lib/8/1/2", "models.applications.index_meta.edit"},
-	{http.MethodDelete, "/api/v2/elitea_core/index_meta/prompt_lib/7/1/2", "/api/v2/elitea_core/index_meta/prompt_lib/8/1/2", "models.applications.index_meta.delete"},
-	{http.MethodDelete, "/api/v2/elitea_core/index_cancel/prompt_lib/7/1/name/9", "/api/v2/elitea_core/index_cancel/prompt_lib/8/1/name/9", "models.applications.task.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.index_meta.details"},
+	{http.MethodPatch, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.index_meta.edit"},
+	{http.MethodDelete, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.index_meta.delete"},
+	{http.MethodDelete, "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000007/1/name/9", "/api/v2/elitea_core/index_cancel/prompt_lib/00000000-0000-0000-0000-000000000008/1/name/9", "models.applications.task.delete"},
 	// Fork and the publish plane — the routes #302 names explicitly.
-	{http.MethodPost, "/api/v2/elitea_core/fork/prompt_lib/7", "/api/v2/elitea_core/fork/prompt_lib/8", "models.applications.fork.post"},
-	{http.MethodPost, "/api/v2/elitea_core/publish/prompt_lib/7/1", "/api/v2/elitea_core/publish/prompt_lib/8/1", "models.applications.publish.post"},
-	{http.MethodPost, "/api/v2/elitea_core/unpublish/prompt_lib/7/1", "/api/v2/elitea_core/unpublish/prompt_lib/8/1", "models.applications.unpublish.post"},
-	{http.MethodPost, "/api/v2/elitea_core/version_validator/prompt_lib/7/1/2", "/api/v2/elitea_core/version_validator/prompt_lib/8/1/2", "models.applications.version_validator.check"},
-	{http.MethodPost, "/api/v2/elitea_core/publish_skill/prompt_lib/7/1/2", "/api/v2/elitea_core/publish_skill/prompt_lib/8/1/2", "models.applications.skills.publish"},
+	{http.MethodPost, "/api/v2/elitea_core/fork/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/fork/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.fork.post"},
+	{http.MethodPost, "/api/v2/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.publish.post"},
+	{http.MethodPost, "/api/v2/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.unpublish.post"},
+	{http.MethodPost, "/api/v2/elitea_core/version_validator/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/version_validator/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version_validator.check"},
+	{http.MethodPost, "/api/v2/elitea_core/publish_skill/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/publish_skill/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.skills.publish"},
 	// The families #313 lists as still ungated: icons, export/import, MCP
 	// proxies, analytics, users/roles, project info/context, relations, search.
-	{http.MethodGet, "/api/v2/elitea_core/upload_icon/prompt_lib/7", "/api/v2/elitea_core/upload_icon/prompt_lib/8", "models.applications.upload_icon.get"},
-	{http.MethodPost, "/api/v2/elitea_core/upload_icon/prompt_lib/7", "/api/v2/elitea_core/upload_icon/prompt_lib/8", "models.applications.upload_icon.post"},
-	{http.MethodPut, "/api/v2/elitea_core/upload_icon/prompt_lib/7/1", "/api/v2/elitea_core/upload_icon/prompt_lib/8/1", "models.applications.upload_icon.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/upload_icon/prompt_lib/7/icon", "/api/v2/elitea_core/upload_icon/prompt_lib/8/icon", "models.applications.upload_icon.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/7", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/8", "models.applications.skills.upload_icon.get"},
-	{http.MethodPost, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/7", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/8", "models.applications.skills.upload_icon.post"},
-	{http.MethodPost, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/7/1", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/8/1", "models.applications.skills.upload_icon.post"},
-	{http.MethodPut, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/7/1", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/8/1", "models.applications.skills.upload_icon.update"},
-	{http.MethodDelete, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/7/icon", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/8/icon", "models.applications.skills.upload_icon.delete"},
-	{http.MethodGet, "/api/v2/elitea_core/export_import/prompt_lib/7/1", "/api/v2/elitea_core/export_import/prompt_lib/8/1", "models.applications.export_import.export"},
-	{http.MethodPost, "/api/v2/elitea_core/export_import/prompt_lib/7/1", "/api/v2/elitea_core/export_import/prompt_lib/8/1", "models.applications.export_import.import"},
+	{http.MethodGet, "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.upload_icon.get"},
+	{http.MethodPost, "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.upload_icon.post"},
+	{http.MethodPut, "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.upload_icon.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon", "/api/v2/elitea_core/upload_icon/prompt_lib/00000000-0000-0000-0000-000000000008/icon", "models.applications.upload_icon.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.upload_icon.get"},
+	{http.MethodPost, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.upload_icon.post"},
+	{http.MethodPost, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.upload_icon.post"},
+	{http.MethodPut, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.skills.upload_icon.update"},
+	{http.MethodDelete, "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon", "/api/v2/elitea_core/upload_skill_icon/prompt_lib/00000000-0000-0000-0000-000000000008/icon", "models.applications.skills.upload_icon.delete"},
+	{http.MethodGet, "/api/v2/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.export_import.export"},
+	{http.MethodPost, "/api/v2/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/elitea_core/export_import/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.export_import.import"},
 	// The two MCP proxies are a connection action, so they take the agent RUN
 	// permission a viewer holds (#6885). The sync writes toolkit rows and keeps
 	// `tool.patch`.
-	{http.MethodPost, "/api/v2/elitea_core/mcp_oauth_proxy/7", "/api/v2/elitea_core/mcp_oauth_proxy/8", "models.applications.predict.post"},
-	{http.MethodPost, "/api/v2/elitea_core/mcp_dcr_proxy/7", "/api/v2/elitea_core/mcp_dcr_proxy/8", "models.applications.predict.post"},
-	{http.MethodPost, "/api/v2/elitea_core/mcp_sync_tools/prompt_lib/7", "/api/v2/elitea_core/mcp_sync_tools/prompt_lib/8", "models.applications.tool.patch"},
+	{http.MethodPost, "/api/v2/elitea_core/mcp_oauth_proxy/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/mcp_oauth_proxy/00000000-0000-0000-0000-000000000008", "models.applications.predict.post"},
+	{http.MethodPost, "/api/v2/elitea_core/mcp_dcr_proxy/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/mcp_dcr_proxy/00000000-0000-0000-0000-000000000008", "models.applications.predict.post"},
+	{http.MethodPost, "/api/v2/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.tool.patch"},
 	// FU-250: the sign-in card's challenge is part of the same connection
 	// action as the two proxies, so it takes the run permission too.
-	{http.MethodPost, "/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/7/19", "/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/8/19", "models.applications.predict.post"},
-	{http.MethodGet, "/api/v2/elitea_core/analytics/prompt_lib/7", "/api/v2/elitea_core/analytics/prompt_lib/8", v2analytics.ViewPermission},
-	{http.MethodGet, "/api/v2/elitea_core/users/prompt_lib/7", "/api/v2/elitea_core/users/prompt_lib/8", "configuration.users.users.view"},
-	{http.MethodGet, "/api/v2/elitea_core/roles/prompt_lib/7", "/api/v2/elitea_core/roles/prompt_lib/8", "configuration.roles.roles.view"},
-	{http.MethodGet, "/api/v2/elitea_core/project_info/prompt_lib/7/project-info", "/api/v2/elitea_core/project_info/prompt_lib/8/project-info", "models.project_context.view"},
+	{http.MethodPost, "/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000007/19", "/api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/00000000-0000-0000-0000-000000000008/19", "models.applications.predict.post"},
+	{http.MethodGet, "/api/v2/elitea_core/analytics/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/analytics/prompt_lib/00000000-0000-0000-0000-000000000008", v2analytics.ViewPermission},
+	{http.MethodGet, "/api/v2/elitea_core/users/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/users/prompt_lib/00000000-0000-0000-0000-000000000008", "configuration.users.users.view"},
+	{http.MethodGet, "/api/v2/elitea_core/roles/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/roles/prompt_lib/00000000-0000-0000-0000-000000000008", "configuration.roles.roles.view"},
+	{http.MethodGet, "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info", "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000008/project-info", "models.project_context.view"},
 	// The project settings writes are the project admin's (#6789).
-	{http.MethodPut, "/api/v2/elitea_core/project_info/prompt_lib/7/project-info", "/api/v2/elitea_core/project_info/prompt_lib/8/project-info", "models.project_settings.edit"},
-	{http.MethodPost, "/api/v2/elitea_core/project_icon/prompt_lib/7", "/api/v2/elitea_core/project_icon/prompt_lib/8", "models.project_settings.edit"},
-	{http.MethodDelete, "/api/v2/elitea_core/project_icon/prompt_lib/7/icon", "/api/v2/elitea_core/project_icon/prompt_lib/8/icon", "models.project_settings.edit"},
-	{http.MethodGet, "/api/v2/elitea_core/project_context/prompt_lib/7/project-context", "/api/v2/elitea_core/project_context/prompt_lib/8/project-context", "models.project_context.view"},
-	{http.MethodPut, "/api/v2/elitea_core/project_context/prompt_lib/7/project-context", "/api/v2/elitea_core/project_context/prompt_lib/8/project-context", "models.project_context.edit"},
-	{http.MethodDelete, "/api/v2/elitea_core/project_context/prompt_lib/7/project-context", "/api/v2/elitea_core/project_context/prompt_lib/8/project-context", "models.project_context.edit"},
-	{http.MethodPatch, "/api/v2/elitea_core/application_relation/prompt_lib/7/1/2", "/api/v2/elitea_core/application_relation/prompt_lib/8/1/2", "models.applications.application_relation.patch"},
-	{http.MethodGet, "/api/v2/elitea_core/trending_authors/prompt_lib/7", "/api/v2/elitea_core/trending_authors/prompt_lib/8", "models.applications.trending_authors.list"},
-	{http.MethodGet, "/api/v2/elitea_core/search_options/prompt_lib/7", "/api/v2/elitea_core/search_options/prompt_lib/8", "models.promptlib_shared.search"},
+	{http.MethodPut, "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info", "/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000008/project-info", "models.project_settings.edit"},
+	{http.MethodPost, "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000008", "models.project_settings.edit"},
+	{http.MethodDelete, "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000007/icon", "/api/v2/elitea_core/project_icon/prompt_lib/00000000-0000-0000-0000-000000000008/icon", "models.project_settings.edit"},
+	{http.MethodGet, "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000007/project-context", "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000008/project-context", "models.project_context.view"},
+	{http.MethodPut, "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000007/project-context", "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000008/project-context", "models.project_context.edit"},
+	{http.MethodDelete, "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000007/project-context", "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000008/project-context", "models.project_context.edit"},
+	{http.MethodPatch, "/api/v2/elitea_core/application_relation/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/application_relation/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.application_relation.patch"},
+	{http.MethodGet, "/api/v2/elitea_core/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.trending_authors.list"},
+	{http.MethodGet, "/api/v2/elitea_core/search_options/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/search_options/prompt_lib/00000000-0000-0000-0000-000000000008", "models.promptlib_shared.search"},
 	// Batch version replacement and the two attachment-storage writes.
-	{http.MethodPost, "/api/v2/elitea_core/batch_replace_version/prompt_lib/7/1/2", "/api/v2/elitea_core/batch_replace_version/prompt_lib/8/1/2", "models.applications.version.update"},
+	{http.MethodPost, "/api/v2/elitea_core/batch_replace_version/prompt_lib/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/elitea_core/batch_replace_version/prompt_lib/00000000-0000-0000-0000-000000000008/1/2", "models.applications.version.update"},
 	// The three AI-draft routes (#254 P1). They spend the PROJECT's provider
 	// budget on a model call keyed to the {projectID} segment, so they belong
 	// in this table for the same reason every write above does: the path
@@ -297,13 +296,13 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// names `.edit` rather than the legacy runtime's `models.project_context.generate` —
 	// see the registration in router.go for why that substitution is the safe
 	// direction.
-	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft/prompt_lib/7", "/api/v2/elitea_core/generate_application_draft/prompt_lib/8", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_application_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
 	// ADR-0037: the streamed draft spends the same budget; the schema read is
 	// gated with it so only builders reach it.
-	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/7", "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/8", "models.applications.applications.create"},
-	{http.MethodGet, "/api/v2/elitea_core/agent_schema/prompt_lib/7", "/api/v2/elitea_core/agent_schema/prompt_lib/8", "models.applications.applications.create"},
-	{http.MethodPost, "/api/v2/elitea_core/generate_skill_draft/prompt_lib/7", "/api/v2/elitea_core/generate_skill_draft/prompt_lib/8", "models.applications.skills.create"},
-	{http.MethodPost, "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/7", "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/8", "models.project_context.edit"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodGet, "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.create"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.project_context.edit"},
 
 	// ── The three SIBLING groups #313 left behind ───────────────────────────
 	//
@@ -320,11 +319,11 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// plugin declares, and the same four the reviewed copy of this surface
 	// (internal/api/v2/notifications/api.go) gates the identical paths on.
 	// 0079 grants them.
-	{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", "/api/v2/notifications/notifications/prompt_lib/8", "models.notifications.notifications.list"},
-	{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/7", "/api/v2/notifications/notifications/prompt_lib/8", "models.notifications.notification.update"},
-	{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/7", "/api/v2/notifications/notifications/prompt_lib/8", "models.notifications.notification.delete"},
-	{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/7/1", "/api/v2/notifications/notification/prompt_lib/8/1", "models.notifications.notification.update"},
-	{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/7/1", "/api/v2/notifications/notification/prompt_lib/8/1", "models.notifications.notification.delete"},
+	{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000008", "models.notifications.notifications.list"},
+	{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000008", "models.notifications.notification.update"},
+	{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000008", "models.notifications.notification.delete"},
+	{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.notifications.notification.update"},
+	{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.notifications.notification.delete"},
 
 	// Context manager. The legacy runtime has NO context_manager module, so these two
 	// permissions are not a transcription: they are the conversation strings
@@ -332,11 +331,11 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// conversation. See the note at the registration for the reasoning, and
 	// migrations/shared/0068 for the grant.
 	{http.MethodGet, "/api/v2/context_manager/analytics/7/1", "/api/v2/context_manager/analytics/8/1", "models.chat.conversation.details"},
-	{http.MethodGet, "/api/v2/context_manager/summaries/7/1", "/api/v2/context_manager/summaries/8/1", "models.chat.conversation.details"},
-	{http.MethodPost, "/api/v2/context_manager/summaries/7/1", "/api/v2/context_manager/summaries/8/1", "models.chat.conversation.edit"},
+	{http.MethodGet, "/api/v2/context_manager/summaries/00000000-0000-0000-0000-000000000007/1", "/api/v2/context_manager/summaries/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.details"},
+	{http.MethodPost, "/api/v2/context_manager/summaries/00000000-0000-0000-0000-000000000007/1", "/api/v2/context_manager/summaries/00000000-0000-0000-0000-000000000008/1", "models.chat.conversation.edit"},
 	{http.MethodPost, "/api/v2/context_manager/optimize_context/7/1", "/api/v2/context_manager/optimize_context/8/1", "models.chat.conversation.edit"},
-	{http.MethodPut, "/api/v2/context_manager/summary/7/1/2", "/api/v2/context_manager/summary/8/1/2", "models.chat.conversation.edit"},
-	{http.MethodDelete, "/api/v2/context_manager/summary/7/1/2", "/api/v2/context_manager/summary/8/1/2", "models.chat.conversation.edit"},
+	{http.MethodPut, "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000008/1/2", "models.chat.conversation.edit"},
+	{http.MethodDelete, "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000008/1/2", "models.chat.conversation.edit"},
 
 	// Pipeline triggers and schedules (issues 192, 193). Every one of these
 	// names {projectID} and then reads or writes THAT project's tenant schema,
@@ -352,13 +351,13 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// Auth group and its only credential is the per-pipeline secret; its own
 	// refusals are pinned by the pipelinetriggers package's tests, which assert
 	// that a token cannot reach another project at all.
-	{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/7/1", "/api/v2/pipeline_triggers/prompt_lib/8/1", "models.applications.version.details"},
-	{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/7/1", "/api/v2/pipeline_triggers/secret/prompt_lib/8/1", "models.applications.version.update"},
-	{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/7/1", "/api/v2/pipeline_triggers/prompt_lib/8/1", "models.applications.version.update"},
-	{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/7/1", "/api/v2/pipeline_triggers/prompt_lib/8/1", "models.applications.version.update"},
-	{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/7/1", "/api/v2/pipeline_schedules/prompt_lib/8/1", "models.applications.version.details"},
-	{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/7/1", "/api/v2/pipeline_schedules/prompt_lib/8/1", "models.applications.version.update"},
-	{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/7/1", "/api/v2/pipeline_schedules/prompt_lib/8/1", "models.applications.version.update"},
+	{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.details"},
+	{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
+	{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
+	{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
+	{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.details"},
+	{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
+	{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
 
 	// The project member and role listings under /admin, in DEFAULT mode —
 	// what the project settings page calls as /admin/{users,roles}/default/.
@@ -443,7 +442,7 @@ func newEliteaCoreProjectScopeRouter(
 // project 7 alone — a fully-privileged member of one project and a stranger to
 // every other.
 func entitledForProjectSeven() fakePermissionResolver {
-	return fakePermissionResolver{granted: allEliteaCorePermissions, forProject: "7"}
+	return fakePermissionResolver{granted: allEliteaCorePermissions, forProject: "00000000-0000-0000-0000-000000000007"}
 }
 
 // TestEliteaCoreRoutesRefuseAnotherProject is #302's central claim. The
@@ -458,7 +457,7 @@ func TestEliteaCoreRoutesRefuseAnotherProject(t *testing.T) {
 	for _, route := range eliteaCoreProjectScopedRoutes {
 		t.Run(route.method+" "+route.otherPath, func(t *testing.T) {
 			router := newEliteaCoreProjectScopeRouter(
-				&memberOfProject{project: "7"}, entitledForProjectSeven())
+				&memberOfProject{project: "00000000-0000-0000-0000-000000000007"}, entitledForProjectSeven())
 
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(route.method, route.otherPath, nil)))
@@ -489,8 +488,8 @@ func TestEliteaCoreRoutesRefuseAnUnderPrivilegedMember(t *testing.T) {
 	for _, route := range eliteaCoreProjectScopedRoutes {
 		t.Run(route.method+" "+route.ownPath+" without "+route.permission, func(t *testing.T) {
 			router := newEliteaCoreProjectScopeRouter(
-				&memberOfProject{project: "7"},
-				fakePermissionResolver{granted: permissionsExcept(route.permission), forProject: "7"})
+				&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+				fakePermissionResolver{granted: permissionsExcept(route.permission), forProject: "00000000-0000-0000-0000-000000000007"})
 
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(route.method, route.ownPath, nil)))
@@ -517,8 +516,8 @@ func TestEliteaCoreRoutesAdmitAnEntitledMember(t *testing.T) {
 	for _, route := range eliteaCoreProjectScopedRoutes {
 		t.Run(route.method+" "+route.ownPath, func(t *testing.T) {
 			router := newEliteaCoreProjectScopeRouter(
-				&memberOfProject{project: "7"},
-				fakePermissionResolver{granted: []string{route.permission}, forProject: "7"})
+				&memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+				fakePermissionResolver{granted: []string{route.permission}, forProject: "00000000-0000-0000-0000-000000000007"})
 
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(route.method, route.ownPath, nil)))
@@ -532,7 +531,7 @@ func TestEliteaCoreRoutesAdmitAnEntitledMember(t *testing.T) {
 			// empty test store has no row. Prove that route structurally instead
 			// of mistaking the handler's domain response for an absent route.
 			projectContextDeleteNotFound := route.method == http.MethodDelete &&
-				route.ownPath == "/api/v2/elitea_core/project_context/prompt_lib/7/project-context" &&
+				route.ownPath == "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000007/project-context" &&
 				recorder.Code == http.StatusNotFound
 			if projectContextDeleteNotFound && !hasRoute(
 				routePatterns(t, router),
@@ -564,11 +563,11 @@ func TestEliteaCoreTagWritesStayAtTheMembershipTier(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodPost, "/api/v2/elitea_core/tags/prompt_lib/8"},
-		{http.MethodDelete, "/api/v2/elitea_core/tags/prompt_lib/8/1"},
+		{http.MethodPost, "/api/v2/elitea_core/tags/prompt_lib/00000000-0000-0000-0000-000000000008"},
+		{http.MethodDelete, "/api/v2/elitea_core/tags/prompt_lib/00000000-0000-0000-0000-000000000008/1"},
 	} {
 		t.Run(route.method, func(t *testing.T) {
-			querier := &memberOfProject{project: "7"}
+			querier := &memberOfProject{project: "00000000-0000-0000-0000-000000000007"}
 			// Entitled everywhere, including project 8: only the membership
 			// query can produce a refusal here.
 			router := newEliteaCoreProjectScopeRouter(
@@ -580,7 +579,7 @@ func TestEliteaCoreTagWritesStayAtTheMembershipTier(t *testing.T) {
 			if recorder.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403 for a non-member; body=%s", recorder.Code, recorder.Body.String())
 			}
-			if len(querier.asked) != 1 || querier.asked[0] != "8" {
+			if len(querier.asked) != 1 || querier.asked[0] != projectOf(8).String() {
 				t.Fatalf("membership was checked for %v, want exactly [8]: the tag writes are "+
 					"supposed to sit at the membership tier, and this 403 came from somewhere else",
 					querier.asked)
@@ -601,7 +600,7 @@ func TestEliteaCoreProjectScopeRejectsMalformedProjectID(t *testing.T) {
 			// is not project 7, so it must resolve nothing however the
 			// middleware chooses to reject it.
 			router := newEliteaCoreProjectScopeRouter(
-				&memberOfProject{project: "7"}, entitledForProjectSeven())
+				&memberOfProject{project: "00000000-0000-0000-0000-000000000007"}, entitledForProjectSeven())
 
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, testAuthHeader(httptest.NewRequest(
@@ -627,13 +626,13 @@ func TestEliteaCoreProjectScopeRejectsMalformedProjectID(t *testing.T) {
 // protect, and a caller who is neither a member nor entitled must still be
 // served.
 func TestAgentCategoriesStayUnscopedDespiteHavingAProjectInThePath(t *testing.T) {
-	querier := &memberOfProject{project: "7"}
+	querier := &memberOfProject{project: "00000000-0000-0000-0000-000000000007"}
 	// Entitled to nothing, anywhere. Any gate at all refuses this caller.
 	router := newEliteaCoreProjectScopeRouter(querier, fakePermissionResolver{})
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, testAuthHeader(
-		httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/agent_categories/prompt_lib/8", nil)))
+		httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/agent_categories/prompt_lib/00000000-0000-0000-0000-000000000008", nil)))
 
 	if recorder.Code == http.StatusForbidden {
 		t.Fatalf("a non-member got 403 from the global category taxonomy; body=%s", recorder.Body.String())
@@ -654,7 +653,7 @@ func TestAgentCategoriesStayUnscopedDespiteHavingAProjectInThePath(t *testing.T)
 // platform_settings, feedbacks and pin — are gated now; their refusals are
 // pinned in router_project_access_matrix_test.go.
 func TestEliteaCoreLegacyUngatedRoutesStayUngated(t *testing.T) {
-	querier := &memberOfProject{project: "7"}
+	querier := &memberOfProject{project: "00000000-0000-0000-0000-000000000007"}
 	router := newEliteaCoreProjectScopeRouter(querier, fakePermissionResolver{})
 
 	for _, path := range []string{
@@ -668,11 +667,11 @@ func TestEliteaCoreLegacyUngatedRoutesStayUngated(t *testing.T) {
 		// The platform's own switches, read before and after sign-in.
 		"/api/v2/elitea_core/platform_settings/prompt_lib",
 		// A project in the path, but a global taxonomy of built-in icons.
-		"/api/v2/elitea_core/default_icons/prompt_lib/8",
+		"/api/v2/elitea_core/default_icons/prompt_lib/00000000-0000-0000-0000-000000000008",
 		// The caller's own permission self-read: gating it on the admin
 		// plugin's matrix permission would 403 every editor and viewer on the
 		// request the web app uses to decide what to render.
-		"/api/v2/elitea_core/permissions/prompt_lib/8",
+		"/api/v2/elitea_core/permissions/prompt_lib/00000000-0000-0000-0000-000000000008",
 	} {
 		t.Run(path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()

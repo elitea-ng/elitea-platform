@@ -84,9 +84,9 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 func (f *codingRig) seed() {
 	for _, id := range []int{codingProjectA, codingProjectB} {
 		f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ($1, $2, 1, '{}', true)`,
-			id, "project_"+strconv.Itoa(id))
-		f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, 'admin')`, id*100, id)
-		f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`, id, f.person, id*100)
+			codingProject(id), "project_"+strconv.Itoa(id))
+		f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, 'admin')`, id*100, codingProject(id))
+		f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`, codingProject(id), f.person, id*100)
 	}
 	f.client(codingClient, "mcp", true, "http://127.0.0.1/callback")
 }
@@ -156,7 +156,7 @@ func (f *codingRig) credentials() map[string]func(*http.Request) {
 			return t
 		}()),
 		"mcp project 0007 (not canon.)": bearer(func() string {
-			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
+			t, _ := f.session(adminMCPSession{client: codingClient, resource: adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000007/mcp", scopes: []string{nativeauth.ScopeProjectMCPTools}})
 			return t
 		}()),
 	}
@@ -176,9 +176,9 @@ const (
 func probes() []probe {
 	initialize := adminMCPInitialize
 	return []probe{
-		{"project MCP of A", http.MethodPost, "/app/7/mcp", nil, initialize},
-		{"project MCP of B", http.MethodPost, "/app/8/mcp", nil, initialize},
-		{"project MCP of A, a category", http.MethodPost, "/app/7/mcp/applications", nil, initialize},
+		{"project MCP of A", http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp", nil, initialize},
+		{"project MCP of B", http.MethodPost, "/app/00000000-0000-0000-0000-000000000008/mcp", nil, initialize},
+		{"project MCP of A, a category", http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/applications", nil, initialize},
 		{"llm models", http.MethodGet, "/llm/v1/models", projectHeader(), ""},
 		{"llm chat", http.MethodPost, "/llm/v1/chat/completions", projectHeader(), `{"model":"m"}`},
 		{"llm messages", http.MethodPost, "/llm/v1/messages", projectHeader(), `{"model":"m"}`},
@@ -189,12 +189,12 @@ func probes() []probe {
 		{"llm audio", http.MethodPost, "/llm/v1/audio/speech", projectHeader(), `{"model":"m","input":"x"}`},
 		{"llm metered", http.MethodPost, "/llm/v1/metered/admit", projectHeader(), `{}`},
 		{"admin MCP", http.MethodPost, "/mcp/admin", nil, adminMCPInitialize},
-		{"api project", http.MethodGet, "/api/v2/projects/project/default/7", nil, ""},
+		{"api project", http.MethodGet, "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000007", nil, ""},
 		{"api social", http.MethodGet, "/api/v2/social/author", nil, ""},
 		{"api devices", http.MethodGet, "/api/v2/auth/native/devices", nil, ""},
 		{"api billing", http.MethodGet, "/api/v2/billing/summary", nil, ""},
-		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=7", nil, ""},
-		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/7", nil, ""},
+		{"artifacts", http.MethodGet, "/api/v2/artifacts/s3/bucket?project_id=00000000-0000-0000-0000-000000000007", nil, ""},
+		{"notifications", http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil, ""},
 		{"administration console", http.MethodGet, "/api/v2/admin/access/roles", nil, ""},
 	}
 }

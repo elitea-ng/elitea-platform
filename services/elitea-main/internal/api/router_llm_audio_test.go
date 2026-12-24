@@ -10,7 +10,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -128,7 +127,7 @@ func TestLLMAudio_NonMemberSelectorNeverReachesTheNamedProject(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s: status = %d, want 200; body=%s", path, rec.Code, rec.Body.String())
 			}
-			if got, _ := gateway.project.Load().(string); got != strconv.Itoa(5) {
+			if got, _ := gateway.project.Load().(string); got != extProject(5).String() {
 				t.Fatalf("%s: the gateway was told project %q, want the caller's own project 5 (never 4242)", path, got)
 			}
 		}

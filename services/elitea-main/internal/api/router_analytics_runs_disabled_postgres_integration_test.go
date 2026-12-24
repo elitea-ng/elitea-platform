@@ -20,17 +20,9 @@ func TestRunAnalyticsRoutesRefuseWhenAnalyticsIsDisabled(t *testing.T) {
 	pool := newStatusOKIntegrationPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE centry.platform_config (
-    section VARCHAR(64) NOT NULL,
-    key VARCHAR(128) NOT NULL,
-    value JSONB NOT NULL,
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_by VARCHAR(255),
-    PRIMARY KEY (section, key)
-);
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('analytics', 'analytics_enabled', 'false'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
+VALUES ('analytics', 'analytics_enabled', 'false'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 		t.Fatalf("seed the analytics switch: %v", err)
 	}
 
@@ -40,12 +32,12 @@ VALUES ('analytics', 'analytics_enabled', 'false'::jsonb, now() AT TIME ZONE 'UT
 		AuthValidator:             testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator:        testPrincipalValidator{},
 		AnalyticsRepo:             repo,
-		ProjectAccessQuerier:      &memberOfProject{project: "7"},
-		ProjectPermissionResolver: fakePermissionResolver{granted: []string{v2analytics.ViewPermission, v2evaluation.PermissionRunRead}, forProject: "7"},
+		ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: []string{v2analytics.ViewPermission, v2evaluation.PermissionRunRead}, forProject: "00000000-0000-0000-0000-000000000007"},
 	})
 	for _, path := range []string{
-		fmt.Sprintf(executionAnalyticsPath, "7", "exec-7"),
-		fmt.Sprintf(evaluationRunPath, "7", "12"),
+		fmt.Sprintf(executionAnalyticsPath, "00000000-0000-0000-0000-000000000007", "exec-7"),
+		fmt.Sprintf(evaluationRunPath, "00000000-0000-0000-0000-000000000007", "12"),
 	} {
 		recorder := serveRunAnalytics(router, path)
 		if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), "Analytics is disabled") {

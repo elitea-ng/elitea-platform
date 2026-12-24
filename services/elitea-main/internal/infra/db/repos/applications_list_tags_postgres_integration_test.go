@@ -102,10 +102,10 @@ func TestApplicationsRepoPostgres_ListUnionsTheTagsOfEveryVersion(t *testing.T) 
 
 	app := tagTestApplication(t, repo, pool, "many-versions", "shared")
 
-	var secondVersionID int
+	var secondVersionID string
 	if err := pool.QueryRow(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
-VALUES ($1, 'v1', 'draft', 1, 'openai', now() AT TIME ZONE 'UTC') RETURNING id`, app.ID).Scan(&secondVersionID); err != nil {
+VALUES ($1, 'v1', 'draft', 1, 'openai', now() AT TIME ZONE 'UTC') RETURNING id::text`, app.ID).Scan(&secondVersionID); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
 	for _, tag := range []string{"shared", "only-on-v1"} {

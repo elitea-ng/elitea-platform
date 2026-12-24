@@ -313,7 +313,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		seedWorkforceAgent(t, pool, app, "medium", `{}`)
 	}
 	seedWorkforceAgent(t, pool, critical, "critical", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(held))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(held))
 	card := func(app int64, set string) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, now())`, wfApp(app))
 		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, wfApp(app))

@@ -54,8 +54,8 @@ func newRunAnalyticsRouter(repo *runAnalyticsRepo, granted ...string) chi.Router
 		AuthValidator:             testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator:        testPrincipalValidator{},
 		AnalyticsRepo:             repo,
-		ProjectAccessQuerier:      &memberOfProject{project: "7"},
-		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "7"},
+		ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"},
 	})
 }
 
@@ -78,12 +78,12 @@ func TestRunAnalyticsRoutesRequireTheirPermissions(t *testing.T) {
 		granted []string
 		want    int
 	}{
-		{"execution with analytics view", fmt.Sprintf(executionAnalyticsPath, "7", "exec-7"), []string{v2analytics.ViewPermission}, http.StatusOK},
-		{"execution without analytics view", fmt.Sprintf(executionAnalyticsPath, "7", "exec-7"), []string{v2evaluation.PermissionRunRead}, http.StatusForbidden},
+		{"execution with analytics view", fmt.Sprintf(executionAnalyticsPath, "00000000-0000-0000-0000-000000000007", "exec-7"), []string{v2analytics.ViewPermission}, http.StatusOK},
+		{"execution without analytics view", fmt.Sprintf(executionAnalyticsPath, "00000000-0000-0000-0000-000000000007", "exec-7"), []string{v2evaluation.PermissionRunRead}, http.StatusForbidden},
 		{"execution in another project", fmt.Sprintf(executionAnalyticsPath, "8", "exec-7"), both, http.StatusForbidden},
-		{"evaluation run with both permissions", fmt.Sprintf(evaluationRunPath, "7", "12"), both, http.StatusOK},
-		{"evaluation run without run read", fmt.Sprintf(evaluationRunPath, "7", "12"), []string{v2analytics.ViewPermission}, http.StatusForbidden},
-		{"evaluation run without analytics view", fmt.Sprintf(evaluationRunPath, "7", "12"), []string{v2evaluation.PermissionRunRead}, http.StatusForbidden},
+		{"evaluation run with both permissions", fmt.Sprintf(evaluationRunPath, "00000000-0000-0000-0000-000000000007", "12"), both, http.StatusOK},
+		{"evaluation run without run read", fmt.Sprintf(evaluationRunPath, "00000000-0000-0000-0000-000000000007", "12"), []string{v2analytics.ViewPermission}, http.StatusForbidden},
+		{"evaluation run without analytics view", fmt.Sprintf(evaluationRunPath, "00000000-0000-0000-0000-000000000007", "12"), []string{v2evaluation.PermissionRunRead}, http.StatusForbidden},
 		{"evaluation run in another project", fmt.Sprintf(evaluationRunPath, "8", "12"), both, http.StatusForbidden},
 	}
 	for _, tc := range cases {
@@ -110,7 +110,7 @@ func TestRunAnalyticsRoutesRequireTheirPermissions(t *testing.T) {
 func TestExecutionAnalyticsRouteAnswersNotFoundForAnotherProjectsID(t *testing.T) {
 	repo := &runAnalyticsRepo{}
 	recorder := serveRunAnalytics(newRunAnalyticsRouter(repo, v2analytics.ViewPermission),
-		fmt.Sprintf(executionAnalyticsPath, "7", "exec-of-project-8"))
+		fmt.Sprintf(executionAnalyticsPath, "00000000-0000-0000-0000-000000000007", "exec-of-project-8"))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body=%s", recorder.Code, recorder.Body.String())
 	}

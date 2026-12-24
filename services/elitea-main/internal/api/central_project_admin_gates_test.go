@@ -36,15 +36,15 @@ const goldenCentralProjectAdminLegacy = "testdata/central_project_admin_legacy.g
 // order of the golden file. The bodies are the smallest a handler accepts as
 // JSON.
 var centralProjectAdminRoutes = []platformGateRoute{
-	{method: http.MethodGet, path: "/api/v2/admin/users/administration/7"},
-	{method: http.MethodPost, path: "/api/v2/admin/users/administration/7", body: `{}`},
-	{method: http.MethodPut, path: "/api/v2/admin/users/administration/7", body: `{}`},
-	{method: http.MethodDelete, path: "/api/v2/admin/users/administration/7?id=5"},
-	{method: http.MethodGet, path: "/api/v2/configurations/configurations/7?type=cloud_executor"},
-	{method: http.MethodGet, path: "/api/v2/configurations/configuration/7/3"},
-	{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", body: `{"type":"cloud_executor"}`},
-	{method: http.MethodPut, path: "/api/v2/configurations/configuration/7/3", body: `{"type":"cloud_executor"}`},
-	{method: http.MethodDelete, path: "/api/v2/configurations/configuration/7/3"},
+	{method: http.MethodGet, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007"},
+	{method: http.MethodPost, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007", body: `{}`},
+	{method: http.MethodPut, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007", body: `{}`},
+	{method: http.MethodDelete, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007?id=5"},
+	{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor"},
+	{method: http.MethodGet, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/3"},
+	{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", body: `{"type":"cloud_executor"}`},
+	{method: http.MethodPut, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/3", body: `{"type":"cloud_executor"}`},
+	{method: http.MethodDelete, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/3"},
 }
 
 // centralProjectAdminLegacyHolders are the two legacy holders the golden
@@ -180,20 +180,20 @@ func TestTheProjectAdministratorSetDoesNotReachTheProjectMatrix(t *testing.T) {
 func TestSettingsOverrideOnTheComposedRouter(t *testing.T) {
 	router := newModeRouter(t, modeResolver{central: projectAdministratorSet(t)})
 	for _, route := range []platformGateRoute{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7?type=cloud_executor"},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", body: `{"type":"worker_egress"}`},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor"},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", body: `{"type":"worker_egress"}`},
 	} {
 		if got := servePlatformGate(t, router, route.method, route.path, route.body).Code; got == http.StatusForbidden {
 			t.Errorf("%s %s = 403, want past the gate", route.method, route.path)
 		}
 	}
 	for _, route := range []platformGateRoute{
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7"},
-		{method: http.MethodGet, path: "/api/v2/configurations/configurations/7?type=github"},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", body: `{"type":"github"}`},
-		{method: http.MethodPost, path: "/api/v2/configurations/configurations/7", body: `{"type":"llm_model"}`},
-		{method: http.MethodPost, path: "/api/v2/configurations/check_connections/7", body: `{}`},
-		{method: http.MethodGet, path: "/api/v2/configurations/models/7"},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007"},
+		{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=github"},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", body: `{"type":"github"}`},
+		{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", body: `{"type":"llm_model"}`},
+		{method: http.MethodPost, path: "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", body: `{}`},
+		{method: http.MethodGet, path: "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007"},
 	} {
 		if got := servePlatformGate(t, router, route.method, route.path, route.body).Code; got != http.StatusForbidden {
 			t.Errorf("%s %s = %d, want 403", route.method, route.path, got)

@@ -270,7 +270,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 UPDATE chat_participant_mapping
 SET created_at = (statement_timestamp() AT TIME ZONE 'UTC') - interval '330 seconds',
     entity_settings = entity_settings || '{"context_history":"since_joined"}'::jsonb
-WHERE conversation_id = 1 AND participant_id = 21;`); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 21;`); err != nil {
 		t.Fatal(err)
 	}
 	question := insertPostgresHistoryGroup(t, tx, 1609001, 20, 0, "plan the release", 6)

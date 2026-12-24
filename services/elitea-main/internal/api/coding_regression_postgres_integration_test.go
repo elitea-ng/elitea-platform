@@ -203,9 +203,9 @@ func newRegressionRig(t *testing.T) *codingRig {
 func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testing.T) {
 	f := newRegressionRig(t)
 	project := codingProject(codingProjectA).String()
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES (7, 'project_7', 1, '{}', true)`)
-	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, 7, 'admin')`)
-	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES (7, $1, 700)`, f.person)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', 1, '{}', true)`)
+	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, '00000000-0000-0000-0000-000000000007', 'admin')`)
+	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, 700)`, f.person)
 	pat, anchor := f.pat("regression", "none")
 	run, err := f.signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1", FenceToken: bytes.Repeat([]byte{1}, 32),
@@ -215,7 +215,7 @@ func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testi
 		t.Fatal(err)
 	}
 	person := strconv.FormatInt(f.person, 10)
-	mcp := probe{group: "project MCP", method: http.MethodPost, path: "/app/7/mcp", body: adminMCPInitialize}
+	mcp := probe{group: "project MCP", method: http.MethodPost, path: "/app/00000000-0000-0000-0000-000000000007/mcp", body: adminMCPInitialize}
 	models := probe{group: "llm", method: http.MethodGet, path: "/llm/v1/models", headers: map[string]string{"X-Project-Id": project}}
 
 	for name, credential := range map[string]func(*http.Request){

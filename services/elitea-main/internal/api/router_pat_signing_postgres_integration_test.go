@@ -7,21 +7,19 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The /api/v2/auth/token route through NewRouter and a real database.
@@ -201,47 +199,12 @@ func newPATSigningPool(t *testing.T) *pgxpool.Pool {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	source := filepath.Join("..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	// The create transaction also stamps elitea_identity.token_lifecycle
-	// (tokens.go Create → repos.RecordPATIssued), so the schema this pool holds
-	// has to include the migration that creates it or every POST is a 500.
-	// CreatePATForActiveUser returns auth_core__token.admin_access and
-	// admin_scopes (ADR-0059 R1.1), which shared 0265 adds, and every PAT
-	// query reads secret_hash (issue 2960), which shared 0369 adds, and
-	// purpose (issue 2961), which shared 0375 adds. The validator and the
-	// token list join the project binding of shared 0071.
-	for _, name := range []string{
-		"shared/0071_token_project_binding.sql", "shared/0125_token_lifecycle.sql",
-		"shared/0265_token_admin_access.sql", "shared/0369_pat_secret_hash.sql",
-		"shared/0375_pat_purpose.sql",
-	} {
-		body, err := platformmigrations.Files.ReadFile(name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
 	// The token owner. authenticatedTestUser presents user 1.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES (1, 'member@test.local', 'Member')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the token owner: %v", err)
-	}
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
 	}
 	return pool
 }

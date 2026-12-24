@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -52,10 +53,12 @@ type projectMembers struct {
 }
 
 func (m *projectMembers) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
-	project, _ := args[0].(int)
-	user, _ := args[1].(int)
-	m.asked = append(m.asked, [2]int{project, user})
-	return membershipRow{allowed: m.members[[2]int{project, user}]}
+	// The query takes the user, then the project.
+	user, _ := args[0].(int32)
+	projectID, _ := args[1].(objectids.ProjectID)
+	project := numberOfProject(projectID)
+	m.asked = append(m.asked, [2]int{project, int(user)})
+	return membershipRow{allowed: m.members[[2]int{project, int(user)}]}
 }
 
 // tokenTable accepts a fixed set of bearer tokens, each naming one principal.
@@ -243,7 +246,7 @@ func newAccessMatrixRouter(t *testing.T, members *projectMembers) (chi.Router, *
 		// project membership, so the permission is granted in project 7.
 		ProjectPermissionResolver: fakePermissionResolver{
 			granted:    []string{"models.social.feedbacks.list", "models.social.feedbacks.create"},
-			forProject: "7",
+			forProject: "00000000-0000-0000-0000-000000000007",
 		},
 	})
 	// Anything the router did while being built is not the request's.
@@ -276,7 +279,7 @@ var protectedFragments = []string{
 
 type accessRoute struct {
 	method string
-	// path has one %d: the project id.
+	// path has one %s: the project id.
 	path string
 	// touches names a fragment of the statement an ADMITTED request sends: the
 	// positive control.
@@ -284,20 +287,20 @@ type accessRoute struct {
 }
 
 var accessMatrixRoutes = []accessRoute{
-	{http.MethodGet, "/api/v2/elitea_core/feedbacks/default/%d", "social_feedbacks"},
-	{http.MethodGet, "/api/v2/social/feedbacks/default/%d", "social_feedbacks"},
-	{http.MethodGet, "/api/v2/elitea_core/platform_settings/prompt_lib/%d", "environment_settings"},
-	{http.MethodPost, "/api/v2/elitea_core/pin/prompt_lib/%d/application/5", "auth_core__project_user_role"},
-	{http.MethodDelete, "/api/v2/elitea_core/pin/prompt_lib/%d/application/5", "auth_core__project_user_role"},
-	{http.MethodPost, "/api/v2/social/pin/prompt_lib/%d/application/5", "auth_core__project_user_role"},
-	{http.MethodDelete, "/api/v2/social/pin/prompt_lib/%d/application/5", "auth_core__project_user_role"},
-	{http.MethodGet, "/api/v2/social/authors/%d", "auth_core__project_user_role"},
-	{http.MethodGet, "/api/v2/social/trending_authors/prompt_lib/%d", "social_likes"},
+	{http.MethodGet, "/api/v2/elitea_core/feedbacks/default/%s", "social_feedbacks"},
+	{http.MethodGet, "/api/v2/social/feedbacks/default/%s", "social_feedbacks"},
+	{http.MethodGet, "/api/v2/elitea_core/platform_settings/prompt_lib/%s", "environment_settings"},
+	{http.MethodPost, "/api/v2/elitea_core/pin/prompt_lib/%s/application/00000000-0000-0000-0000-000000000005", "auth_core__project_user_role"},
+	{http.MethodDelete, "/api/v2/elitea_core/pin/prompt_lib/%s/application/00000000-0000-0000-0000-000000000005", "auth_core__project_user_role"},
+	{http.MethodPost, "/api/v2/social/pin/prompt_lib/%s/application/00000000-0000-0000-0000-000000000005", "auth_core__project_user_role"},
+	{http.MethodDelete, "/api/v2/social/pin/prompt_lib/%s/application/00000000-0000-0000-0000-000000000005", "auth_core__project_user_role"},
+	{http.MethodGet, "/api/v2/social/authors/%s", "auth_core__project_user_role"},
+	{http.MethodGet, "/api/v2/social/trending_authors/prompt_lib/%s", "social_likes"},
 }
 
 func TestProjectScopedReadsAndPinsAreRefusedToNonMembersAndAdmitMembers(t *testing.T) {
 	for _, route := range accessMatrixRoutes {
-		path := fmt.Sprintf(route.path, 7)
+		path := fmt.Sprintf(route.path, projectOf(7))
 		for _, actor := range []struct {
 			name   string
 			member bool
@@ -373,16 +376,16 @@ func TestProjectScopedReadsAndPinsAreRefusedToNonMembersAndAdmitMembers(t *testi
 // A malformed project id never reaches a handler or the database.
 func TestProjectScopedReadsAndPinsRefuseAMalformedProject(t *testing.T) {
 	for _, route := range accessMatrixRoutes {
-		for _, project := range []string{"0", "-1", "abc", "7x"} {
-			path := strings.Replace(route.path, "%d", project, 1)
+		for _, project := range []string{"0", "-1", "abc", "7x", "7", "00000000-0000-0000-0000-000000000000", strings.ToUpper("0000000a-0000-4000-8000-00000000000a")} {
+			path := strings.Replace(route.path, "%s", project, 1)
 			t.Run(route.method+" "+path, func(t *testing.T) {
 				router, db := newAccessMatrixRouter(t, accessMatrixMembers())
 				request := httptest.NewRequest(route.method, path, nil)
 				credential{"pat", 1}.apply(request)
 				recorder := httptest.NewRecorder()
 				router.ServeHTTP(recorder, request)
-				if recorder.Code != http.StatusBadRequest && recorder.Code != http.StatusForbidden {
-					t.Fatalf("status = %d, want a 400/403 refusal; body=%s", recorder.Code, recorder.Body)
+				if recorder.Code != http.StatusBadRequest && recorder.Code != http.StatusForbidden && recorder.Code != http.StatusNotFound {
+					t.Fatalf("status = %d, want a 400, 403 or 404 refusal; body=%s", recorder.Code, recorder.Body)
 				}
 				if hits := db.sent(append(protectedFragments, route.touches)...); len(hits) != 0 {
 					t.Fatalf("a malformed project id reached the database: %q", hits)

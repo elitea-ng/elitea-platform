@@ -60,8 +60,8 @@ func newViewerMCPRouter(guard *webhook.DestinationGuard) chi.Router {
 		TagsRepo:                    struct{ v2tags.Repository }{},
 		ConvsRepo:                   struct{ v2convs.Repository }{},
 		AnalyticsRepo:               struct{ v2analytics.Repository }{},
-		ProjectAccessQuerier:        &memberOfProject{project: "7"},
-		ProjectPermissionResolver:   fakePermissionResolver{granted: viewerPermissions, forProject: "7"},
+		ProjectAccessQuerier:        &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver:   fakePermissionResolver{granted: viewerPermissions, forProject: "00000000-0000-0000-0000-000000000007"},
 		PipelineTriggers:            v2pipelinetriggers.NewHandler(nil),
 		MCPAuthorizationEgressGuard: guard,
 	})
@@ -96,12 +96,12 @@ type mcpProxyCase struct {
 func mcpProxyCases() []mcpProxyCase {
 	return []mcpProxyCase{
 		{
-			path: "/api/v2/elitea_core/mcp_oauth_proxy/7", field: "token_endpoint",
+			path: "/api/v2/elitea_core/mcp_oauth_proxy/00000000-0000-0000-0000-000000000007", field: "token_endpoint",
 			refusal: "invalid_token_endpoint",
 			body:    map[string]any{"code": "c", "redirect_uri": "https://app.example/cb"},
 		},
 		{
-			path: "/api/v2/elitea_core/mcp_dcr_proxy/7", field: "registration_endpoint",
+			path: "/api/v2/elitea_core/mcp_dcr_proxy/00000000-0000-0000-0000-000000000007", field: "registration_endpoint",
 			refusal: "invalid_registration_endpoint",
 			body:    map[string]any{"redirect_uris": []string{"https://app.example/cb"}},
 		},

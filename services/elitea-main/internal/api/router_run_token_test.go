@@ -54,7 +54,7 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	}
 
 	for _, path := range []string{
-		"/api/v2/elitea_core/applications/prompt_lib/42",
+		"/api/v2/elitea_core/applications/prompt_lib/00000000-0000-0000-0000-000000000042",
 		"/api/v2/projects/project/42",
 	} {
 		request := httptest.NewRequest(http.MethodGet, path, nil)

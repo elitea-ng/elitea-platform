@@ -14,7 +14,7 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 		{"application_variables", "application_version_id", "application_versions"},
 		{"application_version_tag_association", "version_id", "application_versions"},
 	} {
-		query := fmt.Sprintf("ALTER TABLE p_1.%s DROP CONSTRAINT %s_%s_fkey, ADD FOREIGN KEY (%s) REFERENCES p_1.%s(id)", constraint.table, constraint.table, constraint.column, constraint.column, constraint.parent)
+		query := fmt.Sprintf("ALTER TABLE p_00000000000000000000000000000001.%s DROP CONSTRAINT %s_%s_fkey, ADD FOREIGN KEY (%s) REFERENCES p_00000000000000000000000000000001.%s(id)", constraint.table, constraint.table, constraint.column, constraint.column, constraint.parent)
 		if _, err := pool.Exec(testContext(t), query); err != nil {
 			t.Fatal(err)
 		}

@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -61,7 +62,7 @@ func TestWorkspaceBucketIsAbsentOnEveryArtifactBucketRoute(t *testing.T) {
 		path = strings.ReplaceAll(path, "{bucket}", storage.WorkspaceBucketName)
 		path = strings.ReplaceAll(path, "/*", "/t/0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b/seg/x.seg")
 		if strings.HasPrefix(path, "/artifacts/s3/") {
-			path += "?project_id=7"
+			path += "?project_id=00000000-0000-0000-0000-000000000007"
 		}
 		t.Run(rt.method+" "+rt.pattern, func(t *testing.T) {
 			var body *bytes.Reader
@@ -87,7 +88,7 @@ func TestWorkspaceBucketIsAbsentOnEveryArtifactBucketRoute(t *testing.T) {
 		if rt.method == http.MethodGet && !strings.Contains(rt.pattern, "/*") {
 			ordinary := strings.ReplaceAll(strings.ReplaceAll(rt.pattern, "{projectID}", "7"), "{bucket}", "reports")
 			if strings.HasPrefix(ordinary, "/artifacts/s3/") {
-				ordinary += "?project_id=7"
+				ordinary += "?project_id=00000000-0000-0000-0000-000000000007"
 			}
 			req := testAuthHeader(httptest.NewRequest(rt.method, ordinary, nil))
 			rec := httptest.NewRecorder()
@@ -119,10 +120,10 @@ func TestWorkspaceBucketNameCannotBeCreatedOrGivenAnAccessList(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := send(http.MethodPost, "/api/v2/artifacts/buckets/7", map[string]any{"name": storage.WorkspaceBucketName}); rec.Code != http.StatusBadRequest {
+	if rec := send(http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000007", map[string]any{"name": storage.WorkspaceBucketName}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("create with the reserved name = %d, want 400; body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := send(http.MethodPost, "/api/v2/artifacts/buckets/7", map[string]any{"name": "reports"}); rec.Code != http.StatusOK {
+	if rec := send(http.MethodPost, "/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000007", map[string]any{"name": "reports"}); rec.Code != http.StatusOK {
 		t.Fatalf("create with an ordinary name = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
 	if rec := send(http.MethodPut, "/api/v2/artifacts/bucket_permissions/7", map[string]any{
@@ -170,9 +171,9 @@ func TestUserBucketOfTheReservedNameKeepsWorking(t *testing.T) {
 		return rec.Code
 	}
 	for _, path := range []string{
-		"/api/v2/artifacts/buckets/7/" + storage.WorkspaceBucketName,
-		"/api/v2/artifacts/objects/7/" + storage.WorkspaceBucketName,
-		"/api/v2/artifacts/objects/7/" + storage.WorkspaceBucketName + "/report.txt",
+		"/api/v2/artifacts/buckets/00000000-0000-0000-0000-000000000007/" + storage.WorkspaceBucketName,
+		"/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000007/" + storage.WorkspaceBucketName,
+		"/api/v2/artifacts/objects/00000000-0000-0000-0000-000000000007/" + storage.WorkspaceBucketName + "/report.txt",
 	} {
 		if code := get(path); code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200 for the user bucket", path, code)

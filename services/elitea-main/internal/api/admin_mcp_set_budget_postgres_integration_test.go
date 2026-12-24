@@ -11,11 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 )
 
-const budgetE2EProject = 7301
+var budgetE2EProject = objectids.ProjectIDFromTestNumber(7301)
 
 func (f *adminMCPFixture) enableWrites() {
 	f.t.Helper()
@@ -93,7 +94,7 @@ func (e *budgetE2E) budgetRow() (limit *string, enabled bool, soft *int, found b
 // insufficient_scope, with the budget untouched.
 func TestAReadScopeTokenPlansAndItsApplyIsInsufficientScope(t *testing.T) {
 	e := newBudgetE2E(t)
-	planID, answer := e.plan(e.readToken, `{"project_id":7301,"monthly_limit":120,"soft_alert_pct":70}`)
+	planID, answer := e.plan(e.readToken, `{"project_id":"00000000-0000-0000-0000-000000007301","monthly_limit":120,"soft_alert_pct":70}`)
 	if answer.StructuredContent["level"] != "none" || answer.StructuredContent["state"] != "ready" {
 		t.Fatalf("%+v", answer.StructuredContent)
 	}
@@ -130,7 +131,7 @@ func (f *adminMCPFixture) text(sql string, args ...any) string {
 func TestAPlanSetBudgetAppliesThroughTheRoutesWritePathAndIsAudited(t *testing.T) {
 	e := newBudgetE2E(t)
 	recorder := e.withRecorder()
-	planID, _ := e.plan(e.writeToken, `{"project_id":7301,"monthly_limit":120.5,"soft_alert_pct":70}`)
+	planID, _ := e.plan(e.writeToken, `{"project_id":"00000000-0000-0000-0000-000000007301","monthly_limit":120.5,"soft_alert_pct":70}`)
 	if _, _, _, found := e.budgetRow(); found {
 		t.Fatal("planning wrote the budget")
 	}
@@ -169,7 +170,7 @@ ORDER BY id DESC LIMIT 1`).Scan(&via, &tool, &plan, &route); err != nil {
 	// The trail's project filter must find the rows of the plan: the plan call
 	// and the apply step both name the project, as the REST route's row does.
 	rows, err := e.pool.Query(t.Context(), `
-SELECT action, project_id FROM centry.audit_events
+SELECT action, project_id::text FROM centry.audit_events
 WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 	if err != nil {
 		t.Fatal(err)
@@ -178,13 +179,13 @@ WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 	seen := 0
 	for rows.Next() {
 		var action string
-		var project *int64
+		var project *string
 		if err := rows.Scan(&action, &project); err != nil {
 			t.Fatal(err)
 		}
 		seen++
-		if project == nil || *project != budgetE2EProject {
-			t.Errorf("%q has project_id %v, want %d", action, project, budgetE2EProject)
+		if project == nil || *project != budgetE2EProject.String() {
+			t.Errorf("%q has project_id %v, want %s", action, project, budgetE2EProject)
 		}
 	}
 	if seen < 2 {
@@ -192,7 +193,7 @@ WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 	}
 
 	// An unrelated field keeps its stored value on a second plan.
-	second, _ := e.plan(e.writeToken, `{"project_id":7301,"soft_alert_pct":90}`)
+	second, _ := e.plan(e.writeToken, `{"project_id":"00000000-0000-0000-0000-000000007301","soft_alert_pct":90}`)
 	if _, status := e.callTool(e.writeToken, "apply_plan", `{"plan_id":"`+second+`"}`); status != http.StatusOK {
 		t.Fatalf("http %d", status)
 	}
@@ -206,7 +207,7 @@ WHERE tool = 'plan_set_budget' AND action LIKE 'Administration plan%'`)
 // nothing is written.
 func TestABudgetChangedMeanwhileMakesThePlanStale(t *testing.T) {
 	e := newBudgetE2E(t)
-	planID, _ := e.plan(e.writeToken, `{"project_id":7301,"monthly_limit":50}`)
+	planID, _ := e.plan(e.writeToken, `{"project_id":"00000000-0000-0000-0000-000000007301","monthly_limit":50}`)
 	e.exec(`INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, enabled, soft_alert_pct)
 	        VALUES ($1, 999, false, true, 80)`, budgetE2EProject)
 	answer, _ := e.callTool(e.writeToken, "apply_plan", `{"plan_id":"`+planID+`"}`)
@@ -245,13 +246,13 @@ func TestAPlanSetsAMemberBudgetAndTheAlertDefault(t *testing.T) {
 // The refusals before a plan exists: invalid input and writes off.
 func TestPlanSetBudgetRefusesBadInputAndWritesOff(t *testing.T) {
 	e := newBudgetE2E(t)
-	answer, _ := e.callTool(e.writeToken, "plan_set_budget", `{"project_id":7301,"monthly_limit":-3}`)
+	answer, _ := e.callTool(e.writeToken, "plan_set_budget", `{"project_id":"00000000-0000-0000-0000-000000007301","monthly_limit":-3}`)
 	if answer == nil || !answer.IsError || answer.code() != "admin_mcp.arguments_invalid" || answer.StructuredContent["argument"] != "monthly_limit" {
 		t.Fatalf("%+v", answer)
 	}
 	e.exec(`DELETE FROM centry.platform_config WHERE section = $1 AND key = $2`, agenticadmin.Section, agenticadmin.KeyWritesEnabled)
 	e.settle()
-	answer, _ = e.callTool(e.writeToken, "plan_set_budget", `{"project_id":7301,"monthly_limit":3}`)
+	answer, _ = e.callTool(e.writeToken, "plan_set_budget", `{"project_id":"00000000-0000-0000-0000-000000007301","monthly_limit":3}`)
 	if answer != nil && !answer.IsError {
 		t.Fatalf("a plan was made with writes off: %+v", answer)
 	}
@@ -260,7 +261,7 @@ func TestPlanSetBudgetRefusesBadInputAndWritesOff(t *testing.T) {
 // project_id with only the platform alert default is refused naming project_id.
 func TestPlanSetBudgetNamesProjectIDWhenOnlyTheAlertDefaultIsAsked(t *testing.T) {
 	e := newBudgetE2E(t)
-	answer, _ := e.callTool(e.writeToken, "plan_set_budget", `{"project_id":7301,"alert_defaults":{"enabled":false}}`)
+	answer, _ := e.callTool(e.writeToken, "plan_set_budget", `{"project_id":"00000000-0000-0000-0000-000000007301","alert_defaults":{"enabled":false}}`)
 	if answer == nil || !answer.IsError || answer.code() != "admin_mcp.arguments_invalid" || answer.StructuredContent["argument"] != "project_id" {
 		t.Fatalf("%+v", answer)
 	}

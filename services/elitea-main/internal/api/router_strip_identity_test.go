@@ -20,7 +20,7 @@ func TestRouterStripsClientIdentityHeaders(t *testing.T) {
 	})
 	router := NewRouter(RouterConfig{CurrentAgentStart: reached})
 
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", nil)
 	for _, name := range apimw.ClientIdentityHeaders {
 		request.Header.Set(name, "client-chosen")
 	}
@@ -54,7 +54,7 @@ func TestRouterStripsAClientAssembler(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	})
 	router := NewRouter(RouterConfig{CurrentAgentStart: reached})
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", nil)
 	request.Header.Set("X-Elitea-Assembler", "worker")
 	request.Header.Set("Authorization", "Bearer personal-access-token")
 	response := httptest.NewRecorder()
@@ -79,7 +79,7 @@ func TestRouterStripsTheDesktopDeviceAndKey(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 	})
 	router := NewRouter(RouterConfig{CurrentAgentStart: reached})
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", nil)
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000002/conversation", nil)
 	request.Header.Set("X-Elitea-Assembler-Device", "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21")
 	request.Header.Set("X-Elitea-Assembler-Key", "forged")
 	request.Header.Set("X-Elitea-Part-Kinds", "user_turn")

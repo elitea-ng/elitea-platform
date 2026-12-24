@@ -25,7 +25,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // roleUseFormSessions stands in for the Form plane's cookie reader: every
@@ -77,15 +76,8 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	// The token row's admin_access (shared 0265), a scoped token of user
-	// 1, and user 2, the account the requests suspend.
-	body, err := platformmigrations.Files.ReadFile("shared/0265_token_admin_access.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("apply 0265: %v", err)
-	}
+	// The token row's admin_access, a scoped token of user 1, and user 2, the
+	// account the requests suspend.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING;
@@ -252,19 +244,6 @@ func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 	pool := newAuditEmitterPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
-	for _, file := range []string{
-		"shared/0183_security_audit_outbox.sql",
-		"shared/0206_audit_events_chain.sql",
-		"shared/0260_admin_role_grants.sql",
-	} {
-		body, err := platformmigrations.Files.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING`); err != nil {

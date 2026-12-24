@@ -49,8 +49,8 @@ func newPromotionRouter(repo *promotionRepo, granted ...string) chi.Router {
 		AuthValidator:             testTokenValidator{user: authenticatedTestUser()},
 		PrincipalValidator:        testPrincipalValidator{},
 		EvalDimensionsRepo:        repo,
-		ProjectAccessQuerier:      &memberOfProject{project: "7"},
-		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "7"},
+		ProjectAccessQuerier:      &memberOfProject{project: "00000000-0000-0000-0000-000000000007"},
+		ProjectPermissionResolver: fakePermissionResolver{granted: granted, forProject: "00000000-0000-0000-0000-000000000007"},
 	})
 }
 
@@ -71,7 +71,7 @@ func TestDimensionPromotionRequiresCreateInTheRouter(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &promotionRepo{stored: v2evaluation.Dimension{ID: "1", Tier: v2evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromTestNumber(11))}}
 			request := httptest.NewRequest(http.MethodPut,
-				"/api/v2/elitea_core/eval_dimension/prompt_lib/7/1", strings.NewReader(promotionBody))
+				"/api/v2/elitea_core/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000007/1", strings.NewReader(promotionBody))
 			request.Header.Set("Content-Type", "application/json")
 			recorder := httptest.NewRecorder()
 			newPromotionRouter(repo, tc.granted...).ServeHTTP(recorder, testAuthHeader(request))
