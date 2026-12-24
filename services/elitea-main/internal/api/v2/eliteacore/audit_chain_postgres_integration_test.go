@@ -41,17 +41,51 @@ type auditChainBody struct {
 	AcknowledgedBreaks []chainlink.AcknowledgedBreak `json:"acknowledged_breaks"`
 }
 
-// auditChainBase is the position of the head of the chain's partition "0"
-// before a test writes: the converted catalogue holds rows already (the ones
-// its own build wrote), so a test names its rows relative to it.
-func auditChainBase(t *testing.T, pool *pgxpool.Pool) int64 {
+// auditChainState reads where the next audit row is chained. The converted
+// catalogue holds rows already: the old chain "0" is closed to a successor
+// partition (shared 0432) that takes every new row, and the build wrote one row
+// to each. A test names its rows relative to this: partition is the chain the
+// new rows go to, base the position of its head, and before the number of rows
+// the walk of both chains has already counted.
+func auditChainState(t *testing.T, pool *pgxpool.Pool) (partition string, base, before int64) {
 	t.Helper()
-	var base int64
+	var oldHead int64
 	if err := pool.QueryRow(context.Background(), `
-SELECT coalesce(max(last_seq), 0) FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`).Scan(&base); err != nil {
-		t.Fatalf("read the head of the chain: %v", err)
+SELECT coalesce(closed_to, '0'), last_seq FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'`).Scan(&partition, &oldHead); err != nil {
+		t.Fatalf("read the head of the old chain: %v", err)
 	}
-	return base
+	if partition == "0" {
+		return partition, oldHead, oldHead
+	}
+	if err := pool.QueryRow(context.Background(), `
+SELECT coalesce(max(last_seq), 0) FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = $1`, partition).Scan(&base); err != nil {
+		t.Fatalf("read the head of the successor chain: %v", err)
+	}
+	return partition, base, oldHead + base
+}
+
+// tamperAuditRow rewrites a stored row behind the append-only trigger, as an
+// attacker with table access would.
+func tamperAuditRow(t *testing.T, pool *pgxpool.Pool, partition string, seq int64) (rowID int64) {
+	t.Helper()
+	ctx := context.Background()
+	if err := pool.QueryRow(ctx, `SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_key = $1 AND partition_seq = $2`,
+		partition, seq).Scan(&rowID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE centry.audit_events SET status_code = 200, is_error = false WHERE id = $1`, rowID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return rowID
 }
 
 func TestAuditChainVerifyAnswersHoldingAndBroken(t *testing.T) {
@@ -73,7 +107,7 @@ func TestAuditChainVerifyAnswersHoldingAndBroken(t *testing.T) {
 		t.Fatalf("without the chain: status %d, want 503", got)
 	}
 
-	base := auditChainBase(t, pool)
+	partition, base, before := auditChainState(t, pool)
 	seedAuditEvents(t, pool, []seedSpan{
 		{offset: 0, eventType: "api", action: "POST /a", statusCode: 200, durationMS: 1.5},
 		{offset: time.Second, eventType: "api", action: "POST /b", statusCode: 403, durationMS: 2, isError: true},
@@ -81,27 +115,20 @@ func TestAuditChainVerifyAnswersHoldingAndBroken(t *testing.T) {
 	})
 
 	held := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify")
-	if !held.OK || held.Break != nil || held.Partition != "0" || held.From != 1 || held.Checked != base+3 || held.HeadSeq != base+3 || held.Truncated {
+	if !held.OK || held.Break != nil || held.Partition != partition || held.From != 1 || held.Checked != before+3 || held.HeadSeq != base+3 || held.Truncated {
 		t.Fatalf("intact chain: %+v", held)
 	}
+	// The limit applies to each chain. A successor longer than it is truncated
+	// without a next_from: it is walked from its start (seriesReport).
 	paged := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath+"?limit="+strconv.FormatInt(base+2, 10)), "verify limited")
-	if !paged.OK || !paged.Truncated || paged.NextFrom == nil || *paged.NextFrom != base+3 {
+	if !paged.OK || !paged.Truncated || paged.NextFrom != nil {
 		t.Fatalf("paged: %+v", paged)
 	}
 
-	var rowID int64
-	if err := pool.QueryRow(ctx, `SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_key = '0' AND partition_seq = $1`, base+2).Scan(&rowID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
-UPDATE centry.audit_events SET status_code = 200, is_error = false WHERE id = $1;
-ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, rowID); err != nil {
-		t.Fatal(err)
-	}
+	rowID := tamperAuditRow(t, pool, partition, base+2)
 	broken := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify after tampering")
 	if broken.OK || broken.Break == nil || broken.Break.PartitionSeq != base+2 || broken.Break.RowID == nil ||
-		*broken.Break.RowID != rowID || broken.Checked != base+1 {
+		*broken.Break.RowID != rowID || broken.Checked != before+1 {
 		t.Fatalf("tampered row %d: %+v (break %+v)", base+2, broken, broken.Break)
 	}
 }
@@ -111,8 +138,7 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, rowID)
 // acknowledged_breaks; without one the field is absent.
 func TestAuditChainVerifyListsAnAcknowledgedBreak(t *testing.T) {
 	pool := newAuditPool(t)
-	ctx := context.Background()
-	base := auditChainBase(t, pool)
+	partition, base, before := auditChainState(t, pool)
 	seedAuditEvents(t, pool, []seedSpan{
 		{offset: 0, eventType: "api", action: "POST /a", statusCode: 200, durationMS: 1},
 		{offset: time.Second, eventType: "api", action: "POST /b", statusCode: 403, durationMS: 2, isError: true},
@@ -127,26 +153,23 @@ func TestAuditChainVerifyListsAnAcknowledgedBreak(t *testing.T) {
 		t.Fatalf("an intact chain names acknowledged_breaks: %s", raw.Body)
 	}
 	tampered := base + 2
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
-UPDATE centry.audit_events SET status_code = 200, is_error = false
- WHERE id = (SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_key = '0' AND partition_seq = $1);
-ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, tampered); err != nil {
-		t.Fatal(err)
-	}
+	tamperAuditRow(t, pool, partition, tampered)
 	if broken := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify broken"); broken.OK || len(broken.AcknowledgedBreaks) != 0 {
 		t.Fatalf("before the re-anchor: %+v", broken)
 	}
-	link := keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+	link := keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: partition,
 		Break: chainlink.Position{Sequence: tampered}, Ack: chainlink.Position{Sequence: tampered}})
 	got := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify re-anchored")
 	want := []chainlink.AcknowledgedBreak{{BreakSequence: tampered, AcknowledgedAtSequence: tampered, LinkID: link, KeyID: keys.ID}}
-	if !got.OK || got.Break != nil || got.Checked != base+3 || len(got.AcknowledgedBreaks) != 1 || got.AcknowledgedBreaks[0] != want[0] {
+	if !got.OK || got.Break != nil || got.Checked != before+3 || len(got.AcknowledgedBreaks) != 1 || got.AcknowledgedBreaks[0] != want[0] {
 		t.Fatalf("after the re-anchor: %+v", got)
 	}
-	// A page that starts after the acknowledged row skipped nothing.
-	if after := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath+"?from="+strconv.FormatInt(tampered+1, 10)), "verify after the row"); !after.OK || len(after.AcknowledgedBreaks) != 0 {
-		t.Fatalf("from after the range: %+v", after)
+	// `from` names a position of the old chain "0" only: the successor is always
+	// walked from its start, so a page that starts after the old chain still
+	// meets the acknowledged break of the new one.
+	oldEnd := before - base
+	if after := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath+"?from="+strconv.FormatInt(oldEnd+1, 10)), "verify after the old chain"); !after.OK || len(after.AcknowledgedBreaks) != 1 || after.AcknowledgedBreaks[0] != want[0] {
+		t.Fatalf("from after the old chain: %+v", after)
 	}
 }
 
