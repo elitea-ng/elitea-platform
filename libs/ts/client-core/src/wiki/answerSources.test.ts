@@ -10,7 +10,7 @@ describe('answerSourcesFromText', () => {
       'Code: <code_source: src/router.ts:L45-L120>, again <code_source: src/router.ts:L45-L120>.',
       'Docs: <document_source: docs/setup.md>.',
     ].join('\n');
-    const sources = answerSourcesFromText(text, { toolkitId: 41 });
+    const sources = answerSourcesFromText(text, { toolkitId: '00000041-0000-4000-8001-000000000000' });
     assert.deepEqual(
       sources.map((source) => [source.kind, source.label]),
       [
@@ -24,7 +24,7 @@ describe('answerSourcesFromText', () => {
     if (wiki?.kind === 'wiki') {
       assert.equal(wiki.page, 'architecture/router-core');
       assert.equal(wiki.slug, 'request-flow');
-      assert.equal(wiki.toolkitId, '41');
+      assert.equal(wiki.toolkitId, '00000041-0000-4000-8001-000000000000');
     }
   });
 
@@ -54,11 +54,11 @@ describe('wikiToolkitIdOf', () => {
   const output = (id: string) => JSON.stringify({ output: 'x', toolkit_id: id, toolkit_type: 'wikis_query' });
 
   it('names the one wiki the answer queried', () => {
-    assert.equal(wikiToolkitIdOf([output('41'), output('41'), '{"toolkit_type":"github","toolkit_id":"9"}']), '41');
+    assert.equal(wikiToolkitIdOf([output('00000041-0000-4000-8001-000000000000'), output('00000041-0000-4000-8001-000000000000'), '{"toolkit_type":"github","toolkit_id":"9"}']), '00000041-0000-4000-8001-000000000000');
   });
 
   it('names none when several wikis answered, or none did', () => {
-    assert.equal(wikiToolkitIdOf([output('41'), output('42')]), null);
+    assert.equal(wikiToolkitIdOf([output('00000041-0000-4000-8001-000000000000'), output('00000042-0000-4000-8001-000000000000')]), null);
     assert.equal(wikiToolkitIdOf(['plain text', null, 3]), null);
   });
 

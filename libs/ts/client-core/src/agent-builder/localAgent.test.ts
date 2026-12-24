@@ -48,13 +48,13 @@ describe('the branch question', () => {
 
 describe('agentCreateBody', () => {
   it('builds the reviewed create body', () => {
-    const body = agentCreateBody({ name: ' Triager ', description: 'd', instructions: 'i', welcome_message: ' ', conversation_starters: ['a', ' '] }, { name: 'm', project_id: 3 });
+    const body = agentCreateBody({ name: ' Triager ', description: 'd', instructions: 'i', welcome_message: ' ', conversation_starters: ['a', ' '] }, { name: 'm', project_id: '00000003-0000-4000-8001-000000000000' });
     assert.equal(body.name, 'Triager');
     const version = body.versions[0];
     assert.equal(version?.name, 'base');
     assert.deepEqual(version?.conversation_starters, ['a']);
     assert.equal('welcome_message' in (version ?? {}), false);
-    assert.deepEqual((version as { llm_settings?: unknown } | undefined)?.llm_settings, { model_name: 'm', model_project_id: 3 });
+    assert.deepEqual((version as { llm_settings?: unknown } | undefined)?.llm_settings, { model_name: 'm', model_project_id: '00000003-0000-4000-8001-000000000000' });
     assert.equal('llm_settings' in (agentCreateBody({ name: 'n', description: 'd', instructions: 'i' }).versions[0] ?? {}), false);
   });
 });
