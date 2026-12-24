@@ -231,6 +231,15 @@ export function checkUpgradeOrder({ compose, job, open, keep }) {
     const got = openDeps[w]?.condition;
     if (services[open] && got !== want) errors.push(`${open}: must wait for the writer ${w} (${want}), not ${got ?? "nothing"}`);
   }
+  // The clean-up opens the same stores as the job (the object store, the counters), and a
+  // key that it lacks makes its step fail on every run, so the old data would stay for good.
+  const cleanup = services[`${job}-cleanup`];
+  if (cleanup && services[job]) {
+    const have = new Set(envKeys(cleanup.environment));
+    for (const key of envKeys(services[job].environment)) {
+      if (/^(STORAGE_|S3_|AZURE_|GCS_|GATEWAY_NATS)/.test(key) && !have.has(key)) errors.push(`${job}-cleanup: lacks ${key}, which ${job} sets: the clean-up could not open the same store`);
+    }
+  }
   const have = new Set(quiet);
   const want = new Set(keep);
   for (const n of have) if (!want.has(n)) errors.push(`${n}: labelled ${WRITER_LABEL}: "false", but not in composeKeep of the Go fence (the containers of an older file have no label; add the name there)`);
