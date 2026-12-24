@@ -297,6 +297,10 @@ describe('what a persona is offered', () => {
     const group = (id: string) => within(screen.getByTestId(`admin-palette-group-${id}`));
     expect(group('pages').getByRole('option', { name: /^Audit/ })).toBeInTheDocument();
     expect(group('tabs').getByRole('option', { name: /Access history/ })).toBeInTheDocument();
+    // A listbox holds options and groups only: a list item in it is not announced as an option.
+    const list = screen.getByRole('listbox');
+    expect(within(list).getByRole('group', { name: 'Tabs' })).toBe(screen.getByTestId('admin-palette-group-tabs'));
+    expect(list.querySelector('ul, li:not([role="option"])')).toBeNull();
   });
 
   it('finds a setting by its field label and opens its section', async () => {

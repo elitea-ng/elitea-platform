@@ -3,7 +3,8 @@
  * combobox (`./useAdminPaletteCombobox`). MUI's hook gives the list, every
  * option and the highlight their roles and ARIA state; the highlighted option
  * carries the class `Mui-focused`, and the field names it as its active descendant.
- * Groups are headed lists, as in MUI's own Autocomplete.
+ * A listbox holds only options and groups, so a group is a fieldset (its
+ * implicit role is `group`) with the section's name.
  */
 import type { ReactNode } from 'react';
 
@@ -21,8 +22,8 @@ export interface AdminPaletteResultsProps {
   readonly label: string;
 }
 
-const listSx: SxProps<Theme> = { maxHeight: '60vh', overflowY: 'auto', margin: 0, padding: 0, listStyle: 'none' };
-const innerSx: SxProps<Theme> = { margin: 0, padding: 0, listStyle: 'none' };
+const listSx: SxProps<Theme> = { maxHeight: '60vh', overflowY: 'auto', margin: 0, padding: 0 };
+const sectionSx: SxProps<Theme> = { border: 0, margin: 0, padding: 0, minWidth: 0 };
 const groupSx: SxProps<Theme> = { color: 'role.textMuted', paddingX: 1, paddingTop: 1 };
 
 const optionSx = (theme: Theme) => ({
@@ -44,28 +45,32 @@ export function AdminPaletteResults({ combobox, sections, label }: AdminPaletteR
   return (
     <Box component="ul" {...getListboxProps()} aria-labelledby={undefined} aria-label={label} data-testid="admin-palette-results" sx={listSx}>
       {groupedOptions.map((group) => (
-        <Box component="li" key={group.key} data-testid={`admin-palette-group-${group.group}`}>
-          <Typography variant="labelMedium" sx={groupSx}>
+        <Box
+          component="fieldset"
+          key={group.key}
+          aria-label={labels.get(group.group)}
+          data-testid={`admin-palette-group-${group.group}`}
+          sx={sectionSx}
+        >
+          <Typography variant="labelMedium" component="div" aria-hidden sx={groupSx}>
             {labels.get(group.group)}
           </Typography>
-          <Box component="ul" sx={innerSx}>
-            {group.options.map((row, offset) => {
-              const { key, ...props } = getOptionProps({ option: row, index: group.index + offset });
-              const detail = paletteRowDetail(row);
-              return (
-                <Box component="li" key={key} {...props} data-testid={`admin-palette-option-${paletteRowKey(row)}`} sx={optionSx}>
-                  <Typography variant="bodyMedium" noWrap>
-                    {paletteRowTitle(row)}
+          {group.options.map((row, offset) => {
+            const { key, ...props } = getOptionProps({ option: row, index: group.index + offset });
+            const detail = paletteRowDetail(row);
+            return (
+              <Box component="li" key={key} {...props} data-testid={`admin-palette-option-${paletteRowKey(row)}`} sx={optionSx}>
+                <Typography variant="bodyMedium" noWrap>
+                  {paletteRowTitle(row)}
+                </Typography>
+                {detail === undefined ? null : (
+                  <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} noWrap>
+                    {detail}
                   </Typography>
-                  {detail === undefined ? null : (
-                    <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} noWrap>
-                      {detail}
-                    </Typography>
-                  )}
-                </Box>
-              );
-            })}
-          </Box>
+                )}
+              </Box>
+            );
+          })}
         </Box>
       ))}
     </Box>

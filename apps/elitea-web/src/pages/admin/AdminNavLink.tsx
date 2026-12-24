@@ -9,6 +9,7 @@ import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
 import { Link, useRouter } from '@tanstack/react-router';
 
+import Box from '@mui/material/Box';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Tooltip from '@mui/material/Tooltip';
@@ -17,6 +18,7 @@ import type { SvgIconProps } from '@mui/material/SvgIcon';
 import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
 import { focusRing } from './AdminNavChrome';
 
@@ -109,7 +111,8 @@ export function AdminNavLink({
         {...target}
         data-testid={`admin-nav-${name}`}
         selected={active}
-        aria-label={collapsed || countLabel !== undefined ? accessibleName : undefined}
+        // Expanded, the name is the row's own text (the count is spelled out, hidden, below).
+        aria-label={collapsed ? accessibleName : undefined}
         // Announced, not merely tinted. The reference conveys "active" through
         // colour alone.
         aria-current={active ? current : undefined}
@@ -144,14 +147,20 @@ export function AdminNavLink({
               </Typography>
             )}
             {count === undefined ? null : (
-              <Typography
-                variant="labelSmall"
-                data-testid={`admin-nav-count-${name}`}
-                aria-hidden
-                sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, marginLeft: 1 })}
-              >
-                {count}
-              </Typography>
+              <>
+                <Typography
+                  variant="labelSmall"
+                  data-testid={`admin-nav-count-${name}`}
+                  aria-hidden
+                  sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, marginLeft: 1 })}
+                >
+                  {count}
+                </Typography>
+                {' '}
+                <Box component="span" sx={visuallyHidden}>
+                  {countLabel}
+                </Box>
+              </>
             )}
           </>
         )}

@@ -261,6 +261,8 @@ adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) =>
   await openAdminLanding(page);
   const nav = page.getByRole('navigation', { name: 'Admin navigation' });
 
+  // The menu shows one work view: open the one that holds the page.
+  await clickNavItem(page, 'schedules-tasks');
   await expect(nav.getByText('Schedules and tasks')).toBeVisible();
   await page.getByTestId('admin-nav-collapse-toggle').click();
   await expect(nav.getByText('Schedules and tasks')).toHaveCount(0);

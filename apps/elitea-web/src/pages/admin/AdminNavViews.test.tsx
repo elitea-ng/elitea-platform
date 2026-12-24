@@ -132,6 +132,9 @@ describe('choosing a view', () => {
     await mount('/audit');
     expect(within(view('security')).getByTestId('admin-nav-count-view-security')).toHaveTextContent('3');
     expect(within(view('people_projects')).getByTestId('admin-nav-count-view-people_projects')).toHaveTextContent('1');
+    // The name is the row's own text with the count spelled out, never a label beside it.
+    expect(view('security')).toHaveAccessibleName('Security 3 pages');
+    expect(view('security')).not.toHaveAttribute('aria-label');
     expect(screen.getByTestId('admin-nav-tag-item-audit-trail')).toHaveTextContent('Read only');
     expect(screen.queryByTestId('admin-nav-tag-item-break-glass')).toBeNull();
   }, testTimeout(30_000));

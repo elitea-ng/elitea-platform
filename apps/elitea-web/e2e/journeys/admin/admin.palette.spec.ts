@@ -78,8 +78,12 @@ test.describe('Admin › command palette (administrator)', () => {
 
   test('a user is searched by the server and opens the users list already searched', async ({ page }) => {
     await openUsers(page);
-    await page.keyboard.press('/');
     const dialog = page.getByRole('dialog', { name: 'Search the console' });
+    // The page can be painted a moment before the console listens for the key.
+    await expect(async () => {
+      if (!(await dialog.isVisible())) await page.keyboard.press('/');
+      await expect(dialog).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await dialog.getByTestId('admin-palette-input').fill('E2E Admin');
 
     const users = dialog.getByTestId('admin-palette-group-users');
