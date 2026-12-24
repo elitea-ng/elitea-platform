@@ -73,7 +73,7 @@ text-splitter = { version = "=0.33.6", features = ["code"] }
 thiserror = "=2.0.21"
 # The investigation's cancellation token (adk's runner takes one).
 tokio-util = { version = "=0.7.20", default-features = false }
-tokio = { version = "=1.54.2", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "=1.55.0", features = ["macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "=0.1.45"
 
 [features]
@@ -94,7 +94,7 @@ async-trait = "=0.1.92"
 elitea-inventory-core = { path = "../../libs/rust/inventory-core", features = ["test-support"] }
 # The ingestion tests' local smart-HTTP git server (`git http-backend`).
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "=1.54.2", features = ["test-util"] }
+tokio = { version = "=1.55.0", features = ["test-util"] }
 # The sidecar's refusals (tests/sidecar.rs): a status code and message.
 tonic = { version = "=0.14.11", default-features = false }
 # The model fakes served as elitea.llm.v1.ModelService over real gRPC
