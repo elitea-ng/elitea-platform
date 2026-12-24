@@ -24,7 +24,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -114,14 +113,14 @@ func suspensionCancelSQL(target safety.Target, cancel suspensionCancel) (string,
 WHERE ` + cancellableJobPredicate, nil, true
 	case safety.ScopeProject:
 		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
-WHERE (j.resource_project_id = $1::bigint OR j.projection_project_id = $1::bigint)
+WHERE (j.resource_project_id = $1::uuid OR j.projection_project_id = $1::uuid)
   AND ` + cancellableJobPredicate, []any{target.ProjectID}, true
 	case safety.ScopeAgent:
 		return `UPDATE elitea_runtime.execution_jobs AS j SET ` + set + `
 FROM elitea_runtime.agent_execution_jobs AS a
 WHERE a.execution_id = j.execution_id AND a.generation = j.generation
-  AND a.application_id = $2::bigint
-  AND j.resource_project_id = $1::bigint
+  AND a.application_id = $2::uuid
+  AND j.resource_project_id = $1::uuid
   AND ` + cancellableJobPredicate, []any{target.ProjectID, target.ApplicationID}, true
 	case safety.ScopeToolkitType:
 		key := guardrails.CanonicalKey(target.ToolkitType)
@@ -220,8 +219,8 @@ const coveringSuspensionsSQL = `SELECT ` + suspensionColumns + `
 FROM elitea_runtime.execution_suspensions
 WHERE resumed_at IS NULL
   AND (scope = 'platform'
-       OR (scope = 'project' AND project_id = $1::bigint)
-       OR (scope = 'agent' AND project_id = $1::bigint AND scope_key = $2::text)
+       OR (scope = 'project' AND project_id = $1::uuid)
+       OR (scope = 'agent' AND project_id = $1::uuid AND scope_key = $2::text)
        OR (scope = 'toolkit_type' AND scope_key = $3::text))`
 
 // fenceSuspendedAdmission is the admission half of the fence. It does nothing
@@ -324,7 +323,7 @@ func (r *ExecutionSuspensionRepository) CreateSuspensionTx(
 	row := tx.QueryRow(ctx, `
 INSERT INTO elitea_runtime.execution_suspensions
     (scope, project_id, scope_key, reason, actor_id, source, resume_requires, detail)
-VALUES ($1, $2::bigint, $3, $4, $5, $6, $7, $8::jsonb)
+VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8::jsonb)
 ON CONFLICT DO NOTHING
 RETURNING `+suspensionColumns,
 		string(s.Target.Scope), projectID, key, s.Reason, s.ActorID, string(s.Source), string(s.ResumeRequires), detail)
@@ -381,13 +380,14 @@ type suspensionQuerier interface {
 func (r *ExecutionSuspensionRepository) activeFor(
 	ctx context.Context, q suspensionQuerier, target safety.Target,
 ) (safety.Suspension, error) {
-	projectID := int64(-1)
+	var projectID *objectids.ProjectID
 	if target.Scope == safety.ScopeProject || target.Scope == safety.ScopeAgent {
-		projectID = target.ProjectID
+		project := target.ProjectID
+		projectID = &project
 	}
 	found, err := scanSuspension(q.QueryRow(ctx, `
 SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions
-WHERE scope = $1 AND COALESCE(project_id, -1) = $2 AND COALESCE(scope_key, '') = $3
+WHERE scope = $1 AND project_id IS NOT DISTINCT FROM $2::uuid AND COALESCE(scope_key, '') = $3
   AND resumed_at IS NULL`, string(target.Scope), projectID, target.Key()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return safety.Suspension{}, safety.ErrNotFound
@@ -539,7 +539,7 @@ func (r *ExecutionSuspensionRepository) ListSuspensions(
 	rows, err := r.pool.Query(ctx, `
 SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions
 WHERE ($1::boolean IS FALSE OR resumed_at IS NULL)
-  AND ($2::bigint IS NULL OR project_id = $2::bigint)
+  AND ($2::uuid IS NULL OR project_id = $2::uuid)
 ORDER BY created_at DESC, id DESC
 LIMIT $3`, filter.ActiveOnly, projectID, limit)
 	if err != nil {
@@ -607,7 +607,7 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 	if key != nil {
 		switch s.Target.Scope {
 		case safety.ScopeAgent:
-			application, _ := strconv.ParseInt(*key, 10, 64)
+			application, _ := objectids.Param[objectids.ApplicationID](*key)
 			s.Target.ApplicationID = application
 		case safety.ScopeToolkitType:
 			s.Target.ToolkitType = *key

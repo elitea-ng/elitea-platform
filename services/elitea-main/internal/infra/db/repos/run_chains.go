@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -164,7 +165,8 @@ func continueRunChain(ctx context.Context, tx pgx.Tx, request unattended.ChainCo
 // classifyRefusedContinuation names why the chain statement wrote nothing.
 func classifyRefusedContinuation(ctx context.Context, tx pgx.Tx, request unattended.ChainContinue) error {
 	var (
-		owner, project                 int64
+		owner                          int64
+		project                        objectids.ProjectID
 		grantID, conversation          string
 		endState                       *string
 		continuations, maxContinuation int

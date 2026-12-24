@@ -77,8 +77,8 @@ JOIN elitea_runtime.agent_execution_jobs a
  AND a.input_bundle_id = j.input_bundle_id
 JOIN elitea_runtime.input_bundle_entries e
   ON e.input_bundle_id = j.input_bundle_id AND e.entry_id = a.request_entry_id
-WHERE j.tenant_id = $1::text AND j.resource_project_id = $1::integer
-  AND j.projection_project_id = $1::integer AND j.actor_id = $2::text
+WHERE j.tenant_id = $1::uuid::text AND j.resource_project_id = $1::uuid
+  AND j.projection_project_id = $1::uuid AND j.actor_id = $2::text
   AND a.client_stream_id = $3::text AND a.client_message_id = $4::text
   AND a.client_execution_generation = $5::text
   AND j.capability_id IN ('agent.execute.application.v1', 'agent.execute.adhoc.v1')

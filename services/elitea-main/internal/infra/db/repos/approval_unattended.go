@@ -572,11 +572,11 @@ WHERE interrupt.root_response_id = $1::uuid AND interrupt.interrupt_key = $2`,
 	return finishUnattendedAction(ctx, tx, executionID, interruptID, "DONE")
 }
 
-func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (int64, error) {
+func interruptResponseProject(ctx context.Context, tx sqlExecutor, rootResponseID string) (objectids.ProjectID, error) {
 	var projectID objectids.ProjectID
 	if err := tx.QueryRow(ctx, `SELECT project_id FROM elitea_runtime.execution_interrupt_responses
 WHERE root_response_id = $1::uuid`, rootResponseID).Scan(&projectID); err != nil {
-		return 0, fmt.Errorf("read the card's project: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("read the card's project: %w", err)
 	}
 	return projectID, nil
 }

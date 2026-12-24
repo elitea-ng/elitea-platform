@@ -119,16 +119,16 @@ func desktopThreadID(ctx context.Context, tx rowQueryer, projectID objectids.Pro
 	if err != nil {
 		return "", nil
 	}
-	var id int64
+	var id objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema), conversationUUID).Scan(&id)
+SELECT id FROM %s.chat_conversations WHERE id = $1::uuid`, schema), conversationUUID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("run finished: read the desktop thread: %w", err)
 	}
-	return strconv.FormatInt(id, 10), nil
+	return id.String(), nil
 }
 
 // waitAlreadyNotified reports a waiting run whose pause already told its

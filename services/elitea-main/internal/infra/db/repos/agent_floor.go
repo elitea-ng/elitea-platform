@@ -84,7 +84,7 @@ func readConversationFloor(
 		return agentexecutionapp.ConversationFloor{}, err
 	}
 	var raw []byte
-	err = queryer.QueryRow(ctx, fmt.Sprintf(`SELECT meta -> 'floor' FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+	err = queryer.QueryRow(ctx, fmt.Sprintf(`SELECT meta -> 'floor' FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 		conversationUUID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return agentexecutionapp.ConversationFloor{Settings: turntaking.Default}, nil
@@ -878,7 +878,7 @@ func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID objectid
 		return err
 	}
 	var conversationID objectids.ConversationID
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 		conversationUUID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

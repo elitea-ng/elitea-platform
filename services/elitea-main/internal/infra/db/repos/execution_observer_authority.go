@@ -125,7 +125,7 @@ func (a *ExecutionObserverAuthority) mayReadConversation(
 	visible, args := access.Predicate(schema, "c", 2, chatauthority.Detail)
 	var allowed bool
 	err = a.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.uuid::text = $1 AND %s)`,
+		`SELECT EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.id::text = $1 AND %s)`,
 		schema, visible,
 	), append([]any{conversationUUID}, args...)...).Scan(&allowed)
 	if err != nil {

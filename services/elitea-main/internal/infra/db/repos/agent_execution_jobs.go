@@ -1045,15 +1045,15 @@ func resetCurrentAgentResponse(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationID, ok := narrowRowID(turn.ApplicationID)
+	applicationID, ok := currentAgentDatabaseID(turn.ApplicationID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID)
+	applicationVersionID, ok := currentAgentDatabaseID(turn.ApplicationVersionID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	projectID, ok := narrowRowID(turn.ProjectID)
+	projectID, ok := currentAgentDatabaseID(turn.ProjectID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1244,7 +1244,8 @@ func resumeCurrentAgentHITLRow(
 	if !projectIDValid || !targetParticipantIDValid {
 		return fail(executionapp.ErrInvalidAdmission)
 	}
-	var applicationKey, versionKey int32
+	var applicationKey objectids.ApplicationID
+	var versionKey objectids.ApplicationVersionID
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationKeyValid, versionKeyValid bool
 		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID)
@@ -1303,7 +1304,8 @@ func resumeCurrentAgentOutputLimit(
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
-	var applicationKey, versionKey int32
+	var applicationKey objectids.ApplicationID
+	var versionKey objectids.ApplicationVersionID
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationKeyValid, versionKeyValid bool
 		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID)
@@ -1359,7 +1361,8 @@ func resumeCurrentAgentAuthorization(
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
-	var applicationKey, versionKey int32
+	var applicationKey objectids.ApplicationID
+	var versionKey objectids.ApplicationVersionID
 	if turn.Kind == agentexecutionapp.CurrentRegenerationApplication {
 		var applicationKeyValid, versionKeyValid bool
 		applicationKey, applicationKeyValid = currentAgentDatabaseID(turn.ApplicationID)
@@ -1437,15 +1440,15 @@ func insertCurrentApplicationTurn(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationVersionID, ok := narrowRowID(turn.ApplicationVersionID)
+	applicationVersionID, ok := currentAgentDatabaseID(turn.ApplicationVersionID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	applicationID, ok := narrowRowID(turn.ApplicationID)
+	applicationID, ok := currentAgentDatabaseID(turn.ApplicationID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	projectID, ok := narrowRowID(turn.ProjectID)
+	projectID, ok := currentAgentDatabaseID(turn.ProjectID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1560,7 +1563,7 @@ func insertCurrentAdhocTurn(
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	adhocProjectID, ok := narrowRowID(turn.ProjectID)
+	adhocProjectID, ok := currentAgentDatabaseID(turn.ProjectID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1785,8 +1788,11 @@ var _ agentexecutionapp.AtomicAdmissionStore = (*AgentExecutionJobsRepository)(n
 // This is deliberate defence in depth at the point of narrowing: it also covers
 // callers that do not come through that route, and unlike the boundary check it
 // is local enough for CodeQL's dataflow to see (go/incorrect-integer-conversion).
-func narrowRowID[T guidKind](value T) (T, bool) {
-	return value, true
+func narrowRowID(value int64) (int32, bool) {
+	if value < 0 || value > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(value), true
 }
 
 func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, executionID string, turn agentexecutionapp.CurrentContinueTurn) error {

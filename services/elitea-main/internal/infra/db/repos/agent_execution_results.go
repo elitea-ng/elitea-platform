@@ -184,7 +184,7 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	var parked *currentAgentFanoutParked
 	err = r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
 		parked, responseMissing = nil, ""
-		terminal, err := loadCurrentAgentTerminal(ctx, tx, int64(projectDatabaseID), projection)
+		terminal, err := loadCurrentAgentTerminal(ctx, tx, projectDatabaseID, projection)
 		if err != nil {
 			return err
 		}
@@ -294,14 +294,14 @@ func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Cont
 	return outcome, nil
 }
 
-func agentExecutionOutputRecord(frame outputapp.AgentExecutionFrame) (outputRecord, int64, error) {
+func agentExecutionOutputRecord(frame outputapp.AgentExecutionFrame) (outputRecord, objectids.ProjectID, error) {
 	resourceProjectID, err := parseProjectID(frame.ResourceProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidAgentExecutionOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidAgentExecutionOutput
 	}
 	projectionProjectID, err := parseProjectID(frame.ProjectionProjectID)
 	if err != nil {
-		return outputRecord{}, 0, outputapp.ErrInvalidAgentExecutionOutput
+		return outputRecord{}, objectids.ProjectID{}, outputapp.ErrInvalidAgentExecutionOutput
 	}
 	return frameOutputRecord(
 		frame.EventID, frame.LogicalOutputID, frame.StreamID, frame.TenantID,

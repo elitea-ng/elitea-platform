@@ -205,7 +205,7 @@ SELECT p.project_id
 	if err != nil {
 		return 0, fmt.Errorf("deleted project approvals: projects: %w", err)
 	}
-	projects, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	projects, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 	if err != nil {
 		return 0, fmt.Errorf("deleted project approvals: projects: %w", err)
 	}
@@ -230,7 +230,7 @@ func (s *RunSteps) purgeDeletedProjectApprovals(ctx context.Context, projectID o
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if _, err := tx.Exec(ctx,
-		`SELECT set_config('elitea.approval_ledger_delete', 'project:' || $1::bigint::text, true)`, projectID); err != nil {
+		`SELECT set_config('elitea.approval_ledger_delete', 'project:' || $1::uuid::text, true)`, projectID); err != nil {
 		return 0, fmt.Errorf("deleted project approvals: admit: %w", err)
 	}
 	// The deleted test is repeated under the row locks: a project created

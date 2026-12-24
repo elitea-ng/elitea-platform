@@ -26,7 +26,7 @@ type currentAgentInvokedSkill struct {
 	// catalogue, and SkillVersionID the version it read (ADR-0050 amendment
 	// 3, decision 7). Both absent for a skill the person or the agent applied.
 	LoadedByModel  bool                     `json:"loaded_by_model,omitempty"`
-	SkillVersionID objectids.SkillVersionID `json:"skill_version_id,omitempty"`
+	SkillVersionID objectids.SkillVersionID `json:"skill_version_id,omitzero"`
 }
 
 // decodeCurrentAgentInvokedSkills admits only the compact UI contract. Worker-
@@ -54,7 +54,7 @@ func decodeCurrentAgentInvokedSkills(raw json.RawMessage) ([]currentAgentInvoked
 	result := make([]currentAgentInvokedSkill, 0, len(values))
 	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
-		skillID, ok := currentAgentPositiveJSONInteger(value["skill_id"])
+		skillID, ok := currentAgentJSONID[objectids.SkillID](value["skill_id"])
 		name, nameOK := value["name"].(string)
 		name = strings.TrimSpace(name)
 		if !ok || !nameOK || name == "" || !utf8.ValidString(name) ||
@@ -75,7 +75,7 @@ func decodeCurrentAgentInvokedSkills(raw json.RawMessage) ([]currentAgentInvoked
 		skill := currentAgentInvokedSkill{SkillID: skillID, Name: name, IconMeta: iconMeta}
 		if loaded, _ := value["loaded_by_model"].(bool); loaded {
 			skill.LoadedByModel = true
-			versionID, _ := currentAgentPositiveJSONInteger(value["skill_version_id"])
+			versionID, _ := currentAgentJSONID[objectids.SkillVersionID](value["skill_version_id"])
 			skill.SkillVersionID = versionID
 		}
 		result = append(result, skill)
@@ -122,13 +122,14 @@ WHERE id = $1`, schema+".chat_message_group"),
 	return nil
 }
 
-func currentAgentPositiveJSONInteger(value any) (int64, bool) {
-	number, ok := value.(json.Number)
+// currentAgentJSONID reads an id out of decoded JSON: the canonical GUID text.
+// A number, other text and the nil GUID are not an id.
+func currentAgentJSONID[T ~[16]byte](value any) (T, bool) {
+	text, ok := value.(string)
 	if !ok {
-		return 0, false
+		return T{}, false
 	}
-	parsed, err := number.Int64()
-	return parsed, err == nil && parsed > 0
+	return objectids.Param[T](text)
 }
 
 func compactCurrentAgentSkillIcon(value any) (json.RawMessage, error) {

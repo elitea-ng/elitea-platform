@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -1913,8 +1912,10 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "name")
 		}
 		if target == "" && kind != "" && inputs != nil {
-			if id, ok := currentAgentPositiveInteger(inputs["id"]); ok {
-				target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s #%d", kind, id), currentAgentDisplayTargetMaxRunes)
+			if text, isText := inputs["id"].(string); isText {
+				if id, ok := objectids.Param[objectids.ObjectID](text); ok {
+					target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s %s", kind, id), currentAgentDisplayTargetMaxRunes)
+				}
 			}
 		}
 	}
@@ -2067,7 +2068,7 @@ func currentAgentToolkitAttr(attrs map[string]any, key string) string {
 
 // currentAgentToolkitIDAttr reads the optional toolkit id out of the same two
 // nested places as currentAgentToolkitAttr. Zero means "not named".
-func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
+func currentAgentToolkitIDAttr(attrs map[string]any) objectids.ToolkitID {
 	if id, ok := currentAgentToolkitID(currentAgentMap(attrs, "metadata")["toolkit_id"]); ok {
 		return id
 	}
@@ -2076,16 +2077,17 @@ func currentAgentToolkitIDAttr(attrs map[string]any) int64 {
 	return id
 }
 
-// currentAgentToolkitID accepts a positive whole number in any shape a JSON
-// decode or a jsonb round trip produces. Anything else is not an id.
-func currentAgentToolkitID(value any) (int64, bool) {
-	if number, ok := value.(float64); ok {
-		if number <= 0 || number != math.Trunc(number) || number > math.MaxInt64/2 {
-			return 0, false
-		}
-		return int64(number), true
+// currentAgentToolkitID accepts the canonical GUID text of a toolkit, as a JSON
+// decode or a jsonb round trip produces it. Anything else (a number, other
+// text, the nil GUID) is not an id.
+func currentAgentToolkitID(value any) (objectids.ToolkitID, bool) {
+	switch typed := value.(type) {
+	case string:
+		return objectids.Param[objectids.ToolkitID](typed)
+	case objectids.ToolkitID:
+		return typed, typed.Valid()
 	}
-	return currentAgentPositiveInteger(value)
+	return objectids.ToolkitID{}, false
 }
 
 // toolRecordsAvailable probes the analytics record table, caching only the

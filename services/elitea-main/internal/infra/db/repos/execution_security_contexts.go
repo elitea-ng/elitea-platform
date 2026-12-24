@@ -60,7 +60,7 @@ type securityContextFacts struct {
 var ErrGovernedBindingChanged = errors.New("the agent binding changed while governed credentials were resolved")
 
 // bindingVersion is the version whose agent binding the run binds.
-func (facts securityContextFacts) bindingVersion() int64 {
+func (facts securityContextFacts) bindingVersion() objectids.ApplicationVersionID {
 	if facts.bindingVersionID.Valid() {
 		return facts.bindingVersionID
 	}
@@ -69,7 +69,7 @@ func (facts securityContextFacts) bindingVersion() int64 {
 
 // recordFacts reads the facts every admission record carries.
 func recordFacts(record executiondomain.Admission, admittedAt time.Time, applicationVersionID objectids.ApplicationVersionID) securityContextFacts {
-	tenant, _ := strconv.ParseInt(record.Job.ResourceProjectID, 10, 64)
+	tenant, _ := objectids.Param[objectids.ProjectID](record.Job.ResourceProjectID)
 	return securityContextFacts{
 		tenantProjectID:      tenant,
 		actorID:              record.Job.ActorID,

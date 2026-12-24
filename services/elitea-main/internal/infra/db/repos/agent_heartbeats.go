@@ -66,7 +66,7 @@ func (s *AgentHeartbeats) Settings(ctx context.Context) (platformconfig.Proactiv
 
 // Projects lists the tenant schemas that hold agent_heartbeat_settings, as
 // the pipeline schedule tick lists its own.
-func (s *AgentHeartbeats) Projects(ctx context.Context) ([]int64, error) {
+func (s *AgentHeartbeats) Projects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT namespace.nspname
   FROM pg_class AS table_entry
@@ -85,8 +85,10 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, err
 		}
-		if id, ok := tenantschema.ProjectID(name); ok {
-			projects = append(projects, id)
+		if text, ok := tenantschema.ProjectID(name); ok {
+			if id, valid := objectids.Param[objectids.ProjectID](text); valid {
+				projects = append(projects, id)
+			}
 		}
 	}
 	return projects, rows.Err()
@@ -464,12 +466,12 @@ func (s *AgentHeartbeats) RecordWake(ctx context.Context, wake heartbeat.Wake) e
 INSERT INTO elitea_runtime.agent_heartbeats
     (wake_id, project_id, application_id, release_id, version_id, owner_user_id, outcome, reason_code,
      reason, digest_sha256, triage_spend_usd, execution_id, conversation_uuid, paused_until)
-VALUES ($1::uuid, $2::bigint, $3::bigint, NULLIF($4::bigint, 0), NULLIF($5::bigint, 0), $6::bigint, $7::text,
+VALUES ($1::uuid, $2::uuid, $3::uuid, NULLIF($4::bigint, 0), NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), $6::bigint, $7::text,
         $8::text, $9::text, NULLIF($10::text, ''),
         COALESCE((SELECT sum(`+requestLogCostSQL+`)
                   FROM gateway.llm_request_logs AS l
                   LEFT JOIN gateway.gateway_models AS m ON m.provider = l.provider AND m.model_name = l.model
-                  WHERE l.project_id = $2::bigint AND l.execution_id = $14::text), 0),
+                  WHERE l.project_id = $2::uuid AND l.execution_id = $14::text), 0),
         NULLIF($11::text, ''), NULLIF($12::text, '')::uuid, $13::timestamptz)
 ON CONFLICT (wake_id) DO NOTHING`,
 			wake.WakeID, wake.ProjectID, wake.ApplicationID, wake.ReleaseID, wake.VersionID, wake.OwnerUserID,
@@ -576,7 +578,7 @@ func clipNotificationText(text string) string {
 }
 
 type homeThread struct {
-	id               int64
+	id               objectids.ConversationID
 	uuid             string
 	agentParticipant int64
 	ownerParticipant int64
@@ -599,13 +601,13 @@ SELECT home_conversation_uuid::text FROM %s.agent_heartbeat_settings WHERE appli
 	}
 	var home homeThread
 	if stored != nil {
-		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, uuid::text FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
+		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, id::text FROM %s.chat_conversations WHERE id = $1::uuid`, schema),
 			*stored).Scan(&home.id, &home.uuid)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return homeThread{}, err
 		}
 	}
-	if home.id == 0 {
+	if home.id.IsZero() {
 		created, err := createHeartbeatConversation(ctx, tx, schema, projectID, applicationID, ownerID, agentName, true)
 		if err != nil {
 			return homeThread{}, err
@@ -626,7 +628,7 @@ WHERE application_id = $1`, schema), applicationID, home.uuid); err != nil {
 }
 
 type createdConversation struct {
-	id   int64
+	id   objectids.ConversationID
 	uuid string
 }
 
@@ -655,9 +657,9 @@ func createHeartbeatConversation(
 	}
 	var created createdConversation
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, uuid::text`, schema), name, ownerID, string(meta), HeartbeatConversationSource,
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+RETURNING id, id::text`, schema), name, ownerID, string(meta), HeartbeatConversationSource,
 	).Scan(&created.id, &created.uuid); err != nil {
 		return createdConversation{}, fmt.Errorf("agent heartbeat: create the conversation: %w", err)
 	}
@@ -948,24 +950,24 @@ SELECT (SELECT risk_tier FROM elitea_lifecycle.agent_registry
 
 // ProactiveApplicationIDs answers which of ids have an enabled heartbeat:
 // the registry's proactive badge.
-func (s *AgentHeartbeats) ProactiveApplicationIDs(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]bool, error) {
+func (s *AgentHeartbeats) ProactiveApplicationIDs(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(
-		`SELECT application_id FROM %s.agent_heartbeat_settings WHERE enabled AND application_id = ANY($1::bigint[])`,
+		`SELECT application_id FROM %s.agent_heartbeat_settings WHERE enabled AND application_id = ANY($1::uuid[])`,
 		schema), ids)
 	if undefinedTable(err) {
-		return map[int64]bool{}, nil
+		return map[objectids.ApplicationID]bool{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]bool{}
+	out := map[objectids.ApplicationID]bool{}
 	for rows.Next() {
-		var id int64
+		var id objectids.ApplicationID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

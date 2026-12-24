@@ -246,7 +246,7 @@ func (s *RunSteps) Append(ctx context.Context, run runevidence.RunContext, recor
 // (appendLocalTurnSteps).
 func appendRunSteps(ctx context.Context, tx pgx.Tx, run runevidence.RunContext, records []runevidence.Record) (int, error) {
 	var (
-		headProject int64
+		headProject objectids.ProjectID
 		lastSeq     int64
 		lastHash    []byte
 	)
@@ -921,12 +921,12 @@ var runHeldSQL = `EXISTS (
 	        OR (lh.scope = 'agent' AND ` + holdOnProject("lh", "h.project_id::text") + ` AND ` + holdOnAgent("lh", "h.application_id::text") + `)))`
 
 // EvidenceProjects implements runevidence.RetentionStore.
-func (s *RunSteps) EvidenceProjects(ctx context.Context) ([]int64, error) {
+func (s *RunSteps) EvidenceProjects(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project_id FROM elitea_runtime.run_step_heads ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: projects: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 // ExpireContent implements runevidence.RetentionStore.

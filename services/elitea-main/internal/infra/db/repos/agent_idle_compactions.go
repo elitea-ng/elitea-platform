@@ -159,7 +159,7 @@ func (r *AgentIdleCompactionsRepository) ArmIdleCompaction(
 		// commits first and that turn cancels the row, or the turn commits
 		// first and the latest-execution check below sees it.
 		var conversationID objectids.ConversationID
-		err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid FOR SHARE`, schema),
+		err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE id = $1::uuid FOR SHARE`, schema),
 			source.conversationUUID).Scan(&conversationID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -500,7 +500,7 @@ func (r *AgentIdleCompactionsRepository) retireFailed() {
 func (r *AgentIdleCompactionsRepository) loadIdleCompactionTarget(ctx context.Context, row claimedIdleCompaction) (agentexecutionapp.IdleCompactionTarget, string, error) {
 	var target agentexecutionapp.IdleCompactionTarget
 	var triggerOrigin, threadID string
-	var resourceProject, projectionProject int32
+	var resourceProject, projectionProject objectids.ProjectID
 	var applicationID *objectids.ApplicationID
 	var releaseID *int64
 	var releaseVersionID *objectids.ApplicationVersionID
@@ -563,7 +563,7 @@ WHERE job.execution_id = $1 AND job.generation = $2
 	if releaseID != nil {
 		// A release whose row is gone, or whose digest is malformed, is a
 		// source the idle run cannot bind the same identity for.
-		if releaseVersionID == nil || !*releaseVersionID.Valid() || len(releaseDigest) != sha256.Size || application.IsZero() {
+		if releaseVersionID == nil || !releaseVersionID.Valid() || len(releaseDigest) != sha256.Size || application.IsZero() {
 			return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
 		}
 		target.Turn.Release = &agentexecutionapp.ReleaseRun{
@@ -603,8 +603,8 @@ WHERE response.uuid = $1::uuid AND conversation.uuid = $2::uuid`, schema),
 		Scan(&target.LatestExecution, &target.AgentBusy); err != nil {
 		return target, "", fmt.Errorf("load idle compaction agent turns: %w", err)
 	}
-	target.ResourceProjectID = strconv.FormatInt(int64(resourceProject), 10)
-	target.ProjectionProjectID = strconv.FormatInt(int64(projectionProject), 10)
+	target.ResourceProjectID = resourceProject.String()
+	target.ProjectionProjectID = projectionProject.String()
 	target.TriggerOrigin = executiondomain.TriggerOrigin(triggerOrigin)
 	target.RequestStarted = row.requestStarted.UTC()
 	target.CacheTTL = time.Duration(row.cacheTTLSeconds) * time.Second
@@ -624,21 +624,21 @@ WHERE response.uuid = $1::uuid AND conversation.uuid = $2::uuid`, schema),
 // them). An ad hoc source (application 0) has none; an agent source whose
 // frozen application does not name a positive version of the same agent is
 // not a source an idle run can bind (false).
-func idleSourceVersion(frozen []byte, application objectids.ApplicationID) (int64, bool) {
+func idleSourceVersion(frozen []byte, application objectids.ApplicationID) (objectids.ApplicationVersionID, bool) {
 	if application.IsZero() {
-		return 0, true
+		return objectids.ApplicationVersionID{}, true
 	}
 	var input runtimev1.AgentExecutionInputV1
 	if proto.Unmarshal(frozen, &input) != nil {
-		return 0, false
+		return objectids.ApplicationVersionID{}, false
 	}
 	var app struct {
-		ID        int64                          `json:"id"`
+		ID        objectids.ApplicationID        `json:"id"`
 		VersionID objectids.ApplicationVersionID `json:"version_id"`
 	}
 	if json.Unmarshal(input.GetApplication(), &app) != nil || app.ID != application ||
 		!app.VersionID.Valid() {
-		return 0, false
+		return objectids.ApplicationVersionID{}, false
 	}
 	return app.VersionID, true
 }
@@ -881,7 +881,7 @@ func (r *AgentIdleCompactionsRepository) LatestAgentContexts(ctx context.Context
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 WITH conversation AS (
-    SELECT id FROM %[1]s.chat_conversations WHERE uuid = $1::uuid
+    SELECT id FROM %[1]s.chat_conversations WHERE id = $1::uuid
 ), agents AS (
     SELECT DISTINCT participant.id
     FROM %[1]s.chat_participant_mapping AS mapping

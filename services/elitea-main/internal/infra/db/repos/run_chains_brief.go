@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -306,7 +305,7 @@ func (r *RunChainsRepository) RootRequest(ctx context.Context, root string) (str
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
@@ -335,7 +334,7 @@ func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (stri
 	if err != nil || response == "" {
 		return "", err
 	}
-	schema, err := tenantSchema(strconv.FormatInt(project, 10))
+	schema, err := tenantSchema(project.String())
 	if err != nil {
 		return "", err
 	}
@@ -440,7 +439,7 @@ func transcriptPart(question bool, tools, text string) string {
 }
 
 // rootAnswer is a chain's project and its root's answer message.
-func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (int64, string, error) {
+func (r *RunChainsRepository) rootAnswer(ctx context.Context, root string) (objectids.ProjectID, string, error) {
 	var (
 		project  objectids.ProjectID
 		response *string
@@ -451,10 +450,10 @@ FROM elitea_runtime.run_chains AS c
 JOIN elitea_runtime.run_chain_links AS k ON k.execution_id = c.root_execution_id
 WHERE c.root_execution_id = $1`, root).Scan(&project, &response)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, "", nil
+		return objectids.ProjectID{}, "", nil
 	}
 	if err != nil {
-		return 0, "", fmt.Errorf("run brief: read the root: %w", err)
+		return objectids.ProjectID{}, "", fmt.Errorf("run brief: read the root: %w", err)
 	}
 	if response == nil {
 		return project, "", nil

@@ -194,10 +194,10 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 	}
 
 	n := len(deduped)
-	projectIDs := make([]int64, n)
+	projectIDs := make([]objectids.ProjectID, n)
 	sources := make([]string, n)
 	sourceRefs := make([]string, n)
-	toolkitIDs := make([]*int64, n)
+	toolkitIDs := make([]*objectids.ToolkitID, n)
 	toolkitNames := make([]string, n)
 	toolkitTypes := make([]string, n)
 	toolNames := make([]string, n)
@@ -241,7 +241,7 @@ SELECT u.project_id, u.source, u.source_ref, u.toolkit_id,
        u.tool_name, u.started_at, u.finished_at, u.is_error, u.actor_user_id,
        NULLIF(u.execution_id, '')
 FROM unnest(
-    $1::bigint[], $2::text[], $3::text[], $4::bigint[], $5::text[], $6::text[],
+    $1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[], $6::text[],
     $7::text[], $8::timestamptz[], $9::timestamptz[], $10::boolean[], $11::bigint[], $12::text[]
 ) AS u(
     project_id, source, source_ref, toolkit_id, toolkit_name, toolkit_type,

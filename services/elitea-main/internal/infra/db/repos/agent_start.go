@@ -395,7 +395,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
-	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(request.TargetParticipantID)
+	targetParticipantID, targetParticipantIDValid := currentParticipantNumber(request.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
@@ -489,11 +489,11 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				if pgID[objectids.ProjectID](row.ApplicationProjectID) == repository.catalogueProjectID {
 					participantModel = json.RawMessage(row.ParticipantLlmSettingsJson)
 				}
-				if row.ApplicationID <= 0 {
+				if !row.ApplicationID.Valid || pgID[objectids.ApplicationID](row.ApplicationID).IsZero() {
 					return agentexecutionapp.UnsupportedCurrentAgentStart(
 						"the target participant carries no entity_meta.id")
 				}
-				if row.ApplicationVersionID <= 0 {
+				if !row.ApplicationVersionID.Valid || pgID[objectids.ApplicationVersionID](row.ApplicationVersionID).IsZero() {
 					return agentexecutionapp.UnsupportedCurrentAgentStart(
 						"the target participant mapping carries no entity_settings.version_id")
 				}
