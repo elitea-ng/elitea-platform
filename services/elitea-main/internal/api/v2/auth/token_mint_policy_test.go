@@ -77,7 +77,7 @@ var (
 	runTokenCaller = mintCaller{
 		// runtoken.Validator's principal: the actor and the actor's token row.
 		name:   "run token",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromInt64(5))},
+		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromTestNumber(5))},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elrun_abc",
 	}
@@ -270,7 +270,7 @@ func TestTokenMintNativeSession(t *testing.T) {
 
 func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 	bound := nativeCaller
-	bound.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
+	bound.user.TokenProjectID = boundProject(objectids.ProjectIDFromTestNumber(5))
 	cases := []struct {
 		name   string
 		body   string
@@ -292,13 +292,13 @@ func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 				t.Fatalf("status = %d code = %q, want %d", got.status, got.code, tc.status)
 			}
 			if tc.status != http.StatusForbidden {
-				if got.created == nil || got.created.ProjectID == nil || *got.created.ProjectID != 5 {
+				if got.created == nil || got.created.ProjectID == nil || *got.created.ProjectID != objectids.ProjectIDFromTestNumber(5) {
 					t.Fatalf("created = %+v, want a token bound to project 5", got.created)
 				}
 				return
 			}
 			assertRefusedAndAudited(t, got, CodeWiderThanCaller)
-			if got.projectID == nil || *got.projectID != 5 {
+			if got.projectID == nil || *got.projectID != objectids.ProjectIDFromTestNumber(5) {
 				t.Fatalf("refusal project_id = %v, want the caller's own binding 5", got.projectID)
 			}
 		})
@@ -339,7 +339,7 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 	}, unresolvedCallers...)
 	boundNative := nativeCaller
 	boundNative.name = "bound native device session"
-	boundNative.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
+	boundNative.user.TokenProjectID = boundProject(objectids.ProjectIDFromTestNumber(5))
 	callers = append(callers, boundNative)
 
 	owners := map[string][]string{

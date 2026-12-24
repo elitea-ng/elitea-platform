@@ -234,14 +234,14 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotProjectID == nil || *gotProjectID != 42 {
+	if gotProjectID == nil || *gotProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("repository project = %v, want 42", gotProjectID)
 	}
 	var response Token
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	if response.ProjectID == nil || *response.ProjectID != 42 {
+	if response.ProjectID == nil || *response.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("response project = %v, want 42", response.ProjectID)
 	}
 }
@@ -388,7 +388,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed) != 2 || listed[0].ProjectID == nil || *listed[0].ProjectID != 42 || listed[1].ProjectID != nil {
+	if len(listed) != 2 || listed[0].ProjectID == nil || *listed[0].ProjectID != objectids.ProjectIDFromTestNumber(42) || listed[1].ProjectID != nil {
 		t.Fatalf("listed bindings = %+v", listed)
 	}
 
@@ -401,7 +401,7 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&single); err != nil {
 		t.Fatal(err)
 	}
-	if single.ProjectID == nil || *single.ProjectID != 42 {
+	if single.ProjectID == nil || *single.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("get binding = %v, want 42", single.ProjectID)
 	}
 }

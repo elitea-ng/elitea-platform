@@ -31,7 +31,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -272,7 +271,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sinks, err := h.sinks.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
+	sinks, err := h.sinks.List(r.Context(), projectID)
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -290,7 +289,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sink, err := h.sinks.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"))
+	sink, err := h.sinks.Get(r.Context(), projectID, chi.URLParam(r, "sink_id"))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -308,7 +307,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), auditexport.ProjectSinkInput{
+	sink, err := h.sinks.Create(r.Context(), projectID, auditexport.ProjectSinkInput{
 		Name: body.Name, Type: body.Type, Target: body.Target, Format: body.Format, Framing: body.Framing,
 		AuthMode: body.AuthMode, MaxBatchBytes: body.MaxBatchBytes, Options: body.Options, Enabled: body.Enabled,
 		Filter: body.Filter.stored(), ContentLevel: body.ContentLevel, IdentityMode: body.IdentityMode,
@@ -331,7 +330,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
+	sink, err := h.sinks.Update(r.Context(), projectID, chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
 		Target: body.Target, Format: body.Format, Framing: body.Framing, AuthMode: body.AuthMode, Options: body.Options,
 		Enabled: body.Enabled, Filter: body.Filter.patch(), ContentLevel: body.ContentLevel,
 		IdentityMode: body.IdentityMode, Secrets: body.Secrets.sealed(), ClearSecrets: body.ClearSecrets, Reason: body.Reason,
@@ -355,7 +354,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, true) {
 		return
 	}
-	if err := h.sinks.Delete(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
+	if err := h.sinks.Delete(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
 		writeServiceError(w, r, err)
 		return
 	}
@@ -368,7 +367,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.sinks.Test(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r))
+	result, err := h.sinks.Test(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -395,15 +394,16 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 }
 
 // project answers the path project, or refuses.
-func (h *Handler) project(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
 	if h == nil || h.sinks == nil {
 		writeError(w, http.StatusServiceUnavailable, ErrStoreUnavailable, "the export sink store is not available on this deployment")
-		return 0, false
+		return objectids.ProjectID{}, false
 	}
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
-		writeError(w, http.StatusBadRequest, ErrInvalidProject, "invalid project id")
-		return 0, false
+	projectID, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		// A number or other text answers as a GUID that no project has.
+		writeError(w, http.StatusNotFound, auditexport.SinkErrNotFound, "project not found")
+		return objectids.ProjectID{}, false
 	}
 	return projectID, true
 }

@@ -19,7 +19,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -136,7 +135,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // validateCreate checks the body and returns the reference to stage, or a
 // message for a 400. The target is canonicalised by the provider adapter.
 func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string) {
-	if body.ProjectID <= 0 {
+	if !body.ProjectID.Valid() {
 		return repos.StagedReference{}, "project_id is required"
 	}
 	descriptor, ok := h.providers.Descriptor(body.ProviderType)
@@ -186,7 +185,7 @@ func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string
 // vaultPrefix is the Vault path tree of one project's credentials, the one
 // migrate-references copies into and the documented role policies cover.
 func vaultPrefix(projectID objectids.ProjectID) string {
-	return "elitea/projects/" + strconv.FormatInt(projectID.Int64(), 10) + "/credentials/"
+	return "elitea/projects/" + projectID.String() + "/credentials/"
 }
 
 // vaultLocatorUnder reports whether locator is a path below prefix with no

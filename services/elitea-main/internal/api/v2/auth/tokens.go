@@ -10,7 +10,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -142,7 +141,7 @@ func (r *postgresTokenRepository) List(ctx context.Context, userID int64) ([]tok
 	records := make([]tokenRecord, 0, len(rows))
 	ids := make([]int32, 0, len(rows))
 	for _, row := range rows {
-		record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
+		record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 		if err != nil {
 			return nil, err
 		}
@@ -175,7 +174,7 @@ func (r *postgresTokenRepository) GetOwned(ctx context.Context, userID int64, to
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
+	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, objectids.FromPGOpt[objectids.ProjectID](row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}
@@ -203,12 +202,11 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	}
 	var boundProjectID *objectids.ProjectID
 	if input.ProjectID != nil {
-		databaseProjectID, err := patDatabaseProjectID((*input.ProjectID).Int64())
-		if err != nil {
-			return tokenRecord{}, err
+		if !input.ProjectID.Valid() {
+			return tokenRecord{}, errors.New("token project ID is not a project GUID")
 		}
-		bound := databaseProjectID
-		boundProjectID = new(objectids.ProjectIDFromInt64(int64(bound)))
+		bound := *input.ProjectID
+		boundProjectID = &bound
 	}
 	tokenUUID, err := generateUUID()
 	if err != nil {
@@ -237,7 +235,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	if boundProjectID != nil {
 		member, err := queries.IsCurrentUserProjectMember(ctx, sqlcgen.IsCurrentUserProjectMemberParams{
 			UserID:    databaseUserID,
-			ProjectID: int32(boundProjectID.Int64()),
+			ProjectID: *boundProjectID,
 		})
 		if err != nil {
 			return tokenRecord{}, err
@@ -267,7 +265,7 @@ func (r *postgresTokenRepository) Create(ctx context.Context, input tokenCreateI
 	if boundProjectID != nil {
 		if err := queries.CreateTokenProjectBinding(ctx, sqlcgen.CreateTokenProjectBindingParams{
 			TokenID:   row.ID,
-			ProjectID: int32(boundProjectID.Int64()),
+			ProjectID: *boundProjectID,
 		}); err != nil {
 			return tokenRecord{}, err
 		}
@@ -358,17 +356,6 @@ func (r *postgresTokenRepository) DeleteOwned(ctx context.Context, userID int64,
 func patDatabaseID(id int64) (int32, error) {
 	if id <= 0 || id > math.MaxInt32 {
 		return 0, fmt.Errorf("PAT owner ID is outside the baseline integer range")
-	}
-	return int32(id), nil
-}
-
-// patDatabaseProjectID repeats the range check the handler already applied.
-// The handler answers a bad project id with 400 invalid_project_id; this guard
-// exists so a future caller of the repository cannot write a binding that names
-// project 0 or an identifier the integer column cannot hold.
-func patDatabaseProjectID(id int64) (int32, error) {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, fmt.Errorf("token project ID is outside the baseline integer range")
 	}
 	return int32(id), nil
 }
@@ -488,36 +475,25 @@ type tokenCreateRequest struct {
 //
 // Absent and explicit null both mean "unbound". Unbound is the current
 // behaviour and stays the default (spec-llm-project-scope §4). Every other
-// shape is refused: a JSON string, a float, a boolean, zero, a negative number,
-// and any value the integer column cannot hold. The refusal is deliberate
-// rather than a silent fallback to unbound, because a caller that typed a
-// project must not receive a key that bills somewhere else.
-func resolveTokenProjectID(raw json.RawMessage) (*int64, error) {
+// shape is refused: a number (the project number of before the switch), a
+// float, a boolean, text that is not a project GUID and the nil GUID. The
+// refusal is deliberate rather than a silent fallback to unbound, because a
+// caller that typed a project must not receive a key that bills somewhere else.
+func resolveTokenProjectID(raw json.RawMessage) (*objectids.ProjectID, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
 		return nil, nil
 	}
-	// A JSON string is refused before json.Number sees it. json.Number accepts
-	// a quoted number, so `"42"` would otherwise bind silently while `"abc"`
-	// failed — one field with two parsing rules. project_id is a JSON number.
-	if trimmed[0] == '"' {
+	// A project is its GUID, a JSON string. A number, any other text, upper
+	// case and the nil GUID are refused.
+	var id objectids.ProjectID
+	if err := json.Unmarshal(trimmed, &id); err != nil || !id.Valid() {
 		return nil, errInvalidTokenProjectID
 	}
-	var number json.Number
-	if err := json.Unmarshal(trimmed, &number); err != nil {
-		return nil, errInvalidTokenProjectID
-	}
-	value, err := strconv.ParseInt(number.String(), 10, 64)
-	if err != nil {
-		return nil, errInvalidTokenProjectID
-	}
-	if value <= 0 || value > math.MaxInt32 {
-		return nil, errInvalidTokenProjectID
-	}
-	return &value, nil
+	return &id, nil
 }
 
-var errInvalidTokenProjectID = errors.New("project_id must be a positive integer")
+var errInvalidTokenProjectID = errors.New("project_id must be a project GUID")
 
 // tokenNameField preserves the current distinction between a missing name
 // (400) and an explicit JSON null (stored and returned as SQL/JSON null).
@@ -613,7 +589,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 			http.StatusBadRequest,
 			"invalid_request_error",
 			"invalid_project_id",
-			"project_id must be a positive integer",
+			"project_id must be a project GUID",
 		)
 		return
 	}
@@ -661,7 +637,7 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 		OwnerID:       ownerID,
 		Name:          name,
 		Expires:       expires,
-		ProjectID:     objectIDPtr(projectID),
+		ProjectID:     projectID,
 		Admin:         admin,
 		OnAdminAccess: h.tokenAdminAccessEvent(r, ownerID),
 		V2:            true,
@@ -877,24 +853,4 @@ func validTokenUUID(value string) bool {
 		}
 	}
 	return true
-}
-
-// objectIDPtr types the bound project of a request, which the caller parsed as
-// a plain number.
-func objectIDPtr(id *int64) *objectids.ProjectID {
-	if id == nil {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(*id)
-	return &value
-}
-
-// patProject types the project a stored token is bound to. The column is an
-// integer that is NULL for an unbound token.
-func patProject(stored *int32) *objectids.ProjectID {
-	if stored == nil {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(int64(*stored))
-	return &value
 }

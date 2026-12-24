@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -30,7 +31,7 @@ type fakeStore struct {
 
 func (s *fakeStore) record() repos.CredentialReferenceRecord {
 	return repos.CredentialReferenceRecord{
-		CredentialReference: credentialgrant.CredentialReference{ID: refID, TenantProjectID: 7, State: s.state,
+		CredentialReference: credentialgrant.CredentialReference{ID: refID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), State: s.state,
 			Class: credentialgrant.ClassStaticSecret, Backend: "pgvault", Generation: 1},
 		StagedBy: s.stagedBy,
 	}
@@ -208,7 +209,7 @@ func TestAttachAndPinReadTheirTargets(t *testing.T) {
 	if got := serve(t, h, http.MethodPost, "/credential_references/"+refID+":attach", `{"project_id":7,"toolkit_id":11}`).Code; got != http.StatusOK {
 		t.Fatalf("attach = %d, want 200", got)
 	}
-	if store.attached != (repos.ToolkitAttachment{ProjectID: 7, ToolkitID: 11}) {
+	if store.attached != (repos.ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(11)}) {
 		t.Fatalf("attached = %+v", store.attached)
 	}
 	if got := serve(t, h, http.MethodPost, "/credential_references/"+refID+":detach", `{"project_id":7,"toolkit_id":11}`).Code; got != http.StatusConflict {
@@ -217,13 +218,13 @@ func TestAttachAndPinReadTheirTargets(t *testing.T) {
 	if got := serve(t, h, http.MethodPut, "/agent_identities/"+refID+"/toolkits/12", `{"project_id":8}`).Code; got != http.StatusOK {
 		t.Fatalf("pin = %d, want 200", got)
 	}
-	if store.attached != (repos.ToolkitAttachment{ProjectID: 8, ToolkitID: 12}) {
+	if store.attached != (repos.ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: objectids.ToolkitIDFromTestNumber(12)}) {
 		t.Fatalf("pinned = %+v", store.attached)
 	}
 	if got := serve(t, h, http.MethodDelete, "/agent_identities/"+refID+"/toolkits/13?project_id=9", "").Code; got != http.StatusNoContent {
 		t.Fatalf("unpin = %d, want 204", got)
 	}
-	if store.attached != (repos.ToolkitAttachment{ProjectID: 9, ToolkitID: 13}) {
+	if store.attached != (repos.ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(9), ToolkitID: objectids.ToolkitIDFromTestNumber(13)}) {
 		t.Fatalf("unpinned = %+v", store.attached)
 	}
 	if got := serve(t, h, http.MethodPut, "/agent_identities/"+refID+"/toolkits/x", `{"project_id":8}`).Code; got != http.StatusBadRequest {

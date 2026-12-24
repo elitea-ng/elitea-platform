@@ -223,6 +223,13 @@ func numeric(text *string) *json.Number {
 /* ── request plumbing ──────────────────────────────────────────────────── */
 
 // pathID reads a positive integer path parameter.
+// projectPath reads the project GUID of the address. A number or other text is
+// not a project, exactly as a GUID that names none.
+func projectPath(r *http.Request) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+}
+
+// pathID reads a user number of the address.
 func pathID(r *http.Request, name string) (int64, bool) {
 	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
 	return value, err == nil && value > 0

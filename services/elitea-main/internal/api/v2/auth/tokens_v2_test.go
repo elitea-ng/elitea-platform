@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
 
@@ -113,7 +114,7 @@ func TestTheCallbackMinterAsksForTheV2Format(t *testing.T) {
 		Hashed: true, Bearer: "elitea_pat_11_secret",
 	}}
 	minter := minterOver(repository)
-	if _, err := minter.Mint(context.Background(), 7, 5, "callback", 5*time.Minute); err != nil {
+	if _, err := minter.Mint(context.Background(), 7, objectids.ProjectIDFromTestNumber(5), "callback", 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	if len(repository.created) != 1 || !repository.created[0].V2 ||

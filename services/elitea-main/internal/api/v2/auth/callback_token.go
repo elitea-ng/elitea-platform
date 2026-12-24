@@ -93,9 +93,9 @@ func (m *CallbackTokenMinter) Mint(
 	if m == nil {
 		return CallbackToken{}, ErrCallbackTokenRefused
 	}
-	if ownerID <= 0 || projectID <= 0 {
+	if ownerID <= 0 || !projectID.Valid() {
 		return CallbackToken{}, fmt.Errorf(
-			"%w: owner %d project %d", ErrCallbackTokenRefused, ownerID, projectID)
+			"%w: owner %d project %s", ErrCallbackTokenRefused, ownerID, projectID)
 	}
 	if lifetime < MinimumCallbackTokenLifetime {
 		return CallbackToken{}, fmt.Errorf(

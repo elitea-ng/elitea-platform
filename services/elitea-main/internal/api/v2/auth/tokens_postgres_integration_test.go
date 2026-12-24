@@ -333,23 +333,23 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	bound, err := repository.Create(ctx, tokenCreateInput{
 		OwnerID:   7,
 		Name:      stringAddress("bound-token"),
-		ProjectID: new(objectids.ProjectIDFromInt64(5)),
+		ProjectID: new(objectids.ProjectIDFromTestNumber(5)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bound.ProjectID == nil || *bound.ProjectID != 5 {
+	if bound.ProjectID == nil || *bound.ProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("created binding = %v, want 5", bound.ProjectID)
 	}
 
 	// The binding must be readable through the list and get paths, which is the
 	// only way a user can see what a key bills.
 	got, err := repository.GetOwned(ctx, 7, *bound.UUID)
-	if err != nil || got.ProjectID == nil || *got.ProjectID != 5 {
+	if err != nil || got.ProjectID == nil || *got.ProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("get binding = %v, err = %v", got.ProjectID, err)
 	}
 	listed, err := repository.List(ctx, 7)
-	if err != nil || len(listed) != 1 || listed[0].ProjectID == nil || *listed[0].ProjectID != 5 {
+	if err != nil || len(listed) != 1 || listed[0].ProjectID == nil || *listed[0].ProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("listed = %+v, err = %v", listed, err)
 	}
 
@@ -364,7 +364,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if err != nil {
 		t.Fatal(err)
 	}
-	if principal.TokenProjectID == nil || *principal.TokenProjectID != 5 {
+	if principal.TokenProjectID == nil || *principal.TokenProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("validated principal binding = %v, want 5", principal.TokenProjectID)
 	}
 	if principal.TokenProjectActive == nil || !*principal.TokenProjectActive {
@@ -388,7 +388,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	if err != nil {
 		t.Fatalf("a bound token must still authenticate after its project is suspended: %v", err)
 	}
-	if suspended.TokenProjectID == nil || *suspended.TokenProjectID != 5 {
+	if suspended.TokenProjectID == nil || *suspended.TokenProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("binding after suspension = %v, want 5", suspended.TokenProjectID)
 	}
 	if suspended.TokenProjectActive == nil || *suspended.TokenProjectActive {
@@ -489,7 +489,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 	uncascaded, err := repository.Create(ctx, tokenCreateInput{
 		OwnerID:   7,
 		Name:      stringAddress("uncascaded-token"),
-		ProjectID: new(objectids.ProjectIDFromInt64(5)),
+		ProjectID: new(objectids.ProjectIDFromTestNumber(5)),
 	})
 	if err != nil {
 		t.Fatalf("create a second bound token: %v", err)

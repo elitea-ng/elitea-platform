@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialadapters"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/secretstore"
@@ -202,7 +203,7 @@ func TestSecretStoreLocatorsReadMetadataOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	versions, current, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: 7, ReferenceID: refID, Backend: "vault", Locator: vaultLocator})
+	versions, current, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ReferenceID: refID, Backend: "vault", Locator: vaultLocator})
 	if err != nil || current != 4 || len(versions) != 2 {
 		t.Fatalf("versions %v current %d err %v", versions, current, err)
 	}
@@ -211,15 +212,15 @@ func TestSecretStoreLocatorsReadMetadataOnly(t *testing.T) {
 		sc.TenantProjectID != 7 || sc.DecisionID != "" || ref.Mount != "kv" || ref.Path != vaultLocator {
 		t.Fatalf("context %+v ref %+v", sc, ref)
 	}
-	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: 7, ReferenceID: refID, Backend: "pgvault", Locator: "x"}); !errors.Is(err, ErrBackendNotConfigured) {
+	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ReferenceID: refID, Backend: "pgvault", Locator: "x"}); !errors.Is(err, ErrBackendNotConfigured) {
 		t.Fatalf("unconfigured backend = %v", err)
 	}
 	store.err = secretstore.Errorf(secretstore.ErrNotFound, secretstore.OpMetadata, "no such secret")
-	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: 7, ReferenceID: refID, Backend: "vault", Locator: vaultLocator}); !errors.Is(err, ErrLocatorNotFound) {
+	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ReferenceID: refID, Backend: "vault", Locator: vaultLocator}); !errors.Is(err, ErrLocatorNotFound) {
 		t.Fatalf("absent = %v", err)
 	}
 	store.err = secretstore.Errorf(secretstore.ErrDenied, secretstore.OpMetadata, "denied")
-	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: 7, ReferenceID: refID, Backend: "vault", Locator: vaultLocator}); !errors.Is(err, ErrLocatorCheckUnavailable) {
+	if _, _, err := locators.Versions(t.Context(), LocatorCheck{TenantProjectID: objectids.ProjectIDFromTestNumber(7), ReferenceID: refID, Backend: "vault", Locator: vaultLocator}); !errors.Is(err, ErrLocatorCheckUnavailable) {
 		t.Fatalf("denied = %v", err)
 	}
 	if _, err := NewSecretStoreLocators(nil, "r"); err == nil {

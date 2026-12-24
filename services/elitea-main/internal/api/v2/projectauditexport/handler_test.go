@@ -18,9 +18,11 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+var p7 = objectids.ProjectIDFromTestNumber(7)
+
 type fakeSinks struct {
 	err     error
-	project int64
+	project objectids.ProjectID
 	sinkID  string
 	actor   auditexport.SinkActor
 	in      *auditexport.ProjectSinkInput
@@ -29,41 +31,41 @@ type fakeSinks struct {
 	called  string
 }
 
-func (f *fakeSinks) record(name string, project int64, id string, actor auditexport.SinkActor) {
+func (f *fakeSinks) record(name string, project objectids.ProjectID, id string, actor auditexport.SinkActor) {
 	f.called, f.project, f.sinkID, f.actor = name, project, id, actor
 }
 
 func (f *fakeSinks) List(_ context.Context, p objectids.ProjectID) ([]auditexport.AdminSink, error) {
-	f.record("list", p.Int64(), "", auditexport.SinkActor{})
+	f.record("list", p, "", auditexport.SinkActor{})
 	return []auditexport.AdminSink{{ID: "s1", Name: "siem", Type: auditexport.SinkTypeWebhook,
 		Filter: auditexport.StoredFilter{Projects: []int64{9}}}}, f.err
 }
 
 func (f *fakeSinks) Get(_ context.Context, p objectids.ProjectID, id string) (auditexport.AdminSink, error) {
-	f.record("get", p.Int64(), id, auditexport.SinkActor{})
+	f.record("get", p, id, auditexport.SinkActor{})
 	return auditexport.AdminSink{ID: id, Name: "siem"}, f.err
 }
 
 func (f *fakeSinks) Create(_ context.Context, p objectids.ProjectID, in auditexport.ProjectSinkInput, a auditexport.SinkActor) (auditexport.AdminSink, error) {
-	f.record("create", p.Int64(), "", a)
+	f.record("create", p, "", a)
 	f.in = &in
 	return auditexport.AdminSink{ID: "s1", Name: in.Name}, f.err
 }
 
 func (f *fakeSinks) Update(_ context.Context, p objectids.ProjectID, id string, patch auditexport.ProjectSinkPatch, a auditexport.SinkActor) (auditexport.AdminSink, error) {
-	f.record("update", p.Int64(), id, a)
+	f.record("update", p, id, a)
 	f.patch = &patch
 	return auditexport.AdminSink{ID: id}, f.err
 }
 
 func (f *fakeSinks) Delete(_ context.Context, p objectids.ProjectID, id string, a auditexport.SinkActor, reason string) error {
-	f.record("delete", p.Int64(), id, a)
+	f.record("delete", p, id, a)
 	f.reason = reason
 	return f.err
 }
 
 func (f *fakeSinks) Test(_ context.Context, p objectids.ProjectID, id string, a auditexport.SinkActor) (auditexport.SinkTestResult, error) {
-	f.record("test", p.Int64(), id, a)
+	f.record("test", p, id, a)
 	return auditexport.SinkTestResult{SinkID: id, Outcome: "delivered"}, f.err
 }
 
@@ -102,13 +104,13 @@ func TestRoutesPassTheProjectAndTheActor(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		"list":     {http.MethodGet, "/projects/7/audit_export/sinks", "", http.StatusOK},
-		"create":   {http.MethodPost, "/projects/7/audit_export/sinks", `{"name":"siem","target":"https://r.example/in"}`, http.StatusCreated},
-		"get":      {http.MethodGet, "/projects/7/audit_export/sinks/s1", "", http.StatusOK},
-		"update":   {http.MethodPut, "/projects/7/audit_export/sinks/s1", `{"enabled":false}`, http.StatusOK},
-		"delete":   {http.MethodDelete, "/projects/7/audit_export/sinks/s1", `{"reason":"gone"}`, http.StatusNoContent},
-		"test":     {http.MethodPost, "/projects/7/audit_export/sinks/s1/test", "", http.StatusOK},
-		"settings": {http.MethodGet, "/projects/7/audit_export/settings", "", http.StatusOK},
+		"list":     {http.MethodGet, "/projects/" + p7.String() + "/audit_export/sinks", "", http.StatusOK},
+		"create":   {http.MethodPost, "/projects/" + p7.String() + "/audit_export/sinks", `{"name":"siem","target":"https://r.example/in"}`, http.StatusCreated},
+		"get":      {http.MethodGet, "/projects/" + p7.String() + "/audit_export/sinks/s1", "", http.StatusOK},
+		"update":   {http.MethodPut, "/projects/" + p7.String() + "/audit_export/sinks/s1", `{"enabled":false}`, http.StatusOK},
+		"delete":   {http.MethodDelete, "/projects/" + p7.String() + "/audit_export/sinks/s1", `{"reason":"gone"}`, http.StatusNoContent},
+		"test":     {http.MethodPost, "/projects/" + p7.String() + "/audit_export/sinks/s1/test", "", http.StatusOK},
+		"settings": {http.MethodGet, "/projects/" + p7.String() + "/audit_export/settings", "", http.StatusOK},
 	} {
 		fake := &fakeSinks{}
 		rec := serve(NewHandler(fake), tc.method, tc.path, tc.body)
@@ -116,8 +118,8 @@ func TestRoutesPassTheProjectAndTheActor(t *testing.T) {
 			t.Errorf("%s: %d (called %q), want %d", name, rec.Code, fake.called, tc.want)
 			continue
 		}
-		if name != "settings" && fake.project != 7 {
-			t.Errorf("%s: project %d, want 7", name, fake.project)
+		if name != "settings" && fake.project != p7 {
+			t.Errorf("%s: project %s, want %s", name, fake.project, p7)
 		}
 		if strings.HasPrefix(name, "create") || name == "update" || name == "delete" || name == "test" {
 			if fake.actor.UserID != 41 {
@@ -140,7 +142,7 @@ func TestTheBodyIsNarrowed(t *testing.T) {
 		"not json":         `name=a`,
 	} {
 		fake := &fakeSinks{}
-		rec := serve(NewHandler(fake), http.MethodPost, "/projects/7/audit_export/sinks", body)
+		rec := serve(NewHandler(fake), http.MethodPost, "/projects/"+p7.String()+"/audit_export/sinks", body)
 		if rec.Code != http.StatusBadRequest || code(t, rec) != ErrInvalidRequest || fake.called != "" {
 			t.Errorf("%s: %d %q (called %q), want 400 invalid_request and no call", name, rec.Code, code(t, rec), fake.called)
 		}
@@ -150,7 +152,7 @@ func TestTheBodyIsNarrowed(t *testing.T) {
 		"projects filter": `{"filter":{"projects":[9]}}`,
 	} {
 		fake := &fakeSinks{}
-		rec := serve(NewHandler(fake), http.MethodPut, "/projects/7/audit_export/sinks/s1", body)
+		rec := serve(NewHandler(fake), http.MethodPut, "/projects/"+p7.String()+"/audit_export/sinks/s1", body)
 		if rec.Code != http.StatusBadRequest || fake.called != "" {
 			t.Errorf("update %s: %d (called %q), want 400 and no call", name, rec.Code, fake.called)
 		}
@@ -160,13 +162,13 @@ func TestTheBodyIsNarrowed(t *testing.T) {
 // A view never carries a projects filter or a signal switch, and the
 // create takes the filter without projects.
 func TestTheViewHasNoProjectsOrSignalSwitch(t *testing.T) {
-	rec := serve(NewHandler(&fakeSinks{}), http.MethodGet, "/projects/7/audit_export/sinks", "")
+	rec := serve(NewHandler(&fakeSinks{}), http.MethodGet, "/projects/"+p7.String()+"/audit_export/sinks", "")
 	if strings.Contains(rec.Body.String(), "projects") || strings.Contains(rec.Body.String(), "signals_enabled") ||
 		strings.Contains(rec.Body.String(), "origin") {
 		t.Fatalf("list view = %s; want no projects, signals_enabled or origin", rec.Body.String())
 	}
 	fake := &fakeSinks{}
-	serve(NewHandler(fake), http.MethodPost, "/projects/7/audit_export/sinks",
+	serve(NewHandler(fake), http.MethodPost, "/projects/"+p7.String()+"/audit_export/sinks",
 		`{"name":"siem","target":"https://r.example/in","filter":{"min_severity":"high"},"identity_mode":"pseudonymous","content_level":"metadata"}`)
 	if fake.in == nil || fake.in.Filter == nil || fake.in.Filter.Projects != nil || fake.in.Filter.MinSeverity != "high" ||
 		fake.in.SignalsEnabled != nil || fake.in.IdentityMode != "pseudonymous" {
@@ -191,7 +193,7 @@ func TestErrorsAreMapped(t *testing.T) {
 		"store failure":     {errors.New("password=hunter2"), http.StatusServiceUnavailable, ErrStoreUnavailable},
 		"sink busy":         {fmt.Errorf("sink lock: timeout: %w", auditexport.ErrSinkBusy), http.StatusServiceUnavailable, ErrStoreUnavailable},
 	} {
-		rec := serve(NewHandler(&fakeSinks{err: tc.err}), http.MethodPost, "/projects/7/audit_export/sinks",
+		rec := serve(NewHandler(&fakeSinks{err: tc.err}), http.MethodPost, "/projects/"+p7.String()+"/audit_export/sinks",
 			`{"name":"siem","target":"https://r.example/in"}`)
 		if rec.Code != tc.want || code(t, rec) != tc.code || strings.Contains(rec.Body.String(), "hunter2") {
 			t.Errorf("%s: %d %s, want %d %s", name, rec.Code, rec.Body.String(), tc.want, tc.code)
@@ -204,14 +206,14 @@ func TestErrorsAreMapped(t *testing.T) {
 }
 
 func TestBadProjectAndNoService(t *testing.T) {
-	for _, path := range []string{"/projects/x/audit_export/sinks", "/projects/0/audit_export/sinks", "/projects/-3/audit_export/sinks"} {
+	for _, path := range []string{"/projects/x/audit_export/sinks", "/projects/7/audit_export/sinks", "/projects/00000000-0000-0000-0000-000000000000/audit_export/sinks", "/projects/" + strings.ToUpper(p7.String()) + "/audit_export/sinks"} {
 		fake := &fakeSinks{}
-		if rec := serve(NewHandler(fake), http.MethodGet, path, ""); rec.Code != http.StatusBadRequest || fake.called != "" {
-			t.Errorf("%s: %d (called %q), want 400", path, rec.Code, fake.called)
+		if rec := serve(NewHandler(fake), http.MethodGet, path, ""); rec.Code != http.StatusNotFound || fake.called != "" {
+			t.Errorf("%s: %d (called %q), want 404", path, rec.Code, fake.called)
 		}
 	}
 	for _, h := range []*Handler{NewHandler(nil), NewHandler((*auditexport.ProjectSinkService)(nil))} {
-		if rec := serve(h, http.MethodGet, "/projects/7/audit_export/sinks", ""); rec.Code != http.StatusServiceUnavailable || code(t, rec) != ErrStoreUnavailable {
+		if rec := serve(h, http.MethodGet, "/projects/"+p7.String()+"/audit_export/sinks", ""); rec.Code != http.StatusServiceUnavailable || code(t, rec) != ErrStoreUnavailable {
 			t.Errorf("no service: %d %s, want 503 sink_store_unavailable", rec.Code, rec.Body.String())
 		}
 	}

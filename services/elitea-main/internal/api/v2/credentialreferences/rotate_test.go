@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -32,7 +33,7 @@ type rotationStore struct {
 
 func newRotationStore(backend, locator string) *rotationStore {
 	return &rotationStore{rec: repos.CredentialReferenceRecord{CredentialReference: credentialgrant.CredentialReference{
-		ID: refID, TenantProjectID: 7, Class: credentialgrant.ClassStaticSecret, Backend: backend, Locator: locator,
+		ID: refID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), Class: credentialgrant.ClassStaticSecret, Backend: backend, Locator: locator,
 		ProviderType: "jira", Generation: 3, State: credentialgrant.ReferenceActive,
 	}}}
 }
