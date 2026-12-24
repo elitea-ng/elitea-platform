@@ -194,3 +194,13 @@ func TestProcessFenceProbe(t *testing.T) {
 	f, _ := NewProcessFenceFromEnv(func(string) (string, bool) { return "", false })
 	require.ErrorIs(t, f.Probe(context.Background(), env), ErrUsage)
 }
+
+// A run file that holds 1 (or the own group) must never reach kill(-pid): kill(-1)
+// signals every process of the user. signalGroup and groupAlive both ask plausibleGroup first.
+// The test does not call signalGroup: without the guard it would signal this very process.
+func TestARunFileWithAnImplausibleGroupSignalsNothing(t *testing.T) {
+	for _, pid := range []int{-5, 0, 1, syscall.Getpgrp()} {
+		require.False(t, groupAlive(pid), "pid %d", pid)
+		require.False(t, plausibleGroup(pid), "pid %d", pid)
+	}
+}

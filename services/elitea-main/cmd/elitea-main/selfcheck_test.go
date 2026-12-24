@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -110,4 +111,19 @@ func TestSelfCheckBodyHintNeverShowsAToken(t *testing.T) {
 func TestRunSelfCheckNeedsARouterAndADatabase(t *testing.T) {
 	var out bytes.Buffer
 	require.Error(t, runSelfCheck(context.Background(), selfCheckTarget{}, &out))
+}
+
+// The evaluation orchestrator picks up every created or stale run of the
+// database it is given and runs it. The self-check composes this root on the
+// copy of the upgrade and must change nothing there, so run() starts it only
+// when the selfcheck hook is not set. A source test, because the call sits in
+// the middle of a composition root that no unit test builds.
+func TestTheEvaluationOrchestratorIsNotStartedByTheSelfCheck(t *testing.T) {
+	raw, err := os.ReadFile("main.go")
+	require.NoError(t, err)
+	text := string(raw)
+	i := strings.Index(text, "orchestrator.Start(ctx)")
+	require.Positive(t, i, "the call moved: update this test")
+	window := text[max(0, i-200):i]
+	require.Contains(t, window, "if selfCheckHook == nil {", "orchestrator.Start must sit behind the selfcheck hook check")
 }

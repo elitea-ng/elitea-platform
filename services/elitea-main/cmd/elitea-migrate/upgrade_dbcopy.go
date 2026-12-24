@@ -12,6 +12,6 @@ func init() {
 		if dsn == "" {
 			dsn, _ = e.Lookup(envUpgradeAdminAlt)
 		}
-		return upgrade.NewPgCopier(dsn), nil
+		return upgrade.NewPgCopierIn(dsn, upgrade.StateDatabaseFor(e.Databases)), nil
 	}
 }

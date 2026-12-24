@@ -3465,10 +3465,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// `created`, and the next process resumes it at startup; a process
 		// that dies without that write is re-queued once its heartbeat goes
 		// stale — which is what makes a restart lose nothing.
-		orchestrator.Start(ctx)
-		// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
-		// workers write their shutdown release while the pool is still open.
-		defer orchestrator.Stop(evalShutdownTimeout)
+		//
+		// The self-check of the upgrade to GUIDs composes this root on the copy of
+		// the database and must change nothing there: a started orchestrator
+		// picks up every created and stale run of the copy and runs it.
+		if selfCheckHook == nil {
+			orchestrator.Start(ctx)
+			// Deferred AFTER `defer pool.Close()`, so it runs BEFORE it: the
+			// workers write their shutdown release while the pool is still open.
+			defer orchestrator.Stop(evalShutdownTimeout)
+		}
 		evalOrchestrator = orchestrator
 	}
 

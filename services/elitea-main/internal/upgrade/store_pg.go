@@ -2,6 +2,8 @@ package upgrade
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,9 +14,33 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// StateDatabase is the small database that the job creates with the admin DSN.
-// It is neither the original nor the copy.
+// StateDatabase is the prefix of the small database that the job creates with
+// the admin DSN. It is neither the original nor the copy. A real run uses
+// StateDatabaseFor, so that two deployments on one PostgreSQL server never share
+// one run record, one lock or one set of saved GUIDs.
 const StateDatabase = "elitea_upgrade"
+
+// StateDatabaseFor is the name of the state database of the deployment whose
+// main database is named in the list: elitea_upgrade_<main>. A name that would
+// be longer than PostgreSQL allows is cut and ends with a hash of the whole
+// name, so two long names stay different.
+func StateDatabaseFor(databases []Database) string {
+	main := ""
+	for _, d := range databases {
+		if d.Role == RoleMain {
+			main = d.Name
+		}
+	}
+	if main == "" {
+		return StateDatabase
+	}
+	name := StateDatabase + "_" + main
+	if len(name) <= 63 {
+		return name
+	}
+	sum := sha256.Sum256([]byte(main))
+	return name[:63-9] + "_" + hex.EncodeToString(sum[:4])
+}
 
 // lockKey is the advisory lock of the run: "upgrade1".
 const lockKey int64 = 0x7570677261646531

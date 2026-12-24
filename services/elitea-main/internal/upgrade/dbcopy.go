@@ -67,7 +67,7 @@ func (c *PgCopier) copyOne(ctx context.Context, env Env, conn *pgx.Conn, d Datab
 	// A statement of an earlier instance can still run on the server after that
 	// instance was killed: the server does not see the closed socket until the
 	// statement ends. Wait for it, or the second CREATE would meet the first.
-	if err := c.waitForCreate(ctx, conn); err != nil {
+	if err := c.waitForCreate(ctx, conn, d.CopyName()); err != nil {
 		return err
 	}
 	if _, copyExists, err = info(ctx, conn, d.CopyName()); err != nil {
@@ -96,31 +96,77 @@ func (c *PgCopier) copyOne(ctx context.Context, env Env, conn *pgx.Conn, d Datab
 	return nil
 }
 
-// waitForCreate waits while a CREATE DATABASE of the admin role runs on the
-// server.
-func (c *PgCopier) waitForCreate(ctx context.Context, conn *pgx.Conn) error {
-	poll := c.Poll
-	if poll <= 0 {
-		poll = 250 * time.Millisecond
-	}
+// waitForCreate waits while a CREATE DATABASE of the admin role that makes the
+// named copy runs on the server. A statement that makes another database (of
+// another deployment that shares the server) is not ours and is not waited for.
+func (c *PgCopier) waitForCreate(ctx context.Context, conn *pgx.Conn, copyName string) error {
 	for {
-		var n int
-		err := conn.QueryRow(ctx, `
-SELECT count(*) FROM pg_stat_activity
- WHERE pid <> pg_backend_pid() AND usename = current_user AND backend_type = 'client backend'
-   AND state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&n)
+		n, err := runningCreates(ctx, conn, []string{copyName}, false)
 		if err != nil {
-			return fmt.Errorf("look for a running CREATE DATABASE: %w", err)
+			return err
 		}
 		if n == 0 {
 			return nil
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("a CREATE DATABASE of an earlier instance is still running: %w", ctx.Err())
-		case <-time.After(poll):
+		if err := c.sleep(ctx); err != nil {
+			return fmt.Errorf("a CREATE DATABASE of an earlier instance is still running: %w", err)
 		}
 	}
+}
+
+// cancelCreates cancels every CREATE DATABASE of the admin role that makes one
+// of the copies, and waits until each is gone. A killed or timed-out instance
+// leaves its statement running on the server: the server does not see the closed
+// socket until the statement ends. While it runs the original is the template,
+// and PostgreSQL holds new connections to it, so the old servers would wait for
+// the end of the copy (hours) instead of starting in seconds.
+func (c *PgCopier) cancelCreates(ctx context.Context, conn *pgx.Conn, copyNames []string) error {
+	for {
+		n, err := runningCreates(ctx, conn, copyNames, true)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return nil
+		}
+		if err := c.sleep(ctx); err != nil {
+			return fmt.Errorf("a CREATE DATABASE of an earlier instance cannot be stopped: %w", err)
+		}
+	}
+}
+
+func (c *PgCopier) sleep(ctx context.Context) error {
+	poll := c.Poll
+	if poll <= 0 {
+		poll = 250 * time.Millisecond
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(poll):
+		return nil
+	}
+}
+
+// runningCreates counts the CREATE DATABASE statements of the admin role that
+// name one of the copies, and cancels them when cancel is set.
+func runningCreates(ctx context.Context, conn *pgx.Conn, copyNames []string, cancel bool) (int, error) {
+	quoted := make([]string, len(copyNames))
+	for i, n := range copyNames {
+		quoted[i] = ident(n)
+	}
+	var n int
+	// The statement text is what createFrom wrote, with the copy name quoted.
+	err := conn.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE CASE WHEN $2 THEN pg_cancel_backend(pid) ELSE true END)
+  FROM pg_stat_activity
+ WHERE pid <> pg_backend_pid() AND usename = current_user AND backend_type = 'client backend'
+   AND state = 'active' AND query ILIKE 'CREATE DATABASE%'
+   AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS q WHERE strpos(query, q) > 0)`, quoted, cancel).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("look for a running CREATE DATABASE: %w", err)
+	}
+	return n, nil
 }
 
 // DropCopies drops the copies. A copy that cannot be dropped is renamed
