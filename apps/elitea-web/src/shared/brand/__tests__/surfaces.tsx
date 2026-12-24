@@ -17,6 +17,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
 import IconButton from '@mui/material/IconButton';
 import Input from '@mui/material/Input';
+import Link from '@mui/material/Link';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import MenuList from '@mui/material/MenuList';
@@ -242,10 +243,7 @@ const OVERRIDE_SURFACES: Record<string, () => React.ReactElement> = {
   ),
   MuiInput: () => <Input defaultValue="input" />,
   MuiMenu: () => (
-    <Menu
-      open
-      anchorEl={document.body}
-    >
+    <Menu open anchorEl={document.body}>
       <MenuItem>menu item</MenuItem>
     </Menu>
   ),
@@ -256,6 +254,7 @@ const OVERRIDE_SURFACES: Record<string, () => React.ReactElement> = {
     </MenuList>
   ),
   MuiOutlinedInput: () => <OutlinedInput defaultValue="outlined input" />,
+  MuiLink: () => <Link href="#link">link</Link>,
   MuiList: () => (
     <MenuList>
       <MenuItem>item</MenuItem>

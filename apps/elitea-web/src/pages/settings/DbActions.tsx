@@ -19,10 +19,8 @@ import { memo, useCallback, useMemo, useState } from 'react';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import Snackbar from '@mui/material/Snackbar';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
@@ -46,6 +44,7 @@ import {
 } from '@/shared/api/generated/dbactions/dbactions';
 
 import { actionRulesFeature } from '@/features/settings';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 const { useDbActionRulePermissions, DbActionRuleFormDialog, DbActionRulesTable } = actionRulesFeature.db;
 type DbActionRuleFormValues = Parameters<Parameters<typeof DbActionRuleFormDialog>[0]['onSubmit']>[0];
@@ -177,13 +176,7 @@ export const DbActionsContent = memo(function DbActionsContent() {
         onClose={closeForm}
         onSubmit={submitForm}
       />
-      <Snackbar open={toast !== null} autoHideDuration={4000} onClose={closeToast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        {toast ? (
-          <Alert onClose={closeToast} severity="error" variant="filled">
-            {toast}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <ErrorToast message={toast ? toast : undefined} autoHideDuration={4000} onClose={closeToast} />
     </Paper>
   );
 });

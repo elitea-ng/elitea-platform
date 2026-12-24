@@ -18,24 +18,27 @@ import { CSS_VAR_PREFIX } from '@/shared/brand';
  * be a raw colour literal (`elitea/no-raw-color`, theme-gate check 1) and would
  * be wrong in one of the two schemes by construction. When a property does not
  * resolve, the key is omitted and mermaid's own `base` default stands in.
+ *
+ * Edges and node borders are `role.borderStrong`: the shapes of a diagram carry meaning, so they need 3:1 on the
+ * surface (WCAG 1.4.11), which the hairline `border.lines` does not have in the dark scheme.
  */
 const THEME_VARIABLE_TOKENS: Readonly<Record<string, string>> = {
   background: 'palette-background-default',
   mainBkg: 'palette-background-tabPanel',
   primaryColor: 'palette-background-tabPanel',
   primaryTextColor: 'palette-text-primary',
-  primaryBorderColor: 'palette-border-lines',
+  primaryBorderColor: 'palette-role-borderStrong',
   secondaryColor: 'palette-background-secondary',
   secondaryTextColor: 'palette-text-secondary',
-  secondaryBorderColor: 'palette-border-lines',
+  secondaryBorderColor: 'palette-role-borderStrong',
   tertiaryColor: 'palette-background-default',
   tertiaryTextColor: 'palette-text-secondary',
-  tertiaryBorderColor: 'palette-border-lines',
-  lineColor: 'palette-border-lines',
+  tertiaryBorderColor: 'palette-role-borderStrong',
+  lineColor: 'palette-role-borderStrong',
   textColor: 'palette-text-primary',
-  nodeBorder: 'palette-border-lines',
+  nodeBorder: 'palette-role-borderStrong',
   clusterBkg: 'palette-background-default',
-  clusterBorder: 'palette-border-lines',
+  clusterBorder: 'palette-role-borderStrong',
   titleColor: 'palette-text-primary',
   edgeLabelBackground: 'palette-background-default',
   errorBkgColor: 'palette-background-errorBkg',

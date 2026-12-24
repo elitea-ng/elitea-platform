@@ -92,16 +92,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The address is a `span` with an `aria-label`, and a `span` cannot have a name (axe: aria-prohibited-attr). axe reports it
-// while the address is empty. The fix is in the component, so the check is relaxed for the two stories with no page.
-const ADDRESS_NAME = { a11y: { test: 'todo' } } as const;
-
-// Two labels of the toolbar are under 4.5:1 in the dark scheme, and both causes are in the theme: the outlined "Take over"
-// (3.27:1, `MuiButton.ts` has no colour for `outlined`) and the "You" pill (1.27:1, see BrowserControl.stories.tsx).
-const TOOLBAR_CONTRAST = { a11y: { test: 'todo' } } as const;
-
 export const Connecting: Story = {
-  parameters: ADDRESS_NAME,
   args: fakeStream(() => undefined).args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -117,7 +108,6 @@ const agentDrives = fakeStream((socket) => {
 
 /** The agent has the page. The person can take it over. */
 export const AgentDrives: Story = {
-  parameters: TOOLBAR_CONTRAST,
   args: agentDrives.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -138,7 +128,6 @@ const youDrive = fakeStream((socket) => {
 
 /** The person has the page: the keys go into it. */
 export const YouDrive: Story = {
-  parameters: TOOLBAR_CONTRAST,
   args: youDrive.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -167,7 +156,6 @@ const handsBack = fakeStream((socket) => {
 
 /** Hand back opens a form for a note to the agent. */
 export const HandsBackWithANote: Story = {
-  parameters: TOOLBAR_CONTRAST,
   args: handsBack.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -248,7 +236,6 @@ export const Ended: Story = {
 
 /** The server refused the view: the reason, and no page. */
 export const SignedOut: Story = {
-  parameters: ADDRESS_NAME,
   args: fakeStream((socket) => {
     socket.serverClose(1006);
   }, 'signed_out').args,

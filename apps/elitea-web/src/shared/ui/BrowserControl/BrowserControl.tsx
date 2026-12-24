@@ -67,10 +67,10 @@ export function HandBackForm({ onSend, onCancel, testIdPrefix }: HandBackFormPro
         helperText={tooLong ? t('cloudBrowser.handBack.tooLong', 'The note is too long.') : undefined}
         slotProps={{ htmlInput: { 'aria-label': t('cloudBrowser.handBack.note', 'Note for the agent'), 'data-testid': `${testIdPrefix}-note` } }}
       />
-      <Button type="submit" size="small" variant="contained" disabled={tooLong} data-testid={`${testIdPrefix}-hand-back-send`}>
+      <Button type="submit" size="small" variant="contained" disabled={tooLong} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }} data-testid={`${testIdPrefix}-hand-back-send`}>
         {t('cloudBrowser.handBack', 'Hand back')}
       </Button>
-      <Button size="small" onClick={onCancel} data-testid={`${testIdPrefix}-hand-back-cancel`}>
+      <Button size="small" onClick={onCancel} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }} data-testid={`${testIdPrefix}-hand-back-cancel`}>
         {t('cloudBrowser.cancel', 'Cancel')}
       </Button>
     </Box>

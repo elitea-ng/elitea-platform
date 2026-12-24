@@ -22,6 +22,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 import { profileFeature } from '@/features/settings';
 import type { ProfileFormValues } from '@/features/settings';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 const { useDefaultModel, ProfileFormContent, ProfileValidationSchema, deserializeProfileFormData, serializeProfileFormData } = profileFeature;
 
@@ -150,16 +151,11 @@ const Personalization = memo(({ projectId }: PersonalizationProps) => {
           {t('settings.profile.saveSuccess', 'Settings saved successfully')}
         </Alert>
       </Snackbar>
-      <Snackbar
-        open={showErrorToast}
+      <ErrorToast
+        message={showErrorToast ? t('settings.profile.saveError', 'Failed to save settings') : undefined}
         autoHideDuration={3000}
         onClose={handleCloseErrorToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert onClose={handleCloseErrorToast} severity="error" variant="filled">
-          {t('settings.profile.saveError', 'Failed to save settings')}
-        </Alert>
-      </Snackbar>
+      />
     </Box>
   );
 });

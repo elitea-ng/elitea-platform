@@ -5,9 +5,7 @@
  *
  * Prop budget (≤ 12 §3.5) maintained via grouped interfaces.
  */
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 
 import type { PromptConfig } from './ServicePrompts.types';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
@@ -15,6 +13,7 @@ import { t } from '@/shared/i18n';
 import { ServicePromptCard } from './ServicePromptCard';
 import { PromptEditorModal } from './PromptEditorModal';
 import { promptsStyles } from './ServicePrompts.styles';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 // ---------------------------------------------------------------------------
 // Grouped prop interfaces (§3.5 component-props budget)
@@ -131,16 +130,11 @@ export function ServicePromptsBody({
         )}
       </Box>
 
-      <Snackbar
-        open={Boolean(flags.errorMessage)}
+      <ErrorToast
+        message={flags.errorMessage ? flags.errorMessage : undefined}
         autoHideDuration={5000}
         onClose={actions.onDismissError}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert onClose={actions.onDismissError} severity="error" variant="filled">
-          {flags.errorMessage}
-        </Alert>
-      </Snackbar>
+      />
     </>
   );
 }

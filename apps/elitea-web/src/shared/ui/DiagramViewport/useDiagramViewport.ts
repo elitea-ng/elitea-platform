@@ -53,14 +53,21 @@ export interface DiagramViewportControls {
   readonly onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
 }
 
-/** `onFullscreen`: what `f` does; without it the key is left alone. */
-export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportControls {
+/**
+ * `onFullscreen`: what `f` does; without it the key is left alone.
+ * `autoFit`: the view fits the diagram when it opens, and again while the diagram changes its size
+ * (a diagram that is drawn after the frame is), until the reader has moved it.
+ */
+export function useDiagramViewport(onFullscreen?: () => void, autoFit = false): DiagramViewportControls {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [view, setRawView] = useState<ViewState>(IDENTITY_VIEW);
   const [drag, setDrag] = useState<DragStart | null>(null);
+  /** Set once the reader has moved the view: from then on it is no longer fitted by itself. */
+  const moved = useRef(false);
   // Every move is clamped, so neither a drag nor the arrows lose the diagram.
   const setView = useCallback((next: ViewState | ((current: ViewState) => ViewState)) => {
+    moved.current = true;
     setRawView((current) => {
       const target = typeof next === 'function' ? next(current) : next;
       return clampView(target, contentSizeOf(contentRef.current), sizeOf(viewportRef.current));
@@ -78,6 +85,26 @@ export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportCo
   const fit = useCallback(() => {
     setView(fitView(contentSizeOf(contentRef.current), sizeOf(viewportRef.current)));
   }, [setView]);
+
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!autoFit || content === null) return;
+    const fitUnlessMoved = (): void => {
+      if (!moved.current) {
+        fit();
+        moved.current = false;
+      }
+    };
+    const frame = requestAnimationFrame(fitUnlessMoved);
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fitUnlessMoved);
+    observer?.observe(content);
+    const viewport = viewportRef.current;
+    if (viewport !== null) observer?.observe(viewport);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [autoFit, fit]);
 
   useEffect(() => {
     const element = viewportRef.current;

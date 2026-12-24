@@ -146,6 +146,21 @@ describe('row action (#2091)', () => {
   });
 });
 
+describe('a row of the table', () => {
+  it('opens from the keyboard through the name, which is a button', async () => {
+    const onClick = vi.fn();
+    const table = renderWithTheme(<EntityCardList items={[{ id: '1', name: 'Hired', onClick }]} view="table" />);
+    table.getByRole('button', { name: 'Hired' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('has no button for a row that opens nothing', () => {
+    const table = renderWithTheme(<EntityCardList items={[{ id: '1', name: 'Hired' }]} view="table" />);
+    expect(table.queryByRole('button', { name: 'Hired' })).not.toBeInTheDocument();
+  });
+});
+
 describe('EntityCardList', () => {
   it('renders one card per item in the grid view', () => {
     const { getAllByTestId } = renderWithTheme(

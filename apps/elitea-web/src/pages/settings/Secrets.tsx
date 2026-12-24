@@ -27,10 +27,8 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import Snackbar from '@mui/material/Snackbar';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import {
@@ -51,6 +49,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { SecretsLinkProjectNotice, useSecretsLinkProject } from './SecretsLinkProject';
 
 const { SecretsTable, SecretsLoadError, useSecretPermissions } = secretsFeature;
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 
 /**
@@ -367,18 +366,7 @@ export const SecretsContent = memo(function SecretsContent({
           />
         )}
       </Box>
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={3000}
-        onClose={closeToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {toast ? (
-          <Alert onClose={closeToast} severity={toast.severity} variant="filled">
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <ResultToast toast={toast ?? undefined} autoHideDuration={3000} onClose={closeToast} />
     </Paper>
   );
 });

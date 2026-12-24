@@ -114,7 +114,8 @@ function ToolButton({
 }
 
 function ViewportFrame({ children, label, fullscreen, onToggleFullscreen, testId }: FrameProps): React.JSX.Element {
-  const viewport = useDiagramViewport(onToggleFullscreen);
+  // The fullscreen copy fits the diagram to its window, which is much larger than the frame in the page.
+  const viewport = useDiagramViewport(onToggleFullscreen, fullscreen);
   const { view } = viewport;
   const fullscreenLabel = fullscreen
     ? t('shared.ui.diagramViewport.exitFullscreen', 'Exit fullscreen')

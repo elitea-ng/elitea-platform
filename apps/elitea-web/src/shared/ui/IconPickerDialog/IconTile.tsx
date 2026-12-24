@@ -7,6 +7,7 @@
  * never held anything project-specific, so `shared/ui` is where it belongs.
  */
 import Box from '@mui/material/Box';
+import ButtonBase from '@mui/material/ButtonBase';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
 
@@ -21,17 +22,22 @@ export function IconTile({
   onClick,
   children,
 }: IconTileProps) {
+  // With a click handler the tile is a button, so the keyboard reaches it; its name is the picture's own.
+  if (onClick === undefined) {
+    return <Box sx={containerSx(isSelected, false)}>{children}</Box>;
+  }
   return (
-    <Box
+    <ButtonBase
       onClick={onClick}
+      aria-pressed={isSelected}
       sx={containerSx(isSelected)}
     >
       {children}
-    </Box>
+    </ButtonBase>
   );
 }
 
-function containerSx(isSelected: boolean): SxProps<Theme> {
+function containerSx(isSelected: boolean, onClickable = true): SxProps<Theme> {
   return (theme) => ({
     display: 'flex',
     alignItems: 'center',
@@ -47,6 +53,7 @@ function containerSx(isSelected: boolean): SxProps<Theme> {
       border: `1px solid ${theme.vars.palette.border.flowNode}`,
       background: theme.vars.palette.background.icon.default ?? theme.vars.palette.background.secondary,
     },
-    cursor: 'pointer',
+    '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.primary}`, outlineOffset: '0.125rem' },
+    cursor: onClickable ? 'pointer' : 'default',
   });
 }

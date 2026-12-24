@@ -56,7 +56,7 @@ export const DrawerPageHeader = memo(function DrawerPageHeader({
   usePageCrumbs([{ label: title }]);
   const inShell = useHasPageChrome();
   const { search, onChangeSearch, placeholder } = slotProps?.searchInput ?? {};
-  const { onAdd, tooltip: addButtonTooltip } = slotProps?.addButton ?? {};
+  const { onAdd, tooltip: addButtonTooltip, disabled: addButtonDisabled } = slotProps?.addButton ?? {};
   const styles = getStyles();
 
   const handleInputChange = useCallback(
@@ -96,6 +96,7 @@ export const DrawerPageHeader = memo(function DrawerPageHeader({
           <AddButton
             {...(onAdd ? { onAdd } : {})}
             {...(addButtonTooltip ? { tooltip: addButtonTooltip } : {})}
+            disabled={addButtonDisabled === true}
           />
         )}
       </Box>
