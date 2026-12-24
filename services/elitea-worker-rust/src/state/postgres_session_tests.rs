@@ -23,13 +23,6 @@ const LOCK_WAIT_CLOCK_SKEW: Duration = Duration::from_millis(50);
 
 const TEST_DATABASE_URL: &str = "ELITEA_TEST_DATABASE_URL";
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-const SESSION_MIGRATION: &str = concat!(
-    include_str!("../../../elitea-main/migrations/agentstate/0002_agent_sessions.sql"),
-    "\n",
-    include_str!(
-        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
-    ),
-);
 
 pub(crate) struct IsolatedPostgres {
     pub(crate) pool: PgPool,
@@ -118,16 +111,7 @@ pub(crate) async fn install_schema(pool: &PgPool) {
     // Every fixture hands the pool its test will use through here, so this
     // is where a hand-built UTC pool is caught however it was spelled.
     crate::test_pg::assert_test_session(pool, "postgres_session_tests::install_schema").await;
-    sqlx::raw_sql(SESSION_MIGRATION)
-        .execute(pool)
-        .await
-        .expect("apply session migration");
-    sqlx::raw_sql(include_str!(
-        "../../../elitea-main/migrations/agentstate/0003_full_context_session_capacity.sql"
-    ))
-    .execute(pool)
-    .await
-    .expect("apply full context session capacity migration");
+    crate::test_agentstate::install_session_state(pool).await;
 }
 
 pub(crate) fn authority_for(

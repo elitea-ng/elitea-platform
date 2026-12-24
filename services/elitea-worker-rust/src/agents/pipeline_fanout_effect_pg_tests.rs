@@ -29,7 +29,7 @@
 //! The same three cases run with inline LLM branches (T-2A D1): each branch is
 //! an `llm` node offered the same MCP tool, with its own model checkpoint.
 
-use super::restart_pg_tests::{CHECKPOINT_MIGRATION, connect, model_requests, run_phase};
+use super::restart_pg_tests::{connect, model_requests, run_phase};
 use super::*;
 use crate::protocol::control::test_session_authority_for_reclaim;
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
@@ -788,10 +788,6 @@ async fn scenario(url: &str, mode: &str, on_error: &str) {
 async fn scenario_for(url: &str, kind: &str, mode: &str, on_error: &str) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     for (phase, expected) in [("crash", Some(CRASH_EXIT_CODE)), ("recover", Some(0))] {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -879,10 +875,6 @@ async fn postgres_fanout_agent_branches_approve_and_reject_their_own_calls() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let tool_calls = Arc::new(AtomicUsize::new(0));
     // `third` answers only after both cards are decided, so the runner cannot
@@ -962,10 +954,6 @@ async fn postgres_fanout_agent_branch_asks_and_resumes_with_the_answer() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     // `third` answers only after the card is decided. Otherwise, under load,
     // `first` and `third` can finish before the card frame reaches this test:
@@ -1099,10 +1087,6 @@ async fn lost_at_the_card_and_reclaimed(
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (first, _) = assembler(
         &db.pool,
@@ -1182,10 +1166,6 @@ async fn postgres_production_parallel_without_the_decision_ledger_is_refused_typ
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (platform, model_facade, captured) = saved_runtime(Vec::new(), effectful_agent());
     let assembler = PipelineNativeAgentAssembler::postgres(
         db.pool.clone(),
@@ -1269,10 +1249,6 @@ async fn postgres_inline_llm_branches_stream_their_text_under_their_member_tier(
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (platform, model_facade, _) = saved_runtime(
         [
             "ask streamed answer",
@@ -1358,10 +1334,6 @@ async fn postgres_inline_llm_branches_pause_with_their_own_cards_and_resume_live
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let tool_calls = Arc::new(AtomicUsize::new(0));
     let early_decided = Arc::new(tokio::sync::Notify::new());
@@ -1442,10 +1414,6 @@ async fn postgres_inline_llm_branches_park_their_cards_and_resume_on_the_wake() 
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let tool_calls = Arc::new(AtomicUsize::new(0));
     // Each branch gets its own replies, in its own order, whatever order the
@@ -1654,10 +1622,6 @@ async fn postgres_fanout_pipeline_branches_that_ask_raise_one_card_each_and_park
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (assembler, captured) = assembler(
         &db.pool,
         (0..3)
@@ -1829,10 +1793,6 @@ async fn postgres_a_member_whose_child_runs_an_agent_node_completes_and_projects
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (platform, model_facade, captured) = saved_runtime_with3(
         Vec::new(),
         answering_pipeline(),
@@ -1912,10 +1872,6 @@ async fn postgres_a_member_whose_child_calls_an_effectful_direct_tool_runs_it_on
     ] {
         let db = IsolatedPostgres::create(&url).await;
         install_schema(&db.pool).await;
-        sqlx::raw_sql(CHECKPOINT_MIGRATION)
-            .execute(&db.pool)
-            .await
-            .expect("apply checkpoint migration");
         let tool_calls = Arc::new(AtomicUsize::new(0));
         let (platform, model_facade, captured) = member_child_runtime(depth, Vec::new(), false);
         let assembler = PipelineNativeAgentAssembler::postgres(
@@ -2014,10 +1970,6 @@ async fn postgres_a_wake_resumes_the_answered_agent_branch_and_parks_the_rest() 
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let connector = || {
         Arc::new(PipelineMcpConnector {
@@ -2102,10 +2054,6 @@ async fn postgres_a_wake_resumes_the_answered_pipeline_branch_and_parks_the_rest
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let connector = || {
         Arc::new(PipelineMcpConnector {
@@ -2268,10 +2216,6 @@ async fn postgres_a_parallel_in_a_saved_child_pipeline_parks_and_a_wake_complete
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (first, captured) = assembler(
         &db.pool,
@@ -2370,10 +2314,6 @@ async fn postgres_a_wake_lost_inside_a_child_pipeline_resumes_the_answered_branc
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (first, _) = assembler(
         &db.pool,
@@ -2489,10 +2429,6 @@ async fn postgres_a_branch_failing_in_a_child_pipeline_wake_keeps_the_other_card
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (first, _) = assembler(
         &db.pool,
@@ -2573,10 +2509,6 @@ async fn postgres_a_wake_lost_two_agent_levels_down_resumes_the_answered_branch(
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (first, _) = assembler_with(
         &db.pool,
@@ -2740,10 +2672,6 @@ async fn refused_two_levels_down(middle: Value, cause: &str, tamper: &'static st
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let wake = lost_wake_two_levels(&db.pool, &ledger, WAKE_EXECUTION).await;
     if !tamper.is_empty() {
@@ -2796,10 +2724,6 @@ async fn postgres_a_takeover_between_inspect_and_assembly_fences_the_older_claim
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let wake = lost_wake_two_levels(&db.pool, &ledger, WAKE_EXECUTION).await;
     let (older, captured) = assembler_with(
@@ -2884,10 +2808,6 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (first, captured) = assembler_with_chain(
         &db.pool,
         vec![TestModelGatewayOutcome::Response(
@@ -3020,10 +2940,6 @@ async fn postgres_a_grandchild_lost_outside_a_parallel_is_not_resumed() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (lost, lost_requests) = assembler_with(
         &db.pool,
         vec![TestModelGatewayOutcome::Pending],
@@ -3066,10 +2982,6 @@ async fn postgres_a_child_pipeline_lost_outside_a_parallel_is_not_resumed() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (lost, lost_requests) = assembler(
         &db.pool,
         vec![TestModelGatewayOutcome::Pending],
@@ -3116,10 +3028,6 @@ async fn postgres_a_second_turn_through_the_same_child_pipeline_runs() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     for (turn, execution) in [(1u8, "execution-turn-one"), (2, "execution-turn-two")] {
         let (assembler, captured) = assembler(
             &db.pool,
@@ -3170,10 +3078,6 @@ async fn postgres_a_second_turn_through_a_child_pipeline_parallel_runs() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     for (turn, execution) in [(1u8, "execution-turn-one"), (2, "execution-turn-two")] {
         let (assembler, captured) = assembler(
@@ -3267,10 +3171,6 @@ async fn postgres_a_wake_lost_before_its_first_root_save_recovers_as_the_wake() 
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let third = parked_with_the_third_answered(&db.pool, &ledger).await;
 
@@ -3324,10 +3224,6 @@ async fn postgres_a_wake_lost_mid_model_resumes_the_answered_agent_branch() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let third =
         parked_with_the_third_answered_for(&db.pool, &ledger, "agent", asking_agent()).await;
@@ -3403,10 +3299,6 @@ async fn postgres_a_wake_lost_mid_model_resumes_the_answered_child() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let third = parked_with_the_third_answered(&db.pool, &ledger).await;
 
@@ -4116,10 +4008,6 @@ async fn postgres_child_direct_effect_process() {
 async fn child_direct_scenario(url: &str, depth: &str, mode: &str, vars: bool) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let phase = |phase: &'static str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -4280,10 +4168,6 @@ async fn postgres_two_visits_of_one_child_in_one_execution_each_run_their_call()
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let tool_calls = Arc::new(AtomicUsize::new(0));
     let (assembler, _) = child_direct_assembler(
         &db.pool,
@@ -4336,10 +4220,6 @@ async fn postgres_a_member_child_sensitive_direct_call_pauses_then_runs_once_or_
     ] {
         let db = IsolatedPostgres::create(&url).await;
         install_schema(&db.pool).await;
-        sqlx::raw_sql(CHECKPOINT_MIGRATION)
-            .execute(&db.pool)
-            .await
-            .expect("apply checkpoint migration");
         let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
         let tool_calls = Arc::new(AtomicUsize::new(0));
         let (platform, model_facade, captured) = member_child_runtime(depth, Vec::new(), false);
@@ -4886,10 +4766,6 @@ async fn set_loss_point(pool: &sqlx::PgPool, depth: &str, mode: &str) {
 async fn continuation_scenario(url: &str, marker: bool, depth: &str, mode: &str) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let phase = |phase: &'static str, pending: &str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -4976,10 +4852,6 @@ async fn postgres_a_continuation_without_a_named_writer_resumes_on_its_first_att
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let phase = |phase: &'static str, pending: &str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -5223,10 +5095,6 @@ async fn postgres_member_child_direct_process() {
 async fn member_direct_scenario(url: &str, depth: &str, mode: &str) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let phase = |phase: &'static str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -5442,10 +5310,6 @@ async fn member_wake_lost_on_the_approved_call(
 ) -> MemberWakeOutcome {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let rig = MemberWakeRig {
         pool: db.pool.clone(),
         ledger: crate::agents::graph::fanout_test_ledger::TestLedger::new(),
@@ -5776,10 +5640,6 @@ async fn postgres_a_member_whose_paused_pipeline_has_no_row_is_refused_typed() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let rig = MemberWakeRig {
         pool: db.pool.clone(),
         ledger: crate::agents::graph::fanout_test_ledger::TestLedger::new(),
@@ -5847,10 +5707,6 @@ async fn postgres_map_saved_agent_items_run_concurrently_configured_and_all_paus
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let (platform, model_facade, captured) = gated_saved_runtime(
         vec![
@@ -5994,10 +5850,6 @@ async fn saved_agent_map_without_cross_item_state(items: usize) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..items)
         .map(|index| format!("topic-q{index:02}x"))
         .collect::<Vec<_>>();
@@ -6079,10 +5931,6 @@ async fn postgres_parallel_branches_of_the_same_saved_agent_both_pause_concurren
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let (assembler, captured) = gated_assembler(
         &db.pool,
         vec![
@@ -6137,10 +5985,6 @@ async fn measure_saved_agent_map(concurrency: usize) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..64)
         .map(|index| format!("topic-q{index:02}x"))
         .collect::<Vec<_>>();
@@ -6248,10 +6092,6 @@ async fn postgres_map_items_of_a_saved_agent_with_a_nested_saved_agent_keep_thei
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..3)
         .map(|index| format!("topic-q{index:02}x"))
         .collect::<Vec<_>>();
@@ -6401,10 +6241,6 @@ async fn assert_member_with_a_code_pipeline_tool_is_refused(yaml: String) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let runtime = saved_runtime_on(
         Vec::new(),
         pipeline_delegating_agent(),
@@ -6546,10 +6382,6 @@ async fn postgres_map_items_of_a_saved_agent_calling_a_saved_pipeline_run_on_the
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..3)
         .map(|index| format!("topic-r{index:02}x"))
         .collect::<Vec<_>>();
@@ -6606,10 +6438,6 @@ async fn postgres_parallel_branches_of_a_saved_agent_calling_a_saved_pipeline_ru
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = ["topic-left".to_owned(), "topic-right".to_owned()];
     let (requests, nested) =
         run_pipeline_members(&db, &topics, SAVED_AGENT_PARALLEL_YAML.to_owned()).await;
@@ -6642,10 +6470,6 @@ async fn postgres_a_saved_pipeline_map_worker_still_runs_every_item() {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..3)
         .map(|index| format!("topic-w{index:02}x"))
         .collect::<Vec<_>>();
@@ -6711,10 +6535,6 @@ async fn measure_saved_agent_map_with_latency(concurrency: usize) {
     let _cross_check_off = crate::agents::runner_view::disable_cross_check();
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let topics = (0..64)
         .map(|index| format!("topic-q{index:02}x"))
         .collect::<Vec<_>>();
@@ -6804,10 +6624,6 @@ async fn postgres_a_parallel_of_code_branches_starts_each_branch_through_assembl
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let control = Arc::new(
         crate::protocol::control::AgentControlClient::from_channel(
             tonic::transport::Endpoint::from_static("https://127.0.0.1:1").connect_lazy(),
@@ -7107,10 +6923,6 @@ async fn postgres_saved_child_code_process() {
 async fn saved_code_scenario(url: &str, mode: &str) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     for migration in [
         include_str!(
             "../../../elitea-main/migrations/agentstate/0007_sandbox_dispatch_journal.sql"
@@ -7124,6 +6936,7 @@ async fn saved_code_scenario(url: &str, mode: &str) {
             .await
             .expect("apply the dispatch journal");
     }
+    crate::test_agentstate::install_session_state(&db.pool).await;
     let phase = |phase: &'static str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -7960,10 +7773,6 @@ async fn crashed_frontier(pool: &sqlx::PgPool, mode: &str) -> usize {
 async fn member_pipeline_tool_kill(url: &str, shape: &str, mode: &str) {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let phase = |phase: &'static str| {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -8241,10 +8050,6 @@ async fn assert_saved_pipeline_member_with_an_agent_pipeline_tool_is_refused(yam
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut worker = middle_pipeline();
     worker["tools"][0]["agent_type"] = json!("agent");
     let mut agent = pipeline_delegating_agent();

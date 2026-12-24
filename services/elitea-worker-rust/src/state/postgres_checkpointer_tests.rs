@@ -23,13 +23,6 @@ use crate::agents::graph::{
 };
 
 const TEST_DATABASE_URL: &str = "ELITEA_TEST_DATABASE_URL";
-const CHECKPOINT_MIGRATION: &str = concat!(
-    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
-    "\n",
-    include_str!(
-        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
-    ),
-);
 
 struct IsolatedPostgres {
     pool: PgPool,
@@ -124,10 +117,7 @@ impl Drop for IsolatedPostgres {
 async fn install_test_schema(pool: &PgPool) {
     crate::test_pg::assert_test_session(pool, "postgres_checkpointer_tests::install_test_schema")
         .await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(pool)
-        .await
-        .expect("apply checkpoint migration");
+    crate::test_agentstate::install_session_state(pool).await;
 }
 
 async fn wait_for_blocked_query(pool: &PgPool, fragment: &str) {
@@ -810,6 +800,7 @@ async fn preparation_receipt_database() -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&isolated.pool).await;
     isolated
 }
 
@@ -1191,6 +1182,7 @@ async fn sandbox_receipts_fence_stale_owners_and_preserve_terminal_results() {
     .execute(&isolated.pool)
     .await
     .unwrap();
+    crate::test_agentstate::install_session_state(&isolated.pool).await;
     let ledger = JobLedger::new(isolated.pool.clone());
     let scope = JobScope::new(
         "sandbox-test".into(),
@@ -1598,6 +1590,7 @@ async fn sandbox_supervisor_recovers_dispatched_job_and_persists_before_cleanup(
     .execute(&isolated.pool)
     .await
     .unwrap();
+    crate::test_agentstate::install_session_state(&isolated.pool).await;
     let image = env::var("ELITEA_CODE_RUNNER_TEST_IMAGE").unwrap();
     let runtime = DockerClient::with_image(image.clone())
         .await
@@ -1990,6 +1983,7 @@ async fn sandbox_submission(over_tls: bool) {
     .execute(&isolated.pool)
     .await
     .unwrap();
+    crate::test_agentstate::install_session_state(&isolated.pool).await;
     let image = env::var("ELITEA_CODE_RUNNER_TEST_IMAGE").unwrap();
     let compiled = env::var("ELITEA_TEST_ADAPTER_LANGUAGE").as_deref() == Ok("rust");
     let language = if compiled {
@@ -2579,6 +2573,7 @@ async fn sandbox_dispatch_journal_preserves_exact_pending_identity() {
     .execute(&isolated.pool)
     .await
     .unwrap();
+    crate::test_agentstate::install_session_state(&isolated.pool).await;
     let identity = ExecutionIdentityV1 {
         tenant_id: "dispatch-test".into(),
         resource_project_id: "00000000-0000-0000-0000-000000000002".into(),

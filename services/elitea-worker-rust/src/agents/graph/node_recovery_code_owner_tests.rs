@@ -698,6 +698,7 @@ mod preparation_recovery {
                 .await
                 .unwrap();
         }
+        crate::test_agentstate::install_session_state(&database.pool).await;
         let scope = DispatchScope::from_identity(&ExecutionIdentityV1 {
             tenant_id: "dispatch-test".into(),
             resource_project_id: "00000000-0000-0000-0000-000000000002".into(),

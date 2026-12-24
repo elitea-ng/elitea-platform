@@ -31,8 +31,7 @@
 //!   model call.
 
 use super::restart_pg_tests::{
-    CHECKPOINT_MIGRATION, PHASE_DEADLINE, authorized_turn, connect, model_requests, pending_card,
-    run_probed_phase,
+    PHASE_DEADLINE, authorized_turn, connect, model_requests, pending_card, run_probed_phase,
 };
 use super::scoped_tests::{
     STATIC_GRAPH, Saved, answer, asking_agent, child_pipeline_yaml, ordinary_agent_request,
@@ -171,10 +170,6 @@ async fn receipt_rows(pool: &sqlx::PgPool) -> i64 {
 async fn run_scenario(url: &str, scenario: &str, phases: &[&str]) -> IsolatedPostgres {
     let db = IsolatedPostgres::create(url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut pending = String::new();
     for phase in phases {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));

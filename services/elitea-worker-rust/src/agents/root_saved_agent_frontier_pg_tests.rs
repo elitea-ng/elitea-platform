@@ -64,10 +64,6 @@ async fn postgres_a_root_saved_agent_node_lost_mid_run_is_refused_typed_on_recla
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     for (phase, expected) in [("crash", Some(CRASH_EXIT_CODE)), ("recover", Some(0))] {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
         command
@@ -289,10 +285,6 @@ async fn postgres_a_root_saved_agent_node_lost_mid_model_resumes_from_its_model_
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut lost = None;
     for (phase, expected) in [("crash", Some(CRASH_EXIT_CODE)), ("recover", Some(0))] {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
@@ -521,10 +513,6 @@ async fn scenario_db() -> Option<IsolatedPostgres> {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     Some(db)
 }
 

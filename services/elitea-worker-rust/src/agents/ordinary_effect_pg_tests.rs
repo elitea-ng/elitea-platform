@@ -24,9 +24,7 @@
 //! a lease expires.
 
 use super::*;
-use crate::agents::pipeline_tests::restart_pg_tests::{
-    CHECKPOINT_MIGRATION, PHASE_DEADLINE, connect, run_probed_phase,
-};
+use crate::agents::pipeline_tests::restart_pg_tests::{PHASE_DEADLINE, connect, run_probed_phase};
 use crate::agents::runtime::{AssembledNativeAgentInvocation, AuthorizedNativeAssembly};
 use crate::protocol::control::test_session_authority_for_claim;
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
@@ -102,10 +100,6 @@ async fn run_scenario(scenario: &str) {
     };
     let db = IsolatedPostgres::create(&url).await;
     install_schema(&db.pool).await;
-    sqlx::raw_sql(CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let mut pending = String::new();
     for (phase, exit) in phases(scenario) {
         let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));

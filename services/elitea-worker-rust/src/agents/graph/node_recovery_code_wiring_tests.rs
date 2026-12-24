@@ -677,6 +677,7 @@ async fn harness_with(
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     // Each harness is its own run: the failed program's output is kept per
     // run in process state (`protocol::terminal_detail`), and these tests run
     // in parallel, so a shared execution id would race a per-run assertion.

@@ -49,6 +49,7 @@ async fn database(install_workspace: bool) -> IsolatedPostgres {
     ] {
         sqlx::raw_sql(source).execute(&database.pool).await.unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     if install_workspace {
         sqlx::raw_sql(include_str!(
             "../../../../libs/proto/contracts/code-workspace-runtime-receipt-v1.sql"

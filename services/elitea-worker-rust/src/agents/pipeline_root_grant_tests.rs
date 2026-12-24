@@ -906,10 +906,6 @@ async fn map_outcome(
 ) {
     let db = crate::state::postgres_session_tests::IsolatedPostgres::create(url).await;
     crate::state::postgres_session_tests::install_schema(&db.pool).await;
-    sqlx::raw_sql(super::restart_pg_tests::CHECKPOINT_MIGRATION)
-        .execute(&db.pool)
-        .await
-        .expect("apply checkpoint migration");
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
     let clients = runtime_clients(versions, outcomes);
     let assembler = PipelineNativeAgentAssembler::postgres(
