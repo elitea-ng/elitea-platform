@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/projectaccess"
@@ -84,11 +84,13 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				return
 			}
 
-			projectID, err := strconv.Atoi(chi.URLParam(r, "projectID"))
-			if err != nil || projectID <= 0 {
-				apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
-				return
-			}
+			// A project id that is not a GUID (an old number, upper case, the nil
+			// GUID, anything else) is an unknown GUID, and it takes the very path
+			// of one: the query runs with the nil GUID, which no project holds, so
+			// the answer is the one a project nobody has gets. There is no
+			// separate 400 for it, and no branch here that a caller could tell
+			// the two apart by (ADR-0068, decision 5).
+			projectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 			userID, err := strconv.Atoi(user.ID)
 			if err != nil || userID <= 0 {
 				apierr.WriteStatus(w, http.StatusForbidden, "forbidden")
@@ -136,8 +138,8 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 			// Before this change only the RBAC resolver failed.
 			// A gate that already admitted this member to this project on this
 			// request (RefuseSystemApplications asks first) is not asked twice.
-			if verified, ok := r.Context().Value(projectVerifiedKey{}).([2]int); ok && verified == [2]int{projectID, userID} {
-				next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)))))
+			if verified, ok := r.Context().Value(projectVerifiedKey{}).(projectVerified); ok && verified == (projectVerified{project: projectID, user: userID}) {
+				next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), projectID)))
 				return
 			}
 			var allowed, projectExists bool
@@ -164,8 +166,8 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				apierr.WriteStatus(w, http.StatusNotFound, "project not found")
 				return
 			}
-			admitted := context.WithValue(r.Context(), projectVerifiedKey{}, [2]int{projectID, userID})
-			next.ServeHTTP(w, r.WithContext(egress.WithProject(admitted, objectids.ProjectIDFromInt64(int64(projectID)))))
+			admitted := context.WithValue(r.Context(), projectVerifiedKey{}, projectVerified{project: projectID, user: userID})
+			next.ServeHTTP(w, r.WithContext(egress.WithProject(admitted, projectID)))
 		})
 	}
 }
@@ -174,10 +176,16 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 // admitted them, so a second project gate on the same request asks nothing.
 type projectVerifiedKey struct{}
 
+// projectVerified is the pair the membership query admitted.
+type projectVerified struct {
+	project objectids.ProjectID
+	user    int
+}
+
 // carryProjectVerified copies the admission from the context a membership gate
 // admitted to the context the request continues with.
 func carryProjectVerified(to, from context.Context) context.Context {
-	if verified, ok := from.Value(projectVerifiedKey{}).([2]int); ok {
+	if verified, ok := from.Value(projectVerifiedKey{}).(projectVerified); ok {
 		return context.WithValue(to, projectVerifiedKey{}, verified)
 	}
 	return to

@@ -8,9 +8,15 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+)
+
+var (
+	runProjectID      = objectids.ProjectIDFromTestNumber(42)
+	otherRunProjectID = objectids.ProjectIDFromTestNumber(43)
 )
 
 type leaseFunc func(context.Context, runtoken.Binding) (bool, error)
@@ -25,7 +31,7 @@ func runTokenFixture(t *testing.T, live *bool) (string, *runtoken.Validator) {
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 42, UserID: 9, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: runProjectID, UserID: 9, TokenID: 11,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -124,17 +130,17 @@ func TestRunTokenIsAcceptedOnTheModelGateway(t *testing.T) {
 	if seen.UserID != "9" || seen.ID != "9" || seen.TokenID != "11" || seen.AuthType != "token" || principalCalls != 1 {
 		t.Fatalf("principal = %+v (principal checks %d), want the actor's validated token principal", seen, principalCalls)
 	}
-	if selector != "42" {
+	if selector != runProjectID.String() {
 		t.Fatalf("selector = %q, want the token's project", selector)
 	}
 	if response := serve(func(r *http.Request) {
-		r.Header.Set(apimw.HeaderProjectSelector, "42")
+		r.Header.Set(apimw.HeaderProjectSelector, runProjectID.String())
 		r.Header.Set("X-Elitea-Execution-Id", "exec-1")
 	}); response.Code != http.StatusOK {
 		t.Fatalf("own project and execution: status = %d, want 200", response.Code)
 	}
 	for name, mutate := range map[string]func(*http.Request){
-		"another project":   func(r *http.Request) { r.Header.Set(apimw.HeaderProjectSelector, "43") },
+		"another project":   func(r *http.Request) { r.Header.Set(apimw.HeaderProjectSelector, otherRunProjectID.String()) },
 		"another execution": func(r *http.Request) { r.Header.Set("X-Elitea-Execution-Id", "exec-2") },
 	} {
 		if response := serve(mutate); response.Code != http.StatusForbidden {
@@ -155,7 +161,7 @@ func TestRunTokenScopeChecksItsAudienceAndProject(t *testing.T) {
 	live := true
 	token, validator := runTokenFixture(t, &live)
 	principals := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
-	routeProject := "42"
+	routeProject := runProjectID.String()
 	handler := func(audience string) http.Handler {
 		return apimw.Auth(apimw.AuthConfig{
 			Validator: unusedTokenValidator(), PrincipalValidator: principals,
@@ -166,7 +172,7 @@ func TestRunTokenScopeChecksItsAudienceAndProject(t *testing.T) {
 		})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	}
 	serve := func(audience string, mutate func(*http.Request)) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/42/bucket", nil)
+		request := httptest.NewRequest(http.MethodGet, "/api/v2/artifacts/objects/"+runProjectID.String()+"/bucket", nil)
 		request.Header.Set("Authorization", "Bearer "+token)
 		if mutate != nil {
 			mutate(request)
@@ -183,11 +189,11 @@ func TestRunTokenScopeChecksItsAudienceAndProject(t *testing.T) {
 		t.Fatalf("foreign audience: status = %d, want 401", response.Code)
 	}
 	for name, mutate := range map[string]func(*http.Request){
-		"route names another project": func(*http.Request) { routeProject = "43" },
-		"selector names another":      func(r *http.Request) { r.Header.Set(apimw.HeaderProjectSelector, "43") },
-		"query names another":         func(r *http.Request) { r.URL.RawQuery = "project_id=43" },
+		"route names another project": func(*http.Request) { routeProject = otherRunProjectID.String() },
+		"selector names another":      func(r *http.Request) { r.Header.Set(apimw.HeaderProjectSelector, otherRunProjectID.String()) },
+		"query names another":         func(r *http.Request) { r.URL.RawQuery = "project_id=" + otherRunProjectID.String() },
 	} {
-		routeProject = "42"
+		routeProject = runProjectID.String()
 		response := serve(runtoken.AudienceArtifacts, mutate)
 		if response.Code != http.StatusForbidden || errorCode(t, response.Body.Bytes()) != "run_token_scope" {
 			t.Fatalf("%s: status = %d body = %s, want 403 run_token_scope", name, response.Code, response.Body.String())

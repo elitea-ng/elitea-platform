@@ -46,6 +46,12 @@ const (
 	sigTokenSuffix = "known-token-value-0123456789"
 )
 
+// sigProject is the project of the run token fixtures; sigOtherProject is another.
+var (
+	sigProject      = pid(42)
+	sigOtherProject = pid(43)
+)
+
 func sigToken() string { return "tok_" + sigTokenSuffix }
 
 type sigTokens func(context.Context, string) (auth.User, error)
@@ -164,7 +170,7 @@ func authnCases() map[string]authnCase {
 	})
 	runToken := func(cfg AuthConfig, validator sigRunTokens) AuthConfig {
 		cfg.RunTokens = &RunTokenScope{Audience: runtoken.AudienceArtifacts, Validator: validator,
-			Project: func(*http.Request) string { return "42" }}
+			Project: func(*http.Request) string { return sigProject.String() }}
 		return cfg
 	}
 	runUser := auth.User{ID: "9", UserID: "9", AuthType: "token"}
@@ -235,10 +241,10 @@ func authnCases() map[string]authnCase {
 			return runToken(base(), sigRunTokens{err: auth.ErrCredentialValidationUnavailable})
 		}, request: runBearer, status: 503},
 		"run token outside its scope is an authenticated refusal": {cfg: func() AuthConfig {
-			return runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: 43, ExecutionID: "exec-1"}})
+			return runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: sigOtherProject, ExecutionID: "exec-1"}})
 		}, request: runBearer, want: reasonRunTokenScope, wantUser: 9, wantAuthenticated: true, status: 403},
 		"run token refused by the principal check": {cfg: func() AuthConfig {
-			c := runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: 42, ExecutionID: "exec-1"}})
+			c := runToken(base(), sigRunTokens{user: runUser, binding: runtoken.Binding{ProjectID: sigProject, ExecutionID: "exec-1"}})
 			c.PrincipalValidator = inactive
 			return c
 		}, request: runBearer, want: reasonPrincipalInactive, wantUser: 9, status: 401},
@@ -247,10 +253,10 @@ func authnCases() map[string]authnCase {
 			return internalOBO(base(), "bad", sigInternalOBOTokens{})
 		}, request: oboBearer, want: reasonInternalOBOScope, status: 403},
 		"internal OBO rejected": {cfg: func() AuthConfig {
-			return internalOBO(base(), "42", sigInternalOBOTokens{err: fmt.Errorf("%w: invalid signature", auth.ErrCredentialRejected)})
+			return internalOBO(base(), sigProject.String(), sigInternalOBOTokens{err: fmt.Errorf("%w: invalid signature", auth.ErrCredentialRejected)})
 		}, request: oboBearer, want: reasonInternalOBORejected, status: 401},
 		"internal OBO store down": {cfg: func() AuthConfig {
-			return internalOBO(base(), "42", sigInternalOBOTokens{err: auth.ErrCredentialValidationUnavailable})
+			return internalOBO(base(), sigProject.String(), sigInternalOBOTokens{err: auth.ErrCredentialValidationUnavailable})
 		}, request: oboBearer, status: 503},
 	}
 }
@@ -526,8 +532,8 @@ func TestAReasonWithoutARowSignalsNothing(t *testing.T) {
 // not an authenticated caller's refusal: no actor, pre-authentication budget.
 func TestARunTokenScopeRefusalWithoutAUserIsPreAuthentication(t *testing.T) {
 	cfg := AuthConfig{SessionSecret: sigSecret, PrincipalValidator: acceptPrincipal}
-	cfg.RunTokens = &RunTokenScope{Audience: runtoken.AudienceArtifacts, Project: func(*http.Request) string { return "42" },
-		Validator: sigRunTokens{user: auth.User{ID: "svc", UserID: "svc", AuthType: "token"}, binding: runtoken.Binding{ProjectID: 43, ExecutionID: "exec-1"}}}
+	cfg.RunTokens = &RunTokenScope{Audience: runtoken.AudienceArtifacts, Project: func(*http.Request) string { return sigProject.String() },
+		Validator: sigRunTokens{user: auth.User{ID: "svc", UserID: "svc", AuthType: "token"}, binding: runtoken.Binding{ProjectID: sigOtherProject, ExecutionID: "exec-1"}}}
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil)
 	request.Header.Set("Authorization", "Bearer "+runtoken.Prefix+sigTokenSuffix)
 	sink := &accesssignaltest.Recorder{}

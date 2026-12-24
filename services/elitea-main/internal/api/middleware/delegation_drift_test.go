@@ -10,11 +10,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func driftRequest(t *testing.T, method, path string, status int) []int64 {
+var driftProject = pid(7)
+
+func driftRequest(t *testing.T, method, path string, status int) []objectids.ProjectID {
 	t.Helper()
-	var triggered []int64
+	var triggered []objectids.ProjectID
 	router := chi.NewRouter()
-	router.Use(DelegationDrift(func(projectID objectids.ProjectID) { triggered = append(triggered, projectID.Int64()) }))
+	router.Use(DelegationDrift(func(projectID objectids.ProjectID) { triggered = append(triggered, projectID) }))
 	router.HandleFunc("/api/v2/elitea_core/{kind}/prompt_lib/{projectID}/*", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 	})
@@ -24,13 +26,13 @@ func driftRequest(t *testing.T, method, path string, status int) []int64 {
 
 func TestDelegationDriftRunsAfterASuccessfulWriteToACalleeSurface(t *testing.T) {
 	for _, path := range []string{
-		"/api/v2/elitea_core/version/prompt_lib/7/31/41",
-		"/api/v2/elitea_core/application/prompt_lib/7/31",
-		"/api/v2/elitea_core/tool/prompt_lib/7/51",
-		"/api/v2/elitea_core/marketplace_upgrade/prompt_lib/7/31",
-		"/api/v2/elitea_core/agent_registry/prompt_lib/7/31",
+		"/api/v2/elitea_core/version/prompt_lib/" + driftProject.String() + "/31/41",
+		"/api/v2/elitea_core/application/prompt_lib/" + driftProject.String() + "/31",
+		"/api/v2/elitea_core/tool/prompt_lib/" + driftProject.String() + "/51",
+		"/api/v2/elitea_core/marketplace_upgrade/prompt_lib/" + driftProject.String() + "/31",
+		"/api/v2/elitea_core/agent_registry/prompt_lib/" + driftProject.String() + "/31",
 	} {
-		if got := driftRequest(t, http.MethodPut, path, http.StatusOK); len(got) != 1 || got[0] != 7 {
+		if got := driftRequest(t, http.MethodPut, path, http.StatusOK); len(got) != 1 || got[0] != driftProject {
 			t.Fatalf("%s: %v", path, got)
 		}
 	}
@@ -41,12 +43,13 @@ func TestDelegationDriftIgnoresReadsFailuresAndOtherSurfaces(t *testing.T) {
 		method, path string
 		status       int
 	}{
-		"a read":              {http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/7/31/41", http.StatusOK},
-		"a refused write":     {http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/7/31/41", http.StatusForbidden},
-		"a failed write":      {http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/7/31/41", http.StatusInternalServerError},
-		"a grant route":       {http.MethodPost, "/api/v2/elitea_core/delegation_grant/prompt_lib/7/32/1/approve", http.StatusOK},
-		"an unrelated write":  {http.MethodPost, "/api/v2/elitea_core/likes/prompt_lib/7/31", http.StatusOK},
-		"outside the project": {http.MethodPost, "/api/v1/elitea_core/version/prompt_lib/7/31", http.StatusOK},
+		"a read":              {http.MethodGet, "/api/v2/elitea_core/version/prompt_lib/" + driftProject.String() + "/31/41", http.StatusOK},
+		"a refused write":     {http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/" + driftProject.String() + "/31/41", http.StatusForbidden},
+		"a failed write":      {http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/" + driftProject.String() + "/31/41", http.StatusInternalServerError},
+		"a grant route":       {http.MethodPost, "/api/v2/elitea_core/delegation_grant/prompt_lib/" + driftProject.String() + "/32/1/approve", http.StatusOK},
+		"an unrelated write":  {http.MethodPost, "/api/v2/elitea_core/likes/prompt_lib/" + driftProject.String() + "/31", http.StatusOK},
+		"an old number":       {http.MethodPut, "/api/v2/elitea_core/version/prompt_lib/7/31/41", http.StatusOK},
+		"outside the project": {http.MethodPost, "/api/v1/elitea_core/version/prompt_lib/" + driftProject.String() + "/31", http.StatusOK},
 	}
 	for name, tc := range cases {
 		if got := driftRequest(t, tc.method, tc.path, tc.status); len(got) != 0 {
@@ -58,7 +61,7 @@ func TestDelegationDriftIgnoresReadsFailuresAndOtherSurfaces(t *testing.T) {
 func TestDelegationDriftWithoutATriggerIsAPassThrough(t *testing.T) {
 	called := false
 	handler := DelegationDrift(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
-	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/version/prompt_lib/7/31", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/version/prompt_lib/"+driftProject.String()+"/31", nil))
 	if !called {
 		t.Fatal("the handler must run")
 	}

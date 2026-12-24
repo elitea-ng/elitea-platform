@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -15,11 +14,11 @@ import (
 )
 
 // The bound project, the caller's personal project (7) and the project a
-// selector names are three different numbers. A test that reuses one number
+// selector names are three different GUIDs. A test that reuses one number
 // passes whether or not the binding decided the outcome.
-const (
-	boundProject = 512
-	rivalProject = 613
+var (
+	boundProject = pid(512)
+	rivalProject = pid(613)
 )
 
 // refusingMembership fails the test when the edge asks a membership question.
@@ -33,7 +32,7 @@ type refusingMembership struct{ t *testing.T }
 
 func (m refusingMembership) IsProjectMember(_ context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
 	m.t.Helper()
-	m.t.Errorf("the edge ran a membership query for a bound token (user %d, project %d); "+
+	m.t.Errorf("the edge ran a membership query for a bound token (user %d, project %s); "+
 		"a binding is checked at token creation and costs no query at request time", userID, projectID)
 	return false, nil
 }
@@ -43,7 +42,7 @@ func (m refusingMembership) IsProjectMember(_ context.Context, userID int64, pro
 //
 // TokenProjectID is the field a credential validator populates from storage. No
 // header and no name may reach it (spec §3.2).
-func boundRequest(binding int64, header, value string) *http.Request {
+func boundRequest(binding objectids.ProjectID, header, value string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	if header != "" {
 		req.Header.Set(header, value)
@@ -54,7 +53,7 @@ func boundRequest(binding int64, header, value string) *http.Request {
 		TokenID:        "900",
 		Name:           "Regular User",
 		AuthType:       "token",
-		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
+		TokenProjectID: new(binding),
 	}
 	return withTokenProvenance(req, user)
 }
@@ -72,7 +71,7 @@ func runBound(
 	var invoked bool
 	mw := Project(ProjectConfig{
 		Resolver:        resolver,
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      refusingMembership{t: t},
 	})
 	rec := httptest.NewRecorder()
@@ -96,7 +95,7 @@ func assertBoundProjectBilled(
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != boundProject {
-		t.Errorf("billed project = %d, want the bound project %d", seen.ProjectID, boundProject)
+		t.Errorf("billed project = %s, want the bound project %s", seen.ProjectID, boundProject)
 	}
 }
 
@@ -111,7 +110,7 @@ func TestProjectBinding_NoSelectorBillsTheBoundProject(t *testing.T) {
 
 	assertBoundProjectBilled(t, rec, seen, invoked)
 	if seen.ProjectID == personalProject {
-		t.Errorf("billed the personal project %d; the token is bound to %d", personalProject, boundProject)
+		t.Errorf("billed the personal project %s; the token is bound to %s", personalProject, boundProject)
 	}
 	if resolver.called {
 		t.Error("the personal-project lookup ran for a bound token; the binding answers the question already")
@@ -127,7 +126,7 @@ func TestProjectBinding_MatchingSelectorBillsTheBoundProject(t *testing.T) {
 			resolver := &fakeResolver{id: personalProject}
 
 			rec, seen, invoked := runBound(t, resolver,
-				boundRequest(boundProject, header, strconv.Itoa(boundProject)))
+				boundRequest(boundProject, header, boundProject.String()))
 
 			assertBoundProjectBilled(t, rec, seen, invoked)
 			if resolver.called {
@@ -150,7 +149,7 @@ func TestProjectBinding_ConflictingSelectorIsRefused(t *testing.T) {
 			resolver := &fakeResolver{id: personalProject}
 
 			rec, seen, invoked := runBound(t, resolver,
-				boundRequest(boundProject, header, strconv.Itoa(rivalProject)))
+				boundRequest(boundProject, header, rivalProject.String()))
 
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body = %s", rec.Code, rec.Body.String())
@@ -158,8 +157,8 @@ func TestProjectBinding_ConflictingSelectorIsRefused(t *testing.T) {
 			if invoked {
 				t.Error("next handler was invoked; a refused request must bill nothing")
 			}
-			if seen.ProjectID != 0 {
-				t.Errorf("project %d reached the proxy on a refused request", seen.ProjectID)
+			if seen.ProjectID.Valid() {
+				t.Errorf("project %s reached the proxy on a refused request", seen.ProjectID)
 			}
 			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 				t.Errorf("Content-Type = %q, want application/json", ct)
@@ -176,9 +175,9 @@ func TestProjectBinding_ConflictingSelectorIsRefused(t *testing.T) {
 			// The message names both projects. That is the reason this rejects
 			// instead of ignoring: the caller learns which two statements
 			// disagreed (spec §8).
-			for _, id := range []int{boundProject, rivalProject} {
-				if !strings.Contains(envelope.Error.Message, strconv.Itoa(id)) {
-					t.Errorf("error.message %q does not name project %d", envelope.Error.Message, id)
+			for _, id := range []objectids.ProjectID{boundProject, rivalProject} {
+				if !strings.Contains(envelope.Error.Message, id.String()) {
+					t.Errorf("error.message %q does not name project %s", envelope.Error.Message, id)
 				}
 			}
 			// The message must not answer "does this caller belong to the
@@ -200,7 +199,7 @@ func TestProjectBinding_ConflictHoldsForAMemberOfTheSelector(t *testing.T) {
 	resolver := &fakeResolver{id: rivalProject} // the caller's OWN project
 
 	rec, _, invoked := runBound(t, resolver,
-		boundRequest(boundProject, HeaderProjectSelector, strconv.Itoa(rivalProject)))
+		boundRequest(boundProject, HeaderProjectSelector, rivalProject.String()))
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; a selector that contradicts the binding is refused "+
@@ -218,7 +217,13 @@ func TestProjectBinding_ConflictHoldsForAMemberOfTheSelector(t *testing.T) {
 // and the request proceeds on the binding. Refusing here would turn a typo, or a
 // client that sends an empty header, into a hard failure.
 func TestProjectBinding_UnusableSelectorIsNotAConflict(t *testing.T) {
-	values := []string{"org-abc123", "0", "-3", "12.5", "9999999999999", "2147483648", "   ", ""}
+	values := []string{
+		"org-abc123", "0", "-3", "12.5", "9999999999999", "2147483648", "   ", "",
+		// An old number names no project, whichever project it was: it reads
+		// as an unknown GUID, which is no statement at all.
+		"512", "613",
+		"00000000-0000-0000-0000-000000000000", "0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10",
+	}
 	for _, value := range values {
 		t.Run("value="+value, func(t *testing.T) {
 			resolver := &fakeResolver{id: personalProject}
@@ -234,8 +239,8 @@ func TestProjectBinding_UnusableSelectorIsNotAConflict(t *testing.T) {
 		resolver := &fakeResolver{id: personalProject}
 
 		req := boundRequest(boundProject, "", "")
-		req.Header.Add(HeaderProjectSelector, strconv.Itoa(rivalProject))
-		req.Header.Add(HeaderProjectSelector, strconv.Itoa(rivalProject))
+		req.Header.Add(HeaderProjectSelector, rivalProject.String())
+		req.Header.Add(HeaderProjectSelector, rivalProject.String())
 
 		rec, seen, invoked := runBound(t, resolver, req)
 
@@ -246,7 +251,7 @@ func TestProjectBinding_UnusableSelectorIsNotAConflict(t *testing.T) {
 		resolver := &fakeResolver{id: personalProject}
 
 		rec, seen, invoked := runBound(t, resolver,
-			boundRequest(boundProject, HeaderProjectSelectorOpenAIProject, strconv.Itoa(rivalProject)))
+			boundRequest(boundProject, HeaderProjectSelectorOpenAIProject, rivalProject.String()))
 
 		assertBoundProjectBilled(t, rec, seen, invoked)
 	})
@@ -259,7 +264,7 @@ func TestProjectBinding_UnusableSelectorIsNotAConflict(t *testing.T) {
 // not fall into the project_not_resolved refusal.
 func TestProjectBinding_SurvivesAnUnresolvablePersonalProject(t *testing.T) {
 	resolvers := map[string]*fakeResolver{
-		"resolver returns nothing": {id: 0},
+		"resolver returns nothing": {},
 		"resolver errors":          {err: errors.New("db down")},
 	}
 	for name, resolver := range resolvers {
@@ -287,15 +292,15 @@ func TestProjectBinding_SurvivesAnUnresolvablePersonalProject(t *testing.T) {
 // every path that could ever populate it, so a binding read from storage must
 // win (spec §7 invariant 2).
 func TestProjectBinding_BeatsThePrincipalNameBranch(t *testing.T) {
-	binding := int64(boundProject)
+	binding := boundProject
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	user := auth.User{
 		ID:             "42",
 		UserID:         "42",
 		TokenID:        "900",
-		Name:           ":system:project:" + strconv.Itoa(rivalProject) + ":",
+		Name:           ":system:project:" + rivalProject.String() + ":",
 		AuthType:       "token",
-		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
+		TokenProjectID: new(binding),
 	}
 	req = withTokenProvenance(req, user)
 
@@ -303,33 +308,31 @@ func TestProjectBinding_BeatsThePrincipalNameBranch(t *testing.T) {
 
 	assertBoundProjectBilled(t, rec, seen, invoked)
 	if seen.ProjectID == rivalProject {
-		t.Errorf("the principal name billed project %d over the stored binding %d", rivalProject, boundProject)
+		t.Errorf("the principal name billed project %s over the stored binding %s", rivalProject, boundProject)
 	}
 }
 
-// TestBoundProjectID_UnusableBindingReadsAsUnbound covers the range guard. A
-// stored binding outside the int4 project-id range names no project, so the
-// caller falls back to its own project instead of claiming another one.
+// TestBoundProjectID_UnusableBindingReadsAsUnbound covers the guard. A stored
+// binding that is the zero or the nil GUID names no project, so the caller falls
+// back to its own project instead of claiming another one.
 func TestBoundProjectID_UnusableBindingReadsAsUnbound(t *testing.T) {
 	cases := map[string]*objectids.ProjectID{
-		"no binding":   nil,
-		"zero":         int64Ptr(objectids.ProjectIDFromInt64(0)),
-		"negative":     int64Ptr(objectids.ProjectIDFromInt64(-1)),
-		"out of int32": int64Ptr(objectids.ProjectIDFromInt64(1 << 40)),
+		"no binding": nil,
+		"zero id":    new(objectids.ProjectID{}),
 	}
 	for name, binding := range cases {
 		t.Run(name, func(t *testing.T) {
 			id, bound := boundProjectID(auth.User{TokenProjectID: binding})
 			if bound {
-				t.Errorf("boundProjectID = (%d, true), want unbound", id)
+				t.Errorf("boundProjectID = (%s, true), want unbound", id)
 			}
 		})
 	}
 
 	t.Run("usable binding", func(t *testing.T) {
-		id, bound := boundProjectID(auth.User{TokenProjectID: int64Ptr(objectids.ProjectIDFromInt64(boundProject))})
+		id, bound := boundProjectID(auth.User{TokenProjectID: new(boundProject)})
 		if !bound || id != boundProject {
-			t.Errorf("boundProjectID = (%d, %v), want (%d, true)", id, bound, boundProject)
+			t.Errorf("boundProjectID = (%s, %v), want (%s, true)", id, bound, boundProject)
 		}
 	})
 }
@@ -347,7 +350,7 @@ func TestProjectBinding_UnboundTokenIsUnchanged(t *testing.T) {
 
 	var seen ProjectContext
 	var invoked bool
-	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: 1})
+	mw := Project(ProjectConfig{Resolver: resolver, PublicProjectID: pid(1)})
 	rec := httptest.NewRecorder()
 	mw(captureHandler(&seen, &invoked)).ServeHTTP(rec, req)
 
@@ -358,14 +361,12 @@ func TestProjectBinding_UnboundTokenIsUnchanged(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != personalProject {
-		t.Errorf("billed project = %d, want the personal project %d", seen.ProjectID, personalProject)
+		t.Errorf("billed project = %s, want the personal project %s", seen.ProjectID, personalProject)
 	}
 	if !resolver.called {
 		t.Error("the personal-project lookup did not run for an unbound token")
 	}
 }
-
-func int64Ptr[T ~int64](v T) *T { return &v }
 
 type projectErrorEnvelope struct {
 	Error struct {
@@ -386,7 +387,7 @@ func decodeProjectError(t *testing.T, body []byte) projectErrorEnvelope {
 
 // boundRequestWithProjectState is boundRequest plus the lifecycle state the
 // credential validator read for the bound project.
-func boundRequestWithProjectState(binding int64, active bool) *http.Request {
+func boundRequestWithProjectState(binding objectids.ProjectID, active bool) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	user := auth.User{
 		ID:                 "42",
@@ -394,7 +395,7 @@ func boundRequestWithProjectState(binding int64, active bool) *http.Request {
 		TokenID:            "900",
 		Name:               "Regular User",
 		AuthType:           "token",
-		TokenProjectID:     new(objectids.ProjectIDFromInt64(binding)),
+		TokenProjectID:     new(binding),
 		TokenProjectActive: &active,
 	}
 	return withTokenProvenance(req, user)
@@ -421,8 +422,8 @@ func TestProjectBinding_InactiveBoundProjectIsRefused(t *testing.T) {
 	if invoked {
 		t.Error("next handler was invoked; a refused request must bill nothing")
 	}
-	if seen.ProjectID != 0 {
-		t.Errorf("project %d reached the proxy on a refused request", seen.ProjectID)
+	if seen.ProjectID.Valid() {
+		t.Errorf("project %s reached the proxy on a refused request", seen.ProjectID)
 	}
 	// The refusal must NOT fall through to the unbound path. A fallback would
 	// bill the caller's personal project and silently move the spend that the
@@ -479,7 +480,7 @@ func TestProjectBinding_UndeterminedProjectStateKeepsTheBinding(t *testing.T) {
 func TestProjectBinding_InactiveBoundProjectBeatsASelectorConflict(t *testing.T) {
 	resolver := &fakeResolver{id: personalProject}
 	req := boundRequestWithProjectState(boundProject, false)
-	req.Header.Set(HeaderProjectSelector, strconv.Itoa(rivalProject))
+	req.Header.Set(HeaderProjectSelector, rivalProject.String())
 
 	rec, _, invoked := runBound(t, resolver, req)
 

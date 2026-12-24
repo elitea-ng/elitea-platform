@@ -8,23 +8,25 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
 // The caller's personal project and the team project are deliberately
-// different numbers. The /llm path resolves the caller's personal project by
+// different GUIDs. The /llm path resolves the caller's personal project by
 // itself, so a test that names the personal project passes whether or not the
 // selector is honoured. Every assertion below names teamProject.
-const (
-	personalProject = 7
-	teamProject     = 4321
+var (
+	personalProject = pid(7)
+	teamProject     = pid(4321)
+	otherProject    = pid(999)
 )
 
 // fakeMemberQuerier answers the membership query without a database, and
 // records what it was asked.
 type fakeMemberQuerier struct {
-	allow map[int32]bool
+	allow map[objectids.ProjectID]bool
 	err   error
 	calls []sqlcgen.IsCurrentUserProjectMemberParams
 }
@@ -60,7 +62,7 @@ func runSelector(
 	var invoked bool
 	mw := Project(ProjectConfig{
 		Resolver:        &fakeResolver{id: personalProject},
-		PublicProjectID: 1,
+		PublicProjectID: pid(1),
 		Membership:      membership,
 	})
 	rec := httptest.NewRecorder()
@@ -88,10 +90,10 @@ func assertFellBackToPersonal(
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID == teamProject {
-		t.Errorf("billed project %d, which the selector named but the caller may not use", teamProject)
+		t.Errorf("billed project %s, which the selector named but the caller may not use", teamProject)
 	}
 	if seen.ProjectID != personalProject {
-		t.Errorf("billed project = %d, want the personal project %d", seen.ProjectID, personalProject)
+		t.Errorf("billed project = %s, want the personal project %s", seen.ProjectID, personalProject)
 	}
 }
 
@@ -99,11 +101,11 @@ func assertFellBackToPersonal(
 // the admitted project must be the one the header names, and not the caller's
 // personal project.
 func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 	rec, seen, invoked := runSelector(
 		NewProjectMembershipWith(queries),
-		selectorRequest(HeaderProjectSelector, "4321"),
+		selectorRequest(HeaderProjectSelector, teamProject.String()),
 	)
 
 	if rec.Code != http.StatusOK {
@@ -113,10 +115,10 @@ func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != teamProject {
-		t.Errorf("billed project = %d, want %d", seen.ProjectID, teamProject)
+		t.Errorf("billed project = %s, want %s", seen.ProjectID, teamProject)
 	}
 	if seen.ProjectID == personalProject {
-		t.Errorf("billed the caller's personal project %d; the header named %d", personalProject, teamProject)
+		t.Errorf("billed the caller's personal project %s; the header named %s", personalProject, teamProject)
 	}
 
 	// The admission must rest on a membership answer about that exact pair.
@@ -124,7 +126,7 @@ func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
 	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
-		t.Errorf("membership asked about %+v, want project %d and user 42", got, teamProject)
+		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
 
@@ -135,11 +137,11 @@ func TestProjectSelector_MemberProjectIsBilled(t *testing.T) {
 // It must not be a 403. Issue #318 forbids a new failure mode for an existing
 // caller, and the UI's Node and Python samples send a project id today.
 func TestProjectSelector_NonMemberFallsBackSilently(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}} // member of nothing
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}} // member of nothing
 
 	rec, seen, invoked := runSelector(
 		NewProjectMembershipWith(queries),
-		selectorRequest(HeaderProjectSelector, "4321"),
+		selectorRequest(HeaderProjectSelector, teamProject.String()),
 	)
 
 	assertFellBackToPersonal(t, rec, seen, invoked)
@@ -149,14 +151,14 @@ func TestProjectSelector_NonMemberFallsBackSilently(t *testing.T) {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
 	if got := queries.calls[0]; got.ProjectID != teamProject || got.UserID != 42 {
-		t.Errorf("membership asked about %+v, want project %d and user 42", got, teamProject)
+		t.Errorf("membership asked about %+v, want project %s and user 42", got, teamProject)
 	}
 }
 
 // TestProjectSelector_AbsentKeepsPersonalProject holds the compatibility line:
 // a caller that sends no selector sees exactly the behaviour it saw before.
 func TestProjectSelector_AbsentKeepsPersonalProject(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), selectorRequest("", ""))
 
@@ -167,7 +169,7 @@ func TestProjectSelector_AbsentKeepsPersonalProject(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID != personalProject {
-		t.Errorf("billed project = %d, want the personal project %d", seen.ProjectID, personalProject)
+		t.Errorf("billed project = %s, want the personal project %s", seen.ProjectID, personalProject)
 	}
 	if len(queries.calls) != 0 {
 		t.Errorf("membership was queried %d times without a selector", len(queries.calls))
@@ -177,18 +179,18 @@ func TestProjectSelector_AbsentKeepsPersonalProject(t *testing.T) {
 // TestProjectSelector_OwnProjectSkipsMembership shows the caller may name the
 // project it already resolves to. That needs no membership query.
 func TestProjectSelector_OwnProjectSkipsMembership(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}
 
 	rec, seen, _ := runSelector(
 		NewProjectMembershipWith(queries),
-		selectorRequest(HeaderProjectSelector, "7"),
+		selectorRequest(HeaderProjectSelector, personalProject.String()),
 	)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	if seen.ProjectID != personalProject {
-		t.Errorf("billed project = %d, want %d", seen.ProjectID, personalProject)
+		t.Errorf("billed project = %s, want %s", seen.ProjectID, personalProject)
 	}
 	if len(queries.calls) != 0 {
 		t.Errorf("membership was queried %d times for the caller's own project", len(queries.calls))
@@ -212,15 +214,15 @@ func TestProjectSelector_AcceptedHeaderNames(t *testing.T) {
 
 	for _, header := range want {
 		t.Run(header, func(t *testing.T) {
-			queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+			queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
-			rec, seen, _ := runSelector(NewProjectMembershipWith(queries), selectorRequest(header, "4321"))
+			rec, seen, _ := runSelector(NewProjectMembershipWith(queries), selectorRequest(header, teamProject.String()))
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
 			}
 			if seen.ProjectID != teamProject {
-				t.Errorf("%s: billed project = %d, want %d", header, seen.ProjectID, teamProject)
+				t.Errorf("%s: billed project = %s, want %s", header, seen.ProjectID, teamProject)
 			}
 		})
 	}
@@ -236,11 +238,11 @@ func TestProjectSelector_AcceptedHeaderNames(t *testing.T) {
 // The caller here IS a member of the named project, so the only reason the
 // project can be refused is the header name.
 func TestProjectSelector_OpenAIProjectIsNotASelector(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 	rec, seen, invoked := runSelector(
 		NewProjectMembershipWith(queries),
-		selectorRequest(HeaderProjectSelectorOpenAIProject, "4321"),
+		selectorRequest(HeaderProjectSelectorOpenAIProject, teamProject.String()),
 	)
 
 	assertFellBackToPersonal(t, rec, seen, invoked)
@@ -253,16 +255,16 @@ func TestProjectSelector_OpenAIProjectIsNotASelector(t *testing.T) {
 // over OpenAI-Organization. OpenAI-Project loses to both, because it is not
 // read at all.
 func TestProjectSelector_Precedence(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true, 999: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true, otherProject: true}}
 
-	req := selectorRequest(HeaderProjectSelector, "4321")
-	req.Header.Set(HeaderProjectSelectorOpenAIOrg, "999")
-	req.Header.Set(HeaderProjectSelectorOpenAIProject, "999")
+	req := selectorRequest(HeaderProjectSelector, teamProject.String())
+	req.Header.Set(HeaderProjectSelectorOpenAIOrg, otherProject.String())
+	req.Header.Set(HeaderProjectSelectorOpenAIProject, otherProject.String())
 
 	_, seen, _ := runSelector(NewProjectMembershipWith(queries), req)
 
 	if seen.ProjectID != teamProject {
-		t.Errorf("billed project = %d, want %d from %s", seen.ProjectID, teamProject, HeaderProjectSelector)
+		t.Errorf("billed project = %s, want %s from %s", seen.ProjectID, teamProject, HeaderProjectSelector)
 	}
 }
 
@@ -270,18 +272,18 @@ func TestProjectSelector_Precedence(t *testing.T) {
 // not shadow the accepted OpenAI-Organization selector beside it. The UI sends
 // both header names on the same request.
 func TestProjectSelector_OpenAIProjectLosesToOpenAIOrg(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true, 999: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true, otherProject: true}}
 
-	req := selectorRequest(HeaderProjectSelectorOpenAIOrg, "4321")
-	req.Header.Set(HeaderProjectSelectorOpenAIProject, "999")
+	req := selectorRequest(HeaderProjectSelectorOpenAIOrg, teamProject.String())
+	req.Header.Set(HeaderProjectSelectorOpenAIProject, otherProject.String())
 
 	_, seen, _ := runSelector(NewProjectMembershipWith(queries), req)
 
 	if seen.ProjectID != teamProject {
-		t.Errorf("billed project = %d, want %d from %s", seen.ProjectID, teamProject, HeaderProjectSelectorOpenAIOrg)
+		t.Errorf("billed project = %s, want %s from %s", seen.ProjectID, teamProject, HeaderProjectSelectorOpenAIOrg)
 	}
-	if seen.ProjectID == 999 {
-		t.Errorf("billed %d, which only OpenAI-Project named", 999)
+	if seen.ProjectID == otherProject {
+		t.Errorf("billed %s, which only OpenAI-Project named", otherProject)
 	}
 }
 
@@ -289,9 +291,14 @@ func TestProjectSelector_OpenAIProjectLosesToOpenAIOrg(t *testing.T) {
 // is treated as absent (spec §6.2). It is not an error: a 400 here would be the
 // new failure mode issue #318 forbids.
 func TestProjectSelector_MalformedIsAbsent(t *testing.T) {
-	for _, value := range []string{"org-abc123", "0", "-3", "12.5", "9999999999999", "2147483648"} {
+	for _, value := range []string{
+		"org-abc123", "0", "-3", "12.5", "9999999999999", "2147483648",
+		// An old number is an unknown GUID, which names no project.
+		"4321", "7",
+		"00000000-0000-0000-0000-000000000000", "0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10",
+	} {
 		t.Run(value, func(t *testing.T) {
-			queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+			queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 			rec, seen, invoked := runSelector(
 				NewProjectMembershipWith(queries),
@@ -309,7 +316,7 @@ func TestProjectSelector_MalformedIsAbsent(t *testing.T) {
 // TestProjectSelector_BlankValueIsAbsent treats an empty header as no header,
 // so a lower-precedence header may still carry the selector.
 func TestProjectSelector_BlankValueIsAbsent(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}
 
 	rec, seen, _ := runSelector(NewProjectMembershipWith(queries), selectorRequest(HeaderProjectSelector, "   "))
 
@@ -317,18 +324,18 @@ func TestProjectSelector_BlankValueIsAbsent(t *testing.T) {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 	if seen.ProjectID != personalProject {
-		t.Errorf("billed project = %d, want %d", seen.ProjectID, personalProject)
+		t.Errorf("billed project = %s, want %s", seen.ProjectID, personalProject)
 	}
 
 	t.Run("blank header defers to the next accepted name", func(t *testing.T) {
-		queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+		queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 		req := selectorRequest(HeaderProjectSelector, "")
-		req.Header.Set(HeaderProjectSelectorOpenAIOrg, "4321")
+		req.Header.Set(HeaderProjectSelectorOpenAIOrg, teamProject.String())
 
 		_, seen, _ := runSelector(NewProjectMembershipWith(queries), req)
 
 		if seen.ProjectID != teamProject {
-			t.Errorf("billed project = %d, want %d", seen.ProjectID, teamProject)
+			t.Errorf("billed project = %s, want %s", seen.ProjectID, teamProject)
 		}
 	})
 }
@@ -340,11 +347,11 @@ func TestProjectSelector_BlankValueIsAbsent(t *testing.T) {
 func TestProjectSelector_RepeatedHeaderIsAbsent(t *testing.T) {
 	for _, name := range []string{HeaderProjectSelector, HeaderProjectSelectorOpenAIOrg} {
 		t.Run(name, func(t *testing.T) {
-			queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true, personalProject: true}}
+			queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true, personalProject: true}}
 
 			req := selectorRequest("", "")
-			req.Header.Add(name, "4321")
-			req.Header.Add(name, "4321")
+			req.Header.Add(name, teamProject.String())
+			req.Header.Add(name, teamProject.String())
 
 			rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
 
@@ -359,12 +366,12 @@ func TestProjectSelector_RepeatedHeaderIsAbsent(t *testing.T) {
 	// next name either. Otherwise a caller could pick which value wins by
 	// duplicating the one it does not want.
 	t.Run("repeated X-Project-Id does not defer to OpenAI-Organization", func(t *testing.T) {
-		queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+		queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 		req := selectorRequest("", "")
-		req.Header.Add(HeaderProjectSelector, "1234")
-		req.Header.Add(HeaderProjectSelector, "5678")
-		req.Header.Set(HeaderProjectSelectorOpenAIOrg, "4321")
+		req.Header.Add(HeaderProjectSelector, pid(1234).String())
+		req.Header.Add(HeaderProjectSelector, pid(5678).String())
+		req.Header.Set(HeaderProjectSelectorOpenAIOrg, teamProject.String())
 
 		rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
 
@@ -376,7 +383,7 @@ func TestProjectSelector_RepeatedHeaderIsAbsent(t *testing.T) {
 // no selector. It falls back to the caller's own project, and never to the
 // selector: a checker that cannot run must not authorize spend elsewhere.
 func TestProjectSelector_NilCheckerFallsBack(t *testing.T) {
-	rec, seen, invoked := runSelector(nil, selectorRequest(HeaderProjectSelector, "4321"))
+	rec, seen, invoked := runSelector(nil, selectorRequest(HeaderProjectSelector, teamProject.String()))
 
 	assertFellBackToPersonal(t, rec, seen, invoked)
 }
@@ -390,7 +397,7 @@ func TestProjectSelector_QueryErrorFallsBack(t *testing.T) {
 
 	rec, seen, invoked := runSelector(
 		NewProjectMembershipWith(queries),
-		selectorRequest(HeaderProjectSelector, "4321"),
+		selectorRequest(HeaderProjectSelector, teamProject.String()),
 	)
 
 	assertFellBackToPersonal(t, rec, seen, invoked)
@@ -403,11 +410,11 @@ func TestProjectSelector_QueryErrorFallsBack(t *testing.T) {
 // system token cannot redirect spend to another project. Its user is not a
 // member there, so the request keeps the token's own project.
 func TestProjectSelector_TokenScopedCallerCannotMoveSpend(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-	req.Header.Set(HeaderProjectSelector, "4321")
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: ":system:project:7:", AuthType: "token"}
+	req.Header.Set(HeaderProjectSelector, teamProject.String())
+	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: systemProjectUserName(personalProject), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries), req)
@@ -419,10 +426,10 @@ func TestProjectSelector_TokenScopedCallerCannotMoveSpend(t *testing.T) {
 		t.Fatal("next handler was not invoked")
 	}
 	if seen.ProjectID == teamProject {
-		t.Errorf("token scoped to project 7 billed project %d", teamProject)
+		t.Errorf("token scoped to project 7 billed project %s", teamProject)
 	}
-	if seen.ProjectID != 7 {
-		t.Errorf("billed project = %d, want the token's own project 7", seen.ProjectID)
+	if seen.ProjectID != personalProject {
+		t.Errorf("billed project = %s, want the token's own project 7", seen.ProjectID)
 	}
 }
 
@@ -430,10 +437,10 @@ func TestProjectSelector_TokenScopedCallerCannotMoveSpend(t *testing.T) {
 // owning user and never against a token id. A token principal whose owner was
 // not resolved cannot be checked, so it cannot name a project.
 func TestProjectSelector_UnresolvedOwnerIsIgnored(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-	req.Header.Set(HeaderProjectSelector, "4321")
+	req.Header.Set(HeaderProjectSelector, teamProject.String())
 	// TokenID set, UserID empty: the owner was never resolved.
 	user := auth.User{ID: "900", TokenID: "900", Name: "Regular User", AuthType: "token"}
 	req = withTokenProvenance(req, user)
@@ -484,7 +491,7 @@ func TestProjectHeadersStrippedOutbound(t *testing.T) {
 // TestIsProjectMember_OutOfRangeUserRefuses proves an id that does not fit the
 // int4 column is refused, and that the refusal is not reported as an outage.
 func TestIsProjectMember_OutOfRangeUserRefuses(t *testing.T) {
-	queries := &fakeMemberQuerier{allow: map[int32]bool{teamProject: true}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}
 	checker := NewProjectMembershipWith(queries)
 
 	for _, userID := range []int64{0, -1, math.MaxInt32 + 1} {

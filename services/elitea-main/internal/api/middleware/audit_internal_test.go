@@ -128,7 +128,7 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42?project_id=8"))
+		authenticatedRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/42?project_id="+pid(8).String()))
 
 	events := recorder.all()
 	if len(events) != 1 {
@@ -171,8 +171,8 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	if event.ActorLabel != "" {
 		t.Errorf("actor_label = %q, want none for a user", event.ActorLabel)
 	}
-	if event.ProjectID == nil || *event.ProjectID != 8 {
-		t.Errorf("project_id = %v, want 8 (from the query parameter)", event.ProjectID)
+	if event.ProjectID == nil || *event.ProjectID != pid(8) {
+		t.Errorf("project_id = %v, want %s (from the query parameter)", event.ProjectID, pid(8))
 	}
 	// The Traces view groups on trace_id IS NOT NULL. Empty here means that
 	// whole view renders empty while Spans shows rows.
@@ -221,14 +221,14 @@ func TestAuditEventTakesProjectIDFromTheRouteParameter(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,
-		authenticatedRequest(http.MethodPost, "/api/v2/secrets/secret/default/314/api-key"))
+		authenticatedRequest(http.MethodPost, "/api/v2/secrets/secret/default/"+pid(314).String()+"/api-key"))
 
 	events := recorder.all()
 	if len(events) != 1 {
 		t.Fatalf("recorded %d events, want 1", len(events))
 	}
-	if events[0].ProjectID == nil || *events[0].ProjectID != 314 {
-		t.Fatalf("project_id = %v, want 314 from {projectID}", events[0].ProjectID)
+	if events[0].ProjectID == nil || *events[0].ProjectID != pid(314) {
+		t.Fatalf("project_id = %v, want %s from {projectID}", events[0].ProjectID, pid(314))
 	}
 	// The secret's NAME must not leak into the row. http_route is the pattern,
 	// and nothing here copies the raw target.

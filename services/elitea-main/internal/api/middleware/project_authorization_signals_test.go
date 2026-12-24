@@ -9,13 +9,13 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -75,7 +75,7 @@ func TestANonMemberOfAnExistingProjectRaisesCrossTenantInIt(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != 12 || got.UserID != 7 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != pid(12) || got.UserID != 7 ||
 		got.Check != accesssignal.CheckNone || got.Reason != CrossTenantReasonNonMember || got.Route != "/projects/{projectID}" {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -111,19 +111,19 @@ func TestAMemberRaisesNothing(t *testing.T) {
 
 func TestASelectorTheCallerMayNotUseRaisesCrossTenantAndStillServes(t *testing.T) {
 	sink := &refusalRecorder{}
-	queries := &fakeMemberQuerier{allow: map[int32]bool{}}
+	queries := &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}
 	rec, seen, invoked := runSelector(NewProjectMembershipWith(queries),
-		withSink(selectorRequest(HeaderProjectSelector, strconv.Itoa(teamProject)), sink))
+		withSink(selectorRequest(HeaderProjectSelector, teamProject.String()), sink))
 	assertFellBackToPersonal(t, rec, seen, invoked)
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID.Int64() != int64(teamProject) || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != teamProject || got.UserID != 42 ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonSelector {
 		t.Fatalf("refusal %+v", got)
 	}
 	// A selector the caller may use raises nothing.
 	member := &refusalRecorder{}
-	runSelector(NewProjectMembershipWith(&fakeMemberQuerier{allow: map[int32]bool{int32(teamProject): true}}),
-		withSink(selectorRequest(HeaderProjectSelector, strconv.Itoa(teamProject)), member))
+	runSelector(NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{teamProject: true}}),
+		withSink(selectorRequest(HeaderProjectSelector, teamProject.String()), member))
 	if len(member.all()) != 0 {
 		t.Fatalf("a member's selector raised %+v", member.all())
 	}
@@ -131,14 +131,14 @@ func TestASelectorTheCallerMayNotUseRaisesCrossTenantAndStillServes(t *testing.T
 
 func TestABindingConflictRaisesCrossTenantWithTheSame400(t *testing.T) {
 	sink := &refusalRecorder{}
-	req := boundRequest(boundProject, HeaderProjectSelector, strconv.Itoa(rivalProject))
+	req := boundRequest(boundProject, HeaderProjectSelector, rivalProject.String())
 	rec, _, _ := runBound(t, &fakeResolver{id: personalProject}, withSink(req, sink))
-	plain, _, _ := runBound(t, &fakeResolver{id: personalProject}, boundRequest(boundProject, HeaderProjectSelector, strconv.Itoa(rivalProject)))
+	plain, _, _ := runBound(t, &fakeResolver{id: personalProject}, boundRequest(boundProject, HeaderProjectSelector, rivalProject.String()))
 	if rec.Code != http.StatusBadRequest || !bytes.Equal(rec.Body.Bytes(), plain.Body.Bytes()) {
 		t.Fatalf("status %d body %q, want the unchanged 400 %q", rec.Code, rec.Body, plain.Body)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID.Int64() != int64(rivalProject) || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != rivalProject || got.UserID != 42 ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonBinding {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -151,7 +151,7 @@ func TestAnUnavailableBoundProjectRaisesAuthzDeniedInIt(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindAuthzDenied || got.ProjectID.Int64() != int64(boundProject) || got.Code != AuthzReasonProjectInactive {
+	if got.Kind != accesssignal.KindAuthzDenied || got.ProjectID != boundProject || got.Code != AuthzReasonProjectInactive {
 		t.Fatalf("refusal %+v", got)
 	}
 }

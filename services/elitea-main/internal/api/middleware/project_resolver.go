@@ -3,12 +3,13 @@ package middleware
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -26,7 +27,7 @@ type rowQuerier interface {
 //	project = SELECT id FROM centry.project WHERE name = 'project_user_<uid>'
 //	if project exists AND user is a member of it → return project.id
 //	if project missing → fall back to the system-user email pattern
-//	                     'system_user_<n>@centry.user' → return <n>
+//	                     'system_user_<GUID>@centry.user' → return <GUID>
 type DBPersonalProjectResolver struct {
 	pool rowQuerier
 	// ensurer is optional; a nil one makes this resolver read-only, which is
@@ -96,12 +97,12 @@ func (r *DBPersonalProjectResolver) ensure(ctx context.Context, userID string) {
 }
 
 // PersonalProjectID implements PersonalProjectResolver.
-func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userID string) (int, error) {
+func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userID string) (objectids.ProjectID, error) {
 	if userID == "" {
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 	if r.pool == nil {
-		return 0, errors.New("project resolver: nil pool")
+		return objectids.ProjectID{}, errors.New("project resolver: nil pool")
 	}
 
 	// Built from the prefix the package that WRITES this name exports, not from
@@ -121,10 +122,10 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 		// it before trusting it (mirrors admin_check_user_in_project).
 		member, mErr := r.userInProject(ctx, projectID, userID)
 		if mErr != nil {
-			return 0, mErr
+			return objectids.ProjectID{}, mErr
 		}
 		if member {
-			return int(projectID.Int64()), nil
+			return projectID, nil
 		}
 		// Named project exists but the user is not a member: fall through to the
 		// email-pattern fallback below.
@@ -132,7 +133,7 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 	case errors.Is(err, pgx.ErrNoRows):
 		return r.resolveWithoutNamedProject(ctx, userID)
 	default:
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 }
 
@@ -144,13 +145,13 @@ func (r *DBPersonalProjectResolver) PersonalProjectID(ctx context.Context, userI
 // the same exclusion the ensurer applies by email.
 func (r *DBPersonalProjectResolver) resolveWithoutNamedProject(
 	ctx context.Context, userID string,
-) (int, error) {
+) (objectids.ProjectID, error) {
 	projectID, err := r.projectIDFromSystemEmail(ctx, userID)
-	if err != nil || projectID != 0 {
+	if err != nil || projectID.Valid() {
 		return projectID, err
 	}
 	r.ensure(ctx, userID)
-	return 0, nil
+	return objectids.ProjectID{}, nil
 }
 
 // userInProject reports whether userID has any role in projectID.
@@ -173,11 +174,11 @@ func (r *DBPersonalProjectResolver) userInProject(ctx context.Context, projectID
 
 // projectIDFromSystemEmail implements the legacy fallback: when there is no
 // named personal project, a system user whose email matches
-// 'system_user_<n>@centry.user' resolves to project id <n>.
-func (r *DBPersonalProjectResolver) projectIDFromSystemEmail(ctx context.Context, userID string) (int, error) {
+// 'system_user_<GUID>@centry.user' resolves to the project with that GUID.
+func (r *DBPersonalProjectResolver) projectIDFromSystemEmail(ctx context.Context, userID string) (objectids.ProjectID, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
-		return 0, nil
+		return objectids.ProjectID{}, nil
 	}
 	var email string
 	err = r.pool.QueryRow(ctx,
@@ -185,14 +186,14 @@ func (r *DBPersonalProjectResolver) projectIDFromSystemEmail(ctx context.Context
 	).Scan(&email)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, nil
+			return objectids.ProjectID{}, nil
 		}
-		return 0, err
+		return objectids.ProjectID{}, err
 	}
 	if m := systemUserEmailRe.FindStringSubmatch(email); m != nil {
-		if id, convErr := strconv.Atoi(m[1]); convErr == nil {
+		if id, ok := objectids.Param[objectids.ProjectID](m[1]); ok {
 			return id, nil
 		}
 	}
-	return 0, nil
+	return objectids.ProjectID{}, nil
 }
