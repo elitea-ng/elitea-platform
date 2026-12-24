@@ -20,6 +20,7 @@ import { server } from '@/test/setup';
 
 import { AdminConfiguration } from './Configuration';
 import { isFieldVisible, widgetFor } from './ConfigurationSectionForm';
+import { listItemTypeFor } from './configurationFields';
 import { linkUrlError, toConfigLinks, withoutBlankLinks } from './ConfigurationLinksEditor';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
@@ -389,6 +390,9 @@ describe('field widgets', () => {
 
   it('routes an enum string to a select and a textarea format to multiline', () => {
     expect(widgetFor({ key: 'k', type: 'string', title: 'T', enum: ['a', 'b'] })).toBe('select');
+    // A list of GUIDs (the scoped projects of a governance entry) is an editable list whose rows are checked as GUIDs.
+    expect(widgetFor({ key: 'scope_project_ids', type: 'array', items: { type: 'string', format: 'guid' }, title: 'T' })).toBe('list');
+    expect(listItemTypeFor({ key: 'scope_project_ids', type: 'array', items: { type: 'string', format: 'guid' }, title: 'T' })).toBe('guid');
     expect(widgetFor({ key: 'k', type: 'string', title: 'T', format: 'textarea' })).toBe('multiline');
     expect(widgetFor({ key: 'k', type: 'string', title: 'T' })).toBe('text');
   });
@@ -402,12 +406,15 @@ describe('field widgets', () => {
 
   it('A1 (ELITEA-0016): routes BOTH publish-guardrail whitelist fields to the project picker, matched on suffix like `_links` is', () => {
     expect(
-      widgetFor({ key: 'publish_whitelist_project_ids', type: 'array', items: { type: 'integer' }, title: 'T' }),
+      widgetFor({ key: 'publish_whitelist_project_ids', type: 'array', items: { type: 'string', format: 'guid' }, title: 'T' }),
     ).toBe('projectList');
     expect(
-      widgetFor({ key: 'skill_publish_whitelist_project_ids', type: 'array', items: { type: 'integer' }, title: 'T' }),
+      widgetFor({ key: 'skill_publish_whitelist_project_ids', type: 'array', items: { type: 'string', format: 'guid' }, title: 'T' }),
     ).toBe('projectList');
-    // A field that merely CONTAINS the phrase, or an unrelated integer array, is unaffected.
+    expect(
+      widgetFor({ key: 'trusted_skill_publisher_project_ids', type: 'array', items: { type: 'string', format: 'guid' }, title: 'T' }),
+    ).toBe('projectList');
+    // A field that merely CONTAINS the phrase, or an unrelated list, is unaffected.
     expect(widgetFor({ key: 'agent_categories', type: 'array', items: { type: 'string' }, title: 'T' })).toBe('list');
   });
 

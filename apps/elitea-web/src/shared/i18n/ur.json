@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "یہ سیکشن محفوظ نہیں ہو سکا۔",
   "pages.admin.features.error.sections": "فیچر سیکشنز لوڈ نہیں ہو سکے۔",
   "pages.admin.features.list.add": "اندراج شامل کریں",
+  "pages.admin.features.list.guid": "00000000-0000-4000-8000-000000000001 کی شکل میں ایک شناخت درج کریں (چھوٹے حروف، ڈیش کے ساتھ)۔",
   "pages.admin.features.list.integer": "پورا عدد درج کریں — یہ پروجیکٹ ID ہے، اور جو قدر ایسی نہ ہو اسے گارڈ ریل نظرانداز کر دیتا ہے۔",
   "pages.admin.features.list.remove": "اندراج ہٹائیں",
   "pages.admin.features.loading": "فیچر کی ترتیبات لوڈ ہو رہی ہیں…",

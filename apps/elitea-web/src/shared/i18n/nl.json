@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Deze sectie opslaan mislukt.",
   "pages.admin.features.error.sections": "De functiesecties laden mislukt.",
   "pages.admin.features.list.add": "Item toevoegen",
+  "pages.admin.features.list.guid": "Voer een ID in de vorm 00000000-0000-4000-8000-000000000001 in (kleine letters, met streepjes).",
   "pages.admin.features.list.integer": "Voer een geheel getal in — dit is een project-ID, en een waarde die dat niet is wordt door de guardrail genegeerd.",
   "pages.admin.features.list.remove": "Item verwijderen",
   "pages.admin.features.loading": "Functie-instellingen laden…",

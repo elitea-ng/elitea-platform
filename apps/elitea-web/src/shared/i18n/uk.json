@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "Не вдалося зберегти цей розділ.",
   "pages.admin.features.error.sections": "Не вдалося завантажити розділи функцій.",
   "pages.admin.features.list.add": "Додати запис",
+  "pages.admin.features.list.guid": "Введіть ідентифікатор у вигляді 00000000-0000-4000-8000-000000000001 (малі літери, з дефісами).",
   "pages.admin.features.list.integer": "Введіть ціле число — це ID проєкту, а значення, що ним не є, ігнорується обмежувачем.",
   "pages.admin.features.list.remove": "Видалити запис",
   "pages.admin.features.loading": "Завантаження налаштувань функцій…",

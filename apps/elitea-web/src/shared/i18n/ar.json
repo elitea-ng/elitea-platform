@@ -1122,6 +1122,7 @@
   "pages.admin.features.error.save": "فشل حفظ هذا القسم.",
   "pages.admin.features.error.sections": "فشل تحميل أقسام الميزات.",
   "pages.admin.features.list.add": "إضافة إدخال",
+  "pages.admin.features.list.guid": "أدخل معرّفاً بالشكل 00000000-0000-4000-8000-000000000001 (أحرف صغيرة، مع الواصلات).",
   "pages.admin.features.list.integer": "أدخل عددًا صحيحًا — هذا معرّف مشروع، والقيمة التي ليست كذلك يتجاهلها حاجز الحماية.",
   "pages.admin.features.list.remove": "إزالة الإدخال",
   "pages.admin.features.loading": "جارٍ تحميل إعدادات الميزات…",
