@@ -8,6 +8,8 @@ import { KIND_SCHEMA, kindTag } from '../lib/ratchet-kind.mjs';
  * member expressions (theme.…) and var(--el-shape-radius…) strings pass, and so
  * does the keyword `inherit`: it copies the parent's radius (ADR-0062
  * Amendment 2, item 4).
+ * Does not see a literal inside an expression (`isOpen ? 8 : 4`, `radius ?? 8`)
+ * or a `borderRadius` JSX prop: review holds them.
  */
 const RADIUS_KEYS = new Set([
   'borderRadius',

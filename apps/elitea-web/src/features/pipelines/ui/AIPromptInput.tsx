@@ -68,7 +68,7 @@ import { t } from '@/shared/i18n';
  *     (`.MuiIconButton-root { border-radius: 50% }` is its own default),
  *     so the baseline's explicit override was redundant even there; R-T10
  *     (`ad-hoc-radius`) bans the literal regardless (only `theme.vars.
- *     shape.radiusSm|Md|Lg` member expressions or `var(--el-radius-*)`
+ *     shape.radiusSm|Md|Lg` member expressions or `var(--el-shape-radius*)`
  *     pass its AST check — a hand-picked token cannot honestly stand in
  *     for "perfectly circular" the way the CSS keyword `50%` does).
  *     `iconContainerSx`'s `0.75rem` corner radius maps to `radiusMd`

@@ -10,8 +10,9 @@ import { KIND_SCHEMA, kindTag } from '../lib/ratchet-kind.mjs';
  *   useTheme().palette.X       (direct call access)
  * Allows:
  *   theme.vars.palette.X       (the `.vars` hop is the point of R-T7)
- * Does not see a destructured read (`const { palette } = theme`): review holds
- * it (ADR-0062 Amendment 2, item 4).
+ * Does not see a destructured read (`const { palette } = theme`), nor a theme
+ * under another name (`(t) => t.palette.X`): review holds them (ADR-0062
+ * Amendment 2, item 4).
  */
 export const noThemePalette = {
   meta: {

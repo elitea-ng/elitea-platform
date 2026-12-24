@@ -13,8 +13,9 @@
   // Folders where .oxlintrc.json turns a style rule off are counted here on
   // purpose (decision 3.6, Amendment 2 items 2 and 7): the ratchet stops growth
   // there and asks for no rewrite. A disable comment does not hide a value
-  // either (item 8): check 10 lints copies with the comments taken out. Globs are anchored with ** so they hold for src/ and for
-  // the self-test's fixture trees alike.
+  // either (item 8): check 10 lints copies with the comments taken out.
+  // Globs are anchored with ** so they hold for src/ and for the self-test's
+  // fixture trees alike.
   "plugins": [],
   "jsPlugins": ["../tools/lint-rules/index.mjs"],
   "categories": {
