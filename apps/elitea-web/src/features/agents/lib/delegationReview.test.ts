@@ -40,7 +40,7 @@ describe('toolkitNames', () => {
       { id: 2, tool_id: '00000099-0000-4000-8001-000000000000', name: 'Sub agent', type: 'application' },
       { id: 3, tool_id: '00000014-0000-4000-8001-000000000000', name: '  ', type: 'jira' },
     ]);
-    expect([...names.entries()]).toEqual([['toolkit:12', 'Git']]);
+    expect([...names.entries()]).toEqual([['toolkit:00000012-0000-4000-8001-000000000000', 'Git']]);
   });
 });
 

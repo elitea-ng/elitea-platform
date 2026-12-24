@@ -11,7 +11,7 @@ import { server } from '@/test/setup';
 
 import type { AgentToolAssociation } from '../lib/types';
 
-import { useApplicationsStore } from './applicationsStore';
+import { buildVersionValidationKey, useApplicationsStore } from './applicationsStore';
 import {
   useManualValidateApplicationVersion,
   useToolValidationInfo,
@@ -181,7 +181,7 @@ describe('issue 3721: the manual validation records toolkit_errors', () => {
     server.use(
       getValidateApplicationVersionMockHandler({
         valid: true,
-        toolkit_errors: [{ type: 'connection_error', loc: ['tools', 41, '__root__'], msg: 'Authentication failed.', reason: 'auth_failed' }],
+        toolkit_errors: [{ type: 'connection_error', loc: ['tools', '00000041-0000-4000-8001-000000000000', '__root__'], msg: 'Authentication failed.', reason: 'auth_failed' }],
       }),
     );
     const { result } = renderHookWithProviders(() =>
@@ -208,7 +208,7 @@ describe('useToolsValidationInfo / useToolValidationInfo', () => {
   });
 
   it('surfaces a stored entry keyed by loc[1] matching a tool id', () => {
-    useApplicationsStore.getState().setVersionValidationInfo('p1_3_7', [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
+    useApplicationsStore.getState().setVersionValidationInfo(buildVersionValidationKey('p1', '00000003-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
     const { result } = renderHook(() => useToolsValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools }));
     expect(result.current.toolsValidationInfo).toEqual({ 'tool-1': 'bad config' });
     expect(result.current.totalValidationInfo).toEqual(['bad config']);
@@ -220,7 +220,7 @@ describe('useToolsValidationInfo / useToolValidationInfo', () => {
   });
 
   it('useToolValidationInfo returns the matching message', () => {
-    useApplicationsStore.getState().setVersionValidationInfo('p1_3_7', [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
+    useApplicationsStore.getState().setVersionValidationInfo(buildVersionValidationKey('p1', '00000003-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), [{ loc: ['tools', 'tool-1'], msg: 'bad config' }]);
     const { result } = renderHook(() => useToolValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', toolId: 'tool-1' }));
     expect(result.current).toBe('bad config');
   });
