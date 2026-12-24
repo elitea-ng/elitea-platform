@@ -59,7 +59,7 @@ test('the create form is canvas-first (Flow/YAML active pre-save) and activates 
   await page.getByTestId('pipeline-save-button').click();
 
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/([^/]+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   expect(id).toBeTruthy();
   created.push({ id: id as string, versionId: '', projectId: DEFAULT_PROJECT_ID });
 

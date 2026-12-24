@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 
+import { ProjectRef } from './ProjectRef';
 import type { SecuritySignalSummary } from './api/securitySignalListApi';
 import {
   actorPlacement,
@@ -22,7 +23,6 @@ import {
   confidenceLabel,
   severityLabel,
   signalAboutLabels,
-  signalProjectLabel,
   signalTime,
   triageLabel,
 } from './securitySignalLabels';
@@ -89,7 +89,7 @@ function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
     { field: 'signal', label: t('pages.admin.securitySignals.column.signal', 'Signal'), width: '2fr', render: (s) => <SignalCell signal={s} /> },
     { field: 'severity', label: t('pages.admin.securitySignals.column.severity', 'Severity'), width: '6rem', render: (s) => severityLabel(s.severity) },
     { field: 'confidence', label: t('pages.admin.securitySignals.column.confidence', 'Confidence'), width: '7rem', render: (s) => confidenceLabel(s.confidence) },
-    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => signalProjectLabel(s.project_id) },
+    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => <ProjectRef projectId={s.project_id} /> },
     { field: 'source', label: t('pages.admin.securitySignals.column.source', 'Source'), width: '1.5fr', render: actorIn('source') },
     { field: 'affected', label: t('pages.admin.securitySignals.column.affected', 'Affected'), width: '1.5fr', render: actorIn('affected') },
     { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '8rem', render: (s) => <TriageChip state={s.triage_state} /> },

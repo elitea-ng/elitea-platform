@@ -48,6 +48,7 @@ import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable } from './adminWriteAccess';
 import { configFailureField, configFailureReason } from './api/adminConfigurationApi';
+import { ProjectRef } from './ProjectRef';
 import { SharedScopeWarning } from './LlmProviderScopeWarning';
 import {
   useAdminLlmProviders,
@@ -238,9 +239,8 @@ export function LlmProxyProvidersPanel(): ReactNode {
           // credential is published correctly into a schema the gateway never
           // reads, and every other signal on this screen still looks right.
           <Typography variant="bodySmall" color="text.secondary">
-            {t('pages.admin.llmProviders.publicProject', 'Shared project: {{id}}', {
-              id: data.public_project_id,
-            })}
+            {t('pages.admin.llmProviders.publicProjectLabel', 'Shared project:')}{' '}
+            <ProjectRef projectId={String(data.public_project_id)} />
           </Typography>
         ) : null}
       </Box>

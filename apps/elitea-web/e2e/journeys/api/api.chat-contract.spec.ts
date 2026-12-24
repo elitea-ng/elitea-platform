@@ -76,7 +76,7 @@ async function createFolder(request: APIRequestContext, name: string): Promise<s
   const response = await request.post(FOLDERS_PATH, { data: { name } });
   expect(response.status(), `the folder was not created: ${(await response.text()).slice(0, 200)}`).toBe(201);
   const id = ((await response.json()) as { id?: unknown }).id;
-  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^[0-9a-f-]{36}$/);
+  expect(String(id ?? ''), 'the folder create must answer an id').toMatch(/^\d+$/);
   return String(id);
 }
 
@@ -214,7 +214,7 @@ test('a conversation create answers a serial id and a uuid, and starts empty', a
   const created = (await response.json()) as Record<string, unknown>;
   const conversationId = String(created['id'] ?? '');
   try {
-    expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(conversationId).toMatch(/^\d+$/);
     expect(String(created['uuid'] ?? '')).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
     );

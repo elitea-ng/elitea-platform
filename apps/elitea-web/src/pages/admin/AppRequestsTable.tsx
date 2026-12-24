@@ -45,6 +45,8 @@ import { memo, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
 
+import { ProjectRef } from './ProjectRef';
+
 import { useAdminWriteControl } from './adminWriteAccess';
 import type { AppRequestRow, AppRequestStatus } from './api/adminAppRequestsApi';
 
@@ -196,8 +198,11 @@ export const AppRequestsTable = memo(function AppRequestsTable({
       {
         field: 'project_id',
         headerName: t('pages.admin.appRequests.column.project', 'Project'),
-        width: 100,
+        width: 180,
         sortable: true,
+        renderCell: (params: GridRenderCellParams<AppRequestRow>) => (
+          <ProjectRef projectId={String(params.row.project_id)} />
+        ),
       },
       {
         field: 'description',
@@ -217,7 +222,9 @@ export const AppRequestsTable = memo(function AppRequestsTable({
               <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 0 }}>
                 {ellipsised(description)}
                 <Typography variant="bodySmall" color="success.main">
-                  {t('pages.admin.appRequests.projectCreated', 'Project #{{id}} created', { id: projectId })}
+                  {t('pages.admin.appRequests.projectCreatedLabel', 'Project created:')}
+                  {' '}
+                  <ProjectRef projectId={String(projectId)} />
                 </Typography>
               </Box>
             );

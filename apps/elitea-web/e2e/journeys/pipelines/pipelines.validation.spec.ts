@@ -95,7 +95,7 @@ async function createPipeline(page: Page, name: string): Promise<string> {
   await page.getByTestId('pipeline-save-button').click();
 
   await awaitPipelineEditorAfterCreate(page);
-  const id = /\/app\/pipelines\/latest\/([^/]+)/.exec(page.url())?.[1];
+  const id = /\/app\/pipelines\/latest\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);
   await expect(page.getByTestId('rf__wrapper')).toBeVisible({ timeout: 15_000 });
@@ -163,7 +163,7 @@ async function authorYaml(page: Page, document: string): Promise<void> {
  * panel to close: the visible proof that the re-initialisation ran.
  */
 async function saveAndAwaitPersist(page: Page): Promise<void> {
-  const applicationId = /\/app\/pipelines\/latest\/([^/]+)/.exec(page.url())?.[1];
+  const applicationId = /\/app\/pipelines\/latest\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   expect(applicationId, 'Save is asserted on an existing pipeline only').toBeTruthy();
   const panel = page.getByTestId('pipeline-node-panel');
   const panelWasOpen = await panel.first().isVisible();

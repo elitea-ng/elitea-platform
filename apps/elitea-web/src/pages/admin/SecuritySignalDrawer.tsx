@@ -31,6 +31,7 @@ import { useSecuritySignalDetail, type SecuritySignalDetail } from './api/securi
 import { SecuritySignalEvidence } from './SecuritySignalEvidence';
 import { SecuritySignalReidentify } from './SecuritySignalReidentify';
 import { SecuritySignalTriage } from './SecuritySignalTriage';
+import { ProjectRef } from './ProjectRef';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
 import { actorText, auditTrailHref, signalAboutLabels, triageLabel } from './securitySignalLabels';
 import type { ProjectId } from '@elitea/client-core/ids';
@@ -64,7 +65,7 @@ function Fields({ fields }: { readonly fields: readonly SignalField[] }): ReactN
             {entry.label}
           </Typography>
           <Typography variant="bodySmall" component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
-            {entry.value}
+            {entry.projectId === undefined ? entry.value : <ProjectRef projectId={entry.projectId} />}
           </Typography>
         </Box>
       ))}

@@ -111,7 +111,7 @@ test('agent plan: the person reads it, nobody else finds it, Discard ends it', a
     if (request.method() !== 'GET' && request.url().includes(planId)) writes.push(request.url());
   });
   await page.goto(String(plan['console_url']), { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('agent-plan-summary')).toContainText('project 1', { timeout: 20_000 });
+  await expect(page.getByTestId('agent-plan-summary')).toContainText(`project ${DEFAULT_PROJECT_ID}`, { timeout: 20_000 });
   await expect(page.getByTestId('agent-plan-state')).toHaveText('Open');
   await expect(page.getByTestId('agent-plan-step-0')).toContainText('Not run');
   await expect(page.getByTestId('agent-plan-changes')).toBeVisible();

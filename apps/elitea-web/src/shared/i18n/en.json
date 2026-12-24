@@ -11045,5 +11045,9 @@
   "features.pipelines.definitionError.title": "This pipeline cannot start",
   "features.pipelines.definitionError.showNode": "Show node",
   "features.pipelines.testPanel.blockReason.definition": "This pipeline cannot start: {{message}}",
-  "pages.admin.configuration.form": "Section settings"
+  "pages.admin.configuration.form": "Section settings",
+  "pages.admin.appRequests.projectCreatedLabel": "Project created:",
+  "pages.admin.llmProviders.publicProjectLabel": "Shared project:",
+  "shared.ui.idText.copy": "Copy ID",
+  "shared.ui.idText.copyAria": "Copy ID {{id}}"
 }

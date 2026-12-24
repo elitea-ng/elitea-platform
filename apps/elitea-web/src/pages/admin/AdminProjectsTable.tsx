@@ -42,6 +42,7 @@ import { DataGrid } from '@mui/x-data-grid';
 import { memo, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
+import { IdText } from '@/shared/ui/IdText';
 
 import { PROJECT_STATUS_COLOUR, projectStatusLabel } from './adminProjectsStatus';
 import { ADMIN_ACTION } from './adminItemIds';
@@ -146,8 +147,11 @@ export const AdminProjectsTable = memo(function AdminProjectsTable({
       {
         field: 'id',
         headerName: t('pages.admin.projects.column.id', 'ID'),
-        width: 90,
+        width: 140,
         sortable: true,
+        renderCell: (params: GridRenderCellParams<AdminProjectRow>) => (
+          <IdText id={params.row.id} short copy data-testid="admin-project-id" />
+        ),
       },
       {
         field: 'owner_name',
