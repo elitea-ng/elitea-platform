@@ -26,7 +26,7 @@ type fakeStore struct {
 }
 
 func (f *fakeStore) ListReleases(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]agentrelease.Release, error) {
-	return []agentrelease.Release{{ID: 2, ApplicationID: 31, State: agentrelease.StatePublished, IsHead: true}}, nil
+	return []agentrelease.Release{{ID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(31), State: agentrelease.StatePublished, IsHead: true}}, nil
 }
 
 func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error) {
@@ -77,7 +77,7 @@ func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	}
 	annotation, ok := slot.Read()
 	if !ok || annotation.Action != AuditActionRolledBack || annotation.EntityType != "application_release" ||
-		annotation.EntityID == nil || *annotation.EntityID != 5 || annotation.ProjectID == nil || *annotation.ProjectID != 7 {
+		annotation.EntityID == nil || *annotation.EntityID != 5 || annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("annotation = %+v %v", annotation, ok)
 	}
 	var body struct {
@@ -113,7 +113,7 @@ func TestRollbackRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"drift", &agentrelease.DriftError{ToolkitID: 3, Reason: agentrelease.DriftToolkitMissing}, "", true, http.StatusConflict, agentrelease.DriftCode},
+		{"drift", &agentrelease.DriftError{ToolkitID: objectids.ToolkitIDFromTestNumber(3), Reason: agentrelease.DriftToolkitMissing}, "", true, http.StatusConflict, agentrelease.DriftCode},
 		{"not found", agentrelease.ErrNotFound, "", true, http.StatusNotFound, agentrelease.NotFoundCode},
 		{"no head", agentrelease.ErrNotPublished, "", true, http.StatusConflict, "application_not_published"},
 		{"already head", agentrelease.ErrAlreadyHead, "", true, http.StatusConflict, "release_already_published"},
@@ -169,10 +169,10 @@ func TestReadsAndUnavailableStore(t *testing.T) {
 }
 
 func TestRollbackEntityNameCarriesTheReason(t *testing.T) {
-	if got := rollbackEntityName(31, 5, ""); got != "application:31 from release:5" {
+	if got := rollbackEntityName(objectids.ApplicationIDFromTestNumber(31), 5, ""); got != "application:31 from release:5" {
 		t.Fatalf("no reason: %q", got)
 	}
-	if got := rollbackEntityName(31, 5, "regression in v6"); got != "application:31 from release:5 reason: regression in v6" {
+	if got := rollbackEntityName(objectids.ApplicationIDFromTestNumber(31), 5, "regression in v6"); got != "application:31 from release:5 reason: regression in v6" {
 		t.Fatalf("with reason: %q", got)
 	}
 }

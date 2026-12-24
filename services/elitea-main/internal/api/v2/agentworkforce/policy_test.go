@@ -29,7 +29,7 @@ type fakePolicyStore struct {
 }
 
 func (f *fakePolicyStore) Policy(_ context.Context, projectID objectids.ProjectID) (repos.WorkforcePolicy, error) {
-	return repos.WorkforcePolicy{Policy: agentworkforce.DefaultPolicy(), ProjectID: objectids.ProjectIDFromInt64(projectID.Int64())}, nil
+	return repos.WorkforcePolicy{Policy: agentworkforce.DefaultPolicy(), ProjectID: objectids.ProjectIDFromTestNumber(projectID.Int64())}, nil
 }
 
 func (f *fakePolicyStore) SetPolicy(_ context.Context, projectID objectids.ProjectID, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error) {
@@ -37,7 +37,7 @@ func (f *fakePolicyStore) SetPolicy(_ context.Context, projectID objectids.Proje
 	if !actor.Manager {
 		return repos.WorkforcePolicy{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "no")
 	}
-	return repos.WorkforcePolicy{Policy: policy, ProjectID: objectids.ProjectIDFromInt64(projectID.Int64()), Saved: true}, nil
+	return repos.WorkforcePolicy{Policy: policy, ProjectID: objectids.ProjectIDFromTestNumber(projectID.Int64()), Saved: true}, nil
 }
 
 func (f *fakePolicyStore) ListAutomaticActions(_ context.Context, _ objectids.ProjectID, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error) {
@@ -143,7 +143,7 @@ func TestUndoHireIsRefusedWithoutTheWorkforcePermission(t *testing.T) {
 func TestActionRoutes(t *testing.T) {
 	store := &fakePolicyStore{}
 	if recorder := servePolicy(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/7/automatic_actions?status=open&application_id=3", ""); recorder.Code != http.StatusOK ||
-		store.filter.Status != "open" || store.filter.ApplicationID != 3 {
+		store.filter.Status != "open" || store.filter.ApplicationID != objectids.ApplicationIDFromTestNumber(3) {
 		t.Fatalf("list: %d %+v", recorder.Code, store.filter)
 	}
 	if recorder := servePolicy(t, store, true, http.MethodGet, "/agent_workforce/prompt_lib/7/automatic_actions?status=bogus", ""); recorder.Code != http.StatusBadRequest {

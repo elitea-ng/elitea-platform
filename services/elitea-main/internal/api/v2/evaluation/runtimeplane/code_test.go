@@ -26,7 +26,7 @@ func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID,
 	defer f.mu.Unlock()
 	f.versionNames = append(f.versionNames, versionName)
 	f.instructions = append(f.instructions, instructions)
-	return 40, 41, f.err
+	return objectids.ApplicationIDFromTestNumber(40), objectids.ApplicationVersionIDFromTestNumber(41), f.err
 }
 
 func codeRequest() evaluation.CodeRequest {

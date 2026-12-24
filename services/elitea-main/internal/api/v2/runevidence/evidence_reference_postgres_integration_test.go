@@ -74,7 +74,7 @@ func appendStepSignal(t *testing.T, pool *pgxpool.Pool, project int64, run strin
 	t.Helper()
 	part, start, end := 0, 0, 4
 	e := securitysignal.Entry{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(project),
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Actor:       securitysignal.Actor{Type: "system", ID: "elitea-main", Role: "subject"},
 		Correlation: &securitysignal.Correlation{CorrelationID: run},
 		Signal: securitysignal.Signal{Type: "content.prompt_injection", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "content",

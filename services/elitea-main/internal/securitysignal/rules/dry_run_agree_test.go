@@ -71,7 +71,7 @@ func agreeFixture() []ReplayEntry {
 	add := func(at time.Time, subject, run string, confidence securitysignal.Confidence, role string) {
 		seq++
 		out = append(out, ReplayEntry{At: at, Entry: securitysignal.Entry{
-			EventID: fmt.Sprintf("00000000-0000-4000-8000-%012d", seq), Time: at, ProjectID: 7,
+			EventID: fmt.Sprintf("00000000-0000-4000-8000-%012d", seq), Time: at, ProjectID: objectids.ProjectIDFromTestNumber(7),
 			Actor:       securitysignal.Actor{Type: "user", ID: subject, Role: role},
 			Correlation: &securitysignal.Correlation{CorrelationID: run},
 			Signal: securitysignal.Signal{
@@ -144,7 +144,7 @@ func TestTheMemoryStoreFollowsTheCounterStatements(t *testing.T) {
 	m := newMemCounters()
 	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	rec := func(member string, at time.Time, project int64, server bool) {
-		if err := m.record(ctx, memberRow{ruleID: "r", group: "g", member: member, projectID: objectids.ProjectIDFromInt64(project), at: at,
+		if err := m.record(ctx, memberRow{ruleID: "r", group: "g", member: member, projectID: objectids.ProjectIDFromTestNumber(uint64(project)), at: at,
 			eventID: member + at.Format("1504"), window: time.Hour, server: server}); err != nil {
 			t.Fatal(err)
 		}
@@ -154,7 +154,7 @@ func TestTheMemoryStoreFollowsTheCounterStatements(t *testing.T) {
 	rec("b", t0.Add(20*time.Minute), 1, true)
 	_, c, _ := m.countGroup(ctx, groupQuery{ruleID: "r", keyDigest: "g", fireID: "f",
 		since: t0.Add(-time.Minute), now: t0.Add(30 * time.Minute), start: t0})
-	if c.members != 2 || c.projects != 2 || c.projectID != 1 || c.serverMembers != 1 || !c.firstSeen.Equal(t0) ||
+	if c.members != 2 || c.projects != 2 || c.projectID != objectids.ProjectIDFromTestNumber(1) || c.serverMembers != objectids.ProjectIDFromTestNumber(1) || !c.firstSeen.Equal(t0) ||
 		!c.lastSeen.Equal(t0.Add(20*time.Minute)) || len(c.contributing) != 2 || c.contributing[0] != "b0920" {
 		t.Fatalf("count %+v", c)
 	}

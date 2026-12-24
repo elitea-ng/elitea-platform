@@ -62,10 +62,10 @@ func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
 	for i := 1; i <= n; i++ {
 		id := int64(i)
 		src.candidates_ = append(src.candidates_, candidate{
-			conversationID: objectids.ConversationIDFromInt64(id), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
+			conversationID: objectids.ConversationIDFromTestNumber(uint64(id)), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
 			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: 9,
+			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		})
 		src.texts_[id] = text(i)
 	}
@@ -73,7 +73,7 @@ func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
 }
 
 func request(caps Caps) Request {
-	return Request{ApplicationID: 3, VersionID: 9, RunID: 11, Now: testNow, Caps: caps}
+	return Request{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: 11, Now: testNow, Caps: caps}
 }
 
 func TestReadFailsClosedWithoutConsent(t *testing.T) {
@@ -168,7 +168,7 @@ func TestReadAppliesTheConsentTimeAndTheLookback(t *testing.T) {
 	if want := testNow.AddDate(0, 0, -30); !src.seen.from.Equal(want) {
 		t.Fatalf("look-back start = %v, want %v", src.seen.from, want)
 	}
-	if !src.seen.grantedAt.Equal(grantedConsent().GrantedAt) || src.seen.versionID != 9 || src.seen.applicationID != 3 {
+	if !src.seen.grantedAt.Equal(grantedConsent().GrantedAt) || src.seen.versionID != objectids.ApplicationVersionIDFromTestNumber(9) || src.seen.applicationID != objectids.ApplicationIDFromTestNumber(3) {
 		t.Fatalf("query = %+v", src.seen)
 	}
 }
@@ -178,11 +178,11 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	var cands []candidate
 	// Ten users; user 1 has 20 turns over 8 conversations, the others one each.
 	for i := 0; i < 20; i++ {
-		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromInt64(int64(1 + i%8)), responseGroupID: int64(100 + i),
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(int64(1 + i%8))), responseGroupID: int64(100 + i),
 			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: 1})
 	}
 	for u := int64(2); u <= 10; u++ {
-		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromInt64(50 + u), responseGroupID: 200 + u,
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(50 + u)), responseGroupID: 200 + u,
 			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: u})
 	}
 	caps := DefaultCaps()
@@ -219,7 +219,7 @@ func TestSamplerCapsOneConversation(t *testing.T) {
 	t.Parallel()
 	var cands []candidate
 	for i := 0; i < 10; i++ {
-		cands = append(cands, candidate{conversationID: 1, responseGroupID: int64(i + 1),
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(1), responseGroupID: int64(i + 1),
 			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: int64(i + 1)})
 	}
 	picked, _, counts := sample(cands, DefaultCaps(), 1)
@@ -403,7 +403,7 @@ func TestSeededValuesNeverReachTheJudgeTheResultOrTheLog(t *testing.T) {
 
 func TestAnUnparseableJudgeAnswerStoresNoText(t *testing.T) {
 	t.Parallel()
-	turn := Turn{ConversationID: 1, Label: "User 1", Question: "q", Answer: "a"}
+	turn := Turn{ConversationID: objectids.ConversationIDFromTestNumber(1), Label: "User 1", Question: "q", Answer: "a"}
 	for name, answer := range map[string]string{
 		"prose":         "I would give this a score of 80. " + seededText(),
 		"no score":      `{"reason": "` + seededText() + `"}`,

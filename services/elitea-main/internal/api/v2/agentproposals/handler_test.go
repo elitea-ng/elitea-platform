@@ -35,7 +35,7 @@ func (f *fakeStore) GetProposal(_ context.Context, _ objectids.ProjectID, propos
 	if proposalID != 5 {
 		return repos.AgentProposal{}, repos.ErrProposalNotFound
 	}
-	return repos.AgentProposal{ID: 5, ProposerApplicationID: 11, MemorySeeds: []agentproposal.Seed{
+	return repos.AgentProposal{ID: 5, ProposerApplicationID: objectids.ApplicationIDFromTestNumber(11), MemorySeeds: []agentproposal.Seed{
 		{Kind: "fact", Content: "uses Go"}, {Kind: "preference", Content: "short answers"},
 	}}, nil
 }

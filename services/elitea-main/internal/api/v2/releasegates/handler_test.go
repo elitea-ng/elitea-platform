@@ -109,7 +109,7 @@ func TestPutSuite(t *testing.T) {
 
 func TestGetGate(t *testing.T) {
 	gates := &fakeGates{gate: releasegate.GateResult{
-		ID: 9, ApplicationID: 3, State: releasegate.StateFailed,
+		ID: 9, ApplicationID: objectids.ApplicationIDFromTestNumber(3), State: releasegate.StateFailed,
 		Failures: []releasegate.GateFailure{{Code: releasegate.FailureRegression, Cases: []releasegate.RegressedCase{{CaseID: "8"}}}},
 	}}
 	handler := router(gates)
@@ -156,7 +156,7 @@ func TestPutSuiteLooseningNeedsGovernance(t *testing.T) {
 	governed := fakeGovernor{err: agentlifecycle.Refuse(agentlifecycle.ChangeRequiredCode, "needs approval")}
 	marked := func() *fakeGates {
 		min := 70.0
-		return &fakeGates{put: []releasegate.SuiteConfig{{ApplicationID: 3, DatasetID: 4, Regression: true,
+		return &fakeGates{put: []releasegate.SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Regression: true,
 			Criteria: []releasegate.Criterion{{DimensionID: "7", Kind: releasegate.CriterionThreshold, MinScore: &min}}}}}
 	}
 	serveWith := func(gates *fakeGates, governor Governor, governance bool) http.Handler {

@@ -88,7 +88,7 @@ func (f *fakeReferenceStore) Signal(_ context.Context, id int64) (securitysignal
 
 func (f *fakeReferenceStore) Step(_ context.Context, projectID objectids.ProjectID, runID string, stepID string) (runevidence.Record, error) {
 	r, ok := f.records[stepID]
-	if !ok || projectID != 3 || runID != "run-1" {
+	if !ok || projectID != objectids.ProjectIDFromTestNumber(3) || runID != "run-1" {
 		return runevidence.Record{}, repos.ErrRunNotFound
 	}
 	return r, nil
@@ -121,13 +121,13 @@ func referenceFixture() (*fakeReferenceStore, fakeContent) {
 	key := "3/runs/run-1/" + refStepOne.String() + "/inputs"
 	store := &fakeReferenceStore{
 		signals: map[int64]securitysignal.ReferencedSignal{
-			41: {ID: 41, EventID: "0193a000-0000-7000-8000-000000000041", ProjectID: 3, Type: "content.prompt_injection", RunID: "run-1", StepRef: refStepOne.String() + ":inputs"},
-			42: {ID: 42, EventID: "0193a000-0000-7000-8000-000000000042", ProjectID: 9, Type: "content.prompt_injection", RunID: "run-1", StepRef: refStepOne.String() + ":inputs"},
+			41: {ID: 41, EventID: "0193a000-0000-7000-8000-000000000041", ProjectID: objectids.ProjectIDFromTestNumber(3), Type: "content.prompt_injection", RunID: "run-1", StepRef: refStepOne.String() + ":inputs"},
+			42: {ID: 42, EventID: "0193a000-0000-7000-8000-000000000042", ProjectID: objectids.ProjectIDFromTestNumber(9), Type: "content.prompt_injection", RunID: "run-1", StepRef: refStepOne.String() + ":inputs"},
 		},
 		records: map[string]runevidence.Record{
-			refStepOne.String(): {RunID: "run-1", StepID: refStepOne.String(), ProjectID: 3,
+			refStepOne.String(): {RunID: "run-1", StepID: refStepOne.String(), ProjectID: objectids.ProjectIDFromTestNumber(3),
 				Inputs: runevidence.ContentMeta{Digest: digest[:], Size: int64(len(referenceBody)), MediaType: runevidence.MediaJSON, ObjectKey: key}},
-			refStepTwo.String(): {RunID: "run-1", StepID: refStepTwo.String(), ProjectID: 3,
+			refStepTwo.String(): {RunID: "run-1", StepID: refStepTwo.String(), ProjectID: objectids.ProjectIDFromTestNumber(3),
 				Inputs: runevidence.ContentMeta{Digest: digest[:], Size: int64(len(referenceBody)), MediaType: runevidence.MediaJSON, ObjectKey: key}},
 		},
 	}
@@ -257,7 +257,7 @@ func TestCentralReferenceNeedsTheViewAndAReason(t *testing.T) {
 		t.Fatalf("audit %+v", store.reads)
 	}
 	if len(signals.inputs) != 1 || signals.inputs[0].Type != securitysignal.TypeEvidenceRead ||
-		signals.inputs[0].ProjectID != 3 || len(signals.inputs[0].Labels) != 1 || signals.inputs[0].Labels[0] != "reason:user_report" {
+		signals.inputs[0].ProjectID != objectids.ProjectIDFromTestNumber(3) || len(signals.inputs[0].Labels) != 1 || signals.inputs[0].Labels[0] != "reason:user_report" {
 		t.Fatalf("signals %+v", signals.inputs)
 	}
 	// A signal the caller may not view: the same refusal as a bad token.
@@ -275,10 +275,12 @@ func TestRefusedReferencesAnswerTheSameBody(t *testing.T) {
 	store, content := referenceFixture()
 	// Signal 43 names step two; a token for step two of signal 41 names a
 	// step that signal does not carry (another step of the same run).
-	store.signals[43] = securitysignal.ReferencedSignal{ID: 43, ProjectID: 3, RunID: "run-1", StepRef: refStepTwo.String() + ":inputs"}
+	store.signals[43] = securitysignal.ReferencedSignal{ID: 43, ProjectID: objectids.ProjectIDFromTestNumber(3), RunID: "run-1", StepRef: refStepTwo.String() + ":inputs"}
 	// Signal 44 has no step at all (a run with no signal for that step).
-	store.signals[44] = securitysignal.ReferencedSignal{ID: 44, ProjectID: 3}
-	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) { return project == 3, nil }
+	store.signals[44] = securitysignal.ReferencedSignal{ID: 44, ProjectID: objectids.ProjectIDFromTestNumber(3)}
+	view := func(_ *http.Request, project objectids.ProjectID) (bool, error) {
+		return project == objectids.ProjectIDFromTestNumber(3), nil
+	}
 	h := NewReferenceHandler(ReferenceConfig{Store: store, Content: content, Keys: keys, View: view, Signals: &countingBuffer{}, Now: func() time.Time { return refNow }})
 	good := keys.mint(t, 41, refStepOne, securitysignal.SideInputs, refNow)
 	changed := []byte(good)

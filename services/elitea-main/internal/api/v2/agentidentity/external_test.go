@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	coreagentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/reconcile"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -177,7 +178,7 @@ func TestDriftRouteListsOpenFindingsAndHealth(t *testing.T) {
 	drift := &fakeDrift{
 		findings: []reconcile.Finding{
 			{ID: bindingID, Kind: reconcile.KindDisabled, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-1",
-				ExternalAgentIdentityID: bindingID, TenantProjectID: 7, ApplicationID: 11, RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
+				ExternalAgentIdentityID: bindingID, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(11), RevocationEpoch: 4, DetectedAt: at, LastSeenAt: at},
 			{ID: bindingID, Kind: reconcile.KindOrphan, Provider: "entra", ProviderTenant: "t1", ExternalID: "obj-2", DetectedAt: at, LastSeenAt: at},
 		},
 		health: []reconcile.ProviderHealth{{Provider: "entra", ConsecutiveFailures: 3, AdmissionDenied: true, LastPassAt: at},

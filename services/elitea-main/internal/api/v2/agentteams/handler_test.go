@@ -48,7 +48,7 @@ func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID obj
 
 func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
 	s.created = &team
-	return agentteams.Stored{Team: team, ID: 9, ProjectID: projectID, CreatedBy: actorID}, nil
+	return agentteams.Stored{Team: team, ID: objectids.AgentTeamIDFromTestNumber(9), ProjectID: projectID, CreatedBy: actorID}, nil
 }
 
 func (s *fakeStore) UpdateTeam(_ context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID, team agentteams.Team) (agentteams.Stored, error) {
@@ -117,11 +117,11 @@ func serve(router chi.Router, method, path, body string) (int, map[string]any) {
 }
 
 func leadTeam() agentteams.Stored {
-	return agentteams.Stored{ID: 3, ProjectID: 1, Team: agentteams.Team{
+	return agentteams.Stored{ID: objectids.AgentTeamIDFromTestNumber(3), ProjectID: objectids.ProjectIDFromTestNumber(1), Team: agentteams.Team{
 		Name: "Release crew", Policy: turntaking.PolicyLead, Lead: 2,
 		Members: []agentteams.Member{
-			{ApplicationID: 5, ProjectID: 1, VersionID: 50, Name: "Mira"},
-			{ApplicationID: 6, ProjectID: 2, VersionID: 60, Name: "CI Doctor"},
+			{ApplicationID: objectids.ApplicationIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(50), Name: "Mira"},
+			{ApplicationID: objectids.ApplicationIDFromTestNumber(6), ProjectID: objectids.ProjectIDFromTestNumber(2), VersionID: objectids.ApplicationVersionIDFromTestNumber(60), Name: "CI Doctor"},
 		},
 	}}
 }
@@ -168,7 +168,7 @@ func TestStartNamesAMissingMember(t *testing.T) {
 }
 
 func TestCreateFromConversationReadsTheRosterAfterTheChatRule(t *testing.T) {
-	roster := []agentteams.Member{{ApplicationID: 5, ProjectID: 1, VersionID: 50}, {ApplicationID: 6, ProjectID: 1, VersionID: 60}}
+	roster := []agentteams.Member{{ApplicationID: objectids.ApplicationIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(50)}, {ApplicationID: objectids.ApplicationIDFromTestNumber(6), ProjectID: objectids.ProjectIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(60)}}
 	store := &fakeStore{roster: roster, lead: 2}
 	code, body := serve(newRouter(store, &fakeChat{}), http.MethodPost,
 		"/agent_team_from_conversation/prompt_lib/1/12", `{"name": "Crew"}`)
@@ -238,7 +238,7 @@ func TestListReadsTheKeysetCursor(t *testing.T) {
 	if code, _ := serve(router, http.MethodGet, "/agent_teams/prompt_lib/1?after_name=Release%20crew&after_id=3", ""); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
-	if store.after == nil || store.after.Name != "Release crew" || store.after.ID != 3 {
+	if store.after == nil || store.after.Name != "Release crew" || store.after.ID != objectids.AgentTeamIDFromTestNumber(3) {
 		t.Fatalf("cursor = %+v", store.after)
 	}
 	store.after = nil

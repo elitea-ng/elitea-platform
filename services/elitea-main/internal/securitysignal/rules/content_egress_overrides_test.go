@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -21,7 +22,7 @@ func contentEgressEntries() map[string]securitysignal.Entry {
 	at := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
 	return map[string]securitysignal.Entry{
 		securitysignal.TypeEgressProbe: {
-			EventID: "00000000-0000-4000-8000-000000000011", Time: at, ProjectID: 7,
+			EventID: "00000000-0000-4000-8000-000000000011", Time: at, ProjectID: objectids.ProjectIDFromTestNumber(7),
 			Actor:       securitysignal.Actor{Type: "unknown"},
 			Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},
 			Signal: securitysignal.Signal{
@@ -31,7 +32,7 @@ func contentEgressEntries() map[string]securitysignal.Entry {
 			},
 		},
 		securitysignal.TypeGuardrailFailOpen: {
-			EventID: "00000000-0000-4000-8000-000000000012", Time: at, ProjectID: 7,
+			EventID: "00000000-0000-4000-8000-000000000012", Time: at, ProjectID: objectids.ProjectIDFromTestNumber(7),
 			Actor: securitysignal.Actor{Type: "unknown"},
 			Signal: securitysignal.Signal{
 				Type: securitysignal.TypeGuardrailUnavailable, Category: "content", Origin: securitysignal.OriginServer,
@@ -40,7 +41,7 @@ func contentEgressEntries() map[string]securitysignal.Entry {
 			},
 		},
 		securitysignal.TypeSecretExposure: {
-			EventID: "00000000-0000-4000-8000-000000000013", Time: at, ProjectID: 7,
+			EventID: "00000000-0000-4000-8000-000000000013", Time: at, ProjectID: objectids.ProjectIDFromTestNumber(7),
 			Actor:       securitysignal.Actor{Type: "unknown"},
 			Target:      &securitysignal.Target{Type: "application", ID: "41"},
 			Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},

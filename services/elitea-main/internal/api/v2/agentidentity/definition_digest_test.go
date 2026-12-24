@@ -29,7 +29,7 @@ func (f *fakeDefinitions) DefinitionDigest(_ context.Context, _ objectids.Projec
 	if f.err != nil {
 		return [32]byte{}, false, f.err
 	}
-	return f.digest, version == 4, nil
+	return f.digest, version == objectids.ApplicationVersionIDFromTestNumber(4), nil
 }
 
 // listingService lists two bindings of version 4 and one of version 5.
@@ -39,7 +39,7 @@ func (s *listingService) ListBindings(context.Context, agentidentity.ListFilter)
 	out := []agentidentity.AgentIdentityBinding{}
 	for _, version := range []int64{4, 4, 5} {
 		b := s.binding()
-		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = 7, 3, objectids.ApplicationVersionIDFromInt64(version)
+		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(uint64(version))
 		out = append(out, b)
 	}
 	return out, nil
@@ -132,7 +132,7 @@ type unreadableVersion struct {
 func (s *unreadableVersion) RepinBinding(ctx context.Context, _, _ string,
 	digestOf func(context.Context, agentidentity.AgentIdentityBinding) ([32]byte, error)) (agentidentity.AgentIdentityBinding, error) {
 	current := s.binding()
-	current.ApplicationVersionID = 5
+	current.ApplicationVersionID = objectids.ApplicationVersionIDFromTestNumber(5)
 	_, s.err = digestOf(ctx, current)
 	return agentidentity.AgentIdentityBinding{}, s.err
 }

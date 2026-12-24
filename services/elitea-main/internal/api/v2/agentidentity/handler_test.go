@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -64,7 +65,7 @@ func (f *fakeService) RepinBinding(ctx context.Context, id, by string,
 		return agentidentity.AgentIdentityBinding{}, f.err
 	}
 	current := f.binding()
-	current.TenantProjectID, current.ApplicationID, current.ApplicationVersionID = 7, 3, 4
+	current.TenantProjectID, current.ApplicationID, current.ApplicationVersionID = objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)
 	digest, err := digestOf(ctx, current)
 	if err != nil {
 		return agentidentity.AgentIdentityBinding{}, err

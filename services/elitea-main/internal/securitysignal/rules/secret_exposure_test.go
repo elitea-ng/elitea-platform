@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -105,7 +106,7 @@ func TestAnUnvalidatedSecretPatternIsUnderTheDefaultFloor(t *testing.T) {
 func TestSecretExposureGroupsByAgentOnTheOutputStage(t *testing.T) {
 	r := rules.SecretExposure()
 	e := securitysignal.Entry{
-		ProjectID:   7,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.Actor{Type: "user", ID: "5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47", Role: "subject"},
 		Target:      &securitysignal.Target{Type: "application", ID: "41"},
 		Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},

@@ -37,7 +37,7 @@ func newFakeRunRepo() *fakeRunRepo {
 	return &fakeRunRepo{
 		runs:    map[string]*Run{},
 		results: map[string]RunResult{},
-		version: AgentVersion{ID: 9, Instructions: "be helpful", ModelName: "qwen"},
+		version: AgentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(9), Instructions: "be helpful", ModelName: "qwen"},
 	}
 }
 
@@ -230,7 +230,7 @@ func twoCaseRun() (*fakeRunRepo, Run) {
 	}
 	version := 9
 	run := Run{
-		ID: "1", DatasetID: "5", ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(version))),
+		ID: "1", DatasetID: "5", ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(uint64(int64(version)))),
 		Status: RunStatusCreated, ExecutionMode: ExecutionModePredictBlocking,
 		Progress: RunProgress{Total: 2},
 		Snapshot: RunSnapshot{

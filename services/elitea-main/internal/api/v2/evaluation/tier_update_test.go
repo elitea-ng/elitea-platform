@@ -26,7 +26,7 @@ func statusOf(err error) int {
 func adhocRepo() *recordingRepo {
 	agent := 7
 	return &recordingRepo{stored: []evaluation.Dimension{{
-		ID: "1", Name: "Helpfulness", Tier: evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromInt64(int64(agent))),
+		ID: "1", Name: "Helpfulness", Tier: evaluation.TierAgentAdhoc, ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(agent)))),
 		AllowedEngines: []string{evaluation.EngineAI}, ScaleType: evaluation.ScaleContinuous,
 		ScaleMin: 0, ScaleMax: 100, Polarity: evaluation.PolarityHigherBetter, DefaultWeight: 1,
 	}}}
@@ -91,7 +91,7 @@ func TestPromotionNeedsTheCreatePermission(t *testing.T) {
 		if response.Code != http.StatusForbidden {
 			t.Errorf("%s: expected 403, got %d: %s", name, response.Code, response.Body.String())
 		}
-		if stored := repo.stored[0]; stored.Tier != evaluation.TierAgentAdhoc || stored.ApplicationID == nil || *stored.ApplicationID != 7 {
+		if stored := repo.stored[0]; stored.Tier != evaluation.TierAgentAdhoc || stored.ApplicationID == nil || *stored.ApplicationID != objectids.ApplicationIDFromTestNumber(7) {
 			t.Errorf("%s: stored tier %q application %v, want the agent scope kept", name, stored.Tier, stored.ApplicationID)
 		}
 	}
@@ -178,7 +178,7 @@ func TestUpdateCannotRebindAnAgentDimensionToAnotherAgent(t *testing.T) {
 			t.Errorf("tier %q: the handler forwarded application_id %d to the repository", tier, *repo.sawApplicationID)
 		}
 		stored := repo.stored[0]
-		if stored.Tier != evaluation.TierAgentAdhoc || stored.ApplicationID == nil || *stored.ApplicationID != 7 {
+		if stored.Tier != evaluation.TierAgentAdhoc || stored.ApplicationID == nil || *stored.ApplicationID != objectids.ApplicationIDFromTestNumber(7) {
 			t.Errorf("tier %q: stored tier %q application %v, want agent_adhoc bound to agent 7", tier, stored.Tier, stored.ApplicationID)
 		}
 	}

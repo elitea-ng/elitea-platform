@@ -26,7 +26,7 @@ func (f *fakeStore) RunNowRefusal(context.Context, objectids.ProjectID, objectid
 }
 
 func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error) {
-	if applicationID != 5 || runID != 9 {
+	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != 9 {
 		return agentmonitoring.RunDetail{}, agentmonitoring.ErrRunNotFound
 	}
 	score := 81.0
@@ -37,7 +37,7 @@ func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicat
 }
 
 func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64, turnID int64, _ int64) (agentmonitoring.TurnText, error) {
-	if applicationID != 5 || runID != 9 || turnID != 31 {
+	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != 9 || turnID != 31 {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}
 	return agentmonitoring.TurnText{RunID: 9, TurnID: 31, ConversationUUID: "c-1", Rationale: secret}, nil
@@ -87,7 +87,7 @@ func serveRuns(store *fakeStore, gate fakeGate, starter Starter, viewed Viewed) 
 }
 
 const (
-	runBase  = "/projects/1/agent_monitoring/agents/5/runs"
+	runBase  = "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs"
 	turnPath = runBase + "/9/turns/31"
 )
 
@@ -154,8 +154,8 @@ func TestARunIsReadOnlyThroughItsOwnAgent(t *testing.T) {
 	router := serveRuns(&fakeStore{}, enabledGate(), nil, &fakeViewed{})
 	session := auth.AuthenticationSourceSession
 	for _, path := range []string{
-		"/projects/1/agent_monitoring/agents/6/runs/9", "/projects/1/agent_monitoring/agents/5/runs/10",
-		"/projects/1/agent_monitoring/agents/6/runs/9/turns/31", "/projects/1/agent_monitoring/agents/5/runs/9/turns/32",
+		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/9", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/10",
+		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/9/turns/31", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/9/turns/32",
 	} {
 		if rec := call(router, http.MethodGet, path, "admin", session, ""); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s = %d", path, rec.Code)
@@ -182,12 +182,12 @@ func TestRunNowIsForManagersAndTheCallerIsTheActor(t *testing.T) {
 	if rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"status":"accepted"`) {
 		t.Fatalf("admin run now = %d %s", rec.Code, rec.Body)
 	}
-	if len(starter.targets) != 1 || starter.targets[0].Actor != 7 || starter.targets[0].ProjectID != 1 ||
-		starter.targets[0].ApplicationID != 5 || starter.targets[0].Mode != "live" {
+	if len(starter.targets) != 1 || starter.targets[0].Actor != 7 || starter.targets[0].ProjectID != objectids.ProjectIDFromTestNumber(1) ||
+		starter.targets[0].ApplicationID != objectids.ApplicationIDFromTestNumber(5) || starter.targets[0].Mode != "live" {
 		t.Fatalf("targets = %+v", starter.targets)
 	}
 	// An agent that is not on the list is not started.
-	if rec := call(router, http.MethodPost, "/projects/1/agent_monitoring/agents/6/runs", "admin", session, ""); rec.Code != http.StatusNotFound || len(starter.targets) != 1 {
+	if rec := call(router, http.MethodPost, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs", "admin", session, ""); rec.Code != http.StatusNotFound || len(starter.targets) != 1 {
 		t.Fatalf("an unwatched agent: %d targets %d", rec.Code, len(starter.targets))
 	}
 }

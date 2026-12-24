@@ -71,7 +71,7 @@ func newLive(t *testing.T) (*LiveRunner, *fakeLiveStore, *fakeEvals, *fakePlanne
 		t.Fatal(err)
 	}
 	store, evals := &fakeLiveStore{}, &fakeEvals{dataset: "12"}
-	planner := &fakePlanner{plan: Plan{VersionID: 9, Dimensions: runRequest(ModeLive, TriggerScheduled).Dimensions}}
+	planner := &fakePlanner{plan: Plan{VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Dimensions: runRequest(ModeLive, TriggerScheduled).Dimensions}}
 	live, err := NewLiveRunner(gate, store, evals, planner)
 	if err != nil {
 		t.Fatal(err)
@@ -154,10 +154,10 @@ func TestALiveRunIsSettledWithTheStatusRule(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			live, store, evals, _ := newLive(t)
-			store.pending = []PendingLive{{ID: 4, ApplicationID: 3, Mode: ModeLive, EvalRunID: "55", StartedAt: testNow}}
+			store.pending = []PendingLive{{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow}}
 			store.previous = c.previous
 			evals.outcome = EvalOutcome{Terminal: true, Means: c.means}
-			if _, err := live.Settle(t.Context(), 1); err != nil {
+			if _, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil {
 				t.Fatal(err)
 			}
 			if len(store.ends) != 1 || store.ends[0].Outcome != c.outcome || store.ends[0].Status != c.status {
@@ -169,19 +169,19 @@ func TestALiveRunIsSettledWithTheStatusRule(t *testing.T) {
 
 func TestALiveRunThatIsNotOverIsLeftAloneUntilItTimesOut(t *testing.T) {
 	live, store, evals, _ := newLive(t)
-	store.pending = []PendingLive{{ID: 4, ApplicationID: 3, Mode: ModeLive, EvalRunID: "55", StartedAt: testNow.Add(-time.Hour)}}
-	if n, err := live.Settle(t.Context(), 1); err != nil || n != 0 || len(store.ends) != 0 {
+	store.pending = []PendingLive{{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow.Add(-time.Hour)}}
+	if n, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || n != 0 || len(store.ends) != 0 {
 		t.Fatalf("settled %d err = %v", n, err)
 	}
 	store.pending[0].StartedAt = testNow.Add(-LiveTimeout - time.Minute)
-	if _, err := live.Settle(t.Context(), 1); err != nil || len(store.ends) != 1 || store.ends[0].ErrorCode != ErrorLiveTimedOut {
+	if _, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || len(store.ends) != 1 || store.ends[0].ErrorCode != ErrorLiveTimedOut {
 		t.Fatalf("ends = %+v err = %v", store.ends, err)
 	}
 	// An evaluation run that errored ends the run errored.
 	store.ends = nil
 	store.pending[0].StartedAt = testNow
 	evals.outcome = EvalOutcome{Terminal: true, Failed: true}
-	if _, err := live.Settle(t.Context(), 1); err != nil || len(store.ends) != 1 || store.ends[0].ErrorCode != ErrorLiveRunFailed {
+	if _, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err != nil || len(store.ends) != 1 || store.ends[0].ErrorCode != ErrorLiveRunFailed {
 		t.Fatalf("ends = %+v err = %v", store.ends, err)
 	}
 }
@@ -191,18 +191,18 @@ func TestALiveRunThatIsNotOverIsLeftAloneUntilItTimesOut(t *testing.T) {
 func TestASettleThatLostTheRaceGoesOnAndAFailedPlanReadIsRetried(t *testing.T) {
 	live, store, evals, planner := newLive(t)
 	store.pending = []PendingLive{
-		{ID: 4, ApplicationID: 3, Mode: ModeLive, EvalRunID: "55", StartedAt: testNow},
-		{ID: 5, ApplicationID: 3, Mode: ModeLive, EvalRunID: "56", StartedAt: testNow},
+		{ID: 4, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "55", StartedAt: testNow},
+		{ID: 5, ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: ModeLive, EvalRunID: "56", StartedAt: testNow},
 	}
 	evals.outcome = EvalOutcome{Terminal: true, Means: map[int64]float64{1: 80}}
 	store.finishErr = map[int64]error{4: ErrRunNotRunning}
-	n, err := live.Settle(t.Context(), 1)
+	n, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil || n != 1 || len(store.ends) != 1 {
 		t.Fatalf("settled %d err = %v ends = %+v", n, err, store.ends)
 	}
 	store.ends, store.finishErr = nil, nil
 	planner.err = errors.New("db down")
-	if _, err := live.Settle(t.Context(), 1); err == nil || len(store.ends) != 0 {
+	if _, err := live.Settle(t.Context(), objectids.ProjectIDFromTestNumber(1)); err == nil || len(store.ends) != 0 {
 		t.Fatalf("a failed plan read ended a run: err = %v ends = %+v", err, store.ends)
 	}
 }

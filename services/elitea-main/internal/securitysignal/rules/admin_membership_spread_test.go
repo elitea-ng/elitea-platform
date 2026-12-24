@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -61,7 +62,7 @@ func TestMembershipSpreadCanBeTunedAndIsKeptWhenDisabled(t *testing.T) {
 
 func spreadEntry(target *securitysignal.Target) securitysignal.Entry {
 	return securitysignal.Entry{
-		ProjectID: 12,
+		ProjectID: objectids.ProjectIDFromTestNumber(12),
 		Actor:     securitysignal.Actor{Type: "user", ID: "11111111-2222-3333-4444-555555555555", Role: "subject"},
 		Target:    target,
 		Signal: securitysignal.Signal{

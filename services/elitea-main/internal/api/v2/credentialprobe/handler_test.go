@@ -83,7 +83,7 @@ func (p *materialProber) Probe(_ context.Context, req credentialadapters.ProbeRe
 
 func reference() credentialgrant.CredentialReference {
 	return credentialgrant.CredentialReference{
-		ID: refID, TenantProjectID: objectids.ProjectIDFromInt64(tenant), Class: credentialgrant.ClassStaticSecret, Backend: "pgvault",
+		ID: refID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tenant)), Class: credentialgrant.ClassStaticSecret, Backend: "pgvault",
 		Locator: "governed/jira/" + secretVal, ProviderType: "jira", TargetBindingID: targetID,
 		Generation: 3, State: credentialgrant.ReferenceActive,
 	}
@@ -91,7 +91,7 @@ func reference() credentialgrant.CredentialReference {
 
 func grantWith(caps ...credentialgrant.Capability) credentialgrant.CredentialUseGrant {
 	return credentialgrant.CredentialUseGrant{
-		ID: grantID, TenantProjectID: objectids.ProjectIDFromInt64(tenant), CredentialReferenceID: refID, TargetBindingID: targetID,
+		ID: grantID, TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(tenant)), CredentialReferenceID: refID, TargetBindingID: targetID,
 		Capabilities: caps, State: credentialgrant.GrantActive,
 	}
 }
@@ -130,7 +130,9 @@ func serve(t *testing.T, s setup, user *auth.User, path string) *httptest.Respon
 	return rec
 }
 
-func probePath() string { return "/api/v2/projects/7/credential_references/" + refID + ":probe" }
+func probePath() string {
+	return "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/" + refID + ":probe"
+}
 
 var caller = &auth.User{ID: "42", UserID: "42"}
 
@@ -159,7 +161,7 @@ func TestProbeRefusesGrantsThatDoNotCoverTheReference(t *testing.T) {
 	otherTarget := grantWith(credentialgrant.CapProbe)
 	otherTarget.TargetBindingID = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f99"
 	otherTenant := grantWith(credentialgrant.CapProbe)
-	otherTenant.TenantProjectID = 8
+	otherTenant.TenantProjectID = objectids.ProjectIDFromTestNumber(8)
 	for name, g := range map[string]credentialgrant.CredentialUseGrant{
 		"expired": expired, "suspended": suspended, "other target": otherTarget, "other tenant": otherTenant,
 	} {
@@ -258,9 +260,9 @@ func TestProbeRefusals(t *testing.T) {
 	}{
 		{"anonymous", setup{ref: reference(), grants: probeGrants}, nil, probePath(), http.StatusUnauthorized},
 		{"no user id", setup{ref: reference(), grants: probeGrants}, &auth.User{ID: "x"}, probePath(), http.StatusForbidden},
-		{"bad project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/07/credential_references/" + refID + ":probe", http.StatusBadRequest},
-		{"other project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/8/credential_references/" + refID + ":probe", http.StatusNotFound},
-		{"unknown reference", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/7/credential_references/nope:probe", http.StatusNotFound},
+		{"bad project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/" + refID + ":probe", http.StatusBadRequest},
+		{"other project", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000008/credential_references/" + refID + ":probe", http.StatusNotFound},
+		{"unknown reference", setup{ref: reference(), grants: probeGrants}, caller, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_references/nope:probe", http.StatusNotFound},
 		{"retired reference", setup{ref: retired, grants: probeGrants}, caller, probePath(), http.StatusConflict},
 		{"no adapter", setup{ref: unknownProvider, grants: probeGrants}, caller, probePath(), http.StatusConflict},
 		{"class not served", setup{ref: wrongClass, grants: probeGrants}, caller, probePath(), http.StatusConflict},

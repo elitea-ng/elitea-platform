@@ -148,9 +148,9 @@ func makeTurns(n int) []Turn {
 	turns := make([]Turn, n)
 	for i := range turns {
 		turns[i] = Turn{
-			ConversationID: objectids.ConversationIDFromInt64(int64(i + 1)), ConversationUUID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
+			ConversationID: objectids.ConversationIDFromTestNumber(uint64(int64(i + 1))), ConversationUUID: fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1),
 			QuestionGroupUUID: fmt.Sprintf("00000000-0000-0000-0001-%012d", i+1), ResponseGroupUUID: fmt.Sprintf("00000000-0000-0000-0002-%012d", i+1),
-			Label: "User 1", Question: fmt.Sprintf("Q%d", i), Answer: fmt.Sprintf("A%d", i), AnsweringVersionID: 9,
+			Label: "User 1", Question: fmt.Sprintf("Q%d", i), Answer: fmt.Sprintf("A%d", i), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		}
 	}
 	return turns
@@ -196,7 +196,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 
 func runRequest(mode, trigger string) RunRequest {
 	return RunRequest{
-		ProjectID: 1, ApplicationID: 3, VersionID: 9, Mode: mode, Trigger: trigger, Actor: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: mode, Trigger: trigger, Actor: 7,
 		Dimensions: []RunDimension{{Dimension: Dimension{ID: 1, Name: "Helpful", Rubric: "r"}, Target: 70}},
 	}
 }
@@ -398,7 +398,7 @@ func TestJudgeCallsAreBilledToTheProjectAndStopAtItsBudget(t *testing.T) {
 		t.Fatalf("the judge was called %d times after a refusal at call 7", len(f.judge.prompts))
 	}
 	for i, billing := range f.judge.billing {
-		if billing != (Billing{ProjectID: 1, Actor: 7}) {
+		if billing != (Billing{ProjectID: objectids.ProjectIDFromTestNumber(1), Actor: 7}) {
 			t.Fatalf("call %d billed %+v", i+1, billing)
 		}
 	}
@@ -414,7 +414,7 @@ func TestTheJudgeRefusesACallWithNoOneToBill(t *testing.T) {
 	if _, ok := BillingFrom(context.Background()); ok {
 		t.Fatal("a bare context names a billing target")
 	}
-	if _, ok := BillingFrom(ContextWithBilling(context.Background(), Billing{ProjectID: 1})); ok {
+	if _, ok := BillingFrom(ContextWithBilling(context.Background(), Billing{ProjectID: objectids.ProjectIDFromTestNumber(1)})); ok {
 		t.Fatal("a target with no actor is billable")
 	}
 }
@@ -504,7 +504,7 @@ func TestTheReadIsAuditedFirstAndNothingIsReadWithoutTheEvent(t *testing.T) {
 	if len(f.auditor.reads) != 1 || f.auditor.readsAtAudit != 0 {
 		t.Fatalf("events %+v, reads before the event %d", f.auditor.reads, f.auditor.readsAtAudit)
 	}
-	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: 1, RunID: 1, Actor: 7, ConsentID: 3, Mode: ModeHistory}) {
+	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: 7, ConsentID: 3, Mode: ModeHistory}) {
 		t.Fatalf("event = %+v", got)
 	}
 

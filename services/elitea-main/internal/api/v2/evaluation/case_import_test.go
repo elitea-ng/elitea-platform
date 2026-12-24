@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -204,7 +205,7 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 	repo := &sourceRepo{}
 	router := sourceRouter(repo)
 	response := do(t, router, http.MethodGet, "/sources/1/9?kind=runs&query=%20canada%20&limit=5&offset=10", "")
-	want := evaluation.CaseTurnFilter{ApplicationID: 9, Kind: evaluation.CaseTurnKindRuns, Query: "canada", Limit: 5, Offset: 10}
+	want := evaluation.CaseTurnFilter{ApplicationID: objectids.ApplicationIDFromTestNumber(9), Kind: evaluation.CaseTurnKindRuns, Query: "canada", Limit: 5, Offset: 10}
 	if response.Code != http.StatusOK || repo.filter != want {
 		t.Fatalf("list answered %d with the filter %+v", response.Code, repo.filter)
 	}

@@ -364,7 +364,7 @@ func TestMembersAcrossProjectsPutTheDerivedSignalInThePlatformPartition(t *testi
 	c := newClock(nine)
 	r := newReplica(t, setOf(t, runBurstRule(2)), c, nil)
 	a, b := attack("a", detectorMedium), attack("b", detectorMedium)
-	b.ProjectID = 8
+	b.ProjectID = objectids.ProjectIDFromTestNumber(8)
 	ingest(t, pool, r, a)
 	ingest(t, pool, r, b)
 	got := derivedSignals(t, pool, fixtureRunBurst)
@@ -404,7 +404,7 @@ func spreadRule() rules.Rule {
 // account by its surrogate (#2578).
 func grant(actor int64, project int64, account int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromInt64(project),
+		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Actor:        securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		TargetUserID: account,
 		Type:         securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
@@ -533,7 +533,7 @@ func TestADerivedSignalThatCannotBeWrittenReleasesItsFireAndKeepsTheRawSignal(t 
 		Keys: signaltest.Keys(), Registry: ingRegistry, Now: c.Now, Counters: ev,
 	}), ev: ev}
 	a, b := attack("a", detectorMedium), attack("b", detectorMedium)
-	b.ProjectID = 9 // its own partition: stored as a first row
+	b.ProjectID = objectids.ProjectIDFromTestNumber(9) // its own partition: stored as a first row
 	ingest(t, pool, r, a)
 	ingest(t, pool, r, b)
 	var fires, raw int

@@ -18,13 +18,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
 func entry(role string) securitysignal.Entry {
 	return securitysignal.Entry{
-		EventID: "00000000-0000-4000-8000-000000000001", ProjectID: 7,
+		EventID: "00000000-0000-4000-8000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.Actor{Type: "user", ID: "5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47", Role: role},
 		Correlation: &securitysignal.Correlation{CorrelationID: "run-1"},
 		Signal: securitysignal.Signal{
@@ -275,7 +276,7 @@ func TestMemberFunctions(t *testing.T) {
 	if m, ok := rules.MemberProject(e); !ok || m != "7" {
 		t.Fatalf("MemberProject %q %v", m, ok)
 	}
-	e.ProjectID = 0
+	e.ProjectID = objectids.ProjectIDFromTestNumber(0)
 	if _, ok := rules.MemberProject(e); ok {
 		t.Fatal("the platform partition is a member project")
 	}

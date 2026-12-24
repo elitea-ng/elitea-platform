@@ -74,7 +74,7 @@ func TestProposeCarriesTheManagerFlagAndTheInput(t *testing.T) {
 	if got.Code != http.StatusCreated {
 		t.Fatalf("status %d %s", got.Code, got.Body)
 	}
-	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != 4 || store.proposed.ApplicationID != 9 ||
+	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != 4 || store.proposed.ApplicationID != objectids.ApplicationIDFromTestNumber(9) ||
 		store.proposed.Input.Stage != agentworkforce.StageDemote || !store.proposed.Input.Narrowing.RemoveLead {
 		t.Fatalf("proposed %+v", store.proposed)
 	}
@@ -106,7 +106,7 @@ func TestDecisionsMapRefusalsAndAcceptAnEmptyBody(t *testing.T) {
 		t.Fatalf("refusal %d %v", got.Code, body)
 	}
 	store.refuse = agentworkforce.Refuse(agentworkforce.ForbiddenCode, "no")
-	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/agents/9/reinstate", ""); got.Code != http.StatusForbidden {
+	if got := serve(t, store, false, http.MethodPost, "/agent_workforce/prompt_lib/7/agents/00000000-0000-0000-0000-000000000009/reinstate", ""); got.Code != http.StatusForbidden {
 		t.Fatalf("forbidden: %d", got.Code)
 	}
 }
@@ -149,7 +149,7 @@ func (f *readStore) Impact(context.Context, objectids.ProjectID, objectids.Appli
 }
 
 func (f *readStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error) {
-	return repos.WorkforceProposal{ID: proposalID, ApplicationID: 9, Rationale: "secret"}, nil
+	return repos.WorkforceProposal{ID: proposalID, ApplicationID: objectids.ApplicationIDFromTestNumber(9), Rationale: "secret"}, nil
 }
 
 func (f *readStore) ListProposals(context.Context, objectids.ProjectID, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
@@ -180,8 +180,8 @@ func serveRead(t *testing.T, store *readStore, manager bool, path string) *httpt
 // managers and the agent's owner, not by everyone who can list agents.
 func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	reads := []string{
-		"/agent_workforce/prompt_lib/7/agents/9/scorecards",
-		"/agent_workforce/prompt_lib/7/agents/9/impact",
+		"/agent_workforce/prompt_lib/7/agents/00000000-0000-0000-0000-000000000009/scorecards",
+		"/agent_workforce/prompt_lib/7/agents/00000000-0000-0000-0000-000000000009/impact",
 		"/agent_workforce/prompt_lib/7/proposals/3",
 		"/agent_workforce/prompt_lib/7/proposals?application_id=9",
 		"/agent_workforce/prompt_lib/7/proposals",
@@ -209,7 +209,7 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 	}
 	// The ladder state stays visible; the scorecard does not.
 	stranger := &readStore{ownerID: 5}
-	got := serveRead(t, stranger, false, "/agent_workforce/prompt_lib/7/agents/9")
+	got := serveRead(t, stranger, false, "/agent_workforce/prompt_lib/7/agents/00000000-0000-0000-0000-000000000009")
 	var view map[string]any
 	_ = json.Unmarshal(got.Body.Bytes(), &view)
 	if got.Code != http.StatusOK || view["scorecard"] != nil || len(stranger.read) != 0 {

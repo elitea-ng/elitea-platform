@@ -71,7 +71,7 @@ func (s *fakeStore) RecordRun(_ context.Context, _ Agent, _ int64, run Run, now 
 	if !s.candidate.Scored.matches(run.Version) {
 		s.candidate.SuiteScores = map[int64]time.Time{}
 	}
-	s.candidate.Scored = &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(run.Version.ID), Digest: run.Version.Digest()}
+	s.candidate.Scored = &Mark{VersionID: objectids.ApplicationVersionIDFromTestNumber(run.Version.ID), Digest: run.Version.Digest()}
 	s.candidate.SuiteScores[run.DatasetID] = now
 	return nil
 }
@@ -161,7 +161,7 @@ type harness struct {
 func suite(dataset int64, days int) releasegate.SuiteConfig {
 	score := 70.0
 	actor := int64(11)
-	config := releasegate.SuiteConfig{ApplicationID: 3, DatasetID: dataset, UpdatedBy: &actor, Criteria: []releasegate.Criterion{
+	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: dataset, UpdatedBy: &actor, Criteria: []releasegate.Criterion{
 		{DimensionID: "5", Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
@@ -173,8 +173,8 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	store := &fakeStore{
 		clock:     time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC),
-		candidate: Candidate{Agent: Agent{TenantProjectID: 1, ApplicationID: 3}},
-		version:   Version{ID: 30, Instructions: "draft", ModelName: "m"},
+		candidate: Candidate{Agent: Agent{TenantProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
+		version:   Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "m"},
 		suites:    []releasegate.SuiteConfig{suite(4, 7)},
 		runs:      map[string]Run{},
 	}
@@ -225,7 +225,7 @@ func TestANewUnpublishedAgentIsScoredOnceItIsQuiet(t *testing.T) {
 		t.Fatalf("inputs %+v, actors %v, runs %v", h.starter.inputs, h.starter.actors, h.store.runIDs)
 	}
 	input := h.starter.inputs[0]
-	if input.TriggerType != evaluation.RunTriggerOfflineBatch || *input.ApplicationVersionID != 30 || *input.ApplicationID != 3 ||
+	if input.TriggerType != evaluation.RunTriggerOfflineBatch || *input.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(30) || *input.ApplicationID != objectids.ApplicationIDFromTestNumber(3) ||
 		h.starter.agents[0] != (evaluation.SnapshotAgent{Instructions: "draft", ModelName: "m"}) {
 		t.Fatalf("input %+v, agent %+v", input, h.starter.agents[0])
 	}
@@ -277,9 +277,9 @@ func TestManyEditsStartOneRunADay(t *testing.T) {
 func TestDue(t *testing.T) {
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
-	version := Version{ID: 30, Instructions: "draft", ModelName: "m"}
+	version := Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "m"}
 	scored := func(v Version, four, eight time.Duration) Candidate {
-		return Candidate{Scored: &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(v.ID), Digest: v.Digest()},
+		return Candidate{Scored: &Mark{VersionID: objectids.ApplicationVersionIDFromTestNumber(v.ID), Digest: v.Digest()},
 			SuiteScores: map[int64]time.Time{4: now.Add(-four), 8: now.Add(-eight)}}
 	}
 	covered := scored(version, 90*day, 90*day)
@@ -292,12 +292,12 @@ func TestDue(t *testing.T) {
 		datasets  []int64
 	}{
 		"never scored": {Candidate{}, faults.EvaluationScheduleNew, []int64{4, 8}},
-		"differs from the release": {Candidate{Release: &Version{ID: 20, Instructions: "released", ModelName: "m"}},
+		"differs from the release": {Candidate{Release: &Version{ID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "released", ModelName: "m"}},
 			faults.EvaluationScheduleChanged, []int64{4, 8}},
-		"covered by the release": {Candidate{Release: &Version{ID: 20, Instructions: "draft", ModelName: "m"}}, "", nil},
-		"another default version": {scored(Version{ID: 29, Instructions: "draft", ModelName: "m"}, 0, 0),
+		"covered by the release": {Candidate{Release: &Version{ID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "draft", ModelName: "m"}}, "", nil},
+		"another default version": {scored(Version{ID: objectids.ApplicationVersionIDFromTestNumber(29), Instructions: "draft", ModelName: "m"}, 0, 0),
 			faults.EvaluationScheduleChanged, []int64{4, 8}},
-		"another model": {scored(Version{ID: 30, Instructions: "draft", ModelName: "n"}, 0, 0),
+		"another model": {scored(Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "n"}, 0, 0),
 			faults.EvaluationScheduleChanged, []int64{4, 8}},
 		"fresh":                    {scored(version, day/2, 29*day), "", nil},
 		"one suite is stale":       {scored(version, day, 29*day), faults.EvaluationScheduleStale, []int64{4}},

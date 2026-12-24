@@ -50,7 +50,7 @@ func agentOnlyDimension(id string, agent int) Dimension {
 	dimension.ID = id
 	dimension.Name = "Agent marker " + id
 	dimension.Tier = TierAgentAdhoc
-	dimension.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(agent)))
+	dimension.ApplicationID = new(objectids.ApplicationIDFromTestNumber(uint64(int64(agent))))
 	return dimension
 }
 

@@ -136,10 +136,10 @@ func chain(t *testing.T, body []byte) *fakeStore {
 	digest := sha256.Sum256(body)
 	expired := at.Add(time.Hour)
 	records := []runevidence.Record{
-		{RunID: "run-1", Seq: 1, StepID: stepOne, Generation: 1, ProjectID: 3, Kind: runevidence.KindToolCall, Actor: "user:8",
+		{RunID: "run-1", Seq: 1, StepID: stepOne, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindToolCall, Actor: "user:8",
 			StartedAt: at, EndedAt: at, Summary: []byte(`{}`),
 			Inputs: runevidence.ContentMeta{Digest: digest[:], Size: int64(len(body)), OriginalSize: int64(len(body)), MediaType: runevidence.MediaJSON, ObjectKey: "3/runs/run-1/a1/inputs"}},
-		{RunID: "run-1", Seq: 2, StepID: stepTwo, Generation: 1, ProjectID: 3, Kind: runevidence.KindOutput, Actor: "user:8",
+		{RunID: "run-1", Seq: 2, StepID: stepTwo, Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), Kind: runevidence.KindOutput, Actor: "user:8",
 			StartedAt: at, EndedAt: at, Summary: []byte(`{}`),
 			Outputs:          runevidence.ContentMeta{Digest: digest[:], Size: 2, OriginalSize: 2, MediaType: runevidence.MediaText},
 			ContentExpiredAt: &expired, ContentExpiredPolicy: "retention.step_content:30d"},
@@ -153,7 +153,7 @@ func chain(t *testing.T, body []byte) *fakeStore {
 		}
 		records[i].Hash, prev = hash, hash
 	}
-	return &fakeStore{head: repos.RunHead{RunID: "run-1", ProjectID: 3, LastSeq: 2, LastHash: prev}, records: records}
+	return &fakeStore{head: repos.RunHead{RunID: "run-1", ProjectID: objectids.ProjectIDFromTestNumber(3), LastSeq: 2, LastHash: prev}, records: records}
 }
 
 func serve(t *testing.T, pattern, target string, handler http.HandlerFunc) *httptest.ResponseRecorder {

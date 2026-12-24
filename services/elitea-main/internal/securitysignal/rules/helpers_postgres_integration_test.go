@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
@@ -243,7 +244,7 @@ func setOf(t *testing.T, rs ...rules.Rule) *rules.Set {
 // attack is a content signal of user 11 (the subject) in one run.
 func attack(run string, detector string) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 7,
+		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		Actor:       securitysignal.InputActor{Type: "user", UserID: 11, Role: "subject"},
 		ExecutionID: run, Type: "content.jailbreak", Disposition: securitysignal.DispositionBlocked,
 		Detector: &securitysignal.SignalDetector{Component: detectorComponent, Name: detector, Type: "classifier"},

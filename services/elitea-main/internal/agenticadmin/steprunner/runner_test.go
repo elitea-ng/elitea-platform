@@ -663,14 +663,14 @@ func TestTheStepsRowIsBuiltFromTheAnnotationSlot(t *testing.T) {
 	_, err := r.runner.Run(r.ctx(), mcpPerson(), readStep("read_users"),
 		func(ctx context.Context, _ steprunner.Facts) (steprunner.Outcome, error) {
 			audit.RecordAdministration(ctx, audit.Administration{ActingRoles: []string{"user_admin"}})
-			audit.Annotate(ctx, audit.Annotation{ProjectID: audit.ID(objectids.ProjectIDFromInt64(12))})
+			audit.Annotate(ctx, audit.Annotation{ProjectID: audit.ID(objectids.ProjectIDFromTestNumber(12))})
 			return steprunner.Outcome{Count: 1}, nil
 		})
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := r.audit.events[0]
-	if !slices.Equal(row.ActingRoles, []string{"user_admin"}) || row.ProjectID == nil || *row.ProjectID != 12 {
+	if !slices.Equal(row.ActingRoles, []string{"user_admin"}) || row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(12) {
 		t.Fatalf("row = %+v", row)
 	}
 }
@@ -685,7 +685,7 @@ func TestAFunctionsAnnotationCannotRewriteWhatTheRowIs(t *testing.T) {
 		func(ctx context.Context, _ steprunner.Facts) (steprunner.Outcome, error) {
 			audit.Annotate(ctx, audit.Annotation{
 				EventType: "config", Action: "Something else", EntityType: "project", EntityID: audit.ID(int64(99)),
-				EntityName: "another", ProjectID: audit.ID(objectids.ProjectIDFromInt64(12)), Actor: "scim:other", ActorCredentialKind: "scim",
+				EntityName: "another", ProjectID: audit.ID(objectids.ProjectIDFromTestNumber(12)), Actor: "scim:other", ActorCredentialKind: "scim",
 			})
 			return steprunner.Outcome{Count: 2}, nil
 		})
@@ -699,7 +699,7 @@ func TestAFunctionsAnnotationCannotRewriteWhatTheRowIs(t *testing.T) {
 		row.ActorLabel != "" || row.CredentialKind != "mcp" {
 		t.Fatalf("the function rewrote the row: %+v", row)
 	}
-	if row.ProjectID == nil || *row.ProjectID != 12 {
+	if row.ProjectID == nil || *row.ProjectID != objectids.ProjectIDFromTestNumber(12) {
 		t.Fatalf("the function's project did not reach the row: %+v", row)
 	}
 }

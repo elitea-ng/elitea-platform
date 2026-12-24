@@ -15,7 +15,7 @@ import (
 type pairedRepo struct{ *fakeRunRepo }
 
 func (pairedRepo) AgentVersionOwner(_ context.Context, _ string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (VersionOwner, error) {
-	return VersionOwner{AgentInProject: applicationID == 7, VersionOfAgent: applicationID == 7 && versionID == 9}, nil
+	return VersionOwner{AgentInProject: applicationID == objectids.ApplicationIDFromTestNumber(7), VersionOfAgent: applicationID == objectids.ApplicationIDFromTestNumber(7) && versionID == objectids.ApplicationVersionIDFromTestNumber(9)}, nil
 }
 
 // #3455: a run is refused with a 400 and a named fault when its version is not

@@ -221,15 +221,15 @@ func (h *Handler) record(ctx context.Context, w http.ResponseWriter, event secur
 
 func probeEvent(tenant objectids.ProjectID, userID, referenceID, grantID string, at time.Time, effect securityaudit.Effect, reason string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type:            securityaudit.TypeProbe,
-		Time:            at,
-		Action:          "credential.probe",
-		Effect:          effect,
-		Reasons:         []string{reason},
-		PrincipalRef:    "user:" + userID,
-		GrantRef:        grantID,
-		ResourceType:    "credential_reference",
-		ResourceID:      referenceID,
+		Type:         securityaudit.TypeProbe,
+		Time:         at,
+		Action:       "credential.probe",
+		Effect:       effect,
+		Reasons:      []string{reason},
+		PrincipalRef: "user:" + userID,
+		GrantRef:     grantID,
+		ResourceType: "credential_reference",
+		ResourceID:   referenceID,
 	}.InProject(uuid.UUID(tenant))
 }
 

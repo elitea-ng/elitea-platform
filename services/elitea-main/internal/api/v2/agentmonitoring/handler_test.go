@@ -40,8 +40,8 @@ var roles = roleResolver{
 
 type fakeStore struct {
 	mu       sync.Mutex
-	saved    []int64
-	removed  []int64
+	saved    []objectids.ApplicationID
+	removed  []objectids.ApplicationID
 	consents []string
 	notes    []string
 	sinces   []time.Time
@@ -54,11 +54,11 @@ func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, vie
 	f.mu.Lock()
 	f.viewers = append(f.viewers, viewer)
 	f.mu.Unlock()
-	return []agentmonitoring.Watched{{ApplicationID: 5, Name: "Capitals", Mode: "live", UpdatedAt: time.Now()}}, nil
+	return []agentmonitoring.Watched{{ApplicationID: objectids.ApplicationIDFromTestNumber(5), Name: "Capitals", Mode: "live", UpdatedAt: time.Now()}}, nil
 }
-func (f *fakeStore) RecentRuns(context.Context, objectids.ProjectID, []objectids.ApplicationID, int) (map[int64][]agentmonitoring.RunSummary, error) {
+func (f *fakeStore) RecentRuns(context.Context, objectids.ProjectID, []objectids.ApplicationID, int) (map[objectids.ApplicationID][]agentmonitoring.RunSummary, error) {
 	score, at := 82.5, time.Now()
-	return map[int64][]agentmonitoring.RunSummary{5: {{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
+	return map[objectids.ApplicationID][]agentmonitoring.RunSummary{objectids.ApplicationIDFromTestNumber(5): {{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
 }
 func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, mode string, _ int64, _ int) (agentmonitoring.Watched, bool, error) {
 	f.mu.Lock()
@@ -66,13 +66,13 @@ func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicat
 	if f.err != nil {
 		return agentmonitoring.Watched{}, false, f.err
 	}
-	f.saved = append(f.saved, applicationID.Int64())
+	f.saved = append(f.saved, applicationID)
 	return agentmonitoring.Watched{ApplicationID: applicationID, Name: "a", Mode: mode}, true, nil
 }
 func (f *fakeStore) RemoveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.removed = append(f.removed, applicationID.Int64())
+	f.removed = append(f.removed, applicationID)
 	return true, nil
 }
 func (f *fakeStore) AppendConsent(_ context.Context, _ objectids.ProjectID, state string, _ int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
@@ -130,16 +130,16 @@ func enabledGate() fakeGate {
 func TestEditorsAreReadOnlyAndViewersAreRefusedOnTheServer(t *testing.T) {
 	store := &fakeStore{}
 	router := serve(t, store, enabledGate())
-	const base = "/projects/1/agent_monitoring"
+	const base = "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring"
 	session := auth.AuthenticationSourceSession
 
 	if rec := call(router, http.MethodGet, base, "editor", session, ""); rec.Code != http.StatusOK {
 		t.Fatalf("editor read = %d", rec.Code)
 	}
 	for name, req := range map[string][3]string{
-		"watch an agent":  {http.MethodPut, base + "/agents/5", `{"mode":"live"}`},
-		"change the mode": {http.MethodPut, base + "/agents/5", `{"mode":"history"}`},
-		"stop watching":   {http.MethodDelete, base + "/agents/5", ``},
+		"watch an agent":  {http.MethodPut, base + "/agents/00000000-0000-0000-0000-000000000005", `{"mode":"live"}`},
+		"change the mode": {http.MethodPut, base + "/agents/00000000-0000-0000-0000-000000000005", `{"mode":"history"}`},
+		"stop watching":   {http.MethodDelete, base + "/agents/00000000-0000-0000-0000-000000000005", ``},
 		"grant":           {http.MethodPut, base + "/consent", `{"granted":true}`},
 		"revoke":          {http.MethodPut, base + "/consent", `{"granted":false}`},
 	} {
@@ -176,7 +176,7 @@ func TestConsentRefusesEveryCallerThatIsNotABrowserSession(t *testing.T) {
 	store := &fakeStore{}
 	router := serve(t, store, enabledGate())
 	for _, source := range []auth.AuthenticationSource{auth.AuthenticationSourceToken, auth.AuthenticationSourceAPIKey} {
-		rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", source, `{"granted":true}`)
+		rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", source, `{"granted":true}`)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(faults.MonitoringSessionRequired)) {
 			t.Fatalf("source %v: %d %s", source, rec.Code, rec.Body)
 		}
@@ -184,7 +184,7 @@ func TestConsentRefusesEveryCallerThatIsNotABrowserSession(t *testing.T) {
 	if len(store.consents) != 0 {
 		t.Fatalf("a token changed the consent: %v", store.consents)
 	}
-	rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true,"note":"ok"}`)
+	rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true,"note":"ok"}`)
 	if rec.Code != http.StatusOK || len(store.consents) != 1 || store.consents[0] != "granted" {
 		t.Fatalf("a browser session: %d %s %v", rec.Code, rec.Body, store.consents)
 	}
@@ -195,18 +195,18 @@ func TestConsentCannotBeGrantedWhileThePlatformSwitchIsOffButCanBeWithdrawn(t *t
 	gate := enabledGate()
 	gate.platform.Enabled = false
 	router := serve(t, store, gate)
-	rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
+	rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), string(faults.MonitoringDisabledByPlatform)) {
 		t.Fatalf("grant with the switch off: %d %s", rec.Code, rec.Body)
 	}
-	rec = call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":false}`)
+	rec = call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":false}`)
 	if rec.Code != http.StatusOK || len(store.consents) != 1 || store.consents[0] != "revoked" {
 		t.Fatalf("withdraw with the switch off: %d %s %v", rec.Code, rec.Body, store.consents)
 	}
 	// An unreadable platform setting is off, not open.
 	broken := enabledGate()
 	broken.err = agentmonitoring.ErrUnavailable
-	rec = call(serve(t, &fakeStore{}, broken), http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
+	rec = call(serve(t, &fakeStore{}, broken), http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("grant with an unreadable setting: %d", rec.Code)
 	}
@@ -221,14 +221,14 @@ func TestAddRefusalsAnswerTheirRegisteredCodes(t *testing.T) {
 		agentmonitoring.ErrAgentNotFound: {http.StatusNotFound, faults.MonitoringAgentNotFound},
 	} {
 		router := serve(t, &fakeStore{err: err}, enabledGate())
-		rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/agents/5", "admin", auth.AuthenticationSourceSession, `{"mode":"live"}`)
+		rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005", "admin", auth.AuthenticationSourceSession, `{"mode":"live"}`)
 		if rec.Code != want.status || !strings.Contains(rec.Body.String(), string(want.code)) {
 			t.Errorf("%v: %d %s", err, rec.Code, rec.Body)
 		}
 	}
 	router := serve(t, &fakeStore{}, enabledGate())
 	for _, body := range []string{`{"mode":"always"}`, `{}`, `{"mode":"live","extra":1}`} {
-		if rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/agents/5", "admin", auth.AuthenticationSourceSession, body); rec.Code != http.StatusBadRequest {
+		if rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005", "admin", auth.AuthenticationSourceSession, body); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", body, rec.Code)
 		}
 	}
@@ -238,7 +238,7 @@ func TestAddRefusalsAnswerTheirRegisteredCodes(t *testing.T) {
 // codes and names of the project's own agents only.
 func TestOverviewShowsFiguresAndCodes(t *testing.T) {
 	router := serve(t, &fakeStore{}, enabledGate())
-	rec := call(router, http.MethodGet, "/projects/1/agent_monitoring", "editor", auth.AuthenticationSourceSession, "")
+	rec := call(router, http.MethodGet, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring", "editor", auth.AuthenticationSourceSession, "")
 	var generic map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &generic); err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestOverviewShowsFiguresAndCodes(t *testing.T) {
 func TestOverviewShowsAnUnreadableConsentAsInactive(t *testing.T) {
 	gate := enabledGate()
 	gate.consent, gate.err = agentmonitoring.Consent{}, agentmonitoring.ErrUnavailable
-	rec := call(serve(t, &fakeStore{}, gate), http.MethodGet, "/projects/1/agent_monitoring", "admin", auth.AuthenticationSourceSession, "")
+	rec := call(serve(t, &fakeStore{}, gate), http.MethodGet, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring", "admin", auth.AuthenticationSourceSession, "")
 	var body Overview
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK || body.Consent.Active {
 		t.Fatalf("%d %+v err = %v", rec.Code, body, err)
@@ -273,7 +273,7 @@ func TestAHandlerWithoutAStoreAnswers503(t *testing.T) {
 	New(nil, nil, nil).Mount(router, func(string) func(http.Handler) http.Handler {
 		return func(next http.Handler) http.Handler { return next }
 	})
-	if rec := call(router, http.MethodGet, "/projects/1/agent_monitoring", "admin", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusServiceUnavailable {
+	if rec := call(router, http.MethodGet, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring", "admin", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", rec.Code)
 	}
 }
@@ -287,7 +287,7 @@ func TestGrantCarriesTheTimeThePlatformSwitchWasLastTurnedOn(t *testing.T) {
 	turnedOn := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	gate.platform.EnabledSince = turnedOn
 	router := serve(t, store, gate)
-	rec := call(router, http.MethodPut, "/projects/1/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
+	rec := call(router, http.MethodPut, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/consent", "admin", auth.AuthenticationSourceSession, `{"granted":true}`)
 	if rec.Code != http.StatusOK || len(store.sinces) != 1 || !store.sinces[0].Equal(turnedOn) {
 		t.Fatalf("grant: %d %s since = %v, want %v", rec.Code, rec.Body, store.sinces, turnedOn)
 	}
@@ -298,7 +298,7 @@ func TestGrantCarriesTheTimeThePlatformSwitchWasLastTurnedOn(t *testing.T) {
 func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
 	store := &fakeStore{}
 	router := serve(t, store, enabledGate())
-	if rec := call(router, http.MethodGet, "/projects/1/agent_monitoring", "editor", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusOK {
+	if rec := call(router, http.MethodGet, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring", "editor", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusOK {
 		t.Fatalf("overview: %d %s", rec.Code, rec.Body)
 	}
 	if len(store.viewers) != 1 || store.viewers[0] != 7 {
@@ -311,7 +311,7 @@ func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
 func TestNoticeTellsEveryChatReader(t *testing.T) {
 	since := time.Now().Add(-time.Hour)
 	open := fakeGate{consent: agentmonitoring.Consent{ID: 1, Granted: true, GrantedAt: time.Now(), PlatformEnabled: true, PlatformEnabledSince: since}}
-	const path = "/projects/3/agent_monitoring/notice"
+	const path = "/projects/00000000-0000-0000-0000-000000000003/agent_monitoring/notice"
 	for name, tc := range map[string]struct {
 		gate fakeGate
 		role string

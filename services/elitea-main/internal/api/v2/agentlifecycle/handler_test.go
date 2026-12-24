@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -103,7 +104,7 @@ func TestApproveRefusesUnknownFields(t *testing.T) {
 
 func TestAdminRegistryCSVDefusesFormulas(t *testing.T) {
 	store := &fakeStore{rows: []agentlifecycle.Registry{{
-		ProjectID: 1, ApplicationID: 31, ApplicationName: "=HYPERLINK(\"x\")", Tier: agentlifecycle.TierHigh,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationName: "=HYPERLINK(\"x\")", Tier: agentlifecycle.TierHigh,
 		State: agentlifecycle.StateCertified, DataClasses: []string{"customer_pii", "finance"},
 	}}}
 	handler := NewHandler(store, nil)
