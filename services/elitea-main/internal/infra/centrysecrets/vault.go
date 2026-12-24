@@ -25,14 +25,15 @@ import (
 )
 
 const (
-	fernetKeyBytes    = 32
-	fernetEncodedKey  = 44
-	fernetVersion     = 0x80
-	fernetHeaderBytes = 1 + 8 + aes.BlockSize
-	fernetMACBytes    = sha256.Size
-	fernetMinimumRaw  = fernetHeaderBytes + aes.BlockSize + fernetMACBytes
-	maxProjectIDBytes = 36
-	maxProjectIDJSON  = 64
+	fernetKeyBytes          = 32
+	fernetEncodedKey        = 44
+	fernetVersion           = 0x80
+	fernetHeaderBytes       = 1 + 8 + aes.BlockSize
+	fernetMACBytes          = sha256.Size
+	fernetMinimumRaw        = fernetHeaderBytes + aes.BlockSize + fernetMACBytes
+	maxProjectIDBytes       = 36
+	maxLegacyProjectIDBytes = 10
+	maxProjectIDJSON        = 64
 	// Python 3.12 defaults sys.int_info.default_max_str_digits to 4300.
 	pythonDefaultMaxStringDigits = 4300
 )
@@ -332,11 +333,18 @@ func decodeProjectID(raw json.RawMessage) (string, bool) {
 		return value, true
 	}
 	// A project number written before the switch to GUIDs names no project now:
-	// it reads as "no project", so the default it belonged to is not used.
+	// a well-formed one reads as "no project", so the default it belonged to is
+	// not used; anything else is refused as before.
+	if len(value) > maxLegacyProjectIDBytes {
+		return "", false
+	}
 	for index := 0; index < len(value); index++ {
 		if value[index] < '0' || value[index] > '9' {
 			return "", false
 		}
+	}
+	if parsed, err := strconv.ParseInt(value, 10, 32); err != nil || parsed <= 0 {
+		return "", false
 	}
 	return "", true
 }

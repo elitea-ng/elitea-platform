@@ -221,11 +221,12 @@ func TestLookupProjectIDAcceptsCurrentStringAndIntegerEncodings(t *testing.T) {
 			"numeric": 42,
 			"string": "0042",
 			"empty": "",
-			"regular_wins": 7
+			"regular_wins": "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b",
+			"guid": "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b"
 		},
 		"hidden_secrets": {
-			"hidden": 9,
-			"regular_wins": 8
+			"hidden": "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c",
+			"regular_wins": "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c"
 		}
 	}`))
 	if !ok {
@@ -237,11 +238,13 @@ func TestLookupProjectIDAcceptsCurrentStringAndIntegerEncodings(t *testing.T) {
 		value  string
 		hidden bool
 	}{
-		{name: "numeric", value: "42"},
-		{name: "string", value: "42"},
+		// A number from before the switch names no project now.
+		{name: "numeric", value: ""},
+		{name: "string", value: ""},
 		{name: "empty", value: ""},
-		{name: "hidden", value: "9", hidden: true},
-		{name: "regular_wins", value: "7"},
+		{name: "guid", value: "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b"},
+		{name: "hidden", value: "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c", hidden: true},
+		{name: "regular_wins", value: "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b"},
 	}
 	for _, test := range tests {
 		secret, err := vault.LookupProjectID(test.name)
