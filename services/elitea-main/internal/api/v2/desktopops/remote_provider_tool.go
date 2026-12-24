@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -32,8 +33,8 @@ const providerToolTimeout = 10 * time.Minute
 
 // ProviderToolCall is one authorized call of a provider toolkit's tool.
 type ProviderToolCall struct {
-	ProjectID int64
-	ToolkitID int64
+	ProjectID objectids.ProjectID
+	ToolkitID objectids.ToolkitID
 	Tool      string
 	Arguments json.RawMessage
 	RequestID string
@@ -128,7 +129,7 @@ func (h *remoteToolkitHandler) runProviderTool(
 	ctx, cancel := context.WithTimeout(request.Context(), providerToolTimeout)
 	defer cancel()
 	answer, err := h.provider.CallProviderTool(ctx, ProviderToolCall{
-		ProjectID: call.project, ToolkitID: call.toolkit, Tool: call.toolName,
+		ProjectID: objectids.ProjectIDFromInt64(call.project), ToolkitID: objectids.ToolkitIDFromInt64(call.toolkit), Tool: call.toolName,
 		Arguments: arguments, RequestID: requestID, Bearer: requestBearer(request),
 	})
 	body := map[string]any{

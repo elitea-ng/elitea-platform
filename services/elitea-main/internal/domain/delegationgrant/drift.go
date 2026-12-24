@@ -3,6 +3,7 @@ package delegationgrant
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 // editors see what changed, and the worker narrows the same items out.
 type Drift struct {
 	// CalleeVersionID is the callee version the drifted set was read from.
-	CalleeVersionID int64 `json:"callee_version_id"`
+	CalleeVersionID objectids.ApplicationVersionID `json:"callee_version_id"`
 	// Digest is the digest of the callee's current set: the notification and
 	// the re-approval key on it.
 	Digest string `json:"digest"`
@@ -56,7 +57,7 @@ type Verdict struct {
 //     changed; a stale grant whose drift differs is updated;
 //   - only approved and stale grants are assessed: a pending grant is still
 //     being decided and a superseded or revoked one is history.
-func Assess(grant Grant, current GrantSet, calleeVersionID int64, recorded *Drift) Verdict {
+func Assess(grant Grant, current GrantSet, calleeVersionID objectids.ApplicationVersionID, recorded *Drift) Verdict {
 	if grant.State != StateApproved && grant.State != StateStale {
 		return Verdict{Action: DriftNone}
 	}

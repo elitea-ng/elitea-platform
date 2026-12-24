@@ -31,7 +31,10 @@
 // same service that answers the read also owns the write.
 package mcpregistry
 
-import "regexp"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"regexp"
+)
 
 // Tool is one tool that an MCP server publishes.
 //
@@ -59,13 +62,13 @@ type Tool struct {
 // rather than dropping the field keeps the shape identical and states the fact:
 // there is no socket behind this entry.
 type Server struct {
-	Name             string  `json:"name"`
-	Tools            []Tool  `json:"tools"`
-	ProjectID        *int64  `json:"project_id"`
-	SioSID           *string `json:"sio_sid"`
-	TimeoutToolsList int     `json:"timeout_tools_list"`
-	TimeoutToolsCall int     `json:"timeout_tools_call"`
-	Group            string  `json:"group"`
+	Name             string               `json:"name"`
+	Tools            []Tool               `json:"tools"`
+	ProjectID        *objectids.ProjectID `json:"project_id"`
+	SioSID           *string              `json:"sio_sid"`
+	TimeoutToolsList int                  `json:"timeout_tools_list"`
+	TimeoutToolsCall int                  `json:"timeout_tools_call"`
+	Group            string               `json:"group"`
 }
 
 // DefaultTimeoutSeconds is the timeout the legacy model defaults both fields to.
@@ -77,7 +80,7 @@ const DefaultGroup = "Other"
 // Registration is one write into the store: a server and the tools it
 // publishes, as discovered.
 type Registration struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	Name             string
 	ServerURL        string
 	Group            string

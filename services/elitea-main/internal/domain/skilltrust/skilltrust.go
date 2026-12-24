@@ -19,6 +19,7 @@ package skilltrust
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 )
@@ -38,7 +39,7 @@ func Revision(instructions string) string {
 // and is never foreign. A parent that is not a positive integer is treated as
 // foreign with an unknown (zero) publisher: a malformed lineage must not read
 // as trusted.
-func Foreign(parentProjectID string, projectID int64) (publisherProjectID int64, foreign bool) {
+func Foreign(parentProjectID string, projectID objectids.ProjectID) (publisherProjectID objectids.ProjectID, foreign bool) {
 	parent := strings.TrimSpace(parentProjectID)
 	if parent == "" || parent == "null" {
 		return 0, false
@@ -47,10 +48,10 @@ func Foreign(parentProjectID string, projectID int64) (publisherProjectID int64,
 	if err != nil || id <= 0 {
 		return 0, true
 	}
-	if id == projectID {
+	if objectids.ProjectIDFromInt64(id) == projectID {
 		return 0, false
 	}
-	return id, true
+	return objectids.ProjectIDFromInt64(id), true
 }
 
 // Trusted reports whether one of activeRevisions (the revisions this project
@@ -69,10 +70,10 @@ func Trusted(instructions string, activeRevisions []string) bool {
 // PublisherTrusted reports whether publisherProjectID is one of the projects an
 // administrator trusts as a publisher of skill text. An unknown publisher (zero,
 // a malformed lineage) is never trusted.
-func PublisherTrusted(publisherProjectID int64, trustedPublishers map[int64]struct{}) bool {
+func PublisherTrusted(publisherProjectID objectids.ProjectID, trustedPublishers map[int64]struct{}) bool {
 	if publisherProjectID <= 0 {
 		return false
 	}
-	_, ok := trustedPublishers[publisherProjectID]
+	_, ok := trustedPublishers[publisherProjectID.Int64()]
 	return ok
 }

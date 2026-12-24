@@ -80,6 +80,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -203,7 +204,7 @@ func (h *Handler) importSkill(
 	// This is not the legacy `_find_forked_skill`, which matches the lineage a
 	// FORK writes into the version meta and so cannot see a plain import at all.
 	// It is the same idea, keyed on the one identifier every import document carries.
-	var skillID int
+	var skillID objectids.SkillID
 	err = q.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id FROM %s.skills
 		WHERE owner_id = $1 AND meta ->> 'import_uuid' = $2
@@ -233,7 +234,7 @@ func (h *Handler) importSkill(
 		return importedSkill{}, err
 	}
 
-	imported := importedSkill{id: skillID, versions: map[string]int{}}
+	imported := importedSkill{id: int(skillID.Int64()), versions: map[string]int{}}
 	for _, raw := range versions {
 		version, isMap := raw.(map[string]any)
 		if !isMap {
@@ -258,7 +259,7 @@ func (h *Handler) importSkill(
 		if promoted, _ := version[frozenPromotedKey].(bool); promoted {
 			onConflictInstructions = "skill_versions.instructions"
 		}
-		var versionID int
+		var versionID objectids.ApplicationVersionID
 		// `draft`, always, and never the status the file carries. `published`
 		// means the project holds a twin of this version in the public project,
 		// with the `shared_id` bookkeeping the publish route writes. An import
@@ -282,7 +283,7 @@ func (h *Handler) importSkill(
 		if imported.firstVersion == "" {
 			imported.firstVersion = versionName
 		}
-		imported.versions[versionName] = versionID
+		imported.versions[versionName] = int(versionID.Int64())
 
 		if err := h.importSkillVersionTags(ctx, q, schema, versionID, version["tags"]); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
@@ -354,7 +355,7 @@ func ensureBaseSkillVersion(versions []any) []any {
 // and as a plain string, which is what a hand-written markdown file carries —
 // the two shapes `_normalize_tags` accepts
 // (utils/skill_export_import.py:62-71).
-func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier, schema string, versionID int, raw any) error {
+func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier, schema string, versionID objectids.ApplicationVersionID, raw any) error {
 	tags, _ := raw.([]any)
 	for _, entry := range tags {
 		var tagName string
@@ -393,7 +394,7 @@ func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier,
 // carries. Each message goes into the response the same way a failed toolkit
 // link does (#420), so the wizard marks the entity and the user sees it.
 func (h *Handler) attachImportedSkills(
-	ctx context.Context, q relationQuerier, schema string, entityVersionID int,
+	ctx context.Context, q relationQuerier, schema string, entityVersionID objectids.ApplicationVersionID,
 	references []any, imported map[string]importedSkill,
 ) []string {
 	messages := make([]string, 0)

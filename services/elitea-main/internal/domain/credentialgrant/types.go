@@ -10,6 +10,7 @@ package credentialgrant
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -101,7 +102,7 @@ func (s ReferenceState) Usable() bool {
 // backend-relative path, never a value.
 type CredentialReference struct {
 	ID              string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	Class           CredentialClass
 	Backend         string // "pgvault" | "vault"
 	Locator         string
@@ -114,7 +115,7 @@ type CredentialReference struct {
 // TargetBinding is the canonical provider target a credential is for.
 type TargetBinding struct {
 	ID              string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	ProviderType    string
 	// TargetIdentity is canonical: scheme+host+base path, or the provider
 	// tenant/site id.
@@ -126,8 +127,8 @@ type TargetBinding struct {
 // AgentToolkitBinding is the toolkit, at one digest, an agent binding may run.
 type AgentToolkitBinding struct {
 	AgentBindingID  string
-	TenantProjectID int64
-	ToolkitID       int64
+	TenantProjectID objectids.ProjectID
+	ToolkitID       objectids.ToolkitID
 	ToolkitDigest   [32]byte
 }
 
@@ -207,9 +208,9 @@ const (
 // scopes and obligations it allows.
 type CredentialUseGrant struct {
 	ID                    string // uuid v7
-	TenantProjectID       int64
+	TenantProjectID       objectids.ProjectID
 	AgentBindingID        string
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	CredentialReferenceID string
 	TargetBindingID       string
 	Capabilities          []Capability
@@ -243,9 +244,9 @@ func (g CredentialUseGrant) ActiveAt(now time.Time) bool {
 
 // Proposal is what an operator supplies to propose a grant.
 type Proposal struct {
-	TenantProjectID       int64
+	TenantProjectID       objectids.ProjectID
 	AgentBindingID        string
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	CredentialReferenceID string
 	TargetBindingID       string
 	Capabilities          []Capability
@@ -413,9 +414,9 @@ func (g CredentialUseGrant) Transition(action Action, actor string, now time.Tim
 
 // GrantKey is the exact key of decision 7 check 4.
 type GrantKey struct {
-	TenantProjectID       int64
+	TenantProjectID       objectids.ProjectID
 	AgentBindingID        string
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	CredentialReferenceID string
 	TargetBindingID       string
 }
@@ -423,7 +424,7 @@ type GrantKey struct {
 // ListFilter narrows a grant listing. Zero fields do not filter except
 // TenantProjectID, which is required.
 type ListFilter struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	State           GrantState
 	Limit           int

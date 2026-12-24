@@ -2,6 +2,7 @@ package runtimecomposition
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -37,7 +38,7 @@ func (s activityAdmissionStore) AdmitAgentExecution(ctx context.Context, admissi
 	outcome, err := s.next.AdmitAgentExecution(ctx, admission)
 	if err == nil {
 		if project, parseErr := strconv.ParseInt(admission.Record.Job.ProjectionProjectID, 10, 64); parseErr == nil {
-			s.activity.ConversationChanged(ctx, project, admission.Binding.ClientStreamID)
+			s.activity.ConversationChanged(ctx, objectids.ProjectIDFromInt64(project), admission.Binding.ClientStreamID)
 		}
 	}
 	return outcome, err

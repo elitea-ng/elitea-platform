@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
@@ -68,7 +69,7 @@ func TestDropRemovesTheDatabaseAndRoleUnderANonSuperuserAdmin(t *testing.T) {
 	// project role and database, and is no superuser.
 	admin := "legacy_admin_" + strconv.FormatInt(randomID(), 10)
 	id := randomID()
-	database, role := pgx.Identifier{DatabaseName(id)}.Sanitize(), pgx.Identifier{RoleName(id)}.Sanitize()
+	database, role := pgx.Identifier{DatabaseName(objectids.ProjectID(id))}.Sanitize(), pgx.Identifier{RoleName(objectids.ProjectID(id))}.Sanitize()
 	exec(ctx, t, root, "CREATE ROLE "+pgx.Identifier{admin}.Sanitize()+" LOGIN PASSWORD 'pw' CREATEROLE CREATEDB")
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -89,9 +90,9 @@ func TestDropRemovesTheDatabaseAndRoleUnderANonSuperuserAdmin(t *testing.T) {
 	)
 
 	// A live session of the project role, as a worker that was attached.
-	projectURL := withUser(t, root, RoleName(id), "project")
+	projectURL := withUser(t, root, RoleName(objectids.ProjectID(id)), "project")
 	parsed, _ := url.Parse(projectURL)
-	parsed.Path = "/" + DatabaseName(id)
+	parsed.Path = "/" + DatabaseName(objectids.ProjectID(id))
 	session, err := pgx.Connect(ctx, parsed.String())
 	if err != nil {
 		t.Fatalf("open the project role's session: %v", err)
@@ -106,25 +107,25 @@ func TestDropRemovesTheDatabaseAndRoleUnderANonSuperuserAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(listed, Leftover{ProjectID: id, Database: DatabaseName(id), Role: RoleName(id)}) {
+	if !slices.Contains(listed, Leftover{ProjectID: objectids.ProjectID(id), Database: DatabaseName(objectids.ProjectID(id)), Role: RoleName(objectids.ProjectID(id))}) {
 		t.Fatalf("List = %v, want project %d with its database and role", listed, id)
 	}
-	if present, err := dropper.Exists(ctx, id); err != nil || !present {
+	if present, err := dropper.Exists(ctx, objectids.ProjectID(id)); err != nil || !present {
 		t.Fatalf("Exists = %v, %v", present, err)
 	}
 
-	dropped, err := dropper.Drop(ctx, id)
+	dropped, err := dropper.Drop(ctx, objectids.ProjectID(id))
 	if err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
 	if !dropped.DatabaseDropped || !dropped.RoleDropped {
 		t.Fatalf("Drop = %+v, want both dropped", dropped)
 	}
-	if present, err := dropper.Exists(ctx, id); err != nil || present {
+	if present, err := dropper.Exists(ctx, objectids.ProjectID(id)); err != nil || present {
 		t.Fatalf("after Drop: Exists = %v, %v", present, err)
 	}
 	// Idempotent: a second drop is a no-op, not an error.
-	again, err := dropper.Drop(ctx, id)
+	again, err := dropper.Drop(ctx, objectids.ProjectID(id))
 	if err != nil || again.DatabaseDropped || again.RoleDropped {
 		t.Fatalf("second Drop = %+v, %v; want a no-op", again, err)
 	}
@@ -139,12 +140,12 @@ func TestListReportsHalvesAndIgnoresLookalikes(t *testing.T) {
 	id := randomID()
 	lookalike := "project_0" + strconv.FormatInt(id, 10)
 	exec(ctx, t, root,
-		"CREATE ROLE "+pgx.Identifier{RoleName(id)}.Sanitize(),
+		"CREATE ROLE "+pgx.Identifier{RoleName(objectids.ProjectID(id))}.Sanitize(),
 		"CREATE ROLE "+pgx.Identifier{lookalike}.Sanitize(),
 	)
 	t.Cleanup(func() {
 		exec(context.Background(), t, root,
-			"DROP ROLE IF EXISTS "+pgx.Identifier{RoleName(id)}.Sanitize(),
+			"DROP ROLE IF EXISTS "+pgx.Identifier{RoleName(objectids.ProjectID(id))}.Sanitize(),
 			"DROP ROLE IF EXISTS "+pgx.Identifier{lookalike}.Sanitize())
 	})
 	dropper, err := NewDropper(root)
@@ -155,7 +156,7 @@ func TestListReportsHalvesAndIgnoresLookalikes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(listed, Leftover{ProjectID: id, Role: RoleName(id)}) {
+	if !slices.Contains(listed, Leftover{ProjectID: objectids.ProjectID(id), Role: RoleName(objectids.ProjectID(id))}) {
 		t.Fatalf("List = %v, want project %d with its role only", listed, id)
 	}
 	for _, leftover := range listed {
@@ -163,7 +164,7 @@ func TestListReportsHalvesAndIgnoresLookalikes(t *testing.T) {
 			t.Fatalf("List read the lookalike %s", lookalike)
 		}
 	}
-	dropped, err := dropper.Drop(ctx, id)
+	dropped, err := dropper.Drop(ctx, objectids.ProjectID(id))
 	if err != nil || dropped.DatabaseDropped || !dropped.RoleDropped {
 		t.Fatalf("Drop = %+v, %v; want the role alone dropped", dropped, err)
 	}

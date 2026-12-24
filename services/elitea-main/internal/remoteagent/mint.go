@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"slices"
 	"strconv"
@@ -66,12 +67,12 @@ var (
 type Run struct {
 	ExecutionID     string
 	Generation      uint64
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	CapabilityID    string
 	// ActorUserID is the user the run was admitted for.
 	ActorUserID string
 	// ApplicationID is the agent; zero for an ad hoc chat.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// Tools is the run's top-level frozen toolkit list (the JSON array the
 	// worker materializes from).
 	Tools json.RawMessage
@@ -94,7 +95,7 @@ type RunReader interface {
 // NestedTools reads a sub-agent version's frozen toolkit list
 // (repos.CurrentNestedApplicationVersionRepository).
 type NestedTools interface {
-	NestedApplicationTools(ctx context.Context, projectID, applicationID, versionID int64) (json.RawMessage, error)
+	NestedApplicationTools(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error)
 }
 
 // Signer signs one delegation assertion (*eliteanative.DelegationSigner).
@@ -289,7 +290,7 @@ func (s *MintService) admittedAudiences(ctx context.Context, run Run) ([]string,
 			if len(seen) > maxNestedVersions {
 				return audiences, nil
 			}
-			tools, err := s.nested.NestedApplicationTools(ctx, run.TenantProjectID, child[0], child[1])
+			tools, err := s.nested.NestedApplicationTools(ctx, run.TenantProjectID, objectids.ApplicationIDFromInt64(child[0]), objectids.ApplicationVersionIDFromInt64(child[1]))
 			if err != nil {
 				return nil, err
 			}
@@ -411,12 +412,12 @@ func RunScope(tools json.RawMessage, toolkitTypes []string) (eliteanative.Delega
 // agentRef names the calling agent: its identity binding when governed,
 // else the application, else an ad hoc chat of the project.
 func agentRef(run Run) string {
-	project := strconv.FormatInt(run.TenantProjectID, 10)
+	project := strconv.FormatInt(run.TenantProjectID.Int64(), 10)
 	switch {
 	case run.AgentBindingID != "":
 		return "binding:" + run.AgentBindingID
 	case run.ApplicationID > 0:
-		return "application:" + project + ":" + strconv.FormatInt(run.ApplicationID, 10)
+		return "application:" + project + ":" + strconv.FormatInt(run.ApplicationID.Int64(), 10)
 	default:
 		return "adhoc:" + project
 	}

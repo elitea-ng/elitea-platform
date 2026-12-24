@@ -65,12 +65,12 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 		if in.ProjectID <= 0 {
 			continue
 		}
-		exists, checked := known[in.ProjectID]
+		exists, checked := known[in.ProjectID.Int64()]
 		if !checked {
 			if err := tx.QueryRow(ctx, projectExistsSQL, in.ProjectID).Scan(&exists); err != nil {
 				return fmt.Errorf("security signal project check: %w", err)
 			}
-			known[in.ProjectID] = exists
+			known[in.ProjectID.Int64()] = exists
 		}
 		if !exists {
 			err := reject(ReasonProject, ErrUnknownProject)

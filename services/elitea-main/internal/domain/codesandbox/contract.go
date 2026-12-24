@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"strings"
@@ -141,61 +142,61 @@ type OwnerRequest struct {
 }
 
 type GrantClaims struct {
-	Schema                    string `json:"schema"`
-	TenantID                  string `json:"tenant_id"`
-	ProjectID                 int64  `json:"project_id"`
-	ExecutionID               string `json:"execution_id"`
-	OriginalGeneration        uint64 `json:"original_generation"`
-	ClaimID                   string `json:"claim_id"`
-	ClaimAttempt              uint64 `json:"claim_attempt"`
-	LeaseEpoch                uint64 `json:"lease_epoch"`
-	FenceSHA256               string `json:"fence_sha256"`
-	ActivationID              string `json:"activation_id"`
-	NodeID                    string `json:"node_id"`
-	GraphThread               string `json:"graph_thread"`
-	Step                      uint64 `json:"step"`
-	Attempt                   uint16 `json:"attempt"`
-	ExpectedRevision          uint64 `json:"expected_revision"`
-	ReceiptSHA256             string `json:"receipt_sha256"`
-	DispatchActivation        string `json:"dispatch_activation"`
-	JobKey                    string `json:"job_key"`
-	RequestDigest             string `json:"request_digest"`
-	BindingSHA256             string `json:"binding_sha256"`
-	SupervisorAudience        string `json:"supervisor_audience"`
-	RequesterWorkloadIdentity string `json:"requester_workload_identity"`
-	Operation                 string `json:"operation"`
-	IssuedAtMillis            int64  `json:"issued_at_unix_millis"`
-	ExpiresAtMillis           int64  `json:"expires_at_unix_millis"`
+	Schema                    string              `json:"schema"`
+	TenantID                  string              `json:"tenant_id"`
+	ProjectID                 objectids.ProjectID `json:"project_id"`
+	ExecutionID               string              `json:"execution_id"`
+	OriginalGeneration        uint64              `json:"original_generation"`
+	ClaimID                   string              `json:"claim_id"`
+	ClaimAttempt              uint64              `json:"claim_attempt"`
+	LeaseEpoch                uint64              `json:"lease_epoch"`
+	FenceSHA256               string              `json:"fence_sha256"`
+	ActivationID              string              `json:"activation_id"`
+	NodeID                    string              `json:"node_id"`
+	GraphThread               string              `json:"graph_thread"`
+	Step                      uint64              `json:"step"`
+	Attempt                   uint16              `json:"attempt"`
+	ExpectedRevision          uint64              `json:"expected_revision"`
+	ReceiptSHA256             string              `json:"receipt_sha256"`
+	DispatchActivation        string              `json:"dispatch_activation"`
+	JobKey                    string              `json:"job_key"`
+	RequestDigest             string              `json:"request_digest"`
+	BindingSHA256             string              `json:"binding_sha256"`
+	SupervisorAudience        string              `json:"supervisor_audience"`
+	RequesterWorkloadIdentity string              `json:"requester_workload_identity"`
+	Operation                 string              `json:"operation"`
+	IssuedAtMillis            int64               `json:"issued_at_unix_millis"`
+	ExpiresAtMillis           int64               `json:"expires_at_unix_millis"`
 }
 
 type IntentClaims struct {
-	Schema                    string `json:"schema"`
-	Purpose                   string `json:"purpose"`
-	TenantID                  string `json:"tenant_id"`
-	ProjectID                 int64  `json:"project_id"`
-	ExecutionID               string `json:"execution_id"`
-	OriginalGeneration        uint64 `json:"original_generation"`
-	ClaimID                   string `json:"claim_id"`
-	ClaimAttempt              uint64 `json:"claim_attempt"`
-	LeaseEpoch                uint64 `json:"lease_epoch"`
-	FenceSHA256               string `json:"fence_sha256"`
-	ActivationID              string `json:"activation_id"`
-	NodeID                    string `json:"node_id"`
-	GraphThread               string `json:"graph_thread"`
-	Step                      uint64 `json:"step"`
-	Attempt                   uint16 `json:"attempt"`
-	NodeDigest                string `json:"node_digest"`
-	DispatchActivation        string `json:"dispatch_activation"`
-	JobKey                    string `json:"job_key"`
-	RequestDigest             string `json:"request_digest"`
-	SupervisorAudience        string `json:"supervisor_audience"`
-	SubmitterWorkloadIdentity string `json:"submitter_workload_identity"`
-	Language                  string `json:"language"`
-	PreparedSHA256            string `json:"prepared_job_sha256"`
-	SourceSHA256              string `json:"source_sha256"`
-	InputSHA256               string `json:"input_sha256"`
-	IssuedAtMillis            int64  `json:"issued_at_unix_millis"`
-	ExpiresAtMillis           int64  `json:"expires_at_unix_millis"`
+	Schema                    string              `json:"schema"`
+	Purpose                   string              `json:"purpose"`
+	TenantID                  string              `json:"tenant_id"`
+	ProjectID                 objectids.ProjectID `json:"project_id"`
+	ExecutionID               string              `json:"execution_id"`
+	OriginalGeneration        uint64              `json:"original_generation"`
+	ClaimID                   string              `json:"claim_id"`
+	ClaimAttempt              uint64              `json:"claim_attempt"`
+	LeaseEpoch                uint64              `json:"lease_epoch"`
+	FenceSHA256               string              `json:"fence_sha256"`
+	ActivationID              string              `json:"activation_id"`
+	NodeID                    string              `json:"node_id"`
+	GraphThread               string              `json:"graph_thread"`
+	Step                      uint64              `json:"step"`
+	Attempt                   uint16              `json:"attempt"`
+	NodeDigest                string              `json:"node_digest"`
+	DispatchActivation        string              `json:"dispatch_activation"`
+	JobKey                    string              `json:"job_key"`
+	RequestDigest             string              `json:"request_digest"`
+	SupervisorAudience        string              `json:"supervisor_audience"`
+	SubmitterWorkloadIdentity string              `json:"submitter_workload_identity"`
+	Language                  string              `json:"language"`
+	PreparedSHA256            string              `json:"prepared_job_sha256"`
+	SourceSHA256              string              `json:"source_sha256"`
+	InputSHA256               string              `json:"input_sha256"`
+	IssuedAtMillis            int64               `json:"issued_at_unix_millis"`
+	ExpiresAtMillis           int64               `json:"expires_at_unix_millis"`
 }
 
 func Digest(raw []byte) string    { sum := sha256.Sum256(raw); return hex.EncodeToString(sum[:]) }

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -201,8 +202,8 @@ func currentApplicationTurnRefusal(
 	conversationUUID pgtype.UUID,
 	actorUserID int64,
 	targetParticipantID int32,
-	projectID int32,
-	catalogueProjectID int32,
+	projectID objectids.ProjectID,
+	catalogueProjectID objectids.ProjectID,
 	questionID pgtype.UUID,
 ) error {
 	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
@@ -428,7 +429,7 @@ func diagnoseAdhocNoRow(
 	conversationUUID pgtype.UUID,
 	actorUserID int64,
 	targetParticipantID int32,
-	projectID int32,
+	projectID objectids.ProjectID,
 	questionID pgtype.UUID,
 ) error {
 	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
@@ -448,7 +449,7 @@ func diagnoseRegenerationNoRow(
 	tx sqlExecutor,
 	responseMessageID pgtype.UUID,
 	actorUserID int64,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) error {
 	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {
 		var code string

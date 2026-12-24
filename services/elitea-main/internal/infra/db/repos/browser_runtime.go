@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserruntime"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -55,15 +56,15 @@ func (s *BrowserRuntimeSources) WorkerEgressSettings(ctx context.Context) (platf
 }
 
 // WorkerEgressProjectEntries reads the project's `worker_egress` entries.
-func (s *BrowserRuntimeSources) WorkerEgressProjectEntries(ctx context.Context, projectID int64) ([]string, error) {
+func (s *BrowserRuntimeSources) WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	return s.egress.WorkerEgressProjectEntries(ctx, projectID)
 }
 
 // BrowserProjectSetting reads the project's `browser` row. A project with
 // no row (or no tenant table) has the cloud browser off. An undecodable row
 // is an error, never "off" or "on".
-func (s *BrowserRuntimeSources) BrowserProjectSetting(ctx context.Context, projectID int64) (browserruntime.ProjectSetting, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (s *BrowserRuntimeSources) BrowserProjectSetting(ctx context.Context, projectID objectids.ProjectID) (browserruntime.ProjectSetting, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return browserruntime.ProjectSetting{}, err
 	}
@@ -96,7 +97,7 @@ SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
 // (shared 0174 and 0226). The read uses idx_llm_usage_events_project_time
 // (project_id, occurred_at). A database without the ledger table has no
 // usage.
-func (s *BrowserRuntimeSources) BrowserSecondsSince(ctx context.Context, projectID int64, since time.Time) (int64, error) {
+func (s *BrowserRuntimeSources) BrowserSecondsSince(ctx context.Context, projectID objectids.ProjectID, since time.Time) (int64, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 {
 		return 0, fmt.Errorf("browser: project %d is out of range", projectID)
 	}

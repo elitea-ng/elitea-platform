@@ -1,0 +1,1547 @@
+//! Domain-separated dependency cache keys, lock platform checks, and cached-bundle admission.
+use std::collections::{BTreeMap, BTreeSet};
+
+use ring::digest;
+
+use super::code_packages::{CodePackagePolicy, Registries, declared_python};
+use super::dependency_bundle::DependencyBundle;
+use super::native_bundle::NativePlatform;
+use super::preparation::canonical_dependency_spec;
+use super::request::Language;
+
+const CACHE_KEY_DOMAIN: &[u8] = b"elitea.sandbox.dep-cache-key.v1\0";
+const MAX_LOCK_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PYTHON_SCAN_BYTES: usize = 768 * 1024;
+const MAX_EXTRACTED_REQS: usize = 128;
+
+pub(crate) const PYODIDE_RUNTIME_KIND: &str = "pyodide-0.29.0";
+pub(crate) const SKILL_WHEELS_RUNTIME_KIND: &str = super::dependency_bundle::SKILL_WHEELS_RUNTIME;
+pub(crate) const DENO_RUNTIME_KIND: &str = "deno";
+pub(crate) const CARGO_RUNTIME_KIND: &str = "cargo";
+
+const SKIP_IMPORTS: &[&str] = &["micropip", "elitea_platform"];
+
+/// Exact alias table from `services/elitea-code-runner/adapters/prepare_skill_python.py`.
+const IMPORT_TO_PYPI_ALIASES: &[(&str, &str)] = &[
+    ("PIL", "Pillow"),
+    ("yaml", "PyYAML"),
+    ("bs4", "beautifulsoup4"),
+    ("docx", "python-docx"),
+    ("pptx", "python-pptx"),
+    ("fitz", "PyMuPDF"),
+    ("cv2", "opencv-python-headless"),
+    ("sklearn", "scikit-learn"),
+    ("dateutil", "python-dateutil"),
+    ("dotenv", "python-dotenv"),
+    ("jwt", "PyJWT"),
+    ("Crypto", "pycryptodome"),
+    ("magic", "python-magic"),
+];
+
+/// Conservative Python 3.12 standard-library root modules (matches `code_remote.rs`).
+const PYTHON_STDLIB: &[&str] = &[
+    "__future__",
+    "abc",
+    "argparse",
+    "array",
+    "ast",
+    "asyncio",
+    "base64",
+    "binascii",
+    "bisect",
+    "builtins",
+    "calendar",
+    "cmath",
+    "collections",
+    "concurrent",
+    "configparser",
+    "contextlib",
+    "copy",
+    "csv",
+    "dataclasses",
+    "datetime",
+    "decimal",
+    "difflib",
+    "email",
+    "enum",
+    "errno",
+    "fnmatch",
+    "fractions",
+    "functools",
+    "gc",
+    "getopt",
+    "getpass",
+    "glob",
+    "gzip",
+    "hashlib",
+    "heapq",
+    "hmac",
+    "html",
+    "http",
+    "importlib",
+    "inspect",
+    "io",
+    "ipaddress",
+    "itertools",
+    "json",
+    "keyword",
+    "logging",
+    "lzma",
+    "math",
+    "mimetypes",
+    "multiprocessing",
+    "numbers",
+    "operator",
+    "os",
+    "pathlib",
+    "pickle",
+    "platform",
+    "pprint",
+    "queue",
+    "random",
+    "re",
+    "secrets",
+    "shlex",
+    "shutil",
+    "signal",
+    "socket",
+    "sqlite3",
+    "ssl",
+    "stat",
+    "statistics",
+    "string",
+    "struct",
+    "subprocess",
+    "sys",
+    "tarfile",
+    "tempfile",
+    "textwrap",
+    "threading",
+    "time",
+    "timeit",
+    "tomllib",
+    "traceback",
+    "types",
+    "typing",
+    "unicodedata",
+    "unittest",
+    "urllib",
+    "uuid",
+    "warnings",
+    "weakref",
+    "xml",
+    "zipfile",
+    "zlib",
+];
+
+/// Every identity-bearing field bound into the Wave 7C project dependency cache key.
+pub(crate) struct DependencyCacheKeyInput<'a> {
+    pub language: Language,
+    pub bundle_runtime_kind: &'a str,
+    pub platform: Option<&'a NativePlatform>,
+    pub preparer_image_digest: &'a str,
+    pub preparer_policy_revision: &'a str,
+    pub execution_image_digest: &'a str,
+    pub execution_policy_revision: &'a str,
+    pub dependency_spec: &'a [u8; 32],
+    pub packages: &'a CodePackagePolicy,
+    pub author_lock: Option<&'a BTreeMap<String, String>>,
+}
+
+/// Compute the 32-byte domain-separated SHA-256 dependency cache key with
+/// length-prefixed framing on every bound field.
+#[must_use]
+pub(crate) fn compute_dependency_cache_key(input: &DependencyCacheKeyInput<'_>) -> [u8; 32] {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(CACHE_KEY_DOMAIN);
+    update_lp(&mut ctx, language_label(input.language).as_bytes());
+    update_lp(&mut ctx, input.bundle_runtime_kind.as_bytes());
+    let platform = format_platform(input.platform);
+    update_lp(&mut ctx, platform.as_bytes());
+    update_lp(&mut ctx, input.preparer_image_digest.as_bytes());
+    update_lp(&mut ctx, input.preparer_policy_revision.as_bytes());
+    update_lp(&mut ctx, input.execution_image_digest.as_bytes());
+    update_lp(&mut ctx, input.execution_policy_revision.as_bytes());
+    update_lp(&mut ctx, input.dependency_spec);
+    update_package_policy(&mut ctx, input.packages);
+    update_author_lock(&mut ctx, input.author_lock);
+    finish_digest(ctx)
+}
+
+/// Canonicalize a single-script Python Code dependency spec (excluding script body and timeout).
+/// Falls back to hashing the exact source bytes when dynamic/unparseable constructs appear so
+/// ambiguous inputs never produce a false cache hit.
+#[must_use]
+pub(crate) fn canonical_python_dependency_spec(
+    runtime: &str,
+    policy_revision: &str,
+    source: &str,
+    platform: Option<&NativePlatform>,
+    registries: Option<&Registries>,
+) -> [u8; 32] {
+    let Some(extracted) = extract_single_script_python_requirements(source) else {
+        return raw_spec_digest(b"raw_source", source.as_bytes());
+    };
+    let req_refs: Vec<&str> = extracted.iter().map(String::as_str).collect();
+    let Ok(spec_hash) = canonical_dependency_spec(
+        Language::Python,
+        runtime,
+        policy_revision,
+        platform,
+        registries,
+        &req_refs,
+    ) else {
+        return raw_spec_digest(b"raw_source", source.as_bytes());
+    };
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.sandbox.dep-spec-python-code.v1\0");
+    update_lp(&mut ctx, b"python_code");
+    update_lp(&mut ctx, &spec_hash);
+    finish_digest(ctx)
+}
+
+/// Canonicalize a skill's Python dependency spec matching `prepare_skill_python.py`'s
+/// Tier 1 (manifest) + Tier 2 (PEP 723) + Tier 3 (static AST + `micropip` minus local stems).
+///
+/// - When `requirements.txt` or `pyproject.toml` exists: tagged `"manifest"`, binding normalized
+///   `requirements.txt` lines (preserving options/markers/hashes verbatim), exact `pyproject.toml`
+///   bytes, and any undeclared Tier 2/Tier 3 requirements discovered from `scripts/*.py` so extra
+///   script imports can never collide with a manifest-only cache entry.
+/// - Otherwise: tagged `"script_ast"`, binding `canonical_dependency_spec(...)` over discovered
+///   requirements plus sorted local `.py` module stems under `scripts/`.
+#[must_use]
+pub(crate) fn canonical_skill_python_dependency_spec(
+    _script_path: &str,
+    skill_files: &[crate::agents::skills_runtime::HydratedSkillFile],
+    policy_revision: &str,
+    platform: Option<&NativePlatform>,
+    registries: Option<&Registries>,
+) -> [u8; 32] {
+    let mut sorted_files: Vec<_> = skill_files.iter().collect();
+    sorted_files.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let req_txt = sorted_files
+        .iter()
+        .find(|f| f.path == "requirements.txt")
+        .copied();
+    let pyproj = sorted_files
+        .iter()
+        .find(|f| f.path == "pyproject.toml")
+        .copied();
+    let has_manifest = req_txt.is_some() || pyproj.is_some();
+
+    let local_stems = collect_local_script_stems(sorted_files.iter().map(|f| f.path.as_str()));
+
+    let Some(spec) = build_skill_python_spec(
+        &sorted_files,
+        req_txt,
+        pyproj,
+        has_manifest,
+        &local_stems,
+        policy_revision,
+        platform,
+        registries,
+    ) else {
+        return raw_skill_digest(&sorted_files);
+    };
+    spec
+}
+
+/// Verify a cached Python bundle's recorded `requirements` against the active
+/// `CodePackagePolicy` and optional `author_lock` shape. Returns `Err(&'static str)`
+/// with a safe static reason when admission fails.
+///
+/// # Errors
+/// Returns a static error code when the bundle is not Python, any requirement fails
+/// strict PEP 508 validation or is refused by the active package policy/allowlist,
+/// or the provided `author_lock` is malformed.
+pub(crate) fn verify_cached_python_bundle_allowlist(
+    bundle: &DependencyBundle,
+    policy: &CodePackagePolicy,
+    author_lock: Option<&BTreeMap<String, String>>,
+) -> Result<(), &'static str> {
+    let DependencyBundle::PythonV1(python) = bundle else {
+        return Err("bundle_kind_mismatch");
+    };
+    if let Some(lock) = author_lock
+        && (lock.is_empty()
+            || lock.len() > 2048
+            || lock.iter().any(|(k, v)| {
+                k.is_empty()
+                    || k.len() > 512
+                    || v.is_empty()
+                    || v.len() > 256
+                    || !k.bytes().all(|b| (0x21..=0x7e).contains(&b))
+                    || !v.bytes().all(|b| (0x21..=0x7e).contains(&b))
+            }))
+    {
+        return Err("author_lock_invalid");
+    }
+    if python
+        .requirements()
+        .iter()
+        .any(|req| !is_valid_pep508_requirement(req))
+    {
+        return Err("invalid_cached_requirement");
+    }
+    if !policy.restricts() {
+        return Ok(());
+    }
+    let declared: Vec<_> = python
+        .requirements()
+        .iter()
+        .map(|req| declared_python(req))
+        .collect();
+    policy
+        .admit(&declared)
+        .map_err(|_| "cached_package_not_allowed")
+}
+
+/// Validate one PEP 508 name/version specifier matching `prepare_skill_python.py`'s
+/// `validate_requirement` grammar (no URLs, VCS, paths, options, markers, or controls).
+fn is_valid_pep508_requirement(raw: &str) -> bool {
+    if raw.is_empty() || !raw.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
+        return false;
+    }
+    let spec = raw.trim();
+    if spec.is_empty()
+        || spec.len() > 256
+        || spec.starts_with('-')
+        || spec.contains([':', '/', '@', ';', '\\'])
+        || spec.contains("..")
+    {
+        return false;
+    }
+    let bytes = spec.as_bytes();
+    let is_name_char = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    if !bytes.first().is_some_and(u8::is_ascii_alphanumeric) {
+        return false;
+    }
+    let mut i = 1;
+    while i < bytes.len() && is_name_char(bytes[i]) {
+        i += 1;
+    }
+    if bytes.get(i) == Some(&b'[') {
+        i += 1;
+        let extras_start = i;
+        while i < bytes.len() && (is_name_char(bytes[i]) || bytes[i] == b',') {
+            i += 1;
+        }
+        if i == extras_start || bytes.get(i) != Some(&b']') {
+            return false;
+        }
+        i += 1;
+    }
+    if i == bytes.len() {
+        return true;
+    }
+    loop {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let rest = &spec[i..];
+        let op_len = if rest.starts_with("===") {
+            3
+        } else if ["==", "!=", "<=", ">=", "~="]
+            .iter()
+            .any(|op| rest.starts_with(op))
+        {
+            2
+        } else if matches!(rest.as_bytes().first(), Some(b'<' | b'>')) {
+            1
+        } else {
+            return false;
+        };
+        i += op_len;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let ver_start = i;
+        while i < bytes.len()
+            && (bytes[i].is_ascii_alphanumeric()
+                || matches!(bytes[i], b'.' | b'_' | b'+' | b'!' | b'*' | b'~' | b'-'))
+        {
+            i += 1;
+        }
+        if i == ver_start {
+            return false;
+        }
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i == bytes.len() {
+            return true;
+        }
+        if bytes[i] != b',' {
+            return false;
+        }
+        i += 1;
+    }
+}
+
+/// Cross-check a `cpython-3.12-skill-wheels` `elitea-python-lock.json` (`bundle.json`)
+/// against the configured `NativePlatform`. Fails closed when `platform` is absent,
+/// duplicated, malformed, oversized, or mismatched.
+#[must_use]
+pub(crate) fn matches_lock_platform(lock_bytes: &[u8], expected: &NativePlatform) -> bool {
+    if lock_bytes.is_empty() || lock_bytes.len() > MAX_LOCK_BYTES {
+        return false;
+    }
+    parse_lock_platform_unique(lock_bytes).as_ref() == Some(expected)
+}
+
+fn parse_lock_platform_unique(lock_bytes: &[u8]) -> Option<NativePlatform> {
+    struct LockHeader(Option<NativePlatform>);
+    struct HeaderVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for HeaderVisitor {
+        type Value = LockHeader;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a JSON object with at most one platform field")
+        }
+
+        fn visit_map<M: serde::de::MapAccess<'de>>(
+            self,
+            mut map: M,
+        ) -> Result<Self::Value, M::Error> {
+            let mut seen_platform = false;
+            let mut platform: Option<NativePlatform> = None;
+            while let Some(key) = map.next_key::<String>()? {
+                if key == "platform" {
+                    if seen_platform {
+                        return Err(serde::de::Error::custom("duplicate platform field"));
+                    }
+                    seen_platform = true;
+                    platform = map.next_value::<Option<NativePlatform>>()?;
+                } else {
+                    let _: serde::de::IgnoredAny = map.next_value()?;
+                }
+            }
+            Ok(LockHeader(platform))
+        }
+    }
+
+    impl<'de> serde::Deserialize<'de> for LockHeader {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            deserializer.deserialize_map(HeaderVisitor)
+        }
+    }
+
+    serde_json::from_slice::<LockHeader>(lock_bytes)
+        .ok()
+        .and_then(|header| header.0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_skill_python_spec(
+    sorted_files: &[&crate::agents::skills_runtime::HydratedSkillFile],
+    req_txt: Option<&crate::agents::skills_runtime::HydratedSkillFile>,
+    pyproj: Option<&crate::agents::skills_runtime::HydratedSkillFile>,
+    has_manifest: bool,
+    local_stems: &BTreeSet<String>,
+    policy_revision: &str,
+    platform: Option<&NativePlatform>,
+    registries: Option<&Registries>,
+) -> Option<[u8; 32]> {
+    let mut declared_pkgs = BTreeSet::new();
+    let mut manifest_req_lines = Vec::new();
+    if let Some(file) = req_txt {
+        let text = valid_utf8_bounded(&file.bytes)?;
+        manifest_req_lines = normalize_requirements_txt(text, &mut declared_pkgs)?;
+    }
+    if let Some(file) = pyproj {
+        let text = valid_utf8_bounded(&file.bytes)?;
+        collect_pyproject_declared_pkgs(text, &mut declared_pkgs)?;
+    }
+
+    let mut script_reqs = BTreeSet::new();
+    let mut script_declared = declared_pkgs.clone();
+    let mut ast_imports = BTreeSet::new();
+    for file in sorted_files {
+        if !file.path.starts_with("scripts/") || !has_py_extension(&file.path) {
+            continue;
+        }
+        let text = valid_utf8_bounded(&file.bytes)?;
+        let (pep723, micropip, imports) = scan_python_source(text)?;
+        for req in pep723 {
+            record_explicit_req(&req, &mut script_declared, &mut script_reqs)?;
+        }
+        for req in micropip {
+            record_explicit_req(&req, &mut script_declared, &mut script_reqs)?;
+        }
+        for root in imports {
+            ast_imports.insert(root);
+        }
+    }
+    for root in ast_imports {
+        if local_stems.contains(&root)
+            || SKIP_IMPORTS.contains(&root.as_str())
+            || PYTHON_STDLIB.contains(&root.as_str())
+        {
+            continue;
+        }
+        if script_declared.contains(&normalize_pypi_name(&root)) {
+            continue;
+        }
+        let mapped = alias_import(&root);
+        let mapped_norm = normalize_pypi_name(mapped);
+        if script_declared.insert(mapped_norm) {
+            script_reqs.insert(mapped.to_owned());
+        }
+    }
+    if script_reqs.len() > MAX_EXTRACTED_REQS {
+        return None;
+    }
+
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.sandbox.dep-spec-skill-python.v1\0");
+    if has_manifest {
+        update_lp(&mut ctx, b"manifest");
+        update_lp(&mut ctx, b"requirements.txt");
+        update_lp(&mut ctx, &(manifest_req_lines.len() as u64).to_be_bytes());
+        for line in &manifest_req_lines {
+            update_lp(&mut ctx, line.as_bytes());
+        }
+        update_lp(&mut ctx, b"pyproject.toml");
+        match pyproj {
+            Some(file) => {
+                update_lp(&mut ctx, b"1");
+                update_lp(&mut ctx, &file.bytes);
+            }
+            None => update_lp(&mut ctx, b"0"),
+        }
+        update_lp(&mut ctx, b"script_extras");
+        update_lp(&mut ctx, &(script_reqs.len() as u64).to_be_bytes());
+        for req in &script_reqs {
+            update_lp(&mut ctx, req.as_bytes());
+        }
+        return Some(finish_digest(ctx));
+    }
+
+    let req_vec: Vec<&str> = script_reqs.iter().map(String::as_str).collect();
+    let spec_hash = canonical_dependency_spec(
+        Language::Python,
+        SKILL_WHEELS_RUNTIME_KIND,
+        policy_revision,
+        platform,
+        registries,
+        &req_vec,
+    )
+    .ok()?;
+    update_lp(&mut ctx, b"script_ast");
+    update_lp(&mut ctx, &spec_hash);
+    update_lp(&mut ctx, &(local_stems.len() as u64).to_be_bytes());
+    for stem in local_stems {
+        update_lp(&mut ctx, stem.as_bytes());
+    }
+    Some(finish_digest(ctx))
+}
+
+fn extract_single_script_python_requirements(source: &str) -> Option<Vec<String>> {
+    if source.len() > MAX_PYTHON_SCAN_BYTES || source.contains('\0') {
+        return None;
+    }
+    let (pep723, micropip, imports) = scan_python_source(source)?;
+    let mut declared = BTreeSet::new();
+    let mut reqs = BTreeSet::new();
+    for req in pep723 {
+        record_explicit_req(&req, &mut declared, &mut reqs)?;
+    }
+    for req in micropip {
+        record_explicit_req(&req, &mut declared, &mut reqs)?;
+    }
+    for root in imports {
+        if SKIP_IMPORTS.contains(&root.as_str()) || PYTHON_STDLIB.contains(&root.as_str()) {
+            continue;
+        }
+        if declared.contains(&normalize_pypi_name(&root)) {
+            continue;
+        }
+        let mapped = alias_import(&root);
+        let mapped_norm = normalize_pypi_name(mapped);
+        if declared.insert(mapped_norm) {
+            reqs.insert(mapped.to_owned());
+        }
+    }
+    if reqs.len() > MAX_EXTRACTED_REQS {
+        return None;
+    }
+    Some(reqs.into_iter().collect())
+}
+
+fn record_explicit_req(
+    raw: &str,
+    declared: &mut BTreeSet<String>,
+    reqs: &mut BTreeSet<String>,
+) -> Option<()> {
+    let trimmed = raw.trim();
+    let pkg = simple_req_name(trimmed)?;
+    declared.insert(normalize_pypi_name(pkg));
+    reqs.insert(trimmed.to_owned());
+    Some(())
+}
+
+fn normalize_requirements_txt(
+    content: &str,
+    declared_pkgs: &mut BTreeSet<String>,
+) -> Option<Vec<String>> {
+    let mut lines = Vec::new();
+    for raw_line in content.lines() {
+        let stripped = strip_python_comment(raw_line).trim();
+        if stripped.is_empty() {
+            continue;
+        }
+        if stripped.ends_with('\\') {
+            return None;
+        }
+        if !stripped.starts_with('-')
+            && !stripped.contains([':', '/', '@', ';', '\\'])
+            && let Some(name) = simple_req_name(stripped)
+        {
+            declared_pkgs.insert(normalize_pypi_name(name));
+        }
+        lines.push(stripped.to_owned());
+    }
+    lines.sort();
+    lines.dedup();
+    Some(lines)
+}
+
+fn collect_pyproject_declared_pkgs(
+    content: &str,
+    declared_pkgs: &mut BTreeSet<String>,
+) -> Option<()> {
+    let data: toml::Table = content.parse().ok()?;
+    let Some(project_val) = data.get("project") else {
+        return Some(());
+    };
+    let project = project_val.as_table()?;
+    let Some(deps_val) = project.get("dependencies") else {
+        return Some(());
+    };
+    let deps = deps_val.as_array()?;
+    for item in deps {
+        let spec = item.as_str()?.trim();
+        if spec.is_empty() {
+            return None;
+        }
+        if !spec.starts_with('-')
+            && !spec.contains([':', '/', '@', ';', '\\'])
+            && let Some(name) = simple_req_name(spec)
+        {
+            declared_pkgs.insert(normalize_pypi_name(name));
+        }
+    }
+    Some(())
+}
+
+fn strip_python_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    for (idx, &b) in bytes.iter().enumerate() {
+        if b == b'#' && (idx == 0 || bytes[idx - 1].is_ascii_whitespace()) {
+            return &line[..idx];
+        }
+    }
+    line
+}
+
+fn valid_utf8_bounded(bytes: &[u8]) -> Option<&str> {
+    if bytes.len() > MAX_PYTHON_SCAN_BYTES || bytes.contains(&0) {
+        return None;
+    }
+    std::str::from_utf8(bytes).ok()
+}
+
+#[expect(
+    clippy::case_sensitive_file_extension_comparisons,
+    reason = "Match prepare_skill_python.py exact case-sensitive .py suffix check"
+)]
+fn has_py_extension(path: &str) -> bool {
+    path.ends_with(".py")
+}
+
+fn collect_local_script_stems<'a>(paths: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+    let mut stems = BTreeSet::new();
+    for path in paths {
+        let Some(sub) = path.strip_prefix("scripts/") else {
+            continue;
+        };
+        let parts: Vec<&str> = sub.split('/').collect();
+        if parts.len() == 1 && has_py_extension(parts[0]) {
+            let stem = &parts[0][..parts[0].len() - 3];
+            if !stem.is_empty() && stem != "__init__" {
+                stems.insert(stem.to_owned());
+            }
+        } else if parts.len() >= 2 && parts[1] == "__init__.py" {
+            stems.insert(parts[0].to_owned());
+        }
+    }
+    stems
+}
+
+fn alias_import(root: &str) -> &str {
+    IMPORT_TO_PYPI_ALIASES
+        .iter()
+        .find_map(|(import_name, pypi)| (*import_name == root).then_some(*pypi))
+        .unwrap_or(root)
+}
+
+fn normalize_pypi_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut sep = false;
+    for ch in name.chars() {
+        if matches!(ch, '-' | '_' | '.') {
+            sep = true;
+        } else {
+            if sep && !out.is_empty() {
+                out.push('-');
+            }
+            sep = false;
+            out.push(ch.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+fn simple_req_name(spec: &str) -> Option<&str> {
+    let end = spec
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .unwrap_or(spec.len());
+    (end > 0).then_some(&spec[..end])
+}
+
+fn parse_pep723_blocks(source: &str) -> Option<Vec<String>> {
+    let mut deps = Vec::new();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut idx = 0;
+    while idx < lines.len() {
+        let trimmed = lines[idx].trim_end();
+        if let Some(kind) = trimmed.strip_prefix("# /// ") {
+            let kind = kind.trim();
+            if kind.is_empty() || !kind.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                return None;
+            }
+            idx += 1;
+            let mut body_lines = Vec::new();
+            let mut closed = false;
+            while idx < lines.len() {
+                let cur = lines[idx];
+                if cur.trim_end() == "# ///" {
+                    closed = true;
+                    idx += 1;
+                    break;
+                }
+                if let Some(rest) = cur.strip_prefix("# ") {
+                    body_lines.push(rest);
+                } else if cur == "#" {
+                    body_lines.push("");
+                } else {
+                    return None;
+                }
+                idx += 1;
+            }
+            if !closed {
+                return None;
+            }
+            if kind == "script" {
+                let table: toml::Table = body_lines.join("\n").parse().ok()?;
+                if let Some(val) = table.get("dependencies") {
+                    let arr = val.as_array()?;
+                    for item in arr {
+                        deps.push(item.as_str()?.trim().to_owned());
+                    }
+                }
+            }
+            continue;
+        }
+        idx += 1;
+    }
+    Some(deps)
+}
+
+fn has_bare_cr(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .any(|(idx, &b)| b == b'\r' && bytes.get(idx + 1) != Some(&b'\n'))
+}
+
+fn strip_keyword_ws<'a>(stmt: &'a str, keyword: &str) -> Option<&'a str> {
+    let rest = stmt.strip_prefix(keyword)?;
+    let first = rest.chars().next()?;
+    matches!(first, ' ' | '\t' | '\x0c').then(|| rest.trim_start_matches([' ', '\t', '\x0c']))
+}
+
+fn is_bare_micropip_import(stmt: &str) -> bool {
+    let tokens: Vec<&str> = stmt
+        .split([' ', '\t', '\x0c'])
+        .filter(|tok| !tok.is_empty())
+        .collect();
+    matches!(
+        tokens.as_slice(),
+        ["import", "micropip"] | ["from", "micropip", "import", "install"]
+    )
+}
+
+/// Extract PEP 723 dependencies, simple literal `micropip.install(...)` specs,
+/// and level-0 import roots. Returns `None` on ambiguous syntax so callers fall
+/// back safely to hashing exact source bytes.
+fn scan_python_source(source: &str) -> Option<(Vec<String>, Vec<String>, Vec<String>)> {
+    if has_bare_cr(source) {
+        return None;
+    }
+    let pep723 = parse_pep723_blocks(source)?;
+    let statements = split_python_statements(source)?;
+    let mut micropip_specs = Vec::new();
+    let mut imports = Vec::new();
+    let mut seen_imports = BTreeSet::new();
+
+    for stmt in statements {
+        let trimmed = stmt.trim_matches([' ', '\t', '\x0c', '\r', '\n']);
+        if trimmed.is_empty() {
+            continue;
+        }
+        // Fail safe on aliased/dynamic micropip usage; allow literal `micropip.install(...)`.
+        if contains_ident(trimmed, "micropip") {
+            if let Some(specs) = parse_literal_micropip_install(trimmed) {
+                micropip_specs.extend(specs);
+                continue;
+            }
+            if is_bare_micropip_import(trimmed) {
+                continue;
+            }
+            return None;
+        }
+        if let Some(rest) = strip_keyword_ws(trimmed, "import") {
+            for part in rest.split(',') {
+                let ident = part.split_whitespace().next().unwrap_or("");
+                let root = ident.split('.').next().unwrap_or("");
+                if !is_ascii_ident(root) {
+                    return None;
+                }
+                if seen_imports.insert(root.to_owned()) {
+                    imports.push(root.to_owned());
+                }
+            }
+        } else if let Some(rest) = strip_keyword_ws(trimmed, "from") {
+            if rest.starts_with('.') {
+                continue;
+            }
+            let module = rest.split_whitespace().next().unwrap_or("");
+            let root = module.split('.').next().unwrap_or("");
+            if !is_ascii_ident(root) {
+                return None;
+            }
+            if seen_imports.insert(root.to_owned()) {
+                imports.push(root.to_owned());
+            }
+        }
+    }
+    Some((pep723, micropip_specs, imports))
+}
+
+fn split_python_statements(source: &str) -> Option<Vec<String>> {
+    let bytes = source.as_bytes();
+    let mut stmts = Vec::new();
+    let mut cur = String::new();
+    let mut i = 0;
+    let mut depth: usize = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'#' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'\'' || b == b'"' {
+            let (end, literal) = scan_python_string(source, i)?;
+            cur.push_str(literal);
+            i = end;
+            continue;
+        }
+        if b == b'\\' {
+            if bytes.get(i + 1) == Some(&b'\n') {
+                cur.push(' ');
+                i += 2;
+                continue;
+            }
+            if bytes.get(i + 1..i + 3) == Some(b"\r\n") {
+                cur.push(' ');
+                i += 3;
+                continue;
+            }
+            return None;
+        }
+        if b == b'\r' {
+            if bytes.get(i + 1) != Some(&b'\n') {
+                return None;
+            }
+            if depth == 0 {
+                stmts.push(std::mem::take(&mut cur));
+            }
+            i += 2;
+            continue;
+        }
+        if matches!(b, b'(' | b'[' | b'{') {
+            depth += 1;
+            cur.push(char::from(b));
+            i += 1;
+            continue;
+        }
+        if matches!(b, b')' | b']' | b'}') {
+            depth = depth.checked_sub(1)?;
+            cur.push(char::from(b));
+            i += 1;
+            continue;
+        }
+        if depth == 0 && matches!(b, b'\n' | b';' | b':') {
+            stmts.push(std::mem::take(&mut cur));
+            i += 1;
+            continue;
+        }
+        let ch = source[i..].chars().next()?;
+        cur.push(ch);
+        i += ch.len_utf8();
+    }
+    if depth != 0 {
+        return None;
+    }
+    stmts.push(cur);
+    Some(stmts)
+}
+
+fn scan_python_string(source: &str, start: usize) -> Option<(usize, &str)> {
+    let bytes = source.as_bytes();
+    let quote = bytes[start];
+    let triple = bytes.get(start..start + 3) == Some(&[quote, quote, quote]);
+    let delim_len = if triple { 3 } else { 1 };
+    let mut i = start + delim_len;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            let next = source[i + 1..].chars().next()?;
+            i += 1 + next.len_utf8();
+            continue;
+        }
+        if triple {
+            if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
+                return Some((i + 3, &source[start..i + 3]));
+            }
+        } else if bytes[i] == quote {
+            return Some((i + 1, &source[start..=i]));
+        } else if bytes[i] == b'\n' {
+            return None;
+        }
+        let ch = source[i..].chars().next()?;
+        i += ch.len_utf8();
+    }
+    None
+}
+
+fn parse_literal_micropip_install(stmt: &str) -> Option<Vec<String>> {
+    let body = stmt.strip_prefix("await ").unwrap_or(stmt).trim();
+    let args = body
+        .strip_prefix("micropip.install(")?
+        .strip_suffix(')')?
+        .trim();
+    if args.contains("index_urls") || args.contains("**") {
+        return None;
+    }
+    let args = args.strip_prefix("requirements=").unwrap_or(args).trim();
+    if let Some(single) = parse_simple_quoted_str(args) {
+        return Some(vec![single]);
+    }
+    let inner = args
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .or_else(|| args.strip_prefix('(').and_then(|s| s.strip_suffix(')')))?;
+    let mut specs = Vec::new();
+    for item in inner.split(',') {
+        let trimmed = item.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        specs.push(parse_simple_quoted_str(trimmed)?);
+    }
+    Some(specs)
+}
+
+fn parse_simple_quoted_str(raw: &str) -> Option<String> {
+    let quote = raw.as_bytes().first().copied()?;
+    if !matches!(quote, b'"' | b'\'') || raw.len() < 2 || raw.as_bytes().last() != Some(&quote) {
+        return None;
+    }
+    let inner = &raw[1..raw.len() - 1];
+    if inner.contains('\\') || inner.contains(char::from(quote)) {
+        return None;
+    }
+    let trimmed = inner.trim();
+    (!trimmed.is_empty() && !trimmed.contains([':', '/', '@', ';'])).then(|| trimmed.to_owned())
+}
+
+fn contains_ident(text: &str, needle: &str) -> bool {
+    for (idx, _) in text.match_indices(needle) {
+        let before = text[..idx].chars().next_back();
+        let after = text[idx + needle.len()..].chars().next();
+        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        if !before.is_some_and(is_word) && !after.is_some_and(is_word) {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_ascii_ident(token: &str) -> bool {
+    let mut chars = token.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn raw_spec_digest(tag: &[u8], bytes: &[u8]) -> [u8; 32] {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.sandbox.dep-spec-python-raw.v1\0");
+    update_lp(&mut ctx, tag);
+    update_lp(&mut ctx, bytes);
+    finish_digest(ctx)
+}
+
+fn raw_skill_digest(files: &[&crate::agents::skills_runtime::HydratedSkillFile]) -> [u8; 32] {
+    let mut ctx = digest::Context::new(&digest::SHA256);
+    ctx.update(b"elitea.sandbox.dep-spec-skill-raw.v1\0");
+    update_lp(&mut ctx, b"raw_skill");
+    update_lp(&mut ctx, &(files.len() as u64).to_be_bytes());
+    for file in files {
+        update_lp(&mut ctx, file.path.as_bytes());
+        update_lp(&mut ctx, &file.bytes);
+    }
+    finish_digest(ctx)
+}
+
+fn language_label(language: Language) -> &'static str {
+    match language {
+        Language::Python => "python",
+        Language::JavaScript => "javascript",
+        Language::TypeScript => "typescript",
+        Language::Rust => "rust",
+    }
+}
+
+fn format_platform(platform: Option<&NativePlatform>) -> String {
+    match platform {
+        Some(p) => format!("{}/{}/{}", p.os, p.arch, p.abi),
+        None => String::new(),
+    }
+}
+
+fn update_package_policy(ctx: &mut digest::Context, policy: &CodePackagePolicy) {
+    let mode = if policy.mirrors().is_some() {
+        "mirror"
+    } else if policy.canonical_entries().is_some() {
+        "allowlist"
+    } else {
+        "open"
+    };
+    update_lp(ctx, mode.as_bytes());
+    match policy.mirrors() {
+        Some(r) => {
+            update_lp(ctx, b"1");
+            for (name, val) in [
+                ("npm", r.npm.as_deref()),
+                ("jsr", r.jsr.as_deref()),
+                ("crates", r.crates.as_deref()),
+                ("pyodide", r.pyodide.as_deref()),
+                ("pypi", r.pypi.as_deref()),
+            ] {
+                update_lp(ctx, name.as_bytes());
+                update_lp(ctx, val.unwrap_or("").as_bytes());
+            }
+        }
+        None => update_lp(ctx, b"0"),
+    }
+    match policy.canonical_entries() {
+        Some(entries) => {
+            update_lp(ctx, b"1");
+            update_lp(ctx, &(entries.len() as u64).to_be_bytes());
+            for entry in entries {
+                update_lp(ctx, entry.as_bytes());
+            }
+        }
+        None => update_lp(ctx, b"0"),
+    }
+}
+
+fn update_author_lock(ctx: &mut digest::Context, lock: Option<&BTreeMap<String, String>>) {
+    match lock {
+        Some(map) => {
+            update_lp(ctx, &(map.len() as u64).to_be_bytes());
+            for (name, value) in map {
+                update_lp(ctx, name.as_bytes());
+                update_lp(ctx, value.as_bytes());
+            }
+        }
+        None => update_lp(ctx, &0_u64.to_be_bytes()),
+    }
+}
+
+fn update_lp(ctx: &mut digest::Context, bytes: &[u8]) {
+    ctx.update(&(bytes.len() as u64).to_be_bytes());
+    ctx.update(bytes);
+}
+
+fn finish_digest(ctx: digest::Context) -> [u8; 32] {
+    let mut out = [0_u8; 32];
+    out.copy_from_slice(ctx.finish().as_ref());
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agents::skills_runtime::HydratedSkillFile;
+    use crate::protocol::elitea::runtime::v1::{WorkerCodePackagesModeV1, WorkerCodePackagesV1};
+    use crate::sandbox::dependency_bundle::{BundleContent, DependencyBundleFile, hex};
+
+    fn arm64() -> NativePlatform {
+        NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        }
+    }
+
+    fn amd64() -> NativePlatform {
+        NativePlatform {
+            os: "linux".into(),
+            arch: "amd64".into(),
+            abi: "gnu".into(),
+        }
+    }
+
+    fn base_input<'a>(
+        spec: &'a [u8; 32],
+        packages: &'a CodePackagePolicy,
+    ) -> DependencyCacheKeyInput<'a> {
+        DependencyCacheKeyInput {
+            language: Language::Python,
+            bundle_runtime_kind: SKILL_WHEELS_RUNTIME_KIND,
+            platform: None,
+            preparer_image_digest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            preparer_policy_revision: "python-native-preparation-v1",
+            execution_image_digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            execution_policy_revision: "python-native-v1",
+            dependency_spec: spec,
+            packages,
+            author_lock: None,
+        }
+    }
+
+    #[test]
+    fn python_code_spec_hits_across_body_comments_and_ignores_strings() {
+        let s1 = "import yaml\n# first comment\ndef run(x):\n    return yaml.safe_load(x)\n";
+        let s2 = "import json\nimport yaml\n# second comment\ns = \"import numpy\"\ndef run(x):\n    return 42\n";
+        let s3 = "import yaml\nimport numpy\ndef run(x): return 42\n";
+        let k1 = canonical_python_dependency_spec(
+            SKILL_WHEELS_RUNTIME_KIND,
+            "python-native-preparation-v1",
+            s1,
+            Some(&arm64()),
+            None,
+        );
+        let k2 = canonical_python_dependency_spec(
+            SKILL_WHEELS_RUNTIME_KIND,
+            "python-native-preparation-v1",
+            s2,
+            Some(&arm64()),
+            None,
+        );
+        let k3 = canonical_python_dependency_spec(
+            SKILL_WHEELS_RUNTIME_KIND,
+            "python-native-preparation-v1",
+            s3,
+            Some(&arm64()),
+            None,
+        );
+        assert_eq!(k1, k2);
+        assert_ne!(k1, k3);
+
+        // Dynamic micropip call falls back safely to exact source hash.
+        let d1 = canonical_python_dependency_spec(
+            PYODIDE_RUNTIME_KIND,
+            "python-preparation-v1",
+            "import micropip\nawait micropip.install(pkg_a)\n",
+            None,
+            None,
+        );
+        let d2 = canonical_python_dependency_spec(
+            PYODIDE_RUNTIME_KIND,
+            "python-preparation-v1",
+            "import micropip\nawait micropip.install(pkg_b)\n",
+            None,
+            None,
+        );
+        assert_ne!(d1, d2);
+    }
+
+    #[test]
+    fn skill_python_spec_matches_manifest_and_ast_precedence() {
+        let file = |path: &str, content: &str| HydratedSkillFile {
+            path: path.into(),
+            sha256: "a".repeat(64),
+            bytes: content.as_bytes().to_vec(),
+        };
+        let m1 = vec![
+            file(
+                "requirements.txt",
+                "PyYAML>=6.0  # parser\n\nrequests>=2.31\n",
+            ),
+            file("scripts/run.py", "import yaml\nprint('one')\n"),
+        ];
+        let m2 = vec![
+            file("requirements.txt", "requests>=2.31\nPyYAML>=6.0\n"),
+            file("scripts/run.py", "import json\nprint('two')\n"),
+        ];
+        let m_extra_import = vec![
+            file("requirements.txt", "requests>=2.31\nPyYAML>=6.0\n"),
+            file("scripts/run.py", "import yaml\nimport scipy\n"),
+        ];
+        let manifest_key_one = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &m1,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let manifest_key_two = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &m2,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let manifest_key_extra = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &m_extra_import,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        assert_eq!(manifest_key_one, manifest_key_two);
+        assert_ne!(manifest_key_one, manifest_key_extra);
+
+        let a1 = vec![file("scripts/run.py", "import yaml\nprint(1)\n")];
+        let a2 = vec![file("scripts/run.py", "import yaml\nprint(2)\n")];
+        let a_with_helper = vec![
+            file("scripts/run.py", "import yaml\nprint(1)\n"),
+            file("scripts/helper.py", "def help(): return 1\n"),
+        ];
+        let ast_key_one = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &a1,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let ast_key_two = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &a2,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let ast_key_helper = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &a_with_helper,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        assert_eq!(ast_key_one, ast_key_two);
+        assert_ne!(ast_key_one, ast_key_helper);
+    }
+
+    #[test]
+    fn cache_key_separates_every_bound_field() {
+        let spec_a = [1_u8; 32];
+        let spec_b = [2_u8; 32];
+        let open = CodePackagePolicy::default();
+        let allow_yaml = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            allow: vec!["pypi:pyyaml".into()],
+            ..Default::default()
+        }))
+        .unwrap();
+        let mirror_pypi = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            pypi_registry: "https://pypi.mirror.example/simple/".into(),
+            ..Default::default()
+        }))
+        .unwrap();
+        let mirror_with_allow = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            pypi_registry: "https://pypi.mirror.example/simple/".into(),
+            allow: vec!["pypi:pyyaml".into()],
+            ..Default::default()
+        }))
+        .unwrap();
+        let lock = BTreeMap::from([("pyyaml@6.0.2".to_owned(), "f".repeat(64))]);
+        let base = compute_dependency_cache_key(&base_input(&spec_a, &open));
+        assert_eq!(
+            base,
+            compute_dependency_cache_key(&base_input(&spec_a, &open))
+        );
+
+        let p_arm = arm64();
+        let p_amd = amd64();
+        let variants = [
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                language: Language::Rust,
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                bundle_runtime_kind: PYODIDE_RUNTIME_KIND,
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                platform: Some(&p_arm),
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                platform: Some(&p_amd),
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                preparer_image_digest: "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                preparer_policy_revision: "python-native-preparation-v2",
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                execution_image_digest: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                execution_policy_revision: "python-native-v2",
+                ..base_input(&spec_a, &open)
+            }),
+            compute_dependency_cache_key(&base_input(&spec_b, &open)),
+            compute_dependency_cache_key(&base_input(&spec_a, &allow_yaml)),
+            compute_dependency_cache_key(&base_input(&spec_a, &mirror_pypi)),
+            compute_dependency_cache_key(&base_input(&spec_a, &mirror_with_allow)),
+            compute_dependency_cache_key(&DependencyCacheKeyInput {
+                author_lock: Some(&lock),
+                ..base_input(&spec_a, &open)
+            }),
+        ];
+        for (idx, variant) in variants.iter().enumerate() {
+            assert_ne!(*variant, base, "variant {idx} collided with base key");
+            for (other_idx, other) in variants.iter().enumerate() {
+                if idx != other_idx {
+                    assert_ne!(variant, other, "variants {idx} and {other_idx} collided");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cached_python_bundle_allowlist_and_platform_checks_fail_closed() {
+        let files = vec![DependencyBundleFile {
+            name: "elitea-python-lock.json".to_owned(),
+            bytes: 2,
+            sha256: "b".repeat(64),
+        }];
+        let reqs = vec!["pyyaml>=6.0".to_owned(), "requests>=2.31".to_owned()];
+        let content = serde_json::to_vec(&BundleContent {
+            revision: 1,
+            runtime: SKILL_WHEELS_RUNTIME_KIND,
+            requirements: &reqs,
+            files: &files,
+        })
+        .unwrap();
+        let root = hex(digest::digest(&digest::SHA256, &content).as_ref());
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "revision": 1,
+            "runtime": SKILL_WHEELS_RUNTIME_KIND,
+            "requirements": reqs,
+            "files": files,
+            "digest": root,
+        }))
+        .unwrap();
+        let bundle = DependencyBundle::parse(&bytes, &root).unwrap();
+
+        let only_yaml = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            allow: vec!["pypi:pyyaml".into()],
+            ..Default::default()
+        }))
+        .unwrap();
+        assert_eq!(
+            verify_cached_python_bundle_allowlist(&bundle, &only_yaml, None),
+            Err("cached_package_not_allowed")
+        );
+
+        let both = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            allow: vec!["pypi:pyyaml".into(), "pypi:requests".into()],
+            ..Default::default()
+        }))
+        .unwrap();
+        assert!(verify_cached_python_bundle_allowlist(&bundle, &both, None).is_ok());
+
+        let lock_arm = serde_json::to_vec(&serde_json::json!({
+            "platform": {"os": "linux", "arch": "arm64", "abi": "gnu"}
+        }))
+        .unwrap();
+        assert!(matches_lock_platform(&lock_arm, &arm64()));
+        assert!(!matches_lock_platform(&lock_arm, &amd64()));
+        assert!(!matches_lock_platform(br"{}", &arm64()));
+        assert!(!matches_lock_platform(
+            br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"},"platform":{"os":"linux","arch":"arm64","abi":"gnu"}}"#,
+            &arm64()
+        ));
+        assert!(!matches_lock_platform(
+            br#"{"platform":null,"platform":{"os":"linux","arch":"arm64","abi":"gnu"}}"#,
+            &arm64()
+        ));
+    }
+
+    #[test]
+    fn python_scanner_handles_ws_crlf_bare_cr_and_case_sensitive_py_ext() {
+        let spec = |src: &str| {
+            canonical_python_dependency_spec(
+                SKILL_WHEELS_RUNTIME_KIND,
+                "python-native-preparation-v1",
+                src,
+                Some(&arm64()),
+                None,
+            )
+        };
+        let baseline = spec("import numpy\n");
+        assert_eq!(spec("import\tnumpy\n"), baseline);
+        assert_eq!(spec("import\x0cnumpy\n"), baseline);
+        assert_eq!(spec("from\tnumpy\timport\tarray\n"), baseline);
+        assert_eq!(spec("import \\\r\nnumpy\n"), baseline);
+        // Bare CR falls back safely to raw source hashing so distinct scripts cannot collide.
+        assert_ne!(spec("x = 1\rimport numpy\n"), baseline);
+        assert_ne!(spec("x = 1\rimport numpy\n"), spec("x = 2\rimport numpy\n"));
+
+        // Case-sensitive `.py` matching: `scripts/helper.PY` is not a local module stem.
+        let file = |path: &str, content: &str| HydratedSkillFile {
+            path: path.into(),
+            sha256: "a".repeat(64),
+            bytes: content.as_bytes().to_vec(),
+        };
+        let run_only = vec![file("scripts/run.py", "import helper\n")];
+        let with_upper = vec![
+            file("scripts/run.py", "import helper\n"),
+            file("scripts/helper.PY", "import numpy\n"),
+        ];
+        let with_lower = vec![
+            file("scripts/run.py", "import helper\n"),
+            file("scripts/helper.py", "VALUE = 1\n"),
+        ];
+        let k_run = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &run_only,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let k_upper = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &with_upper,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        let k_lower = canonical_skill_python_dependency_spec(
+            "scripts/run.py",
+            &with_lower,
+            "python-native-preparation-v1",
+            Some(&arm64()),
+            None,
+        );
+        assert_eq!(k_upper, k_run);
+        assert_ne!(k_lower, k_run);
+    }
+
+    #[test]
+    fn cached_python_bundle_rejects_non_pep508_requirements_even_in_open_or_mirror_mode() {
+        let make_bundle = |reqs: Vec<String>| {
+            let files = vec![DependencyBundleFile {
+                name: "elitea-python-lock.json".to_owned(),
+                bytes: 2,
+                sha256: "b".repeat(64),
+            }];
+            let content = serde_json::to_vec(&BundleContent {
+                revision: 1,
+                runtime: SKILL_WHEELS_RUNTIME_KIND,
+                requirements: &reqs,
+                files: &files,
+            })
+            .unwrap();
+            let root = hex(digest::digest(&digest::SHA256, &content).as_ref());
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "revision": 1,
+                "runtime": SKILL_WHEELS_RUNTIME_KIND,
+                "requirements": reqs,
+                "files": files,
+                "digest": root,
+            }))
+            .unwrap();
+            DependencyBundle::parse(&bytes, &root).unwrap()
+        };
+        let open = CodePackagePolicy::default();
+        let mirror = CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            pypi_registry: "https://pypi.mirror.example/simple/".into(),
+            ..Default::default()
+        }))
+        .unwrap();
+
+        for valid in [
+            "requests",
+            "PyYAML>=6.0",
+            "pkg[extra1,extra-2]>=1.0, <2.0",
+            "pkg===1.2.3",
+        ] {
+            let bundle = make_bundle(vec![valid.to_owned()]);
+            assert!(
+                verify_cached_python_bundle_allowlist(&bundle, &open, None).is_ok(),
+                "{valid}"
+            );
+            assert!(
+                verify_cached_python_bundle_allowlist(&bundle, &mirror, None).is_ok(),
+                "{valid}"
+            );
+        }
+        for bad in [
+            "requests @ https://evil.example/x.whl",
+            "requests; python_version < '4'",
+            "../pkg",
+            "--extra-index-url",
+            "pkg:foo",
+            "pkg==",
+            "pkg[]",
+            "pkg>=1.0,",
+        ] {
+            let bundle = make_bundle(vec![bad.to_owned()]);
+            assert_eq!(
+                verify_cached_python_bundle_allowlist(&bundle, &open, None),
+                Err("invalid_cached_requirement"),
+                "open accepted {bad}"
+            );
+            assert_eq!(
+                verify_cached_python_bundle_allowlist(&bundle, &mirror, None),
+                Err("invalid_cached_requirement"),
+                "mirror accepted {bad}"
+            );
+        }
+    }
+}

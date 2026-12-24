@@ -20,6 +20,7 @@ package egresssignal
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/netip"
 	"time"
 
@@ -52,7 +53,7 @@ type Signal struct {
 	// ExecutionID and ProjectID come from the run token the proxy verified;
 	// empty and 0 for a signal whose run is unknown, which has a ClientKey.
 	ExecutionID string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ClientKey   string
 	Count       int64
 	FirstSeen   time.Time
@@ -133,7 +134,7 @@ func decodeSignal(e *runtimev1.EgressSignalV1) (Signal, bool) {
 		if !validID(e.GetExecutionId()) || e.GetProjectId() <= 0 || e.GetClientKey() != "" {
 			return Signal{}, false
 		}
-		signal.ExecutionID, signal.ProjectID = e.GetExecutionId(), e.GetProjectId()
+		signal.ExecutionID, signal.ProjectID = e.GetExecutionId(), objectids.ProjectIDFromInt64(e.GetProjectId())
 	default:
 		key, ok := ClientKey(e.GetClientKey())
 		if !ok {

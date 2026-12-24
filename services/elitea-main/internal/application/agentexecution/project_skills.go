@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"maps"
 	"slices"
 	"strconv"
@@ -119,12 +120,12 @@ type CurrentSkillRunSettings struct {
 // CurrentSkillPackageMetadata holds the immutable package manifest and trust
 // attributes of one frozen skill version.
 type CurrentSkillPackageMetadata struct {
-	SkillVersionID         int64
+	SkillVersionID         objectids.SkillVersionID
 	ManifestSHA256         string
 	DisableModelInvocation bool
 	ArgumentHint           string
 	Untrusted              bool
-	PublisherProjectID     int64
+	PublisherProjectID     objectids.ProjectID
 	FilesManifest          []CurrentSkillFileManifestEntry
 	AllowedTools           []string
 	RunSettings            *CurrentSkillRunSettings
@@ -133,8 +134,8 @@ type CurrentSkillPackageMetadata struct {
 // CurrentProjectSkill is one project skill as read for a turn: its `base`
 // version, which is the only version a project skill is ever applied at.
 type CurrentProjectSkill struct {
-	SkillID       int64
-	BaseVersionID int64
+	SkillID       objectids.SkillID
+	BaseVersionID objectids.SkillVersionID
 	Name          string
 	Description   string
 	Instructions  string
@@ -147,7 +148,7 @@ type CurrentProjectSkill struct {
 	Untrusted bool
 	// PublisherProjectID is the project the skill was forked from, when
 	// Untrusted. Zero otherwise.
-	PublisherProjectID int64
+	PublisherProjectID objectids.ProjectID
 	// AuthorID is skill_versions.author_id of the base version (a user id;
 	// 0 when unknown). It decides author_is_actor on an untrusted snapshot
 	// (ADR-0058 E1.18a, #2566).
@@ -176,7 +177,7 @@ type CurrentProjectSkill struct {
 // It returns ErrProjectSkillUnknown for any id the caller cannot read, so one
 // refused id refuses the turn rather than silently dropping the skill.
 type CurrentProjectSkillResolver interface {
-	ResolveCurrentProjectSkills(ctx context.Context, projectID int64, skillIDs []int64) ([]CurrentProjectSkill, error)
+	ResolveCurrentProjectSkills(ctx context.Context, projectID objectids.ProjectID, skillIDs []objectids.SkillID) ([]CurrentProjectSkill, error)
 }
 
 // CurrentVisibleProjectSkillLister reads the project skills one person can
@@ -186,13 +187,13 @@ type CurrentProjectSkillResolver interface {
 // run's mandate. It is never read from ctx, because an unattended turn has no
 // signed-in caller there.
 type CurrentVisibleProjectSkillLister interface {
-	ListActorVisibleProjectSkills(ctx context.Context, projectID, personUserID int64, limit int) ([]CurrentProjectSkill, error)
+	ListActorVisibleProjectSkills(ctx context.Context, projectID objectids.ProjectID, personUserID int64, limit int) ([]CurrentProjectSkill, error)
 }
 
 // CurrentSkillPackageResolver enriches application-attached skill versions with
 // frozen package manifests and trust metadata at admission.
 type CurrentSkillPackageResolver interface {
-	ResolveSkillPackageMetadata(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillPackageMetadata, error)
+	ResolveSkillPackageMetadata(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillPackageMetadata, error)
 }
 
 // CurrentListingSkill is a Marketplace skill listing version pinned to a
@@ -202,7 +203,7 @@ type CurrentSkillPackageResolver interface {
 // adds the skill first.
 type CurrentListingSkill struct {
 	ListingID   int64
-	VersionID   int64
+	VersionID   objectids.SkillVersionID
 	Name        string
 	Description string
 	// Instructions is the listing version's text.
@@ -214,7 +215,7 @@ type CurrentListingSkill struct {
 type ConversationSkills struct {
 	// ProjectSkillIDs are the pinned project skills, read like a message's
 	// picks, under the caller's visibility.
-	ProjectSkillIDs []int64
+	ProjectSkillIDs []objectids.SkillID
 	// Listing are the pinned listing versions, already read.
 	Listing []CurrentListingSkill
 	// CatalogueOff is the conversation's "Let the model use project skills"
@@ -229,7 +230,7 @@ type ConversationSkills struct {
 // withdrawn or delisted: the turn is refused with the answer a missing skill
 // gets, not run without the skill.
 type CurrentConversationSkillResolver interface {
-	ResolveConversationSkills(ctx context.Context, projectID int64, conversationUUID string) (ConversationSkills, error)
+	ResolveConversationSkills(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (ConversationSkills, error)
 }
 
 // WithConversationSkills attaches the resolver, in the same idiom as
@@ -284,10 +285,10 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 // off. It is only one of the gates; skillCatalogueGate applies the others.
 func (service *CurrentApplicationStartService) resolveTurnSkills(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
 	conversationUUID string,
-	picks []int64,
+	picks []objectids.SkillID,
 ) (snapshots []map[string]any, catalogueAllowed bool, err error) {
 	var pinned ConversationSkills
 	if service.conversationSkills != nil && conversationUUID != "" {
@@ -302,10 +303,10 @@ func (service *CurrentApplicationStartService) resolveTurnSkills(
 // resolvePinsAndPicks is resolveTurnSkills once the pins are read.
 func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
 	pinned ConversationSkills,
-	picks []int64,
+	picks []objectids.SkillID,
 ) ([]map[string]any, error) {
 	if len(pinned.ProjectSkillIDs) == 0 && len(pinned.Listing) == 0 {
 		return service.resolveProjectSkillIDs(ctx, projectID, actorUserID, picks)
@@ -329,7 +330,7 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 		if slices.Contains(picks, id) {
 			continue
 		}
-		one, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, []int64{id})
+		one, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, []objectids.SkillID{id})
 		if errors.Is(err, ErrProjectSkillUnknown) {
 			continue
 		}
@@ -385,9 +386,9 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 // user wrote the skill version.
 func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
-	skillIDs []int64,
+	skillIDs []objectids.SkillID,
 ) ([]map[string]any, error) {
 	if len(skillIDs) == 0 {
 		return nil, nil
@@ -484,7 +485,7 @@ func cataloguePerson(ctx context.Context, actorUserID int64) (int64, bool) {
 // only; a pinned listing applies as a pin).
 func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
 	held []map[string]any,
 	budget catalogueBudget,
@@ -553,7 +554,7 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 // decision 3.
 func (service *CurrentApplicationStartService) addSkillCatalogue(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorUserID int64,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
@@ -627,8 +628,8 @@ func buildCurrentProjectSkillSnapshot(
 		_ = json.Unmarshal(skill.IconMeta, &iconMeta)
 	}
 	snapshot := map[string]any{
-		"skill_id":         skill.SkillID,
-		"skill_version_id": skill.BaseVersionID,
+		"skill_id":         skill.SkillID.Int64(),
+		"skill_version_id": skill.BaseVersionID.Int64(),
 		"name":             skill.Name,
 		"version_name":     "base",
 		"description":      skill.Description,
@@ -646,11 +647,11 @@ func buildCurrentProjectSkillSnapshot(
 		// skill's envelope header. A skill the asker wrote in another
 		// project is their own turn; one another person wrote is not.
 		// Only on the untrusted snapshot, the only one enveloped.
-		snapshot["record"] = strconv.FormatInt(skill.BaseVersionID, 10)
+		snapshot["record"] = strconv.FormatInt(skill.BaseVersionID.Int64(), 10)
 		snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
 	}
 	if skill.PublisherProjectID > 0 {
-		snapshot["publisher_project_id"] = skill.PublisherProjectID
+		snapshot["publisher_project_id"] = skill.PublisherProjectID.Int64()
 	}
 	if skill.ManifestSHA256 != "" {
 		snapshot["manifest_sha256"] = skill.ManifestSHA256
@@ -675,7 +676,7 @@ func buildCurrentProjectSkillSnapshot(
 
 func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	versionDetails json.RawMessage,
 ) (map[int64]CurrentSkillPackageMetadata, error) {
 	resolver, ok := service.projectSkills.(CurrentSkillPackageResolver)
@@ -691,7 +692,7 @@ func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 		return nil, nil
 	}
 	seen := make(map[int64]struct{}, len(attached))
-	versionIDs := make([]int64, 0, len(attached))
+	versionIDs := make([]objectids.SkillVersionID, 0, len(attached))
 	for _, skill := range attached {
 		vid, ok := int64Value(skill["skill_version_id"])
 		if !ok || vid <= 0 {
@@ -701,7 +702,7 @@ func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
 			continue
 		}
 		seen[vid] = struct{}{}
-		versionIDs = append(versionIDs, vid)
+		versionIDs = append(versionIDs, objectids.SkillVersionIDFromInt64(vid))
 	}
 	if len(versionIDs) == 0 {
 		return nil, nil
@@ -761,7 +762,7 @@ func buildSkillExecutionItems(
 					trustState = "untrusted"
 				}
 				if meta.PublisherProjectID > 0 {
-					publisherProjectID = meta.PublisherProjectID
+					publisherProjectID = meta.PublisherProjectID.Int64()
 				}
 				if len(meta.FilesManifest) > 0 {
 					files = meta.FilesManifest
@@ -836,7 +837,7 @@ func enrichSkillItemsWithPackages(
 			item.TrustState = "trusted"
 		}
 		if meta.PublisherProjectID > 0 && item.GetPublisherProjectId() == 0 {
-			item.PublisherProjectId = meta.PublisherProjectID
+			item.PublisherProjectId = meta.PublisherProjectID.Int64()
 		}
 		if len(item.GetFilesManifest()) == 0 && len(meta.FilesManifest) > 0 {
 			protoFiles := make([]*runtimev1.SkillFileManifestEntryV1, 0, len(meta.FilesManifest))
@@ -984,6 +985,9 @@ func int64Value(value any) (int64, bool) {
 	case json.Number:
 		parsed, err := typed.Int64()
 		return parsed, err == nil
+	case interface{ Int64() int64 }:
+		// A typed object id (objectids) that a caller put in the map.
+		return typed.Int64(), true
 	default:
 		return 0, false
 	}
@@ -1120,8 +1124,8 @@ func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error
 // key), none repeated, at most the picks one turn may carry. A request over
 // the count is answered ErrProjectSkillsTooMany by resolveProjectSkills; this
 // guards the shape, so a malformed id never reaches a query.
-func validProjectSkillIDs(ids []int64) bool {
-	seen := make(map[int64]struct{}, len(ids))
+func validProjectSkillIDs(ids []objectids.SkillID) bool {
+	seen := make(map[objectids.SkillID]struct{}, len(ids))
 	for _, id := range ids {
 		if id <= 0 || id > 1<<31-1 {
 			return false

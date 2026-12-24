@@ -30,6 +30,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // usageDimensions is the dimensional block attached to a usage payload.
@@ -188,7 +189,7 @@ ORDER BY SUM(cost_usd) DESC, provider, model, operation`
 // missing and can tell "the ledger has nothing for you" from "you made no
 // calls", which is the distinction the package doc is about.
 func (h *Handler) readUsageDimensions(
-	ctx context.Context, projectID int64, userID *int64, period reportingPeriod,
+	ctx context.Context, projectID objectids.ProjectID, userID *int64, period reportingPeriod,
 ) (usageDimensions, error) {
 	// $2 is the accumulator's period_start. $3 repeats period.start against
 	// period_end, so a row whose period ENDED at or before this period's start

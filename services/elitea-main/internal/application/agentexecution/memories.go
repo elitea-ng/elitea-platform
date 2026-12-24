@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 )
 
@@ -48,7 +49,7 @@ type CurrentMemoryRecall struct {
 // turn whose `meta` is non-empty — stuffing memory text into `meta` would
 // silently kick every memory-bearing turn off that fast path.
 type CurrentMemoryRecallResolver interface {
-	ResolveCurrentMemoryRecall(ctx context.Context, projectID, actorUserID int64, userInput string) (CurrentMemoryRecall, error)
+	ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, userInput string) (CurrentMemoryRecall, error)
 	// RecordCurrentMemoryUsage is called AFTER a turn has been admitted
 	// (never before — see start.go/adhoc.go's own call sites), to stamp
 	// `{"memories_used": N}` onto the streaming response message's own
@@ -56,7 +57,7 @@ type CurrentMemoryRecallResolver interface {
 	// package: a failed stamp must never be reported as a failed turn, and
 	// must never be retried against an admission that has already
 	// committed.
-	RecordCurrentMemoryUsage(ctx context.Context, projectID int64, responseMessageID string, count int) error
+	RecordCurrentMemoryUsage(ctx context.Context, projectID objectids.ProjectID, responseMessageID string, count int) error
 }
 
 // WithMemories attaches the long-term-memory recall resolver (#870) to an
@@ -79,7 +80,7 @@ func (service *CurrentApplicationStartService) WithMemories(memories CurrentMemo
 // context for this one turn, not the turn itself.
 func (service *CurrentApplicationStartService) resolveCurrentMemoryRecall(
 	ctx context.Context,
-	projectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID int64,
 	userInput string,
 ) CurrentMemoryRecall {
 	if service.memories == nil {
@@ -100,7 +101,7 @@ func (service *CurrentApplicationStartService) resolveCurrentMemoryRecall(
 // badge is at stake, not the turn.
 func (service *CurrentApplicationStartService) recordCurrentMemoryUsage(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	responseMessageID string,
 	recall CurrentMemoryRecall,
 ) {

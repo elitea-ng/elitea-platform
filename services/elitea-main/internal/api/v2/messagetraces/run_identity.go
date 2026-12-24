@@ -9,13 +9,16 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // runIdentity is an optional narrowing fence over an existing admitted response.
 // Every identity predicate is part of the trace SELECT, never a prior check.
 type runIdentity struct {
 	executionID, generation, responseID string
-	actorID, projectID                  string
+	actorID                             string
+	projectID                           objectids.ProjectID
 }
 
 func parseRunIdentity(r *http.Request) (*runIdentity, error) {
@@ -50,12 +53,12 @@ func (identity *runIdentity) bindActor(r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	project, ok := pathID(r, "projectID")
+	project, ok := pathProject(r)
 	if !ok {
 		return errors.New("invalid trace project")
 	}
 	identity.actorID = strconv.FormatInt(actor, 10)
-	identity.projectID = strconv.FormatInt(project, 10)
+	identity.projectID = project
 	return nil
 }
 
@@ -67,7 +70,7 @@ func runIdentityConditions(schema string, identity *runIdentity, args *argList) 
 	generation := args.add(identity.generation)
 	responseID := args.add(identity.responseID)
 	actorID := args.add(identity.actorID)
-	projectID := args.add(identity.projectID)
+	projectID := args.add(identity.projectID.String())
 	return fmt.Sprintf(`message_group.task_id=%[1]s AND message_group.meta->>'execution_generation'=%[2]s
  AND message_group.uuid::text=%[3]s AND EXISTS (
  SELECT 1 FROM elitea_runtime.agent_execution_jobs binding

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -27,7 +28,7 @@ type failingListRepo struct {
 	err error
 }
 
-func (r *failingListRepo) ListBuckets(context.Context, int64) ([]repos.BucketRow, error) {
+func (r *failingListRepo) ListBuckets(context.Context, objectids.ProjectID) ([]repos.BucketRow, error) {
 	return nil, r.err
 }
 

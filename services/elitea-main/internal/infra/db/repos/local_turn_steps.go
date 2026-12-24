@@ -21,6 +21,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 )
 
@@ -258,7 +259,7 @@ func localTurnStepScalar(value any) (any, bool) {
 // localTurnStepScope is what the commit knows of the turn's run.
 type localTurnStepScope struct {
 	executionID      string
-	projectID        int64
+	projectID        objectids.ProjectID
 	actorUserID      int64
 	conversationUUID string
 	messageID        string

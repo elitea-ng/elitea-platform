@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
@@ -51,7 +52,7 @@ func composeCredentialReview(ctx context.Context, pool *pgxpool.Pool, invalidati
 	if err != nil {
 		return credentialReview{}, err
 	}
-	revoke := func(ctx context.Context, tenantProjectID int64, grantID, actor string) error {
+	revoke := func(ctx context.Context, tenantProjectID objectids.ProjectID, grantID, actor string) error {
 		_, err := service.TransitionGrant(ctx, tenantProjectID, grantID, credentialgrant.ActionRevoke, actor)
 		return err
 	}

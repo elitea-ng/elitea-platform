@@ -42,6 +42,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"time"
 
@@ -87,13 +88,13 @@ func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
 		}
 		key := id.String()
 		in.Labels = append(in.Labels, LabelEntity+r.EntityKind+":"+id.String())
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID, kind: r.EntityKind, key: key}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID.Int64(), kind: r.EntityKind, key: key}
 		return in, true
 	default:
 		return Input{}, false
 	}
 	if r.Check != accesssignal.CheckNone {
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID.Int64()}
 	}
 	return in, true
 }
@@ -159,7 +160,7 @@ func resolveCrossTenant(ctx context.Context, db TxBeginner, batch []Input) ([]In
 		case err != nil:
 			failed++
 		case ok:
-			in.ProjectID, in.crossTenant = project, nil
+			in.ProjectID, in.crossTenant = objectids.ProjectIDFromInt64(project), nil
 			out = append(out, in)
 		}
 	}

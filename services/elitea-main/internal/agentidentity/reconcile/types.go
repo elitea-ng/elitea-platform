@@ -33,6 +33,7 @@ package reconcile
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	identity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
@@ -83,8 +84,8 @@ type Finding struct {
 	// ExternalAgentIdentityID, TenantProjectID and ApplicationID are empty
 	// (zero) for an orphan.
 	ExternalAgentIdentityID string
-	TenantProjectID         int64
-	ApplicationID           int64
+	TenantProjectID         objectids.ProjectID
+	ApplicationID           objectids.ApplicationID
 	// RevocationEpoch is the record's epoch the finding's transition wrote.
 	RevocationEpoch int64
 	DetectedAt      time.Time

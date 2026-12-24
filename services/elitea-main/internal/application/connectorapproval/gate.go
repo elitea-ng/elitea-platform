@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 
@@ -87,7 +88,7 @@ func BuildGrants(approved []ApprovedConnector) Grants {
 // GrantReader answers the approved requests that name a project or the
 // whole platform.
 type GrantReader interface {
-	ApprovedConnectors(ctx context.Context, projectID int64) ([]ApprovedConnector, error)
+	ApprovedConnectors(ctx context.Context, projectID objectids.ProjectID) ([]ApprovedConnector, error)
 }
 
 // SettingsReader answers the platform section.
@@ -146,7 +147,7 @@ func (g *Gate) Mode(ctx context.Context) (platformconfig.CatalogueMode, error) {
 // ForProject answers the View of one project. An error is never "open": an
 // enforcement point that cannot read refuses (or, for a listing, serves
 // nothing gated). governedRun holds the view to approved_only.
-func (g *Gate) ForProject(ctx context.Context, projectID int64, governedRun bool) (View, error) {
+func (g *Gate) ForProject(ctx context.Context, projectID objectids.ProjectID, governedRun bool) (View, error) {
 	if g == nil {
 		return View{Mode: platformconfig.CatalogueOpen}, nil
 	}
@@ -170,7 +171,7 @@ func (g *Gate) ForProject(ctx context.Context, projectID int64, governedRun bool
 // View is one project's answer under one mode.
 type View struct {
 	Mode      platformconfig.CatalogueMode
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Grants    Grants
 }
 
@@ -331,7 +332,7 @@ func RefusalMessage(decision Decision) string {
 
 // ProjectViewer answers one project's View (Gate.ForProject).
 type ProjectViewer interface {
-	ForProject(ctx context.Context, projectID int64, governedRun bool) (View, error)
+	ForProject(ctx context.Context, projectID objectids.ProjectID, governedRun bool) (View, error)
 }
 
 // PinDirectSettings writes the approved pins into the settings of a direct
@@ -341,7 +342,7 @@ type ProjectViewer interface {
 // require the pins. Any other toolkit, and an unapproved one (the command
 // gate refuses it), comes back unchanged. A nil viewer is the open mode. A
 // view that cannot be read is an error: an unknown catalogue is not open.
-func PinDirectSettings(ctx context.Context, viewer ProjectViewer, projectID int64, toolkitType string, settings map[string]any) (map[string]any, error) {
+func PinDirectSettings(ctx context.Context, viewer ProjectViewer, projectID objectids.ProjectID, toolkitType string, settings map[string]any) (map[string]any, error) {
 	if viewer == nil || settings == nil {
 		return settings, nil
 	}

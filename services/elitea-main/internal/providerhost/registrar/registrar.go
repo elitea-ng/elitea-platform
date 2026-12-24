@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ import (
 // Store is what the registrar writes to: the admission plane.
 type Store interface {
 	Register(ctx context.Context, in providerhub.Registration) (providerhub.Admitted, error)
-	RecordHealth(ctx context.Context, projectID int64, providerID string, healthy bool, detail string) error
+	RecordHealth(ctx context.Context, projectID objectids.ProjectID, providerID string, healthy bool, detail string) error
 }
 
 // Options shape one registrar.
@@ -43,7 +44,7 @@ type Options struct {
 	// ProjectID is the project the registration is filed under — the public
 	// project, so every project's catalogue can see it (the register-once
 	// shape global LLM providers use).
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Actor is recorded as registered_by / admitted_by.
 	Actor string
 	// Interval between probes; the first runs at Start.
@@ -175,7 +176,7 @@ func nextRegistrarRetry(previous, interval time.Duration) time.Duration {
 // proxied calls use. The health probe is admitted unsigned and carries it
 // anyway.
 func (r *Registrar) signed(ctx context.Context) context.Context {
-	return proxy.SignedContext(ctx, r.secret, strconv.FormatInt(r.opts.ProjectID, 10), "0", "")
+	return proxy.SignedContext(ctx, r.secret, strconv.FormatInt(r.opts.ProjectID.Int64(), 10), "0", "")
 }
 
 // register reads the descriptor and files it when its bytes differ from the
@@ -239,6 +240,6 @@ func (s PoolStore) Register(ctx context.Context, in providerhub.Registration) (p
 }
 
 // RecordHealth writes one observation.
-func (s PoolStore) RecordHealth(ctx context.Context, projectID int64, providerID string, healthy bool, detail string) error {
+func (s PoolStore) RecordHealth(ctx context.Context, projectID objectids.ProjectID, providerID string, healthy bool, detail string) error {
 	return providerhub.RecordHealth(ctx, s.Pool, projectID, providerID, healthy, detail)
 }

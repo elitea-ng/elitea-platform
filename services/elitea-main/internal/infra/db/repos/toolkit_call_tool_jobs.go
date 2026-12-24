@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -195,7 +196,7 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	if err := insertRuntimeInputBundle(
-		ctx, txQueries, int32(resourceProject), admission.Record, timing.AdmittedAt,
+		ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -421,7 +422,7 @@ SELECT EXISTS (
 // toolkit names: itself when its type is `memory`, else none.
 func callToolMemoryToolkits(binding executiondomain.ToolkitCallToolBinding) []int64 {
 	if binding.ToolkitType == "memory" && binding.ToolkitID > 0 {
-		return []int64{binding.ToolkitID}
+		return []int64{binding.ToolkitID.Int64()}
 	}
 	return []int64{}
 }

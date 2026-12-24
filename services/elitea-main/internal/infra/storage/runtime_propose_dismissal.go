@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 )
 
@@ -33,7 +34,7 @@ const (
 
 // DismissalRequest is the propose_dismissal request document.
 type DismissalRequest struct {
-	ApplicationID int64                    `json:"application_id"`
+	ApplicationID objectids.ApplicationID  `json:"application_id"`
 	Stage         string                   `json:"stage"`
 	Rationale     string                   `json:"rationale"`
 	Narrowing     agentworkforce.Narrowing `json:"narrowing"`
@@ -51,10 +52,10 @@ type RuntimeProposeDismissalResult struct {
 
 // ProposeDismissalRun is what the claimed execution says about a call.
 type ProposeDismissalRun struct {
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	ExecutionID        string
 	ConversationUUID   string
-	ApplicationID      int64
+	ApplicationID      objectids.ApplicationID
 	ActorID            int64
 	IsWorkforceManager bool
 }
@@ -68,7 +69,7 @@ type DismissalOutcome struct {
 
 // ProposeDismissalSink is the shared side (repos.AgentWorkforce).
 type ProposeDismissalSink interface {
-	ResolveProposeDismissalRun(ctx context.Context, projectID int64, executionID string, generation uint64) (ProposeDismissalRun, error)
+	ResolveProposeDismissalRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (ProposeDismissalRun, error)
 	ProposeDismissal(ctx context.Context, run ProposeDismissalRun, request DismissalRequest) (DismissalOutcome, error)
 }
 

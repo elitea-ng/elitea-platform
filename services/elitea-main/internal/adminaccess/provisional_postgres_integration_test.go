@@ -8,6 +8,7 @@ package adminaccess_test
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"testing"
@@ -283,12 +284,12 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	}
 	caller := holderOf(elevation)
 	for _, membership := range [][2]int64{{project, int64(role)}, {suspended, int64(suspendedRole)}} {
-		if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, membership[0], grantee,
+		if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, objectids.ProjectIDFromInt64(membership[0]), grantee,
 			[]int{int(membership[1])}, now); err != nil {
 			t.Fatalf("give: %v", err)
 		}
 	}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, project, grantee, []int{suspendedRole}, now); err == nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, caller, objectids.ProjectIDFromInt64(project), grantee, []int{suspendedRole}, now); err == nil {
 		t.Fatal("a role of another project was given")
 	}
 	if !projectAccess(t, pool, project, grantee, now) {
@@ -303,7 +304,7 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	if n := standingMemberships(t, pool, project, grantee); n != 0 {
 		t.Fatalf("%d standing membership rows, want none", n)
 	}
-	members, err := adminaccess.ProvisionalProjectMembers(t.Context(), pool, project, now)
+	members, err := adminaccess.ProvisionalProjectMembers(t.Context(), pool, objectids.ProjectIDFromInt64(project), now)
 	if err != nil || len(members) != 1 || members[0].UserID != grantee || members[0].ProjectRoleName != "editor" {
 		t.Fatalf("provisional members = %+v %v", members, err)
 	}
@@ -314,7 +315,7 @@ func TestAProvisionalMembershipLastsTheElevationUntilAJustifiedReviewConfirmsIt(
 	}
 	var confirm []uuid.UUID
 	for _, grant := range grantsOf(t, pool, ended.ID) {
-		if grant.ProjectID == project {
+		if grant.ProjectID.Int64() == project {
 			confirm = append(confirm, grant.ID)
 		}
 	}
@@ -372,7 +373,7 @@ func TestAnUnauthorizedReviewLeavesNoMembership(t *testing.T) {
 	elevation := startAt(t, pool, now.Add(-time.Minute), time.Hour)
 	grantee := seedPerson(t, pool)
 	project, role := seedProject(t, pool)
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), project, grantee, []int{role}, now); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), pool, holderOf(elevation), objectids.ProjectIDFromInt64(project), grantee, []int{role}, now); err != nil {
 		t.Fatal(err)
 	}
 	ended, _ := endElevation(t, pool, adminaccess.ElevationEnd{ID: elevation.ID, Reason: adminaccess.ElevationEndHolder, At: now})

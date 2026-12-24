@@ -26,13 +26,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -140,7 +140,7 @@ func (h *Handler) GlobalModelDefaultUsage(w http.ResponseWriter, r *http.Request
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	usage, err := h.modelDefaults.Usage(r.Context(), identity.modelRow(int32(h.publicProjectID)))
+	usage, err := h.modelDefaults.Usage(r.Context(), identity.modelRow(h.publicProjectID))
 	if err != nil {
 		writePlatformDefaultModelFailure(r.Context(), w, "count platform model default usage failed", err)
 		return
@@ -166,14 +166,14 @@ func (h *Handler) releaseDeletedModelDefault(ctx context.Context, projectID stri
 		!configurationapp.IsSupportedCurrentModelSection(deleted.section) {
 		return
 	}
-	owner, err := strconv.ParseInt(projectID, 10, 32)
+	owner, err := objectids.ParseProjectID32(projectID)
 	if err != nil || owner <= 0 {
 		return
 	}
-	if h.publicProjectID > 0 && owner == int64(h.publicProjectID) && !isPlatformModelDelete(ctx) {
+	if h.publicProjectID > 0 && owner == h.publicProjectID && !isPlatformModelDelete(ctx) {
 		return
 	}
-	row := deleted.modelRow(int32(owner))
+	row := deleted.modelRow(owner)
 	// After a delete the row is gone, so no row is left out of the survivor
 	// check.
 	row.RowID = 0
@@ -259,7 +259,7 @@ func deletedModelRowFrom(id int32, section, title, dataName string, shared bool)
 	return row
 }
 
-func (row deletedModelRow) modelRow(owner int32) configurationapp.PlatformModelDefaultModelRow {
+func (row deletedModelRow) modelRow(owner objectids.ProjectID) configurationapp.PlatformModelDefaultModelRow {
 	return configurationapp.PlatformModelDefaultModelRow{
 		OwnerProjectID: owner, RowID: row.id, Section: row.section, Name: row.name, Shared: row.shared,
 	}
@@ -267,9 +267,9 @@ func (row deletedModelRow) modelRow(owner int32) configurationapp.PlatformModelD
 
 // lookupModelRow reads the identity of one configuration row. A test replaces
 // it through modelRowLookup.
-func (h *Handler) lookupModelRow(ctx context.Context, projectID int, configID string) (deletedModelRow, bool, error) {
+func (h *Handler) lookupModelRow(ctx context.Context, projectID objectids.ProjectID, configID string) (deletedModelRow, bool, error) {
 	if h.modelRowLookup != nil {
-		return h.modelRowLookup(ctx, projectID, configID)
+		return h.modelRowLookup(ctx, int(projectID.Int64()), configID)
 	}
 	if h.pool == nil {
 		return deletedModelRow{}, false, errors.New("the configuration store is not available")

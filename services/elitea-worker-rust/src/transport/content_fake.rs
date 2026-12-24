@@ -510,6 +510,8 @@ content_fake! {
     read_sandbox_workspace_file(ReadSandboxWorkspaceFileRequestV1) -> ReadSandboxWorkspaceFileResponseV1;
     get_sandbox_bundle(GetSandboxBundleRequestV1) -> GetSandboxBundleResponseV1;
     publish_sandbox_bundle(PublishSandboxBundleRequestV1) -> PublishSandboxBundleResponseV1;
+    lookup_sandbox_dependency_cache(LookupSandboxDependencyCacheRequestV1) -> LookupSandboxDependencyCacheResponseV1;
+    record_sandbox_dependency_cache(RecordSandboxDependencyCacheRequestV1) -> RecordSandboxDependencyCacheResponseV1;
     get_compiled_snapshot(GetCompiledSnapshotRequestV1) -> GetCompiledSnapshotResponseV1;
     publish_compiled_snapshot(PublishCompiledSnapshotRequestV1) -> PublishCompiledSnapshotResponseV1;
 }

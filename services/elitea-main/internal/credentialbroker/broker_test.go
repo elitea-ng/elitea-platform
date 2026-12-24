@@ -3,6 +3,7 @@ package credentialbroker
 import (
 	"bytes"
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -507,7 +508,7 @@ func TestRedemptionMustNameTheFrozenReference(t *testing.T) {
 			r.Invocation.CredentialReferenceID = tReferenceB
 		}, false},
 		"a toolkit admission did not freeze": {func(w *world, r *RedeemRequest) {
-			r.Invocation.ToolkitID = tToolkit + 1
+			r.Invocation.ToolkitID = objectids.ToolkitIDFromInt64(tToolkit + 1)
 		}, false},
 		// A user-started Test call outside any run (issue 1557): its context
 		// binds no agent and freezes no reference, so it is denied in governed

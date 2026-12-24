@@ -9,6 +9,7 @@ package accessevent
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 
@@ -20,7 +21,7 @@ import (
 )
 
 // ProjectMemberRoles is the person's roles in the project, by name, sorted.
-func ProjectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID, userID int64) ([]string, error) {
+func ProjectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
 	rows, err := q.Query(ctx, `
 SELECT DISTINCT role.name
 FROM public.auth_core__project_user_role assignment
@@ -62,7 +63,7 @@ func SortedSet(names []string) []string {
 // The partition is the project's.
 func AppendMembershipChange(
 	ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, requestContext context.Context,
-	projectID, userID int64, before []string, bulk bool,
+	projectID objectids.ProjectID, userID int64, before []string, bulk bool,
 ) error {
 	if appender == nil {
 		return fmt.Errorf("accessevent: no security audit appender")
@@ -96,7 +97,7 @@ func AppendMembershipChange(
 // membershipFacts are the facts of a membership of userID in projectID
 // written by the request's actor, read in tx.
 func membershipFacts(
-	ctx context.Context, tx pgx.Tx, requestContext context.Context, projectID, userID int64, bulk bool,
+	ctx context.Context, tx pgx.Tx, requestContext context.Context, projectID objectids.ProjectID, userID int64, bulk bool,
 ) (securityaudit.MembershipFacts, error) {
 	facts := securityaudit.MembershipFacts{Bulk: bulk}
 	if principal, ok := auth.UserFromContext(requestContext); ok {

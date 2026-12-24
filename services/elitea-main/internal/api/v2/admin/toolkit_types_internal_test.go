@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -103,7 +104,7 @@ func (s *recordingPolicyStore) SaveGrant(
 	return grant, nil
 }
 
-func (s *recordingPolicyStore) DeleteGrant(_ context.Context, toolkitType string, projectID int64) error {
+func (s *recordingPolicyStore) DeleteGrant(_ context.Context, toolkitType string, projectID objectids.ProjectID) error {
 	if s.writeErr != nil {
 		return s.writeErr
 	}

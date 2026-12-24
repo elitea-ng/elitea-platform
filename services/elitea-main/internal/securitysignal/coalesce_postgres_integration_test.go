@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -285,7 +286,7 @@ func dailyInput(userID, projectID int64) Input {
 	in := validInput()
 	in.Type, in.Disposition = fixtureDailyType, DispositionObserved
 	in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
-	in.ProjectID = projectID
+	in.ProjectID = objectids.ProjectIDFromInt64(projectID)
 	return in
 }
 
@@ -503,7 +504,7 @@ func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
 // keyed is a signal whose window key is set by its agent and project.
 func keyed(projectID int64, agent string) Input {
 	in := validInput()
-	in.ProjectID = projectID
+	in.ProjectID = objectids.ProjectIDFromInt64(projectID)
 	in.Target = &Target{Type: "application", ID: agent}
 	return in
 }
@@ -541,7 +542,7 @@ func TestCoalesceBatchWithSeveralWindowKeys(t *testing.T) {
 		t.Fatalf("a folded batch reference: %+v", ref)
 	}
 	for _, p := range []int64{7, 9} {
-		if report := verifyEpoch(t, pool, PartitionFor(p), 1); report.Break != nil || report.Checked == 0 {
+		if report := verifyEpoch(t, pool, PartitionFor(objectids.ProjectIDFromInt64(p)), 1); report.Break != nil || report.Checked == 0 {
 			t.Fatalf("partition %d: %+v", p, report)
 		}
 	}

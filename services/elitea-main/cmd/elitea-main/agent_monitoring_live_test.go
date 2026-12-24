@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
@@ -13,19 +14,19 @@ import (
 
 type fakeSuites struct {
 	suites   []releasegate.SuiteConfig
-	versions map[int64]scheduledeval.Version
+	versions map[objectids.ApplicationID]scheduledeval.Version
 }
 
-func (f fakeSuites) ListSuites(context.Context, int64, int64) ([]releasegate.SuiteConfig, error) {
+func (f fakeSuites) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]releasegate.SuiteConfig, error) {
 	return f.suites, nil
 }
-func (f fakeSuites) DefaultVersions(context.Context, int64, []int64) (map[int64]scheduledeval.Version, error) {
+func (f fakeSuites) DefaultVersions(context.Context, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]scheduledeval.Version, error) {
 	return f.versions, nil
 }
 
 type fakeStarters []string
 
-func (f fakeStarters) ConversationStarters(context.Context, int64, int64) ([]string, error) {
+func (f fakeStarters) ConversationStarters(context.Context, objectids.ProjectID, objectids.ApplicationVersionID) ([]string, error) {
 	return f, nil
 }
 
@@ -126,7 +127,7 @@ func TestTheLiveSourceIsTheAgentsDatasetElseItsOwnHealthCheck(t *testing.T) {
 func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 	start := &fakeStart{}
 	evals := monitoringEvaluations{
-		suites:  fakeSuites{versions: map[int64]scheduledeval.Version{3: {ID: 9, Instructions: "Be brief.", ModelName: "m"}}},
+		suites:  fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: {ID: 9, Instructions: "Be brief.", ModelName: "m"}}},
 		starter: start,
 	}
 	id, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
@@ -144,7 +145,7 @@ func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 		t.Fatalf("agent = %+v", start.agents[0])
 	}
 	// A default version that changed since the plan stops the start.
-	evals.suites = fakeSuites{versions: map[int64]scheduledeval.Version{3: {ID: 10}}}
+	evals.suites = fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: {ID: 10}}}
 	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 7}); err == nil {
 		t.Fatal("a stale version started")
 	}
@@ -162,7 +163,7 @@ func TestALiveRunRefusesAnIDOutsideTheColumn(t *testing.T) {
 	}
 	start := &fakeStart{}
 	version := scheduledeval.Version{ID: 9}
-	evals := monitoringEvaluations{suites: fakeSuites{versions: map[int64]scheduledeval.Version{3: version}}, starter: start}
+	evals := monitoringEvaluations{suites: fakeSuites{versions: map[objectids.ApplicationID]scheduledeval.Version{3: version}}, starter: start}
 	if _, err := evals.Start(t.Context(), agentmonitoring.LiveStart{
 		ProjectID: 1, ApplicationID: 3, VersionID: 9, DatasetID: "30", DimensionIDs: []string{"1"}, Actor: 1<<32 + 7,
 	}); err == nil || len(start.inputs) != 0 {

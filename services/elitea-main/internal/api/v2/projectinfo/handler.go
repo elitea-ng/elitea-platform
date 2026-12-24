@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -38,7 +39,7 @@ type CurrentProjectInfo struct {
 }
 
 type CurrentProjectInfoReader interface {
-	GetCurrentProjectInfo(context.Context, int32) (CurrentProjectInfo, error)
+	GetCurrentProjectInfo(context.Context, objectids.ProjectID) (CurrentProjectInfo, error)
 }
 
 // CurrentProjectInfoRepository reads the existing global membership tables
@@ -63,7 +64,7 @@ func NewCurrentProjectInfoRepository(
 
 func (repository *CurrentProjectInfoRepository) GetCurrentProjectInfo(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) (CurrentProjectInfo, error) {
 	if repository == nil || repository.pool == nil || repository.tenants == nil ||
 		ctx == nil || projectID <= 0 {
@@ -192,7 +193,7 @@ func (handler *currentProjectInfoHandler) get(
 		return
 	}
 
-	result, err := handler.reader.GetCurrentProjectInfo(request.Context(), projectID)
+	result, err := handler.reader.GetCurrentProjectInfo(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeCurrentProjectInfoFailure(writer)
 		return

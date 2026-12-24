@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -46,7 +47,7 @@ const defaultDimensionRequest = "Draft the dimensions that show whether this age
 
 // AgentVersionReader reads the instructions of one agent version of a project.
 type AgentVersionReader interface {
-	AgentVersion(ctx context.Context, projectID string, versionID int) (evaluation.AgentVersion, error)
+	AgentVersion(ctx context.Context, projectID string, versionID objectids.ApplicationVersionID) (evaluation.AgentVersion, error)
 }
 
 // WithAgentVersions enables the evaluation dimension drafts.
@@ -107,7 +108,7 @@ func (h *Handler) GenerateEvalDimensions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	versionID, _ := strconv.Atoi(rawID) // draftID proved the form
-	version, err := h.agentVersions.AgentVersion(r.Context(), chi.URLParam(r, "projectID"), versionID)
+	version, err := h.agentVersions.AgentVersion(r.Context(), chi.URLParam(r, "projectID"), objectids.ApplicationVersionIDFromInt64(int64(versionID)))
 	if err != nil {
 		var failure *apierr.APIError
 		if errors.As(err, &failure) && failure.Status == http.StatusNotFound {

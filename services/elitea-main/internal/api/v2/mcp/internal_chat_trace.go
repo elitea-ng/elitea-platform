@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -21,7 +23,7 @@ const (
 )
 
 type chatTraceStepQuery struct {
-	ConversationID int64
+	ConversationID objectids.ConversationID
 	MessageGroupID *int64
 	Kind           string
 	Limit          int
@@ -30,7 +32,7 @@ type chatTraceStepQuery struct {
 }
 
 type chatTraceStepReader interface {
-	ReadTraceSteps(ctx context.Context, projectID int64, query chatTraceStepQuery) ([]map[string]any, error)
+	ReadTraceSteps(ctx context.Context, projectID objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error)
 }
 
 type postgresChatTraceStepReader struct {
@@ -44,11 +46,11 @@ func newPostgresChatTraceStepReader(pool *pgxpool.Pool) chatTraceStepReader {
 	return &postgresChatTraceStepReader{pool: pool}
 }
 
-func (r *postgresChatTraceStepReader) ReadTraceSteps(ctx context.Context, projectID int64, query chatTraceStepQuery) ([]map[string]any, error) {
+func (r *postgresChatTraceStepReader) ReadTraceSteps(ctx context.Context, projectID objectids.ProjectID, query chatTraceStepQuery) ([]map[string]any, error) {
 	if r == nil || r.pool == nil || projectID <= 0 {
 		return nil, errors.New("trace reader unavailable")
 	}
-	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
@@ -190,7 +192,7 @@ LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 	return rows, pgRows.Err()
 }
 
-func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, projectID int64, args map[string]any) (internalApplicationExecution, error) {
+func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, projectID objectids.ProjectID, args map[string]any) (internalApplicationExecution, error) {
 	if e.traces == nil {
 		return internalApplicationExecution{}, errors.New("trace step reader is unavailable")
 	}
@@ -205,7 +207,7 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	visibilityQuery := url.Values{}
 	visibilityQuery.Set("messages_limit", "0")
 	visibilityRes, err := invokeInternalHandler(ctx, http.MethodGet, visibilityQuery, nil, map[string]string{
-		"projectID":      strconv.FormatInt(projectID, 10),
+		"projectID":      strconv.FormatInt(projectID.Int64(), 10),
 		"conversationID": strconv.FormatInt(conversationID, 10),
 	}, e.conversations.Get)
 	if err != nil {
@@ -216,7 +218,7 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	}
 
 	query := chatTraceStepQuery{
-		ConversationID: conversationID,
+		ConversationID: objectids.ConversationIDFromInt64(conversationID),
 		Limit:          maxChatTraceSteps,
 	}
 	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {

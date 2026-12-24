@@ -3,6 +3,7 @@ package localturn
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func (s *handFakeStore) HandLocalFloor(_ context.Context, _ HandScope, decide fu
 	return s.ids, nil
 }
 
-func (s *handFakeStore) SkipLocalFloorHands(_ context.Context, _, _ int64, _ string, handIDs []string, _ string) ([]string, error) {
+func (s *handFakeStore) SkipLocalFloorHands(_ context.Context, _ objectids.ProjectID, _ int64, _ string, handIDs []string, _ string) ([]string, error) {
 	s.skipped = handIDs
 	return handIDs, nil
 }

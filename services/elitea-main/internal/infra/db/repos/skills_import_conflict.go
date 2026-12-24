@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -41,17 +42,17 @@ type nameMatchRow struct {
 	// index is the position of the checked name in the list that was asked.
 	index       int
 	checked     string
-	id          int
+	id          objectids.SkillID
 	name        string
 	description string
 	createdAt   time.Time
-	baseID      *int
+	baseID      *objectids.SkillVersionID
 	baseStatus  string
 	fileCount   int
 	state       string
 }
 
-func (m nameMatchRow) idString() string { return strconv.Itoa(m.id) }
+func (m nameMatchRow) idString() string { return m.id.String() }
 
 func (m nameMatchRow) baseDraft() bool { return m.baseID != nil && m.baseStatus == "draft" }
 
@@ -68,7 +69,7 @@ func (m nameMatchRow) toMatch(canUpdate bool) skills.NameMatch {
 		CanReplace:       canUpdate && m.baseDraft(),
 	}
 	if m.baseID != nil {
-		match.BaseVersionID = strconv.Itoa(*m.baseID)
+		match.BaseVersionID = m.baseID.String()
 	}
 	switch {
 	case !canUpdate:
@@ -442,7 +443,7 @@ func planReplace(in skills.ImportChoice, matches []nameMatchRow, n int) (importP
 	}
 
 	// Two skills of the archive that meet the same skill cannot be told apart.
-	owner := map[int]int{}
+	owner := map[objectids.SkillID]int{}
 	for i, ms := range byPackage {
 		for _, m := range ms {
 			if prev, ok := owner[m.id]; ok && prev != i {
@@ -512,16 +513,16 @@ func planReplace(in skills.ImportChoice, matches []nameMatchRow, n int) (importP
 // lockReplaceTargets locks the skill rows and their base versions the plan
 // writes, in id order so two imports cannot wait on each other.
 func lockReplaceTargets(ctx context.Context, tx pgx.Tx, s string, plan importPlan) error {
-	ids := make([]int, 0, len(plan.targets))
+	ids := make([]int64, 0, len(plan.targets))
 	for _, t := range plan.targets {
 		if t != nil {
-			ids = append(ids, t.id)
+			ids = append(ids, t.id.Int64())
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	sort.Ints(ids)
+	slices.Sort(ids)
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE`, s), ids); err != nil {
 		return fmt.Errorf("skills: import: lock skills: %w", err)
 	}
@@ -543,7 +544,7 @@ func replaceSkillBaseInTx(
 ) (string, error) {
 	skillID := target.idString()
 	var (
-		baseID      int
+		baseID      objectids.SkillVersionID
 		baseAuthor  int
 		instruction string
 		manifest    string
@@ -586,7 +587,7 @@ func replaceSkillBaseInTx(
 	if strings.TrimSpace(manifest) != "" {
 		manifestArg = strings.TrimSpace(manifest)
 	}
-	var snapshotID int
+	var snapshotID objectids.SkillVersionID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, parent_version_id, uuid, meta, manifest_sha256, frontmatter_json, run_settings, created_at)
 		VALUES ($1, $2, $3, $4, $5, gen_random_uuid(), $6::jsonb, $7, $8::jsonb, $9::jsonb, now() AT TIME ZONE 'UTC')
@@ -636,13 +637,13 @@ func replaceSkillBaseInTx(
 	if _, err := replaceVersionTags(ctx, tx, s, baseID, pkg.Tags); err != nil {
 		return "", err
 	}
-	if err := releaseVersionFilesInTx(ctx, tx, s, projectID, strconv.Itoa(baseID)); err != nil {
+	if err := releaseVersionFilesInTx(ctx, tx, s, projectID, baseID.String()); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_files WHERE skill_version_id = $1`, s), baseID); err != nil {
 		return "", fmt.Errorf("skills: replace: clear base files: %w", err)
 	}
-	if err := insertVersionFilesInTx(ctx, tx, s, pid, strconv.Itoa(baseID), pkg.Files); err != nil {
+	if err := insertVersionFilesInTx(ctx, tx, s, pid, baseID.String(), pkg.Files); err != nil {
 		return "", err
 	}
 	// Trust follows the hash of the instructions alone, so a replace that keeps
@@ -665,7 +666,7 @@ func replaceSkillBaseInTx(
 // before-import-YYYYMMDD-HHMMSS, with -2, -3, ... when the skill already holds
 // one of that second. It SELECTs under the skill lock; a unique violation
 // would abort the whole transaction, so retrying on 23505 cannot work.
-func freeSnapshotName(ctx context.Context, tx pgx.Tx, s string, skillID int, at time.Time) (string, error) {
+func freeSnapshotName(ctx context.Context, tx pgx.Tx, s string, skillID objectids.SkillID, at time.Time) (string, error) {
 	stem := "before-import-" + at.Format("20060102-150405")
 	for n := 1; n < 1000; n++ {
 		name := stem
@@ -709,7 +710,7 @@ func restoreSkillNameInTx(ctx context.Context, tx pgx.Tx, s, skillID string, ver
 // reader of its text sees it as untrusted until a person trusts it again. A
 // schema without the table (a fixture that builds its own tenant schema) is
 // left alone.
-func revokeSkillTrustInTx(ctx context.Context, tx pgx.Tx, s string, skillID int) error {
+func revokeSkillTrustInTx(ctx context.Context, tx pgx.Tx, s string, skillID objectids.SkillID) error {
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, s+".skill_trust").Scan(&present); err != nil {
 		return fmt.Errorf("skills: replace: probe trust: %w", err)

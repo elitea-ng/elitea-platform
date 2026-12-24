@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 
@@ -75,7 +76,7 @@ type ForgeCredentialStore interface {
 // it answers ErrForgeCredentialInvalid for a reference that does not resolve
 // to a configuration of the reference's type.
 type ForgeCredentialResolver interface {
-	ResolveForgeCredential(ctx context.Context, projectID, userID int64, credential ForgeCredential, unsecret bool) (map[string]any, error)
+	ResolveForgeCredential(ctx context.Context, projectID objectids.ProjectID, userID int64, credential ForgeCredential, unsecret bool) (map[string]any, error)
 }
 
 // WithForgeCredentials supplies the pull-request credential plumbing.

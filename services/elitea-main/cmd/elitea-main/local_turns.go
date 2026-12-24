@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -95,7 +96,7 @@ type localTurnComputerUse struct {
 // ScreenshotUsage counts the conversation's attachment rows named after the
 // turn (TurnScreenshotPrefix): no column of its own, so no migration.
 func (c localTurnComputerUse) ScreenshotUsage(
-	ctx context.Context, projectID int64, conversationUUID, executionID string,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID, executionID string,
 ) (localturnsapi.ScreenshotUsage, error) {
 	count, bytes, err := c.CountConversationAttachments(ctx, projectID,
 		conversationUUID+"/"+localturnsapi.TurnScreenshotPrefix(executionID))
@@ -103,7 +104,7 @@ func (c localTurnComputerUse) ScreenshotUsage(
 }
 
 func (c localTurnComputerUse) StoreScreenshot(
-	ctx context.Context, projectID int64, conversationUUID, name, mediaType string, content []byte,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID, name, mediaType string, content []byte,
 ) (string, error) {
 	return v2convs.StoreConversationAttachment(ctx, c.objects, c.attachments, projectID, conversationUUID, name, mediaType, content)
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -17,7 +18,7 @@ type codeSecretAuthorizer struct {
 }
 
 func (a *codeSecretAuthorizer) AuthorizeAgentRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-	return RuntimeContextAuthorization{ResourceProjectID: a.project, ActorID: strconv.FormatInt(a.actor, 10)}, a.err
+	return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectID(a.project), ActorID: strconv.FormatInt(a.actor, 10)}, a.err
 }
 
 type codeSecretPermissions struct {
@@ -39,8 +40,8 @@ func (p codeSecretPermissions) ResolvePermissions(_ context.Context, u auth.User
 
 type codeSecretScope struct{ err error }
 
-func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (int32, error) {
-	return actor + 100, s.err
+func (s codeSecretScope) PersonalProjectID(_ context.Context, actor int32) (objectids.ProjectID, error) {
+	return objectids.ProjectID(actor) + 100, s.err
 }
 
 type codeSecretVault struct {
@@ -67,12 +68,12 @@ type codeSecretVaults struct {
 	err      error
 }
 
-func (v *codeSecretVaults) LoadProjectVault(_ context.Context, project int64) (SecretVault, error) {
-	v.reads = append(v.reads, project)
+func (v *codeSecretVaults) LoadProjectVault(_ context.Context, project objectids.ProjectID) (SecretVault, error) {
+	v.reads = append(v.reads, project.Int64())
 	if v.err != nil {
 		return nil, v.err
 	}
-	vault := v.projects[project]
+	vault := v.projects[project.Int64()]
 	if vault == nil {
 		return nil, errors.New("vault unavailable")
 	}

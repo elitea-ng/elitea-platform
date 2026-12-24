@@ -1,5 +1,7 @@
 package configurations
 
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 // The GRANT SCOPE of a platform (catalogue) model.
 //
 // # What `shared` did, and what it could not say
@@ -94,7 +96,7 @@ type ModelGrant struct {
 	// Projects is meaningful only for ModelShareScopeProjects. It is kept as
 	// read rather than as a set, so a caller can report it back to an operator
 	// in the order it was authored.
-	Projects []int32
+	Projects []objectids.ProjectID
 }
 
 // ReadModelGrant reads the grant off a row's decoded `data` object.
@@ -123,12 +125,12 @@ func ReadModelGrant(data map[string]any) ModelGrant {
 // gives a float64, a client that stringifies ids gives a string — because a
 // grant that failed to parse is a grant that silently does not apply, and the
 // project it named would lose a model with no message anywhere.
-func readModelGrantProjects(raw any) []int32 {
+func readModelGrantProjects(raw any) []objectids.ProjectID {
 	values, ok := raw.([]any)
 	if !ok {
 		return nil
 	}
-	projects := make([]int32, 0, len(values))
+	projects := make([]objectids.ProjectID, 0, len(values))
 	for _, value := range values {
 		if id, ok := modelGrantProjectID(value); ok {
 			projects = append(projects, id)
@@ -137,14 +139,14 @@ func readModelGrantProjects(raw any) []int32 {
 	return projects
 }
 
-func modelGrantProjectID(value any) (int32, bool) {
+func modelGrantProjectID(value any) (objectids.ProjectID, bool) {
 	switch typed := value.(type) {
 	case float64:
 		return int32Of(typed)
 	case int:
 		return int32Of(float64(typed))
 	case int32:
-		return typed, typed > 0
+		return objectids.ProjectID(typed), typed > 0
 	case int64:
 		return int32Of(float64(typed))
 	case string:
@@ -161,7 +163,7 @@ func modelGrantProjectID(value any) (int32, bool) {
 	}
 }
 
-func parseModelGrantProjectID(value string) (int32, bool) {
+func parseModelGrantProjectID(value string) (objectids.ProjectID, bool) {
 	if value == "" {
 		return 0, false
 	}
@@ -180,11 +182,11 @@ func parseModelGrantProjectID(value string) (int32, bool) {
 
 // int32Of admits a whole, positive, in-range project id and nothing else. A
 // zero, a negative and a fraction are all values no project id has.
-func int32Of(value float64) (int32, bool) {
+func int32Of(value float64) (objectids.ProjectID, bool) {
 	if value <= 0 || value != float64(int64(value)) || value > float64(^uint32(0)>>1) {
 		return 0, false
 	}
-	return int32(value), true
+	return objectids.ProjectID(value), true
 }
 
 // Allows reports whether the catalogue row this grant belongs to may be
@@ -194,7 +196,7 @@ func int32Of(value float64) (int32, bool) {
 // project's schema, so the project reads it as one of its own rows and never
 // through the shared merge — which is what keeps a `none` row recoverable:
 // the operator can still see it on the screen that granted it.
-func (grant ModelGrant) Allows(projectID int32) bool {
+func (grant ModelGrant) Allows(projectID objectids.ProjectID) bool {
 	switch grant.Scope {
 	case ModelShareScopeNone:
 		return false

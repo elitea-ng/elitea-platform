@@ -14,8 +14,14 @@ use crate::{
     },
 };
 use serde::Deserialize;
-use std::{sync::Arc, time::Duration};
-use tokio::io::AsyncWriteExt as _;
+use std::{
+    io,
+    pin::Pin,
+    sync::Arc,
+    task::{Context, Poll},
+    time::Duration,
+};
+use tokio::io::{AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 #[cfg(test)]
 #[path = "docker_preparation_tests.rs"]
@@ -343,6 +349,26 @@ impl DockerSupervisor {
                     .await
                     .map_err(DependencyContentError::Staging)?;
                 drop(writer);
+                if bundle.is_skill_wheels()
+                    && file.name() == "elitea-python-lock.json"
+                    && let Some(expected) = self.native_platform.as_ref()
+                {
+                    let mut reader = tokio::fs::File::open(staged.path().join(file.name()))
+                        .await
+                        .map_err(DependencyContentError::Staging)?;
+                    let mut lock_bytes = Vec::new();
+                    (&mut reader)
+                        .take(4 * 1024 * 1024 + 1)
+                        .read_to_end(&mut lock_bytes)
+                        .await
+                        .map_err(DependencyContentError::Staging)?;
+                    if !crate::sandbox::dependency_cache::matches_lock_platform(
+                        &lock_bytes,
+                        expected,
+                    ) {
+                        return Err(SupervisorError::Receipt);
+                    }
+                }
             }
             Ok(())
         }
@@ -468,30 +494,25 @@ impl DockerSupervisor {
                 .await
                 .map_err(SupervisorError::Runtime)?
             {
-                let bundle =
-                    match parse_marker(&bytes, request, chrono::Utc::now().timestamp_millis()) {
-                        Ok(bundle) => bundle,
-                        Err(SupervisorError::Receipt) => {
-                            // Immutable invalid metadata cannot become publishable on reconciliation.
-                            // Keep the job nonterminal until the original runtime is confirmed stopped.
-                            elitea_faults::fault!(
-                                tracing::Level::ERROR,
-                                code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
-                                event = "sandbox_preparation_invalid_receipt",
-                                job_key = identity.job_key(),
-                                runtime_id = identity.runtime_id().unwrap_or("")
-                            );
-                            return self
-                                .fail_expired_job(
-                                    scope,
-                                    lease,
-                                    "sandbox.preparation_invalid_receipt",
-                                )
-                                .await
-                                .map(Into::into);
-                        }
-                        Err(error) => return Err(error),
-                    };
+                let bundle = match self.resolve_marker_bundle(&identity, &bytes, request).await {
+                    Ok(bundle) => bundle,
+                    Err(SupervisorError::Receipt) => {
+                        // Immutable invalid metadata cannot become publishable on reconciliation.
+                        // Keep the job nonterminal until the original runtime is confirmed stopped.
+                        elitea_faults::fault!(
+                            tracing::Level::ERROR,
+                            code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
+                            event = "sandbox_preparation_invalid_receipt",
+                            job_key = identity.job_key(),
+                            runtime_id = identity.runtime_id().unwrap_or("")
+                        );
+                        return self
+                            .fail_expired_job(scope, lease, "sandbox.preparation_invalid_receipt")
+                            .await
+                            .map(Into::into);
+                    }
+                    Err(error) => return Err(error),
+                };
                 self.ledger
                     .record_preparation_bundle(lease, &bundle)
                     .await?;
@@ -551,6 +572,55 @@ impl DockerSupervisor {
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
+    }
+
+    async fn resolve_marker_bundle(
+        &self,
+        identity: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        bytes: &[u8],
+        request: &PreparationJob,
+    ) -> Result<DependencyBundle, SupervisorError> {
+        let bundle = parse_marker(bytes, request, chrono::Utc::now().timestamp_millis())?;
+        if request.platform().is_some() && bundle.is_skill_wheels() {
+            self.verify_prepared_lock_platform(identity, &bundle, request)
+                .await?;
+        }
+        Ok(bundle)
+    }
+
+    async fn verify_prepared_lock_platform(
+        &self,
+        identity: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        bundle: &DependencyBundle,
+        request: &PreparationJob,
+    ) -> Result<(), SupervisorError> {
+        let lock_file = bundle
+            .files()
+            .iter()
+            .find(|f| f.name() == "elitea-python-lock.json")
+            .ok_or(SupervisorError::Receipt)?;
+        if lock_file.bytes() > 4 * 1024 * 1024 {
+            return Err(SupervisorError::Receipt);
+        }
+        let capacity = usize::try_from(lock_file.bytes()).map_err(|_| SupervisorError::Receipt)?;
+        let mut writer = BoundedLockBuffer::new(capacity);
+        self.runtime
+            .export_preparation_bundle_dependency(
+                identity,
+                bundle,
+                lock_file.name(),
+                lock_file.bytes(),
+                &mut writer,
+            )
+            .await
+            .map_err(SupervisorError::Runtime)?;
+        let lock_bytes = writer
+            .finish(lock_file.sha256())
+            .ok_or(SupervisorError::Receipt)?;
+        if !request.matches_bundle_platform(&lock_bytes) {
+            return Err(SupervisorError::Receipt);
+        }
+        Ok(())
     }
 
     async fn handoff_preparation(
@@ -653,4 +723,50 @@ pub(super) fn content_root(bytes: &[u8]) -> String {
             ]
         })
         .collect()
+}
+
+struct BoundedLockBuffer {
+    bytes: Vec<u8>,
+    expected: usize,
+}
+
+impl BoundedLockBuffer {
+    fn new(expected: usize) -> Self {
+        Self {
+            bytes: Vec::with_capacity(expected),
+            expected,
+        }
+    }
+
+    fn finish(self, expected_sha256: &str) -> Option<Vec<u8>> {
+        if self.bytes.len() != self.expected {
+            return None;
+        }
+        let actual = ring::digest::digest(&ring::digest::SHA256, &self.bytes);
+        (content_root(actual.as_ref()) == expected_sha256).then_some(self.bytes)
+    }
+}
+
+impl AsyncWrite for BoundedLockBuffer {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        chunk: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        if chunk.len() > self.expected.saturating_sub(self.bytes.len()) {
+            return Poll::Ready(Err(io::Error::other(
+                "Lock export exceeds its recorded length",
+            )));
+        }
+        self.bytes.extend_from_slice(chunk);
+        Poll::Ready(Ok(chunk.len()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
 }

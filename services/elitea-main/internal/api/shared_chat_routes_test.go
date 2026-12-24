@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,11 +38,11 @@ func (refusingSharedChatStore) Create(context.Context, sharedchat.CreateInput) (
 	return sharedchat.Link{}, sharedchat.ErrNoLink
 }
 
-func (refusingSharedChatStore) ListByConversation(context.Context, string, int64) ([]sharedchat.Link, error) {
+func (refusingSharedChatStore) ListByConversation(context.Context, string, objectids.ConversationID) ([]sharedchat.Link, error) {
 	return nil, nil
 }
 
-func (refusingSharedChatStore) Revoke(context.Context, string, int64, int64) error {
+func (refusingSharedChatStore) Revoke(context.Context, string, objectids.ConversationID, int64) error {
 	return sharedchat.ErrNoLink
 }
 

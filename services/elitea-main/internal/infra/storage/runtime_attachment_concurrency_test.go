@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 )
 
@@ -102,7 +103,7 @@ func TestAttachmentObjectServiceSlotWaitIsInsideTheWindow(t *testing.T) {
 	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: 9, ByteLength: 5, UpdatedAt: 77}}
 	service, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(_ context.Context, _ int64, bucket, name string, _ int64) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(_ context.Context, _ objectids.ProjectID, bucket string, name string, _ int64) (AttachmentObjectRecord, error) {
 			return AttachmentObjectRecord{Bucket: bucket, Name: name, ByteLength: 5, Content: []byte("words")}, nil
 		}),
 		extractor,
@@ -142,7 +143,7 @@ func TestAttachmentObjectServiceRefusesPastAFullQueue(t *testing.T) {
 	defer close(extractor.release)
 	service, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(_ context.Context, _ int64, bucket, name string, _ int64) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(_ context.Context, _ objectids.ProjectID, bucket string, name string, _ int64) (AttachmentObjectRecord, error) {
 			return AttachmentObjectRecord{Bucket: bucket, Name: name, ByteLength: 5, Content: []byte("words")}, nil
 		}),
 		extractor,
@@ -294,7 +295,7 @@ func TestAttachmentObjectServiceConsultsTheSidecarOnlyAfterAuthorization(t *test
 		ExtractorVersion: extract.Version,
 		Units:            []extract.Unit{{Kind: extract.UnitPart, Label: "1", Start: 0, End: 27, HasText: true}},
 	}}
-	never := attachmentObjectSourceFunc(func(context.Context, int64, string, string, int64) (AttachmentObjectRecord, error) {
+	never := attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 		t.Fatal("the object must not be read")
 		return AttachmentObjectRecord{}, nil
 	})
@@ -364,7 +365,7 @@ func TestAttachmentObjectRouteNamesAMissingObject(t *testing.T) {
 	server := newAttachmentObjectTestServer(
 		t,
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(context.Context, int64, string, string, int64) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 			return AttachmentObjectRecord{}, ErrContentNotFound
 		}),
 	)
@@ -382,7 +383,7 @@ func TestAttachmentObjectRouteNamesAnEmptyUpload(t *testing.T) {
 	server := newAttachmentObjectTestServer(
 		t,
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation),
-		attachmentObjectSourceFunc(func(context.Context, int64, string, string, int64) (AttachmentObjectRecord, error) {
+		attachmentObjectSourceFunc(func(context.Context, objectids.ProjectID, string, string, int64) (AttachmentObjectRecord, error) {
 			return AttachmentObjectRecord{}, &AttachmentUnreadableError{Reason: extract.ReasonEmpty}
 		}),
 	)

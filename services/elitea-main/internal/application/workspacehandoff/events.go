@@ -2,6 +2,7 @@ package workspacehandoff
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // EventType is the live event of a handoff state change (ADR-0034, scope B):
@@ -23,7 +24,7 @@ type StateEvent struct {
 // event is repaired by the clients' slow poll). Audience is the user ids
 // that may read the thread: a Local work thread is its owner's alone.
 type StateEvents interface {
-	HandoffChanged(ctx context.Context, projectID int64, audience []int64, event StateEvent)
+	HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []int64, event StateEvent)
 }
 
 // WithStateEvents publishes every committed transition the repository makes

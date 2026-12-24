@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeAgentRunner is the dispatcher a runtime_plane run drives, scripted per
@@ -56,7 +57,7 @@ func (r *recordingRepo) RecordCaseRun(_ context.Context, _, runID, caseID, execu
 func runtimeRun(limits *RunLimits) (*recordingRepo, RunRef) {
 	repo, run := twoCaseRun()
 	app := 4
-	run.ApplicationID = &app
+	run.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(app)))
 	by := 7
 	run.CreatedBy = &by
 	run.ExecutionMode = ExecutionModeRuntimePlane

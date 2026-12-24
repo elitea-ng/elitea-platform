@@ -6,7 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -266,7 +267,7 @@ type SubmitRequest struct {
 	ClientStreamID  string
 	ClientMessageID string
 	SIOEvent        string
-	ToolkitID       int32
+	ToolkitID       objectids.ToolkitID
 	Initiator       executiondomain.IndexIngestInitiator
 	Inputs          AuthoritativeInputs
 }
@@ -439,7 +440,7 @@ func indexRequestDigest(request SubmitRequest, indexName string) runtimedomain.D
 		[]byte(request.Identity.ResourceProjectID),
 		[]byte(request.Identity.ProjectionProjectID),
 		[]byte(request.Identity.ActorID),
-		[]byte(strconv.FormatInt(int64(request.ToolkitID), 10)),
+		[]byte(request.ToolkitID.String()),
 		[]byte(request.CorrelationID),
 		[]byte(indexName),
 		[]byte(request.Initiator),

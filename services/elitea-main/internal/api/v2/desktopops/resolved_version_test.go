@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,14 +23,14 @@ type fakeResolver struct {
 	application, versionCalled uint64
 }
 
-func (f *fakeResolver) Resolve(_ context.Context, project, actor int64, application, version uint64) (storage.ClientApplicationVersion, error) {
-	f.project, f.actor, f.application, f.versionCalled = project, actor, application, version
+func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
+	f.project, f.actor, f.application, f.versionCalled = project.Int64(), actor, uint64(application), uint64(version)
 	if f.err != nil {
 		return storage.ClientApplicationVersion{}, f.err
 	}
 	return storage.ClientApplicationVersion{
 		SchemaVersion: storage.ClientApplicationVersionSchemaVersion,
-		ProjectID:     project, ApplicationID: int64(application), VersionID: int64(version),
+		ProjectID:     project, ApplicationID: application, VersionID: version,
 		VersionDetails:   json.RawMessage(`{"tools":[]}`),
 		DefinitionSHA256: strings.Repeat("a", 64),
 	}, nil
@@ -128,10 +129,10 @@ func apimwZero() apimw.AuthConfig { return apimw.AuthConfig{} }
 
 type projectContextResolver struct{ details string }
 
-func (f projectContextResolver) Resolve(_ context.Context, project, _ int64, application, version uint64) (storage.ClientApplicationVersion, error) {
+func (f projectContextResolver) Resolve(_ context.Context, project objectids.ProjectID, _ int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
 	return storage.ClientApplicationVersion{
 		SchemaVersion: storage.ClientApplicationVersionSchemaVersion,
-		ProjectID:     project, ApplicationID: int64(application), VersionID: int64(version),
+		ProjectID:     project, ApplicationID: application, VersionID: version,
 		VersionDetails:   json.RawMessage(f.details),
 		DefinitionSHA256: strings.Repeat("b", 64),
 		WithheldSecrets:  []string{"/instructions", "/project_context/content"},

@@ -45,6 +45,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -148,7 +149,7 @@ func SinkTestEvent(eventID string, seq int64, at time.Time) Event {
 // projectSinkTestEvent is the test event of a sink of project (0: a
 // platform sink, the platform partition): a project sink's test names its
 // own project, so it never carries the platform tenant.
-func projectSinkTestEvent(eventID string, seq int64, at time.Time, project int64) Event {
+func projectSinkTestEvent(eventID string, seq int64, at time.Time, project objectids.ProjectID) Event {
 	return Event{
 		Schema: SchemaVersion, EventID: eventID, Time: at.UTC().Format(time.RFC3339Nano),
 		Source: SourceSecuritySignal, EventType: string(SourceSecuritySignal) + "." + SinkTestType,
@@ -177,7 +178,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 // test sends the test event. project is the project of a project sink's
 // test (ProjectSinkService.Test): only that project's record is tested,
 // and the administrator switch does not apply to it.
-func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, project int64) (SinkTestResult, error) {
+func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, project objectids.ProjectID) (SinkTestResult, error) {
 	if t == nil || t.DB == nil || t.Factory == nil || t.AdminAudit == nil {
 		return SinkTestResult{}, errors.New("auditexport: the sink tester needs a database, a sink factory and an admin audit recorder")
 	}
@@ -188,7 +189,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 	if err != nil {
 		return SinkTestResult{}, err
 	}
-	if (project > 0) != (record.Origin == SinkOriginProject) || (project > 0 && record.ProjectID != project) {
+	if project.Valid() != (record.Origin == SinkOriginProject) || (project.Valid() && record.ProjectID != project) {
 		// A project's test reaches its own sinks only; the admin test
 		// never sends a project sink a platform-partition event.
 		return SinkTestResult{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)

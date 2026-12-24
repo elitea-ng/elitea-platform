@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/jackc/pgx/v5"
 )
@@ -84,7 +85,7 @@ func resolveCurrentAgentResultContent(ctx context.Context, tx sqlExecutor, expec
 	if err != nil {
 		return "", err
 	}
-	schema, err := currentProjectSchema(projectID)
+	schema, err := currentProjectSchema(objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		return "", err
 	}

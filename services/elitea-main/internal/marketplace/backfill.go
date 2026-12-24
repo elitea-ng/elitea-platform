@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -27,13 +28,13 @@ const backfillName = "0250_published_versions"
 type Backfill struct {
 	pool          *pgxpool.Pool
 	publicSchema  string
-	publicProject int64
+	publicProject objectids.ProjectID
 	done          atomic.Bool
 }
 
 // NewBackfill returns the backfill for a deployment. publicSchema is the quoted
 // schema of the public project.
-func NewBackfill(pool *pgxpool.Pool, publicSchema string, publicProject int64) *Backfill {
+func NewBackfill(pool *pgxpool.Pool, publicSchema string, publicProject objectids.ProjectID) *Backfill {
 	return &Backfill{pool: pool, publicSchema: publicSchema, publicProject: publicProject}
 }
 
@@ -93,7 +94,8 @@ func isMissingSchema(err error) bool {
 }
 
 type publishedAgent struct {
-	appID, versionID       int64
+	appID                  objectids.ApplicationID
+	versionID              objectids.ApplicationVersionID
 	versionName            string
 	sharedOwner, sharedApp *int64
 	sharedVersion          *int64
@@ -149,17 +151,17 @@ func (b *Backfill) backfillAgent(ctx context.Context, tx pgx.Tx, row publishedAg
 			_ = sub.Rollback(ctx)
 		}
 	}()
-	sourceProject, sourceEntity := b.publicProject, row.appID
+	sourceProject, sourceEntity := b.publicProject, row.appID.Int64()
 	src := AgentSource{Schema: b.publicSchema, ProjectID: b.publicProject, ApplicationID: row.appID, VersionID: row.versionID}
 	if row.sharedOwner != nil && row.sharedApp != nil && row.sharedVersion != nil {
-		sourceProject, sourceEntity = *row.sharedOwner, *row.sharedApp
-		if schema, err := tenantschema.QuoteInt(sourceProject); err == nil {
+		sourceProject, sourceEntity = objectids.ProjectIDFromInt64(*row.sharedOwner), *row.sharedApp
+		if schema, err := tenantschema.QuoteInt(sourceProject.Int64()); err == nil {
 			// The source clone, when the project still has it.
 			var exists bool
 			if err := sub.QueryRow(ctx, fmt.Sprintf(
 				`SELECT EXISTS (SELECT 1 FROM %s.application_versions WHERE id = $1 AND application_id = $2)`, schema),
 				*row.sharedVersion, sourceEntity).Scan(&exists); err == nil && exists {
-				src = AgentSource{Schema: schema, ProjectID: sourceProject, ApplicationID: sourceEntity, VersionID: *row.sharedVersion}
+				src = AgentSource{Schema: schema, ProjectID: sourceProject, ApplicationID: objectids.ApplicationIDFromInt64(sourceEntity), VersionID: objectids.ApplicationVersionIDFromInt64(*row.sharedVersion)}
 			}
 		}
 	}
@@ -175,8 +177,8 @@ func (b *Backfill) backfillAgent(ctx context.Context, tx pgx.Tx, row publishedAg
 		publisher = *row.author
 	}
 	if _, err := RecordPublish(ctx, sub, PublishRecord{
-		Snapshot: snap, SourceProjectID: sourceProject, SourceEntityID: sourceEntity, EntityID: row.appID,
-		VersionID: row.versionID, VersionName: row.versionName, PublisherID: publisher, PublishedAt: row.createdAt,
+		Snapshot: snap, SourceProjectID: sourceProject, SourceEntityID: sourceEntity, EntityID: row.appID.Int64(),
+		VersionID: row.versionID.Int64(), VersionName: row.versionName, PublisherID: publisher, PublishedAt: row.createdAt,
 	}); err != nil {
 		return err
 	}
@@ -197,12 +199,13 @@ WHERE v.status = 'published' ORDER BY v.created_at, v.id`, b.publicSchema))
 		return fmt.Errorf("marketplace: read the published skills: %w", err)
 	}
 	type publishedSkill struct {
-		skillID, versionID int64
-		name               string
-		sharedOwner        *int64
-		sharedSkill        *int64
-		author, by         *int64
-		createdAt          time.Time
+		skillID     objectids.SkillID
+		versionID   objectids.SkillVersionID
+		name        string
+		sharedOwner *int64
+		sharedSkill *int64
+		author, by  *int64
+		createdAt   time.Time
 	}
 	var skills []publishedSkill
 	for rows.Next() {
@@ -226,7 +229,7 @@ WHERE v.status = 'published' ORDER BY v.created_at, v.id`, b.publicSchema))
 	return nil
 }
 
-func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID, versionID int64, name string,
+func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID objectids.SkillID, versionID objectids.SkillVersionID, name string,
 	sharedOwner, sharedSkill, author, by *int64, createdAt time.Time) error {
 	sub, err := tx.Begin(ctx)
 	if err != nil {
@@ -242,9 +245,9 @@ func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID, versio
 	if err != nil {
 		return err
 	}
-	sourceProject, sourceEntity := b.publicProject, skillID
+	sourceProject, sourceEntity := b.publicProject, skillID.Int64()
 	if sharedOwner != nil && sharedSkill != nil {
-		sourceProject, sourceEntity = *sharedOwner, *sharedSkill
+		sourceProject, sourceEntity = objectids.ProjectIDFromInt64(*sharedOwner), *sharedSkill
 	}
 	var publisher int64
 	switch {
@@ -254,8 +257,8 @@ func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID, versio
 		publisher = *author
 	}
 	if _, err := RecordPublish(ctx, sub, PublishRecord{
-		Snapshot: snap, SourceProjectID: sourceProject, SourceEntityID: sourceEntity, EntityID: skillID,
-		VersionID: versionID, VersionName: name, PublisherID: publisher, PublishedAt: createdAt,
+		Snapshot: snap, SourceProjectID: sourceProject, SourceEntityID: sourceEntity, EntityID: skillID.Int64(),
+		VersionID: versionID.Int64(), VersionName: name, PublisherID: publisher, PublishedAt: createdAt,
 		Category: skillCategory(snap.Tags),
 	}); err != nil {
 		return err

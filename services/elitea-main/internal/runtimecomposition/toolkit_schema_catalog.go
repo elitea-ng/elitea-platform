@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
 	"sort"
@@ -313,7 +315,7 @@ func (s *CurrentToolkitSchemaSnapshot) findBuiltIn(
 type CurrentActorVisibleToolkitSchemaSource interface {
 	FindCurrentActorVisibleToolkitSchema(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		int32,
 		string,
 	) (configurationapp.CurrentToolkitSchema, bool, error)
@@ -326,7 +328,7 @@ type UnavailableCurrentActorVisibleToolkitSchemas struct{}
 
 func (UnavailableCurrentActorVisibleToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	_ int32,
+	_ objectids.ProjectID,
 	_ int32,
 	_ string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -359,7 +361,7 @@ func NewCurrentCompositeToolkitSchemaCatalog(
 
 func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {

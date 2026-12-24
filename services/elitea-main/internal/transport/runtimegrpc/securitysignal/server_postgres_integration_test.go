@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -273,7 +274,7 @@ func TestARefusedBatchWritesNothing(t *testing.T) {
 
 type unreadableOverrides struct{}
 
-func (unreadableOverrides) SeverityOverride(context.Context, pgx.Tx, int64, string, securitysignal.Disposition, string) (securitysignal.Severity, bool, error) {
+func (unreadableOverrides) SeverityOverride(context.Context, pgx.Tx, objectids.ProjectID, string, securitysignal.Disposition, string) (securitysignal.Severity, bool, error) {
 	return "", false, securitysignal.ErrSeverityOverridesUnavailable
 }
 

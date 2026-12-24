@@ -3,6 +3,7 @@ package heartbeat
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -31,9 +32,11 @@ func (f *fakeStore) Maintenance(context.Context) bool { return false }
 func (f *fakeStore) Settings(context.Context) (platformconfig.ProactivitySettings, error) {
 	return platformconfig.DefaultProactivitySettings(), nil
 }
-func (f *fakeStore) Projects(context.Context) ([]int64, error)           { return []int64{1}, nil }
-func (f *fakeStore) ProjectEnabled(context.Context, int64) (bool, error) { return true, nil }
-func (f *fakeStore) DueAgents(context.Context, int64, time.Time, int) ([]Agent, error) {
+func (f *fakeStore) Projects(context.Context) ([]int64, error) { return []int64{1}, nil }
+func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, error) {
+	return true, nil
+}
+func (f *fakeStore) DueAgents(context.Context, objectids.ProjectID, time.Time, int) ([]Agent, error) {
 	return []Agent{{ProjectID: 1, ApplicationID: 31, OwnerUserID: 11, MandateID: "m"}}, nil
 }
 func (f *fakeStore) Claim(context.Context, Agent, time.Time, time.Time) (bool, error) {

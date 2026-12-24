@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -121,7 +122,10 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 	if err != nil {
 		return ScorecardSummary{}, fmt.Errorf("agent workforce: compute the scorecards: %w", err)
 	}
-	type key struct{ project, application int64 }
+	type key struct {
+		project     objectids.ProjectID
+		application objectids.ApplicationID
+	}
 	cards := map[key]*agentworkforce.Scorecard{}
 	byProject := map[int64][]int64{}
 	order := []key{}
@@ -137,7 +141,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 			return ScorecardSummary{}, fmt.Errorf("agent workforce: scan a scorecard: %w", err)
 		}
 		cards[k] = &card
-		byProject[k.project] = append(byProject[k.project], k.application)
+		byProject[k.project.Int64()] = append(byProject[k.project.Int64()], k.application.Int64())
 		order = append(order, k)
 	}
 	rows.Close()
@@ -146,13 +150,13 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 	}
 	summary := ScorecardSummary{Projects: len(byProject)}
 	for project, applications := range byProject {
-		feedback, err := s.projectFeedback(ctx, project, applications, now)
+		feedback, err := s.projectFeedback(ctx, objectids.ProjectIDFromInt64(project), applications, now)
 		if err != nil {
 			return summary, err
 		}
 		spends := make([]float64, 0, len(applications))
 		for _, application := range applications {
-			card := cards[key{project, application}]
+			card := cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}]
 			if counts, ok := feedback[application]; ok {
 				card.ThumbsUp30d, card.ThumbsDown30d = counts[0], counts[1]
 			}
@@ -160,7 +164,7 @@ func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, e
 		}
 		median := medianOf(spends)
 		for _, application := range applications {
-			cards[key{project, application}].ProjectMedianSpendUSD = median
+			cards[key{objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)}].ProjectMedianSpendUSD = median
 		}
 	}
 	for _, k := range order {
@@ -196,9 +200,9 @@ ON CONFLICT (project_id, application_id, day) DO UPDATE SET
 
 // projectFeedback counts the thumbs up and down people gave the agents'
 // answers in the project in the last 30 days.
-func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID int64, applications []int64, now time.Time) (map[int64][2]int, error) {
+func (s *AgentWorkforce) projectFeedback(ctx context.Context, projectID objectids.ProjectID, applications []int64, now time.Time) (map[int64][2]int, error) {
 	out := map[int64][2]int{}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return out, nil
 	}
@@ -271,7 +275,7 @@ func scanScorecard(row pgx.Row, now time.Time, lead ...any) (agentworkforce.Scor
 // latestScorecards answers the newest scorecard of each of the project's
 // active agents scored in the last three days (the policy pass ignores an
 // older card anyway), in one query.
-func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID int64, now time.Time) (map[int64]*agentworkforce.Scorecard, error) {
+func latestScorecards(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, now time.Time) (map[int64]*agentworkforce.Scorecard, error) {
 	rows, err := q.Query(ctx, `SELECT DISTINCT ON (application_id) application_id, `+scorecardColumns+`
 FROM elitea_lifecycle.agent_scorecards
 WHERE project_id = $1 AND day >= (($2::timestamptz AT TIME ZONE 'UTC')::date - 3)
@@ -284,12 +288,12 @@ ORDER BY application_id, day DESC`, projectID, now)
 	defer rows.Close()
 	out := map[int64]*agentworkforce.Scorecard{}
 	for rows.Next() {
-		var applicationID int64
+		var applicationID objectids.ApplicationID
 		card, err := scanScorecard(rows, now, &applicationID)
 		if err != nil {
 			return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
 		}
-		out[applicationID] = &card
+		out[applicationID.Int64()] = &card
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("agent workforce: read the scorecards: %w", err)
@@ -299,7 +303,7 @@ ORDER BY application_id, day DESC`, projectID, now)
 
 // latestScorecard answers the agent's newest scorecard, or nil when the
 // routine has not scored it yet.
-func latestScorecard(ctx context.Context, q lifecycleQuerier, projectID, applicationID int64, now time.Time) (*agentworkforce.Scorecard, error) {
+func latestScorecard(ctx context.Context, q lifecycleQuerier, projectID objectids.ProjectID, applicationID objectids.ApplicationID, now time.Time) (*agentworkforce.Scorecard, error) {
 	card, err := scanScorecard(q.QueryRow(ctx, `SELECT `+scorecardColumns+`
 FROM elitea_lifecycle.agent_scorecards WHERE project_id = $1 AND application_id = $2
 ORDER BY day DESC LIMIT 1`, projectID, applicationID), now)
@@ -313,7 +317,7 @@ ORDER BY day DESC LIMIT 1`, projectID, applicationID), now)
 }
 
 // Scorecards answers the agent's daily scorecards, newest first.
-func (s *AgentWorkforce) Scorecards(ctx context.Context, projectID, applicationID int64, days int) ([]agentworkforce.Scorecard, error) {
+func (s *AgentWorkforce) Scorecards(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, days int) ([]agentworkforce.Scorecard, error) {
 	if days <= 0 || days > 400 {
 		days = 30
 	}

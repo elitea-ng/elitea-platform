@@ -3,6 +3,7 @@ package agentmemoryvector
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func (j *fakeJournal) Claim(context.Context, int, time.Duration) ([]Job, error) 
 	return jobs, nil
 }
 
-func (j *fakeJournal) Entries(_ context.Context, _ int64, ids []int64) (map[int64]Entry, error) {
+func (j *fakeJournal) Entries(_ context.Context, _ objectids.ProjectID, ids []int64) (map[int64]Entry, error) {
 	found := map[int64]Entry{}
 	for _, id := range ids {
 		if entry, ok := j.entries[id]; ok {
@@ -40,17 +41,17 @@ func (j *fakeJournal) Complete(_ context.Context, jobs []Job) error {
 	return nil
 }
 
-func (j *fakeJournal) NoteModel(_ context.Context, projectID int64, slug string) (bool, error) {
+func (j *fakeJournal) NoteModel(_ context.Context, projectID objectids.ProjectID, slug string) (bool, error) {
 	if j.models == nil {
 		j.models = map[int64]string{}
 	}
-	previous, seen := j.models[projectID]
-	j.models[projectID] = slug
+	previous, seen := j.models[projectID.Int64()]
+	j.models[projectID.Int64()] = slug
 	return seen && previous != slug, nil
 }
 
-func (j *fakeJournal) Requeue(_ context.Context, projectID int64) error {
-	j.requeued = append(j.requeued, projectID)
+func (j *fakeJournal) Requeue(_ context.Context, projectID objectids.ProjectID) error {
+	j.requeued = append(j.requeued, projectID.Int64())
 	return nil
 }
 
@@ -65,7 +66,7 @@ type fakeEmbedder struct {
 	calls int
 }
 
-func (e *fakeEmbedder) Embed(_ context.Context, _ int64, inputs []string) (Embedding, error) {
+func (e *fakeEmbedder) Embed(_ context.Context, _ objectids.ProjectID, inputs []string) (Embedding, error) {
 	e.calls++
 	if e.err != nil {
 		return Embedding{}, e.err
@@ -88,7 +89,7 @@ type fakeStore struct {
 	searchErr error
 }
 
-func (s *fakeStore) UpsertAgentMemory(_ context.Context, token string, _, applicationID int64, space Space, points []Point) error {
+func (s *fakeStore) UpsertAgentMemory(_ context.Context, token string, _ objectids.ProjectID, applicationID objectids.ApplicationID, space Space, points []Point) error {
 	if s.upsertErr != nil {
 		return s.upsertErr
 	}
@@ -96,28 +97,28 @@ func (s *fakeStore) UpsertAgentMemory(_ context.Context, token string, _, applic
 		s.upserts = map[int64][]Point{}
 	}
 	s.token, s.space = token, space
-	s.upserts[applicationID] = append(s.upserts[applicationID], points...)
+	s.upserts[applicationID.Int64()] = append(s.upserts[applicationID.Int64()], points...)
 	return nil
 }
 
-func (s *fakeStore) SearchAgentMemory(context.Context, string, int64, int64, Space, []float32, uint32) ([]Hit, error) {
+func (s *fakeStore) SearchAgentMemory(context.Context, string, objectids.ProjectID, objectids.ApplicationID, Space, []float32, uint32) ([]Hit, error) {
 	return s.hits, s.searchErr
 }
 
-func (s *fakeStore) DeleteAgentMemoryEntries(_ context.Context, _, applicationID int64, ids []int64) error {
+func (s *fakeStore) DeleteAgentMemoryEntries(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) error {
 	if s.deleteErr != nil {
 		return s.deleteErr
 	}
 	if s.deleted == nil {
 		s.deleted = map[int64][]int64{}
 	}
-	s.deleted[applicationID] = append(s.deleted[applicationID], ids...)
+	s.deleted[applicationID.Int64()] = append(s.deleted[applicationID.Int64()], ids...)
 	return nil
 }
 
 type fakeTokens struct{ minted int }
 
-func (t *fakeTokens) Mint(projectID int64, source string, _ time.Duration) (string, time.Time, error) {
+func (t *fakeTokens) Mint(projectID objectids.ProjectID, source string, _ time.Duration) (string, time.Time, error) {
 	t.minted++
 	return "tok-" + source, time.Now().Add(time.Hour), nil
 }
@@ -292,7 +293,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 // take.
 type pickyEmbedder struct{ refuse string }
 
-func (e *pickyEmbedder) Embed(_ context.Context, _ int64, inputs []string) (Embedding, error) {
+func (e *pickyEmbedder) Embed(_ context.Context, _ objectids.ProjectID, inputs []string) (Embedding, error) {
 	vectors := make([][]float32, len(inputs))
 	for i, input := range inputs {
 		if input == e.refuse {
@@ -373,7 +374,7 @@ func TestACallersEndedContextNeverOpensTheBreaker(t *testing.T) {
 // A model whose name the test changes between calls.
 type switchingEmbedder struct{ model string }
 
-func (e *switchingEmbedder) Embed(_ context.Context, _ int64, inputs []string) (Embedding, error) {
+func (e *switchingEmbedder) Embed(_ context.Context, _ objectids.ProjectID, inputs []string) (Embedding, error) {
 	vectors := make([][]float32, len(inputs))
 	for i := range inputs {
 		vectors[i] = []float32{1, 2, 3}

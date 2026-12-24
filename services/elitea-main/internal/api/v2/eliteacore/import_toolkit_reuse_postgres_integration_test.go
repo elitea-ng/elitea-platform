@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -462,7 +463,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	release, err := releases.RecordRelease(t.Context(), repos.RecordReleaseRequest{
-		ProjectID: 1, ApplicationID: int64(applicationID), VersionID: int64(publishedID), SourceVersionID: int64(draftID),
+		ProjectID: 1, ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(publishedID)), SourceVersionID: objectids.ApplicationVersionIDFromInt64(int64(draftID)),
 		Name: "pinned-release", ActorID: importLinkPrincipal,
 	})
 	if err != nil {
@@ -470,7 +471,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 	}
 	drifted := func() bool {
 		t.Helper()
-		drift, err := releases.ReleaseDrifted(t.Context(), 1, int64(applicationID), release.ID)
+		drift, err := releases.ReleaseDrifted(t.Context(), 1, objectids.ApplicationIDFromInt64(int64(applicationID)), release.ID)
 		if err != nil {
 			t.Fatalf("read the release's drift: %v", err)
 		}

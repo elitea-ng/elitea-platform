@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 )
@@ -79,7 +80,7 @@ func TestCurrentToolkitTypesRepositoryRejectsInvalidRequestsBeforeTenantRouting(
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := repository.ListCurrentToolkitTypes(test.ctx, test.projectID, false, false)
+			_, err := repository.ListCurrentToolkitTypes(test.ctx, objectids.ProjectID(test.projectID), false, false)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error=%v, want %v", err, test.want)
 			}
@@ -149,13 +150,8 @@ type currentToolkitTypesProjectStore struct {
 	options    []pgx.TxOptions
 }
 
-func (store *currentToolkitTypesProjectStore) WithinProjectTx(
-	_ context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	function func(sqlExecutor) error,
-) error {
-	store.projectIDs = append(store.projectIDs, projectID)
+func (store *currentToolkitTypesProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, function func(sqlExecutor) error) error {
+	store.projectIDs = append(store.projectIDs, projectID.Int64())
 	store.options = append(store.options, options)
 	return function(nil)
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conversationactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -394,10 +395,10 @@ type publishedFrame struct {
 	frame    conversationactivity.Frame
 }
 
-func (b *activityBus) Publish(_ context.Context, project int64, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
+func (b *activityBus) Publish(_ context.Context, project objectids.ProjectID, audience conversationactivity.Audience, frame conversationactivity.Frame) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.frames = append(b.frames, publishedFrame{project, audience, frame})
+	b.frames = append(b.frames, publishedFrame{project.Int64(), audience, frame})
 	return nil
 }
 
@@ -433,7 +434,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	notifier.ConversationChanged(context.Background(), 1, public.uuid)
 	got := bus.take(t)
 	if got.project != 1 || !got.audience.Project || len(got.audience.Users) != 0 ||
-		got.frame.State != chatactivity.StateRunning || got.frame.UnreadHint != nil || got.frame.ConversationID != public.id {
+		got.frame.State != chatactivity.StateRunning || got.frame.UnreadHint != nil || got.frame.ConversationID.Int64() != public.id {
 		t.Fatalf("the running frame = %+v, want the whole project, running, no unread hint", got)
 	}
 
@@ -470,7 +471,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	}
 
 	// A read reaches the reader's own devices only.
-	notifier.Read(context.Background(), 1, 8, public.id, public.uuid, "2026-10-20T00:00:00Z")
+	notifier.Read(context.Background(), 1, 8, objectids.ConversationID(public.id), public.uuid, "2026-10-20T00:00:00Z")
 	got = bus.take(t)
 	if got.audience.Project || !slices.Equal(got.audience.Users, []int64{8}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
 		t.Fatalf("the read frame = %+v, want user 8 only with unread_hint false", got)
@@ -483,10 +484,10 @@ type readEventsSpy struct {
 	reads []string
 }
 
-func (s *readEventsSpy) Read(_ context.Context, projectID, readerID, conversationID int64, _ string, readAt string) {
+func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, _ string, readAt string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.reads = append(s.reads, itoa(projectID)+"/"+itoa(readerID)+"/"+itoa(conversationID)+"@"+readAt)
+	s.reads = append(s.reads, itoa(projectID.Int64())+"/"+itoa(readerID)+"/"+itoa(conversationID.Int64())+"@"+readAt)
 }
 
 func TestMarkConversationReadRoute(t *testing.T) {

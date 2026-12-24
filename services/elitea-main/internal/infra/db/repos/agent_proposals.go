@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
@@ -107,12 +108,12 @@ WHERE j.execution_id = $1 AND j.generation = $2 AND j.resource_project_id = $3`
 
 // ResolveProposeAgentRun reads the claimed run. The caller has authorized
 // the claim; projectID is the project it resolved.
-func (s *AgentProposals) ResolveProposeAgentRun(ctx context.Context, projectID int64, executionID string, generation uint64) (storage.ProposeAgentRun, error) {
+func (s *AgentProposals) ResolveProposeAgentRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (storage.ProposeAgentRun, error) {
 	if generation == 0 || generation > 1<<63-1 {
 		return storage.ProposeAgentRun{}, storage.ErrContentUnauthorized
 	}
 	var (
-		applicationID int64
+		applicationID objectids.ApplicationID
 		actor, stream string
 		input         []byte
 	)
@@ -165,9 +166,9 @@ func frozenVersionMeta(encoded []byte) (map[string]any, error) {
 
 // lockProposer serialises the proposals of one agent: the limit counts rows
 // the other writers add.
-func lockProposer(ctx context.Context, tx pgx.Tx, projectID, applicationID int64) error {
+func lockProposer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`,
-		fmt.Sprintf("elitea_agent_proposals:%d:%d", projectID, applicationID))
+		fmt.Sprintf("elitea_agent_proposals:%d:%d", projectID.Int64(), applicationID.Int64()))
 	return err
 }
 
@@ -240,7 +241,7 @@ RETURNING id`,
 			return err
 		}
 		outcome = storage.ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: id}
-		return s.append(ctx, tx, run.ProjectID, "agent.proposal.proposed", "agent:"+strconv.FormatInt(run.ApplicationID, 10),
+		return s.append(ctx, tx, run.ProjectID, "agent.proposal.proposed", "agent:"+run.ApplicationID.String(),
 			strconv.FormatInt(id, 10), run.ExecutionID)
 	})
 	if err != nil {
@@ -249,7 +250,7 @@ RETURNING id`,
 	return outcome, nil
 }
 
-func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID int64, action, principal, resource, executionID string) error {
+func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, action, principal, resource, executionID string) error {
 	event := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeAgentProposalChanged, TenantProjectID: projectID, Action: action,
 		Reasons: []string{}, PrincipalRef: principal, ResourceType: "agent_proposal", ResourceID: resource,
@@ -264,8 +265,8 @@ func (s *AgentProposals) append(ctx context.Context, tx pgx.Tx, projectID int64,
 // AgentProposal is one proposal as the inbox and the review form read it.
 type AgentProposal struct {
 	ID                    int64                        `json:"id"`
-	ProjectID             int64                        `json:"project_id"`
-	ProposerApplicationID int64                        `json:"proposer_application_id"`
+	ProjectID             objectids.ProjectID          `json:"project_id"`
+	ProposerApplicationID objectids.ApplicationID      `json:"proposer_application_id"`
 	ProposerName          string                       `json:"proposer_name"`
 	ProposedForUserID     int64                        `json:"proposed_for_user_id"`
 	ExecutionID           string                       `json:"execution_id"`
@@ -279,7 +280,7 @@ type AgentProposal struct {
 	Status                string                       `json:"status"`
 	DecidedByUserID       *int64                       `json:"decided_by_user_id"`
 	DecidedAt             *time.Time                   `json:"decided_at"`
-	CreatedApplicationID  *int64                       `json:"created_application_id"`
+	CreatedApplicationID  *objectids.ApplicationID     `json:"created_application_id"`
 	CreatedAt             time.Time                    `json:"created_at"`
 	// Evidence is the spawn's record, when the run reported one with the
 	// same profile digest.
@@ -325,7 +326,8 @@ func scanProposal(row pgx.Row) (AgentProposal, error) {
 		steps                     *int64
 		inputTokens, outputTokens *int64
 		startedAt, finishedAt     *time.Time
-		decidedBy, createdApp     *int64
+		decidedBy                 *int64
+		createdApp                *objectids.ApplicationID
 		decidedAt                 *time.Time
 		conversationUUID          *string
 	)
@@ -383,8 +385,8 @@ func draftToolCategories(draft map[string]any) []agentproposal.ToolCategory {
 
 // ListProposals lists a project's proposals, newest first, with the
 // proposing agent's name, and the total.
-func (s *AgentProposals) ListProposals(ctx context.Context, projectID int64, filter AgentProposalFilter) ([]AgentProposal, int, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (s *AgentProposals) ListProposals(ctx context.Context, projectID objectids.ProjectID, filter AgentProposalFilter) ([]AgentProposal, int, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -453,8 +455,8 @@ func scanProposalWithName(row pgx.Row) (AgentProposal, error) {
 }
 
 // GetProposal reads one proposal of the project.
-func (s *AgentProposals) GetProposal(ctx context.Context, projectID, proposalID int64) (AgentProposal, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (s *AgentProposals) GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (AgentProposal, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return AgentProposal{}, err
 	}
@@ -472,7 +474,7 @@ WHERE p.project_id = $1 AND p.id = $2`, schema, proposalColumns, proposalEvidenc
 
 // DismissProposal dismisses an open proposal. Its spec is suppressed for
 // the proposing agent for SuppressFor from now.
-func (s *AgentProposals) DismissProposal(ctx context.Context, projectID, proposalID, userID int64) error {
+func (s *AgentProposals) DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID int64) error {
 	return s.decide(ctx, projectID, proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		return tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_proposals
@@ -487,8 +489,8 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 // proposal, its first version written by the caller, and linked to no other
 // proposal (ErrNotYourNewAgent otherwise). The new agent's registry row is
 // the create route's own (tier low); nothing here sets a tier.
-func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID, proposalID, userID, applicationID int64) error {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
@@ -521,7 +523,7 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 	}, "agent.proposal.created")
 }
 
-func (s *AgentProposals) decide(ctx context.Context, projectID, proposalID, userID int64, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
+func (s *AgentProposals) decide(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, update func(pgx.Tx) (pgconn.CommandTag, error), action string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `
@@ -560,11 +562,11 @@ type CopiedMemory struct {
 // entries; both are a person's decision, so nothing waits for review. The
 // agent memory limit applies as for any write: the oldest unpinned episodes
 // past it are archived in the same transaction (AgentMemory.enforceLimit).
-func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID, applicationID, userID int64, entries []CopiedMemory, action, resource string) (int, error) {
+func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, entries []CopiedMemory, action string, resource string) (int, error) {
 	if len(entries) == 0 {
 		return 0, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}
@@ -622,8 +624,8 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 // of the source agent: its first version written by the caller, with the
 // fork provenance (meta parent_entity_id, parent_project_id) naming the
 // source. Copy to project only writes memory into such an agent.
-func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID, applicationID, userID, sourceProjectID, sourceApplicationID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, err
 	}
@@ -636,7 +638,7 @@ SELECT COALESCE((
     FROM %s.application_versions AS version
     WHERE version.application_id = $1
     ORDER BY version.id LIMIT 1), false)`, schema),
-		applicationID, userID, strconv.FormatInt(sourceApplicationID, 10), strconv.FormatInt(sourceProjectID, 10)).Scan(&fork)
+		applicationID, userID, strconv.FormatInt(sourceApplicationID.Int64(), 10), strconv.FormatInt(sourceProjectID.Int64(), 10)).Scan(&fork)
 	if err != nil {
 		return false, fmt.Errorf("agent proposals: read the copy's provenance: %w", err)
 	}
@@ -646,11 +648,11 @@ SELECT COALESCE((
 // MemoryEntriesForCopy reads the chosen ACTIVE entries of an agent that are
 // about nobody: an entry about a person stays with that person and the
 // agent it was written for. Entries not found are left out.
-func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID, applicationID int64, ids []int64) ([]CopiedMemory, error) {
+func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]CopiedMemory, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	schema, err := tenantschema.QuoteInt(projectID)
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}

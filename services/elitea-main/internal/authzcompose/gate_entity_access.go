@@ -3,12 +3,13 @@ package authzcompose
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // EntityAccess answers check 2b: the user is a member of the tenant project
 // and the agent (application) is not hidden from them by folder visibility.
 type EntityAccess interface {
-	AgentAccessible(ctx context.Context, userID, tenantProjectID, applicationID int64) (bool, error)
+	AgentAccessible(ctx context.Context, userID int64, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error)
 }
 
 // EntityAccessGate is check 2b. Project membership alone never creates a

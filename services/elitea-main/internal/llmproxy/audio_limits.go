@@ -104,7 +104,7 @@ func audioPrincipal(ctx context.Context) string {
 		}
 	}
 	if pc, ok := middleware.ProjectFromContext(ctx); ok && pc.ProjectID > 0 {
-		return "project:" + strconv.Itoa(pc.ProjectID)
+		return "project:" + strconv.Itoa(int(pc.ProjectID.Int64()))
 	}
 	return ""
 }

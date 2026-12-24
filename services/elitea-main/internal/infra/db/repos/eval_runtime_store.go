@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -61,8 +62,8 @@ func NewEvalRuntimeStore(pool *pgxpool.Pool, logger *slog.Logger) (*EvalRuntimeS
 	return &EvalRuntimeStore{pool: pool, logger: logger}, nil
 }
 
-func evalSchemaOf(projectID int64) (string, error) {
-	return tenantschema.Quote(strconv.FormatInt(projectID, 10))
+func evalSchemaOf(projectID objectids.ProjectID) (string, error) {
+	return tenantschema.Quote(strconv.FormatInt(projectID.Int64(), 10))
 }
 
 // PrepareConversation creates the five rows a turn needs, in one transaction
@@ -70,7 +71,7 @@ func evalSchemaOf(projectID int64) (string, error) {
 // mapping, and the agent's participant and its mapping, whose
 // `entity_settings.version_id` pins the version the run scores.
 func (s *EvalRuntimeStore) PrepareConversation(
-	ctx context.Context, projectID, actorUserID, applicationID, versionID int64, name string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string,
 ) (string, int64, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
@@ -89,7 +90,7 @@ func (s *EvalRuntimeStore) PrepareConversation(
 	if err != nil {
 		return "", 0, err
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
@@ -148,7 +149,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&id); err != nil {
 	return id, nil
 }
 
-func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID, participantID int64, settings []byte) error {
+func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte) error {
 	// ON CONFLICT names the columns, not the constraint: its generated name
 	// differs between a ledgered tenant and the bootstrap schema.
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -163,7 +164,7 @@ ON CONFLICT (participant_id, conversation_id) DO NOTHING`, schema),
 
 // DiscardConversation removes a conversation whose turn was never admitted,
 // guarded on its source and on holding no message group.
-func (s *EvalRuntimeStore) DiscardConversation(ctx context.Context, projectID int64, conversationUUID string) {
+func (s *EvalRuntimeStore) DiscardConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil || conversationUUID == "" {
 		return
@@ -184,13 +185,13 @@ func (s *EvalRuntimeStore) DiscardConversation(ctx context.Context, projectID in
 // that is held stays (the retention sweep skips it too). A run that is still
 // live is cancelled by the deletion, which is what a validation that timed out
 // or was cancelled wants; a completed one has nothing left to cancel.
-func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID int64, conversationUUID string) {
+func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil || conversationUUID == "" {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)
-	var id int64
+	var id objectids.ConversationID
 	if err := s.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid AND source = $2`, schema),
 		conversationUUID, EvalConversationSource).Scan(&id); err != nil {
@@ -209,7 +210,7 @@ func (s *EvalRuntimeStore) ForgetConversation(ctx context.Context, projectID int
 // ReadTurn reads the response message group the way the chat transcript and
 // the MCP bridge do: the discriminators are written in the same transaction as
 // the terminal state, so a row read after is_streaming clears is final.
-func (s *EvalRuntimeStore) ReadTurn(ctx context.Context, projectID int64, responseMessageID string) (EvalCaseTurn, error) {
+func (s *EvalRuntimeStore) ReadTurn(ctx context.Context, projectID objectids.ProjectID, responseMessageID string) (EvalCaseTurn, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
 		return EvalCaseTurn{}, err
@@ -259,7 +260,7 @@ WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
 }
 
 // StepCount counts the run's recorded steps that the step limit counts.
-func (s *EvalRuntimeStore) StepCount(ctx context.Context, projectID int64, executionID string) (int, error) {
+func (s *EvalRuntimeStore) StepCount(ctx context.Context, projectID objectids.ProjectID, executionID string) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.run_steps
@@ -274,7 +275,7 @@ WHERE run_id = $1 AND project_id = $2
 // StepsSettled reports whether the run's step record is final: its settlement
 // was prepared (anchor_requested_at, shared 0205), so no step is still to
 // arrive.
-func (s *EvalRuntimeStore) StepsSettled(ctx context.Context, projectID int64, executionID string) (bool, error) {
+func (s *EvalRuntimeStore) StepsSettled(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error) {
 	var settled bool
 	err := s.pool.QueryRow(ctx, `
 SELECT COALESCE(bool_or(anchor_requested_at IS NOT NULL OR anchored_seq > 0), false)

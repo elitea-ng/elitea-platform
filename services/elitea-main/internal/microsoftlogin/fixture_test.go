@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/url"
@@ -176,7 +177,7 @@ type fakeCredentials struct {
 	items map[string]Credential
 }
 
-func (c *fakeCredentials) Load(_ context.Context, project int64, id string) (Credential, error) {
+func (c *fakeCredentials) Load(_ context.Context, project objectids.ProjectID, id string) (Credential, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	item, ok := c.items[fmt.Sprintf("%d/%s", project, id)]

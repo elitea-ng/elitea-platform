@@ -3,6 +3,8 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -26,7 +28,7 @@ func (h *Handler) recordListing(ctx context.Context, tx pgx.Tx, p publishWrite, 
 		return fmt.Errorf("marketplace listing: project id %q is not numeric: %w", p.projectID, err)
 	}
 	snap, err := marketplace.BuildAgentSnapshot(ctx, tx, marketplace.AgentSource{
-		Schema: p.schema, ProjectID: projectNumeric, ApplicationID: int64(p.appID), VersionID: int64(cloneID),
+		Schema: p.schema, ProjectID: objectids.ProjectIDFromInt64(projectNumeric), ApplicationID: objectids.ApplicationIDFromInt64(int64(p.appID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(cloneID)),
 	})
 	if err != nil {
 		return err
@@ -42,7 +44,7 @@ func (h *Handler) recordListing(ctx context.Context, tx pgx.Tx, p publishWrite, 
 		publisher = p.publishedBy
 	}
 	_, err = marketplace.RecordPublish(ctx, tx, marketplace.PublishRecord{
-		Snapshot: snap, SourceProjectID: projectNumeric, SourceEntityID: int64(p.appID),
+		Snapshot: snap, SourceProjectID: objectids.ProjectIDFromInt64(projectNumeric), SourceEntityID: int64(p.appID),
 		EntityID: entityID, VersionID: catalogueVersionID, VersionName: p.versionName,
 		ReleaseNotes: p.releaseNotes, PublisherID: publisher,
 	})
@@ -52,7 +54,7 @@ func (h *Handler) recordListing(ctx context.Context, tx pgx.Tx, p publishWrite, 
 // withdrawListingVersions withdraws the listing versions of source versions an
 // unpublish reverts. It runs before removeCatalogTwins, which deletes the twin
 // rows whose ids it reads.
-func withdrawListingVersions(ctx context.Context, tx pgx.Tx, sourceProjectID string, sourceVersionIDs []int) error {
+func withdrawListingVersions(ctx context.Context, tx pgx.Tx, sourceProjectID string, sourceVersionIDs []objectids.ApplicationVersionID) error {
 	if len(sourceVersionIDs) == 0 {
 		return nil
 	}
@@ -86,5 +88,5 @@ func withdrawListingVersions(ctx context.Context, tx pgx.Tx, sourceProjectID str
 			return err
 		}
 	}
-	return marketplace.Withdraw(ctx, tx, marketplace.KindAgent, projectNumeric, catalogueIDs)
+	return marketplace.Withdraw(ctx, tx, marketplace.KindAgent, objectids.ProjectIDFromInt64(projectNumeric), catalogueIDs)
 }

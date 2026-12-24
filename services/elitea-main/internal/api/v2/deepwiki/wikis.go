@@ -34,6 +34,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -119,7 +120,7 @@ func (rw *InvokeRewriter) expandWikisToolkit(
 	ctx context.Context, project, reference int32,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
-	resolved, err := rw.credentials.Resolve(ctx, project, reference,
+	resolved, err := rw.credentials.Resolve(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
 		material.Text(owner["repository"]),
 		material.FirstText(owner, "active_branch", "branch", "base_branch"))
 	if err != nil {
@@ -137,7 +138,7 @@ func (rw *InvokeRewriter) describeWikisToolkit(
 	ctx context.Context, project, reference int32,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
-	described, err := rw.credentials.Describe(ctx, project, reference,
+	described, err := rw.credentials.Describe(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
 		material.Text(owner["repository"]),
 		material.FirstText(owner, "active_branch", "branch", "base_branch"))
 	if err != nil {

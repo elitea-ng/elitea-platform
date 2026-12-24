@@ -2,6 +2,7 @@ package indexschedule
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 type scheduleMandatesStub map[string]string
 
-func (stub scheduleMandatesStub) IndexScheduleMandate(_ context.Context, _, _ int64, indexName string) (string, error) {
+func (stub scheduleMandatesStub) IndexScheduleMandate(_ context.Context, _ objectids.ProjectID, _ objectids.ToolkitID, indexName string) (string, error) {
 	return stub[indexName], nil
 }
 
@@ -41,8 +42,8 @@ func governedExecutor(t *testing.T, attached string) (*CurrentExecutor, *current
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", candidate.ProjectID, 0)
-	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
+	store.PutBinding("binding-1", candidate.ProjectID.Int64(), 0)
+	store.PutMandate("auto", candidate.ProjectID.Int64(), mandate.KindAutonomous, "binding-1", 0)
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.Service())
 	return executor, dependencies, starter, store
 }
@@ -124,8 +125,8 @@ func modeExecutor(t *testing.T, mode profile.Mode, attached string) (*CurrentExe
 	starter := &contextStarter{scheduledStarterStub: dependencies.start}
 	executor.start = starter
 	store := runmandatetest.New()
-	store.PutBinding("binding-1", candidate.ProjectID, 0)
-	store.PutMandate("auto", candidate.ProjectID, mandate.KindAutonomous, "binding-1", 0)
+	store.PutBinding("binding-1", candidate.ProjectID.Int64(), 0)
+	store.PutMandate("auto", candidate.ProjectID.Int64(), mandate.KindAutonomous, "binding-1", 0)
 	executor.WithMandates(scheduleMandatesStub{"docs": attached}, store.ServiceWithModes(fixedIndexMode(mode)))
 	return executor, dependencies, starter, store
 }

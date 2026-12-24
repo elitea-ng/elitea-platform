@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -104,19 +105,19 @@ type stubMemoryRecallResolver struct {
 	}
 }
 
-func (s *stubMemoryRecallResolver) ResolveCurrentMemoryRecall(_ context.Context, _, _ int64, _ string) (CurrentMemoryRecall, error) {
+func (s *stubMemoryRecallResolver) ResolveCurrentMemoryRecall(_ context.Context, _ objectids.ProjectID, _ int64, _ string) (CurrentMemoryRecall, error) {
 	if s.resolveErr != nil {
 		return CurrentMemoryRecall{}, s.resolveErr
 	}
 	return s.recall, nil
 }
 
-func (s *stubMemoryRecallResolver) RecordCurrentMemoryUsage(_ context.Context, projectID int64, responseMessageID string, count int) error {
+func (s *stubMemoryRecallResolver) RecordCurrentMemoryUsage(_ context.Context, projectID objectids.ProjectID, responseMessageID string, count int) error {
 	s.recordCalls = append(s.recordCalls, struct {
 		projectID         int64
 		responseMessageID string
 		count             int
-	}{projectID, responseMessageID, count})
+	}{projectID.Int64(), responseMessageID, count})
 	return s.recordErr
 }
 

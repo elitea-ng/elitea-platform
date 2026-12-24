@@ -21,7 +21,7 @@ func TestSubtreeTiersAgreeWithTheAttachCheck(t *testing.T) {
 	for n, version := range agentChain(applicationcomposition.MaxAgentTiers + 1) {
 		attachments := make([]applicationcomposition.Attachment, 0, len(version.Attachments))
 		for _, attachment := range version.Attachments {
-			attachments = append(attachments, applicationcomposition.Attachment{Alias: attachment.Alias, Identity: id(200 + attachment.Identity.VersionID)})
+			attachments = append(attachments, applicationcomposition.Attachment{Alias: attachment.Alias, Identity: id(200 + attachment.Identity.VersionID.Int64())})
 		}
 		version.Attachments = attachments
 		source[200+n] = version

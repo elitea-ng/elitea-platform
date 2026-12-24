@@ -3,6 +3,7 @@ package execution
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -299,7 +300,7 @@ type IndexIngestBinding struct {
 	SIOEvent                    string
 	IndexMetaID                 string
 	IndexMetaCorrelationID      string
-	ToolkitID                   int32
+	ToolkitID                   objectids.ToolkitID
 	IndexName                   string
 	Initiator                   IndexIngestInitiator
 }
@@ -409,7 +410,7 @@ func (b AgentExecutionBinding) Validate(bundle InputBundle) error {
 type ToolkitCallToolBinding struct {
 	ToolkitType      string
 	ToolName         string
-	ToolkitID        int64
+	ToolkitID        objectids.ToolkitID
 	ToolkitVersion   string
 	SettingsEntryID  string
 	ArgumentsEntryID string
@@ -491,7 +492,7 @@ const ToolkitAvailableToolsSettingsRole = "toolkit.available_tools.settings"
 
 type ToolkitAvailableToolsBinding struct {
 	ToolkitType     string
-	ToolkitID       int64
+	ToolkitID       objectids.ToolkitID
 	ToolkitVersion  string
 	SettingsEntryID string
 }

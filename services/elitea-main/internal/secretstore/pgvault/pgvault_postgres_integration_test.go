@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -108,7 +109,7 @@ func newVaultFixture(t *testing.T) vaultFixture {
 
 func (f vaultFixture) direct(t *testing.T, project int64, name string) (centrysecrets.Secret, error) {
 	t.Helper()
-	vault, err := f.loader.LoadProjectVault(context.Background(), project)
+	vault, err := f.loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromInt64(project))
 	if err != nil {
 		return centrysecrets.Secret{}, err
 	}
@@ -219,7 +220,7 @@ type flakyLoader struct {
 	fail atomic.Int64
 }
 
-func (l *flakyLoader) LoadProjectVault(ctx context.Context, projectID int64) (storage.SecretVault, error) {
+func (l *flakyLoader) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (storage.SecretVault, error) {
 	if l.fail.Add(-1) >= 0 {
 		return nil, errors.New("transient database failure")
 	}

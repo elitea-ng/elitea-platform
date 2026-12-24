@@ -163,7 +163,7 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
 		}); err != nil {
-			t.Fatalf("seed %d: ingest a stream signal (%s in %s): %v", f.seed, in.in.Type, strconv.FormatInt(in.in.ProjectID, 10), err)
+			t.Fatalf("seed %d: ingest a stream signal (%s in %s): %v", f.seed, in.in.Type, strconv.FormatInt(in.in.ProjectID.Int64(), 10), err)
 		}
 		out[in.in.EventID] = in.partition
 	}

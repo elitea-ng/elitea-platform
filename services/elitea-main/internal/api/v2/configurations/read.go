@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -31,7 +32,7 @@ var ErrInvalidCurrentConfigurationReadRoute = errors.New("invalid current config
 // lifecycle, side effects, and events, not only tenant-row persistence.
 type CurrentConfigurationReader interface {
 	List(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	Get(context.Context, int32, int32) (configurationapp.CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
 }
 
 var _ CurrentConfigurationReader = (*configurationapp.CurrentCRUDService)(nil)
@@ -46,7 +47,7 @@ type CurrentConfigurationReadRoute struct {
 
 func NewCurrentConfigurationReadRoute(
 	reader CurrentConfigurationReader,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
 	tracing TracingRule,
@@ -95,7 +96,7 @@ func (route *CurrentConfigurationReadRoute) ServeHTTP(w http.ResponseWriter, r *
 
 type currentConfigurationReadHandler struct {
 	reader          CurrentConfigurationReader
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	// tracing hides a tracing row from a caller who does not manage tracing,
 	// with the answer an absent row gets, as the compatibility read by id
 	// does (#3032).
@@ -103,7 +104,7 @@ type currentConfigurationReadHandler struct {
 }
 
 func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid project")
 		return
@@ -144,7 +145,7 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 }
 
 func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Request) {
-	projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 	if !projectOK || !configurationOK {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid configuration")
@@ -163,7 +164,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
-	if h.tracing.forbidden(r.Context(), int64(projectID), configuration.Type) {
+	if h.tracing.forbidden(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), configuration.Type) {
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
@@ -239,7 +240,7 @@ func currentSettingsOverride(reader CurrentConfigurationReader, permissions auth
 // row through reader, "" for an absent row or an id that is not one.
 func currentStoredType(reader CurrentConfigurationReader) func(*http.Request) (string, error) {
 	return func(r *http.Request) (string, error) {
-		projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+		projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 		configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 		if reader == nil || !projectOK || !configurationOK {
 			return "", nil
@@ -257,11 +258,18 @@ func currentStoredType(reader CurrentConfigurationReader) func(*http.Request) (s
 }
 
 func currentConfigurationProjectID(r *http.Request) (string, bool) {
-	projectID, ok := currentConfigurationID(chi.URLParam(r, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(r, "projectID"))
 	if !ok {
 		return "", false
 	}
 	return strconv.FormatInt(int64(projectID), 10), true
+}
+
+// currentProjectID reads a project id from a path the way a configuration id is
+// read: digits only, positive, within an int32.
+func currentProjectID(value string) (objectids.ProjectID, bool) {
+	id, ok := currentConfigurationID(value)
+	return objectids.ProjectIDFromInt64(int64(id)), ok
 }
 
 func currentConfigurationID(value string) (int32, bool) {

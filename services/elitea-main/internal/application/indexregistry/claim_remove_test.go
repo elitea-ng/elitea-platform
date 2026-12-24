@@ -3,6 +3,8 @@ package indexregistry
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -24,30 +26,30 @@ type removeStore struct {
 	markCalls int
 }
 
-func (s *removeStore) List(context.Context, int32, int32) ([]Row, error) {
+func (s *removeStore) List(context.Context, objectids.ProjectID, objectids.ToolkitID) ([]Row, error) {
 	if s.row == nil {
 		return nil, nil
 	}
 	return []Row{*s.row}, nil
 }
 
-func (s *removeStore) FindByName(_ context.Context, projectID, toolkitID int32, name string) (Row, bool, error) {
+func (s *removeStore) FindByName(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string) (Row, bool, error) {
 	if s.findErr != nil {
 		return Row{}, false, s.findErr
 	}
-	if s.row == nil || s.row.ProjectID != projectID || s.row.ToolkitID != toolkitID || s.row.Name != name {
+	if s.row == nil || s.row.ProjectID != objectids.ProjectIDFromInt64(int64(projectID)) || s.row.ToolkitID != objectids.ToolkitIDFromInt64(int64(toolkitID)) || s.row.Name != name {
 		return Row{}, false, nil
 	}
 	return *s.row, true, nil
 }
 
-func (s *removeStore) SaveConfiguration(context.Context, int32, int32, string, []byte) error {
+func (s *removeStore) SaveConfiguration(context.Context, objectids.ProjectID, objectids.ToolkitID, string, []byte) error {
 	return errors.New("not used")
 }
 
-func (s *removeStore) MarkDeleted(_ context.Context, projectID, toolkitID int32, indexID string) (Row, error) {
+func (s *removeStore) MarkDeleted(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexID string) (Row, error) {
 	s.markCalls++
-	if s.row == nil || s.row.ProjectID != projectID || s.row.ToolkitID != toolkitID || s.row.IndexID != indexID {
+	if s.row == nil || s.row.ProjectID != objectids.ProjectIDFromInt64(int64(projectID)) || s.row.ToolkitID != objectids.ToolkitIDFromInt64(int64(toolkitID)) || s.row.IndexID != indexID {
 		return Row{}, ErrNotFound
 	}
 	if s.active {
@@ -69,12 +71,12 @@ type removeToolkits struct {
 	calls []int32
 }
 
-func (t *removeToolkits) GetCurrentToolkit(_ context.Context, _ int32, actorID int32, toolkitID int32) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (t *removeToolkits) GetCurrentToolkit(_ context.Context, _ objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	t.calls = append(t.calls, actorID)
 	if !t.found {
 		return indexingapp.CurrentToolkitSnapshot{}, false, nil
 	}
-	return indexingapp.CurrentToolkitSnapshot{ID: toolkitID, Type: "github", Name: "repo"}, true, nil
+	return indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromInt64(int64(toolkitID)), Type: "github", Name: "repo"}, true, nil
 }
 
 type removeSchedules struct {
@@ -82,7 +84,7 @@ type removeSchedules struct {
 	calls []string
 }
 
-func (s *removeSchedules) DeleteCurrentIndexSchedule(_ context.Context, _, _ int32, name string) error {
+func (s *removeSchedules) DeleteCurrentIndexSchedule(_ context.Context, _ objectids.ProjectID, _ objectids.ToolkitID, name string) error {
 	s.calls = append(s.calls, name)
 	return s.err
 }
@@ -118,7 +120,7 @@ type removePermissions struct {
 	asked   []string
 }
 
-func (p *removePermissions) HasProjectPermission(_ context.Context, userID, projectID int64, permission string) (bool, error) {
+func (p *removePermissions) HasProjectPermission(_ context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
 	p.asked = append(p.asked, permission)
 	if userID != 11 || projectID != 7 {
 		return false, nil

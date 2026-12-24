@@ -56,7 +56,7 @@ WHERE event_type = $1 AND event->'data'->>'effect' = 'deny'`, string(securityaud
 	signals := signaltest.SignalsOf(t, pool, securitysignal.TypeCredentialDenied)
 	require.Len(t, signals, 1)
 	s := signals[0]
-	require.Equal(t, tTenant, s.ProjectID)
+	require.Equal(t, tTenant, s.ProjectID.Int64())
 	named, ok := s.Label(securitysignal.LabelAuditEvent)
 	require.True(t, ok)
 	require.Equal(t, eventID, named)

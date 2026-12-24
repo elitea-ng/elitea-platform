@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -48,8 +47,8 @@ func NewCurrentIndexCancelRoute(
 		permissions,
 		CurrentIndexCancelMode,
 		func(request *http.Request) (string, bool) {
-			projectID, valid := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-			return strconv.FormatInt(projectID, 10), valid
+			projectID, valid := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+			return projectID.String(), valid
 		},
 		CurrentIndexCancelPermission,
 	)(endpoint)
@@ -73,8 +72,8 @@ type currentIndexCancelHandler struct {
 }
 
 func (handler *currentIndexCancelHandler) cancel(writer http.ResponseWriter, request *http.Request) {
-	projectID, projectOK := positiveCurrentIndexMetaID(chi.URLParam(request, "projectID"))
-	toolkitID, toolkitOK := positiveCurrentIndexMetaID(chi.URLParam(request, "toolkitID"))
+	projectID, projectOK := positiveCurrentIndexMetaProject(chi.URLParam(request, "projectID"))
+	toolkitID, toolkitOK := positiveCurrentIndexMetaToolkit(chi.URLParam(request, "toolkitID"))
 	principal, authenticated := auth.RuntimePrincipalFromContext(request.Context())
 	if !authenticated {
 		writeError(writer, http.StatusUnauthorized, "authentication required")

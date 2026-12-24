@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
@@ -143,7 +144,7 @@ func TestTheMemoryStoreFollowsTheCounterStatements(t *testing.T) {
 	m := newMemCounters()
 	t0 := time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
 	rec := func(member string, at time.Time, project int64, server bool) {
-		if err := m.record(ctx, memberRow{ruleID: "r", group: "g", member: member, projectID: project, at: at,
+		if err := m.record(ctx, memberRow{ruleID: "r", group: "g", member: member, projectID: objectids.ProjectIDFromInt64(project), at: at,
 			eventID: member + at.Format("1504"), window: time.Hour, server: server}); err != nil {
 			t.Fatal(err)
 		}

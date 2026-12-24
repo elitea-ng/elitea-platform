@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -53,7 +54,7 @@ func (writer *peopleMentionWriter) WriteChatMentionNotifications(_ context.Conte
 	return nil
 }
 
-func (writer *peopleMentionWriter) ProjectMemberUserIDs(context.Context, int64) ([]int64, error) {
+func (writer *peopleMentionWriter) ProjectMemberUserIDs(context.Context, objectids.ProjectID) ([]int64, error) {
 	return writer.members, nil
 }
 

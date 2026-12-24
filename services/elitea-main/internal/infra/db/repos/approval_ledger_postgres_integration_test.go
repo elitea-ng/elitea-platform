@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -124,7 +125,7 @@ SELECT count(*) FROM elitea_runtime.security_audit_outbox WHERE event_type = $1`
 	if events < len(rows) {
 		t.Fatalf("audit events = %d, ledger rows = %d", events, len(rows))
 	}
-	report, err := securityaudit.Verify(t.Context(), pool, securityaudit.SourceOutbox, projectID, 1)
+	report, err := securityaudit.Verify(t.Context(), pool, securityaudit.SourceOutbox, objectids.ProjectID(projectID), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

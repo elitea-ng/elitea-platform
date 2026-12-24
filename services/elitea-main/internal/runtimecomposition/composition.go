@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -2175,7 +2178,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// puts it on every call it makes back to this service, so the
 		// version-details route can refuse a project that has no value instead
 		// of accepting a value printed in the legacy source.
-		projectSecretsHeader := secretsapi.NewHandler(dependencies.ContentPool)
+		projectSecretsHeader := secretsHeaderByNumber{vault: secretsapi.NewHandler(dependencies.ContentPool)}
 		if projectSystemTokens != nil {
 			runtimeToken, err = storage.NewEliteaClientTokenServiceWithSchedules(
 				contentRepository,
@@ -2430,7 +2433,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}
 			systemIdentity, identityErr :=
 				storage.NewProjectSystemIdentityService(
-					dependencies.ProjectSystemTokenSource,
+					currentProjectSystemIdentityAdapter{source: dependencies.ProjectSystemTokenSource},
 				)
 			if identityErr != nil {
 				return nil, fmt.Errorf(
@@ -2918,6 +2921,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct sandbox bundle content service: %w", err)
 		}
 		contentServer.WithSandboxBundles(bundleContent)
+		depCacheRepo, err := repos.NewSandboxDependencyCacheRepository(dependencies.AdmissionPool, repos.SandboxDependencyCacheConfig{})
+		if err != nil {
+			return nil, fmt.Errorf("construct sandbox dependency cache repository: %w", err)
+		}
+		depCacheService, err := storage.NewSandboxDependencyCacheService(depCacheRepo, bundleStore, repos.DefaultSandboxDepCacheTTL)
+		if err != nil {
+			return nil, fmt.Errorf("construct sandbox dependency cache service: %w", err)
+		}
+		contentServer.WithSandboxDependencyCache(depCacheService)
+		if err = attachSandboxDependencyCacheMaintenance(replayMaintenance, bundleStore, depCacheRepo, "dep-cache-"+filepath.Base(sandboxSpoolDir), time.Now); err != nil {
+			return nil, err
+		}
 		if err = attachCodeConsumers(contentServer, config, dependencies, originalCodeIntents, codeOwnerClient, codeOwnerSigner, sandboxGrants, bundleStore, contentRepository, codeToolkitReader, codeToolkitSettings, codeToolkitRuns, replayMaintenance); err != nil {
 			return nil, err
 		}
@@ -3120,4 +3135,60 @@ func contentGRPCPolicy() runtimegrpc.GRPCServerPolicy {
 	policy.MaxConnections = 64
 	policy.MaxConcurrentStreams = uint32(maxContentRequests)
 	return policy
+}
+
+const sandboxDependencyCacheSweepInterval = 5 * time.Minute
+
+type sandboxDependencyCacheMaintenance struct {
+	replay    executionReplayProgressPruner
+	store     *storage.SandboxBundleStore
+	evictor   storage.SandboxDependencyCacheEvictor
+	owner     string
+	now       func() time.Time
+	mu        sync.Mutex
+	nextSweep time.Time
+}
+
+func (p *sandboxDependencyCacheMaintenance) PruneExpiredReplayProgress(ctx context.Context) (int64, error) {
+	count, replayErr := p.replay.PruneExpiredReplayProgress(ctx)
+	now := p.now()
+	p.mu.Lock()
+	due := p.nextSweep.IsZero() || !now.Before(p.nextSweep)
+	if due {
+		p.nextSweep = now.Add(sandboxDependencyCacheSweepInterval)
+	}
+	p.mu.Unlock()
+	if !due {
+		return count, replayErr
+	}
+	cacheErr := p.store.SweepSandboxDependencyCache(ctx, p.evictor, p.owner, repos.DefaultSandboxDepCacheGCBatch)
+	if cacheErr != nil && ctx.Err() == nil {
+		// Retry on a later pass rather than holding the full interval if transient.
+		p.mu.Lock()
+		p.nextSweep = now.Add(executionReplayRetentionPollInterval)
+		p.mu.Unlock()
+	}
+	return count, errors.Join(replayErr, cacheErr)
+}
+
+func attachSandboxDependencyCacheMaintenance(janitor *executionReplayRetentionJanitor, store *storage.SandboxBundleStore, evictor storage.SandboxDependencyCacheEvictor, owner string, now func() time.Time) error {
+	if janitor == nil || janitor.pruner == nil || store == nil || evictor == nil || now == nil || owner == "" || len(owner) > 128 {
+		return errors.New("sandbox dependency cache maintenance dependencies are incomplete")
+	}
+	janitor.pruner = &sandboxDependencyCacheMaintenance{
+		replay:  janitor.pruner,
+		store:   store,
+		evictor: evictor,
+		owner:   owner,
+		now:     now,
+	}
+	return nil
+}
+
+// secretsHeaderByNumber reads a project's X-SECRET value for the token service,
+// which still names the project by its number.
+type secretsHeaderByNumber struct{ vault *secretsapi.Handler }
+
+func (s secretsHeaderByNumber) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	return s.vault.ResolveProjectSecretsHeaderValue(ctx, projectID)
 }

@@ -30,6 +30,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -101,7 +102,7 @@ type OCSF struct {
 
 // Tenant is the event's tenant project.
 type Tenant struct {
-	ProjectID *int64 `json:"project_id"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
 }
 
 // Actor is who acted.
@@ -358,7 +359,7 @@ type storedSecurityEvent struct {
 	OCSFClassUID    int    `json:"ocsfclassuid"`
 	OCSFCategoryUID int    `json:"ocsfcategoryuid"`
 	Data            struct {
-		TenantProjectID      int64                `json:"tenant_project_id"`
+		TenantProjectID      objectids.ProjectID  `json:"tenant_project_id"`
 		Action               string               `json:"action"`
 		Effect               string               `json:"effect"`
 		Reasons              []string             `json:"reasons"`
@@ -487,7 +488,7 @@ type AuditRow struct {
 	// actor label.
 	UserEmail    string
 	ActorLabel   string
-	ProjectID    *int64
+	ProjectID    *objectids.ProjectID
 	EventType    string
 	Action       string
 	HTTPMethod   string

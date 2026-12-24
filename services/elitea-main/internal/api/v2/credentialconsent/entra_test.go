@@ -3,6 +3,7 @@ package credentialconsent
 import (
 	"context"
 	"encoding/base64"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ type entraStore struct {
 	revoked   []string
 }
 
-func (s *entraStore) RequirementFor(_ context.Context, reference string, project, user int64) (delegationstore.Requirement, error) {
+func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
 	s.reads++
 	if reference != entraRef || project != 7 || user != 11 {
 		return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound

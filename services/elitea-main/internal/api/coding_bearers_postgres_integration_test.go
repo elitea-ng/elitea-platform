@@ -23,6 +23,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -92,7 +93,7 @@ func (f *codingRig) seed() {
 }
 
 func (f *codingRig) projectResource(project int) string {
-	return adminMCPOrigin + nativeauth.ProjectMCPPath(int64(project))
+	return adminMCPOrigin + nativeauth.ProjectMCPPath(objectids.ProjectIDFromInt64(int64(project)))
 }
 
 func (f *codingRig) coding(resource string, scopes ...string) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"time"
@@ -17,8 +18,8 @@ import (
 
 // WorkerEgressMinter signs egress proxy run tokens (egresstoken.Minter).
 type WorkerEgressMinter interface {
-	Mint(executionID string, projectID int64, allowlist []string, ttl time.Duration) (string, error)
-	MintOpen(executionID string, projectID int64, ttl time.Duration) (string, error)
+	Mint(executionID string, projectID objectids.ProjectID, allowlist []string, ttl time.Duration) (string, error)
+	MintOpen(executionID string, projectID objectids.ProjectID, ttl time.Duration) (string, error)
 }
 
 // WorkerEgressProxy routes a worker's toolkit traffic through the egress
@@ -232,12 +233,12 @@ func workerEgressTokenScope(policy *runtimev1.WorkerEgressPolicyV1) (bool, []str
 	return false, entries
 }
 
-func commandProjectID(command *runtimev1.WorkerCommandV1) (int64, error) {
+func commandProjectID(command *runtimev1.WorkerCommandV1) (objectids.ProjectID, error) {
 	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
 	if err != nil || projectID <= 0 {
 		return 0, errors.New("the command names no project")
 	}
-	return projectID, nil
+	return objectids.ProjectIDFromInt64(projectID), nil
 }
 
 // renewEgressProxy re-issues a live claim's egress proxy run token on lease

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -16,7 +18,7 @@ type currentConfigurationLifecycleExpander interface {
 }
 
 type currentConfigurationLifecycleUnsecreter interface {
-	Unsecret(context.Context, int32, map[string]any) (map[string]any, error)
+	Unsecret(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error)
 }
 
 // currentProviderConfigurationResolution proves one sanitized lifecycle

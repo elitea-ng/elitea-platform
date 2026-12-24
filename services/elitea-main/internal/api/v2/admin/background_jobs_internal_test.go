@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,7 +109,7 @@ func TestBackgroundJobs_ServesTheLegacyRowKeys(t *testing.T) {
 		Total: 1,
 		Rows: []repos.BackgroundJobRow{{
 			TaskID: "exec-1", Kind: repos.BackgroundJobKindIndex, Name: "index.ingest.v1",
-			Status: "RUNNING", StartedAt: &started, ProjectID: &projectID,
+			Status: "RUNNING", StartedAt: &started, ProjectID: new(objectids.ProjectIDFromInt64(projectID)),
 			Principal: "42", Cancellable: true,
 		}},
 	}}

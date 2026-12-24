@@ -54,6 +54,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"slices"
 	"strconv"
@@ -116,7 +117,7 @@ type Binding struct {
 	Generation   uint64
 	ClaimID      string
 	FenceToken   []byte
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	UserID       int64
 	TokenID      int64
 	Orchestrator bool
@@ -131,18 +132,18 @@ func (b Binding) valid() bool {
 }
 
 type claims struct {
-	Version     int      `json:"v"`
-	Audiences   []string `json:"aud"`
-	ExecutionID string   `json:"exe"`
-	Generation  uint64   `json:"gen"`
-	ClaimID     string   `json:"cid"`
-	Fence       string   `json:"fen"`
-	ProjectID   int64    `json:"prj"`
-	UserID      int64    `json:"uid"`
-	TokenID     int64    `json:"tid"`
-	IssuedAt    int64    `json:"iat"`
-	ExpiresAt   int64    `json:"exp"`
-	KeyID       string   `json:"kid,omitempty"`
+	Version     int                 `json:"v"`
+	Audiences   []string            `json:"aud"`
+	ExecutionID string              `json:"exe"`
+	Generation  uint64              `json:"gen"`
+	ClaimID     string              `json:"cid"`
+	Fence       string              `json:"fen"`
+	ProjectID   objectids.ProjectID `json:"prj"`
+	UserID      int64               `json:"uid"`
+	TokenID     int64               `json:"tid"`
+	IssuedAt    int64               `json:"iat"`
+	ExpiresAt   int64               `json:"exp"`
+	KeyID       string              `json:"kid,omitempty"`
 }
 
 // DeriveKey derives the run token key from secret (the deployment's personal

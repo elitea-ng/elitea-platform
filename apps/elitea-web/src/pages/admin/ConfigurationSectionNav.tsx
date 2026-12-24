@@ -81,7 +81,7 @@ export function ConfigurationSectionNav({ sections, activeId, rowProps, secondar
     [sections, query],
   );
   return (
-    <Box sx={{ width: '16rem', flex: '0 0 auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
       <SimpleSearchBar
         value={query}
         onChange={setQuery}

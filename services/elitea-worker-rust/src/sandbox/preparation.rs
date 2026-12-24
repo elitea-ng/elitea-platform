@@ -655,23 +655,13 @@ impl PreparationJob {
     /// Cross-check a rev-3 job's explicit `platform` against the `platform`
     /// metadata carried inside `elitea-python-lock.json` (`bundle.json`).
     /// Returns `true` when the job has no platform pinned; fails closed when a
-    /// platform is pinned and the lock omits or mismatches it.
+    /// platform is pinned and the lock omits, duplicates, or mismatches it.
     #[must_use]
     pub fn matches_bundle_platform(&self, lock_bytes: &[u8]) -> bool {
-        #[derive(Deserialize)]
-        struct LockHeader {
-            platform: Option<NativePlatform>,
-        }
         let Some(expected) = self.platform.as_ref() else {
             return true;
         };
-        if self.revision != 3 || lock_bytes.len() > 4 * 1024 * 1024 {
-            return false;
-        }
-        let Ok(header) = serde_json::from_slice::<LockHeader>(lock_bytes) else {
-            return false;
-        };
-        header.platform.as_ref() == Some(expected)
+        self.revision == 3 && super::dependency_cache::matches_lock_platform(lock_bytes, expected)
     }
     fn apply_transport_registries(
         self,
@@ -1360,6 +1350,14 @@ mod tests {
             )
         );
         assert!(!built.matches_bundle_platform(br"{}"));
+        assert!(
+            !built.matches_bundle_platform(
+                br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"},"platform":{"os":"linux","arch":"arm64","abi":"gnu"}}"#
+            )
+        );
+        assert!(!built.matches_bundle_platform(
+            br#"{"platform":null,"platform":{"os":"linux","arch":"arm64","abi":"gnu"}}"#
+        ));
 
         let pyodide_files = vec![crate::sandbox::dependency_bundle::DependencyBundleFile {
             name: "elitea-python-lock.json".to_owned(),

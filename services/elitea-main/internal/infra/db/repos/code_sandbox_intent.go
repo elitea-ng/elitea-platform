@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -113,7 +114,7 @@ func (r *CodeIntentRepository) lockAccessIdentity(ctx context.Context, tx sqlExe
 	if err != nil || a.actorID <= 0 || a.actorID > math.MaxInt32 || strconv.FormatInt(a.actorID, 10) != a.actor || a.project <= 0 || a.project > math.MaxInt32 || a.projection <= 0 || a.projection > math.MaxInt32 || a.peer != peer || a.inputBundle == "" || len(a.input) == 0 || len(a.digest) != 32 || !bytes.Equal(codeIntentDigestBytes(code.Digest(a.input)), a.digest) || a.attempt == 0 || a.epoch == 0 {
 		return codeAccess{}, storage.ErrContentUnauthorized
 	}
-	if err = r.permissions(ctx, tx, recoveryapp.Selector{ProjectID: a.project, ActorUserID: a.actorID, ResponseMessageID: a.response}, "models.chat.messages.create"); err != nil {
+	if err = r.permissions(ctx, tx, recoveryapp.Selector{ProjectID: objectids.ProjectIDFromInt64(a.project), ActorUserID: a.actorID, ResponseMessageID: a.response}, "models.chat.messages.create"); err != nil {
 		return codeAccess{}, storage.ErrContentUnauthorized
 	}
 	// Restored claims remain checkpoint-only. This admission never mints Begin/Invoke.
@@ -206,7 +207,7 @@ func (r *CodeIntentRepository) originalSource(ctx context.Context, tx sqlExecuto
 		}
 		return scope.SourceDefinition{}, code.ErrRejected
 	}
-	if source.Reference.Validate() != nil || source.ResourceProjectID != a.project || source.ActorID != a.actorID || source.Reference.YAMLSHA256 != v.YAML || code.Digest([]byte(source.Instructions)) != v.YAML {
+	if source.Reference.Validate() != nil || source.ResourceProjectID != objectids.ProjectIDFromInt64(a.project) || source.ActorID != a.actorID || source.Reference.YAMLSHA256 != v.YAML || code.Digest([]byte(source.Instructions)) != v.YAML {
 		return scope.SourceDefinition{}, code.ErrRejected
 	}
 	verified, err := scope.DecodeSourceWire(source.CanonicalWire, source.PreRedemptionVersion, source.Reference, a.project, a.actorID)
@@ -551,7 +552,7 @@ func (r *CodeIntentRepository) RegisterOriginalCodeIntent(ctx context.Context, c
 			return staged("grant", err)
 		}
 		fence := sha256.Sum256(claim.FenceToken)
-		claims = code.IntentClaims{Schema: "elitea.sandbox.original-code-intent.v1", Purpose: "whole_code_execute", TenantID: v.Tenant, ProjectID: v.Project, ExecutionID: v.ExecutionID, OriginalGeneration: v.Generation, ClaimID: claim.ClaimID, ClaimAttempt: a.attempt, LeaseEpoch: a.epoch, FenceSHA256: hex.EncodeToString(fence[:]), ActivationID: v.Activation, NodeID: v.Node, GraphThread: v.Thread, Step: v.Step, Attempt: v.Attempt, NodeDigest: v.NodeDigest, DispatchActivation: binding.DispatchActivation, JobKey: binding.JobKey, RequestDigest: binding.RequestDigest, SupervisorAudience: binding.SupervisorAudience, SubmitterWorkloadIdentity: a.peer, Language: binding.Language, PreparedSHA256: binding.PreparedSHA256, SourceSHA256: binding.SourceSHA256, InputSHA256: binding.InputSHA256, IssuedAtMillis: issued, ExpiresAtMillis: expires}
+		claims = code.IntentClaims{Schema: "elitea.sandbox.original-code-intent.v1", Purpose: "whole_code_execute", TenantID: v.Tenant, ProjectID: objectids.ProjectIDFromInt64(v.Project), ExecutionID: v.ExecutionID, OriginalGeneration: v.Generation, ClaimID: claim.ClaimID, ClaimAttempt: a.attempt, LeaseEpoch: a.epoch, FenceSHA256: hex.EncodeToString(fence[:]), ActivationID: v.Activation, NodeID: v.Node, GraphThread: v.Thread, Step: v.Step, Attempt: v.Attempt, NodeDigest: v.NodeDigest, DispatchActivation: binding.DispatchActivation, JobKey: binding.JobKey, RequestDigest: binding.RequestDigest, SupervisorAudience: binding.SupervisorAudience, SubmitterWorkloadIdentity: a.peer, Language: binding.Language, PreparedSHA256: binding.PreparedSHA256, SourceSHA256: binding.SourceSHA256, InputSHA256: binding.InputSHA256, IssuedAtMillis: issued, ExpiresAtMillis: expires}
 		return nil
 	})
 	if err != nil {
@@ -603,7 +604,7 @@ func (r *CodeIntentRepository) WithPreparedExtensions(workspace storage.Original
 	return r
 }
 func originalVisitView(a codeAccess, claim storage.ContentClaim, ref code.OriginalVisitRef, v originalCodeVisitRecord, d storage.SavedCodeDeclaration) storage.OriginalCodeVisit {
-	return storage.OriginalCodeVisit{TenantID: a.tenant, ResourceProjectID: a.project, ProjectionProjectID: a.projection, ActorID: a.actorID, CurrentClaimAttempt: a.attempt, CurrentClaimID: claim.ClaimID, CurrentWorkloadIdentity: a.peer, LeaseEpoch: a.epoch, Reference: ref, ExecutionID: v.ExecutionID, OriginalGeneration: v.Generation, ActivationID: v.Activation, NodeID: v.Node, GraphThread: v.Thread, Step: v.Step, Attempt: v.Attempt, NodeDigest: v.NodeDigest, OwningYAMLSHA256: v.YAML, OwningSourceDefinition: v.OwningSource, PreWorkspacePreparedSHA256: v.PreWorkspace.PreparedSHA256, SourceSHA256: v.PreWorkspace.SourceSHA256, InputSHA256: v.PreWorkspace.InputSHA256, Language: v.PreWorkspace.Language, PreWorkspaceFingerprint: v.PreWorkspace.Fingerprint, ImageDigest: v.PreWorkspace.ImageDigest, PolicyRevision: v.PreWorkspace.PolicyRevision, TimeoutSeconds: v.PreWorkspace.TimeoutSeconds, SavedChildScope: bytes.Clone(v.Scope), Declaration: d}
+	return storage.OriginalCodeVisit{TenantID: a.tenant, ResourceProjectID: objectids.ProjectIDFromInt64(a.project), ProjectionProjectID: objectids.ProjectIDFromInt64(a.projection), ActorID: a.actorID, CurrentClaimAttempt: a.attempt, CurrentClaimID: claim.ClaimID, CurrentWorkloadIdentity: a.peer, LeaseEpoch: a.epoch, Reference: ref, ExecutionID: v.ExecutionID, OriginalGeneration: v.Generation, ActivationID: v.Activation, NodeID: v.Node, GraphThread: v.Thread, Step: v.Step, Attempt: v.Attempt, NodeDigest: v.NodeDigest, OwningYAMLSHA256: v.YAML, OwningSourceDefinition: v.OwningSource, PreWorkspacePreparedSHA256: v.PreWorkspace.PreparedSHA256, SourceSHA256: v.PreWorkspace.SourceSHA256, InputSHA256: v.PreWorkspace.InputSHA256, Language: v.PreWorkspace.Language, PreWorkspaceFingerprint: v.PreWorkspace.Fingerprint, ImageDigest: v.PreWorkspace.ImageDigest, PolicyRevision: v.PreWorkspace.PolicyRevision, TimeoutSeconds: v.PreWorkspace.TimeoutSeconds, SavedChildScope: bytes.Clone(v.Scope), Declaration: d}
 }
 
 func (r *CodeIntentRepository) AuthorizeCodeWorkspaceCompile(ctx context.Context, certificate *x509.Certificate, fence runtime.Fence, ref code.OriginalVisitRef, prepared []byte) (storage.CodeCompileVisitAccess, error) {

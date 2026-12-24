@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -24,8 +25,8 @@ import (
 // writes the webhook row, so the row and the vault commit together.
 // *CurrentSecretVaultRepository implements it.
 type WebhookSecretVault interface {
-	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, mutations []configurationapp.HiddenSecretMutation) error
-	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error
+	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error
+	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error
 }
 
 type WebhooksRepo struct {
@@ -494,12 +495,12 @@ func (r *WebhooksRepo) purgeSecret(ctx context.Context, tx pgx.Tx, projectID, re
 // vaultProjectID is the numeric id a project vault is keyed by. The route
 // gate already refuses a non-numeric project id, so a failure here is a row
 // that no route could have written.
-func vaultProjectID(projectID string) (int64, error) {
+func vaultProjectID(projectID string) (objectids.ProjectID, error) {
 	id, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil || id <= 0 {
 		return 0, apierr.BadRequest("a webhook secret needs a numeric project id")
 	}
-	return id, nil
+	return objectids.ProjectIDFromInt64(id), nil
 }
 
 // webhookSecretName extracts NAME from `{{secret.NAME}}`.

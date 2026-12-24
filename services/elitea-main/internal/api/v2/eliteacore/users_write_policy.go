@@ -32,6 +32,7 @@ package eliteacore
 // marks its audit record central_override (ADR-0059 R0.6a).
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -41,7 +42,7 @@ import (
 
 // membershipChange is one write's effect on project roles.
 type membershipChange struct {
-	projectID int
+	projectID objectids.ProjectID
 	// asMember is true for the `{mode}` routes (default-mode gate).
 	asMember bool
 	// assigned are the project role ids the write gives.
@@ -69,7 +70,7 @@ func (h *Handler) checkMembershipChange(
 		// A member changing the project's roles: the project plane, so the
 		// refusal's security signal is in the project's partition (ADR-0058
 		// decision 3, "Role escalation").
-		refusal.PlaneProjectID = int64(change.projectID)
+		refusal.PlaneProjectID = change.projectID
 	}
 	return caller, refusal
 }
@@ -91,7 +92,7 @@ func (h *Handler) decideMembershipChange(
 	if change.asMember {
 		return caller, nil
 	}
-	member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, int64(change.projectID))
+	member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, change.projectID)
 	if err != nil {
 		return adminaccess.Caller{}, adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 	}
@@ -153,12 +154,12 @@ func (h *Handler) membershipRefusal(
 	}
 	if !change.asMember {
 		return adminaccess.SelfEscalation(adminaccess.ProjectGain{
-			ProjectID: int64(change.projectID), Permissions: missing,
+			ProjectID: change.projectID, Permissions: missing,
 		})
 	}
 	refusal := adminaccess.NotHeld(
 		"you can give or take only project roles whose permissions you all hold in this project", "", missing)
-	refusal.ProjectID = int64(change.projectID)
+	refusal.ProjectID = change.projectID
 	return refusal
 }
 

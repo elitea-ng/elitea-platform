@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -29,7 +30,7 @@ import (
 // fake CI the test sets.
 type stubToolkits struct{ source githubci.Source }
 
-func (s stubToolkits) Toolkit(context.Context, int64, int64, int64) (conditionwait.Toolkit, error) {
+func (s stubToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (conditionwait.Toolkit, error) {
 	return conditionwait.Toolkit{ID: 5, Type: "github", Source: s.source}, nil
 }
 
@@ -45,7 +46,7 @@ func (g *stubGitHub) set(runs ...externalwait.CheckRun) {
 	g.runs = runs
 }
 
-func (g *stubGitHub) Open(context.Context, int64, githubci.Source, string) (conditionwait.Session, error) {
+func (g *stubGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (conditionwait.Session, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.opens++
@@ -353,7 +354,7 @@ type recordingLive struct {
 	types  []string
 }
 
-func (r *recordingLive) PublishInterruptEvent(_ context.Context, _ int64, eventType string, payload map[string]any) {
+func (r *recordingLive) PublishInterruptEvent(_ context.Context, _ objectids.ProjectID, eventType string, payload map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.events, r.types = append(r.events, payload), append(r.types, eventType)
@@ -420,7 +421,7 @@ func TestPostgresRecheckMovesOnlyMatchingTargetsOncePerInterval(t *testing.T) {
 		"another commit":     {1, "owner/name", other},
 		"a malformed commit": {1, "owner/name", "abc"},
 	} {
-		if moved, err := recheck.Recheck(ctx, tc.project, tc.repo, tc.sha); err != nil || moved != 0 {
+		if moved, err := recheck.Recheck(ctx, objectids.ProjectID(tc.project), tc.repo, tc.sha); err != nil || moved != 0 {
 			t.Fatalf("%s moved %d %v", name, moved, err)
 		}
 	}

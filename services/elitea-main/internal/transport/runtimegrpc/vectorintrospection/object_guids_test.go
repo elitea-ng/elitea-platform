@@ -5,17 +5,18 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type fakeGUIDs struct {
-	asked []int64
+	asked []objectids.ProjectID
 	fail  bool
 }
 
-func (f *fakeGUIDs) Resolve(_ context.Context, projectID int64, _ vectorv1.Source, namespaceID string, toolkitID int64) (string, string, error) {
+func (f *fakeGUIDs) Resolve(_ context.Context, projectID objectids.ProjectID, _ vectorv1.Source, namespaceID string, toolkitID objectids.ToolkitID) (string, string, error) {
 	f.asked = append(f.asked, projectID)
 	if f.fail {
 		return "", "", errors.New("db down")

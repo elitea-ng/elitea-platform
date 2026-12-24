@@ -62,6 +62,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -153,7 +154,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "project id must be a positive integer")
 		return
 	}
-	conversationID, ok := pathID(r, "conversationID")
+	conversationID, ok := pathConversation(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "conversation id must be a positive integer")
 		return
@@ -210,7 +211,7 @@ type traceReader interface {
 // The blank-thinking-step exclusion lives here rather than in the caller for
 // the same reason: a count that included markers the listing drops would report
 // a page size no client could reach.
-func listConditions(schema string, conversationID int64, query listQuery, args *argList) string {
+func listConditions(schema string, conversationID objectids.ConversationID, query listQuery, args *argList) string {
 	conditions := []string{
 		"message_group.conversation_id = " + args.add(conversationID),
 		"(trace.kind <> 'thinking_step' OR trace.has_visible_content)",
@@ -229,7 +230,7 @@ func listConditions(schema string, conversationID int64, query listQuery, args *
 }
 
 func (h *Handler) countSteps(
-	ctx context.Context, reader traceReader, schema string, conversationID int64, query listQuery,
+	ctx context.Context, reader traceReader, schema string, conversationID objectids.ConversationID, query listQuery,
 ) (int64, error) {
 	args := &argList{}
 	statement := fmt.Sprintf(`
@@ -246,7 +247,7 @@ WHERE %s`, schema, schema, listConditions(schema, conversationID, query, args))
 }
 
 func (h *Handler) listSteps(
-	ctx context.Context, reader traceReader, schema string, conversationID int64, query listQuery,
+	ctx context.Context, reader traceReader, schema string, conversationID objectids.ConversationID, query listQuery,
 ) ([]listItem, error) {
 	args := &argList{}
 	where := listConditions(schema, conversationID, query, args)
@@ -532,6 +533,19 @@ func positiveInt(raw string) (int64, error) {
 	return value, nil
 }
 
+// pathProject reads the project id of the route. Like every id here it is a
+// positive number, with the surrounding spaces ignored.
+func pathProject(r *http.Request) (objectids.ProjectID, bool) {
+	id, err := objectids.ParseProjectID(strings.TrimSpace(chi.URLParam(r, "projectID")))
+	return id, err == nil && id.Valid()
+}
+
+// pathConversation reads the chat id of the route, by the same rule.
+func pathConversation(r *http.Request) (objectids.ConversationID, bool) {
+	id, err := objectids.ParseConversationID(strings.TrimSpace(chi.URLParam(r, "conversationID")))
+	return id, err == nil && id.Valid()
+}
+
 func pathID(r *http.Request, param string) (int64, bool) {
 	value, err := positiveInt(chi.URLParam(r, param))
 	if err != nil {
@@ -544,11 +558,11 @@ func pathID(r *http.Request, param string) (int64, bool) {
 // The project id is parsed as an integer first and quoted after, so nothing a
 // caller can type reaches SQL as an identifier.
 func tenantSchema(r *http.Request) (string, bool) {
-	projectID, ok := pathID(r, "projectID")
+	projectID, ok := pathProject(r)
 	if !ok {
 		return "", false
 	}
-	return tenantschema.QuoteIntOrInvalid(projectID), true
+	return tenantschema.QuoteIntOrInvalid(projectID.Int64()), true
 }
 
 // argList accumulates bound parameters and hands out their `$n` placeholders,

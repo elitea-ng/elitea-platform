@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"regexp"
 	"strconv"
@@ -113,7 +114,7 @@ type SteeringMessage struct {
 
 // SteeringTarget names the running answer and the caller.
 type SteeringTarget struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 	TargetCallID      string
@@ -150,7 +151,7 @@ type SteeringRemoveRequest struct {
 // SteeringEffect is one event the store appended to an execution's durable
 // event stream. The service wakes the stream readers with it after commit.
 type SteeringEffect struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ExecutionID string
 	Cursor      uint64
 }
@@ -355,7 +356,7 @@ func (service *SteeringService) wake(effects []SteeringEffect) {
 		if effect.Cursor == 0 || effect.ExecutionID == "" || effect.ProjectID <= 0 {
 			continue
 		}
-		service.waker.Notify(strconv.FormatInt(effect.ProjectID, 10), effect.ExecutionID, effect.Cursor)
+		service.waker.Notify(strconv.FormatInt(effect.ProjectID.Int64(), 10), effect.ExecutionID, effect.Cursor)
 	}
 }
 

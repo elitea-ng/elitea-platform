@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/projectaccess"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,14 +58,14 @@ type FeedbackPage struct {
 // FeedbackRow is one listed feedback. The json tags are both the keys the
 // listing statement aggregates and the keys of the HTTP response.
 type FeedbackRow struct {
-	ID          int64   `json:"id"`
-	UserID      int64   `json:"user_id"`
-	ProjectID   *int64  `json:"project_id"`
-	Referrer    *string `json:"referrer"`
-	Description string  `json:"description"`
-	Rating      int     `json:"rating"`
-	UserAgent   *string `json:"user_agent"`
-	CreatedAt   string  `json:"created_at"`
+	ID          int64                `json:"id"`
+	UserID      int64                `json:"user_id"`
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	Referrer    *string              `json:"referrer"`
+	Description string               `json:"description"`
+	Rating      int                  `json:"rating"`
+	UserAgent   *string              `json:"user_agent"`
+	CreatedAt   string               `json:"created_at"`
 }
 
 // FeedbackList is a page of visible rows and the count of ALL visible rows.
@@ -150,7 +151,7 @@ func newCurrentSocialFeedbacksRepository(
 func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 	ctx context.Context,
 	userID int64,
-	projectID int64,
+	projectID objectids.ProjectID,
 	description string,
 	rating int,
 	referrer *string,
@@ -192,7 +193,7 @@ func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 func (repository *CurrentSocialFeedbacksRepository) ListCurrentFeedback(
 	ctx context.Context,
 	callerID int64,
-	projectID int64,
+	projectID objectids.ProjectID,
 	ownOnly bool,
 	page FeedbackPage,
 ) (FeedbackList, error) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -169,8 +170,8 @@ type currentModelVaultLoaderStub struct {
 	loadAdmin   func(context.Context) (SecretVault, error)
 }
 
-func (s *currentModelVaultLoaderStub) LoadProjectVault(ctx context.Context, projectID int64) (SecretVault, error) {
-	return s.loadProject(ctx, projectID)
+func (s *currentModelVaultLoaderStub) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
+	return s.loadProject(ctx, projectID.Int64())
 }
 
 func (s *currentModelVaultLoaderStub) LoadAdminVault(ctx context.Context) (SecretVault, error) {
@@ -249,7 +250,7 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 
 	invalid := []struct {
 		ctx       context.Context
-		projectID int32
+		projectID objectids.ProjectID
 		publicID  int32
 		section   configurationapp.CurrentModelSection
 	}{
@@ -259,7 +260,7 @@ func TestCurrentModelDefaultsReaderValidatesAndPreservesCancellation(t *testing.
 		{ctx: context.Background(), projectID: 7, publicID: 1, section: configurationapp.CurrentModelSection("credentials")},
 	}
 	for _, request := range invalid {
-		_, err := reader.Load(request.ctx, request.projectID, request.publicID, request.section)
+		_, err := reader.Load(request.ctx, request.projectID, objectids.ProjectIDFromInt64(int64(request.publicID)), request.section)
 		if !errors.Is(err, configurationapp.ErrInvalidCurrentModelCatalogRequest) {
 			t.Fatalf("invalid request error=%v", err)
 		}

@@ -123,7 +123,7 @@ RETURNING `+changeRequestColumns,
 	}
 	created.Approvals = []agentlifecycle.RecordedApproval{}
 	reasons := []string{"kind:" + string(change.Kind), "tier:" + string(change.Tier),
-		"listing:" + strconv.FormatInt(change.ListingID, 10), "version:" + strconv.FormatInt(change.VersionID, 10)}
+		"listing:" + strconv.FormatInt(change.ListingID, 10), "version:" + strconv.FormatInt(change.VersionID.Int64(), 10)}
 	action := agentlifecycle.ActionChangeSubmitted
 	if change.SelfApprove {
 		action = agentlifecycle.ActionChangeApproved

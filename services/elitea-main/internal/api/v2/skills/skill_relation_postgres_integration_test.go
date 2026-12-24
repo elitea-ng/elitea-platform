@@ -30,6 +30,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
@@ -282,7 +283,7 @@ func (f *relationFixture) listedSkills(t *testing.T, versionID int64) []string {
 	if err != nil {
 		t.Fatalf("compose the attached-skills repository: %v", err)
 	}
-	listed, err := repository.ListCurrentApplicationSkills(ctx, 1, int32(versionID))
+	listed, err := repository.ListCurrentApplicationSkills(ctx, 1, objectids.ApplicationVersionIDFromInt64(int64(int32(versionID))))
 	if err != nil {
 		t.Fatalf("read the attached skills: %v", err)
 	}
@@ -362,8 +363,8 @@ func TestAttachWritesTheRowAndBothReadersSeeIt(t *testing.T) {
 		t.Fatalf("decode the attach body %q: %v", recorder.Body.String(), err)
 	}
 	want := handler.SkillAttachment{
-		SkillID:        int(fixture.skills["Reviewer"].id),
-		SkillVersionID: int(fixture.skills["Reviewer"].versionID),
+		SkillID:        objectids.SkillIDFromInt64(int64(int(fixture.skills["Reviewer"].id))),
+		SkillVersionID: objectids.SkillVersionIDFromInt64(int64(int(fixture.skills["Reviewer"].versionID))),
 		SkillName:      "Reviewer",
 		VersionName:    "base",
 	}

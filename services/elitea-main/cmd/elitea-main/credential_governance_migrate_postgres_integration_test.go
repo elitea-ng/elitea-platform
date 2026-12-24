@@ -210,7 +210,7 @@ func slicesContains(values []string, want string) bool {
 func byToolkit(items []migrateItem) map[int64]migrateItem {
 	out := make(map[int64]migrateItem, len(items))
 	for _, item := range items {
-		out[item.ToolkitID] = item
+		out[item.ToolkitID.Int64()] = item
 	}
 	return out
 }

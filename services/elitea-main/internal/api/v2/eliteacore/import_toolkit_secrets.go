@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -20,7 +21,7 @@ import (
 // caller's transaction (repos.CurrentSecretVaultRepository), the writer the
 // toolkit save uses.
 type ImportSecretSealer interface {
-	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, mutations []configurationapp.HiddenSecretMutation) error
+	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error
 }
 
 // WithImportSecretSealer wires the vault writer an import or a fork seals an
@@ -103,7 +104,7 @@ func (h *Handler) insertImportedToolkit(
 		if err != nil {
 			return 0, err
 		}
-		if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+		if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
 			return 0, errImportSecretStoreUnavailable
 		}
 		return id, nil
@@ -120,7 +121,7 @@ func (h *Handler) insertImportedToolkit(
 	if err != nil {
 		return 0, err
 	}
-	if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+	if err := h.importSecretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(project), mutations); err != nil {
 		return 0, errImportSecretStoreUnavailable
 	}
 	return id, tx.Commit(ctx)

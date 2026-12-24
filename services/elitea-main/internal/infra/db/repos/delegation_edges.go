@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
@@ -95,9 +96,12 @@ type DelegationEdgeResult struct {
 
 // edgeCandidate is one stored attachment of a callee to a version of a caller.
 type edgeCandidate struct {
-	callerID, callerVersionID, calleeID, calleeVersionID int64
-	pipeline                                             bool
-	alias                                                string
+	callerID        int64
+	callerVersionID objectids.ApplicationVersionID
+	calleeID        int64
+	calleeVersionID objectids.ApplicationVersionID
+	pipeline        bool
+	alias           string
 }
 
 type edgePair struct{ caller, callee int64 }
@@ -116,9 +120,9 @@ func NewDelegationEdges(grants *DelegationGrants) (*DelegationEdges, error) {
 
 // Run discovers the project's edges and writes a pending grant for each one
 // whose callee exceeds its caller and that has none.
-func (e *DelegationEdges) Run(ctx context.Context, projectID int64, options DelegationEdgeOptions) (DelegationEdgeResult, error) {
+func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID, options DelegationEdgeOptions) (DelegationEdgeResult, error) {
 	var result DelegationEdgeResult
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return result, err
 	}
@@ -336,7 +340,7 @@ WHERE tool.type = 'application'
 		return nil, fmt.Errorf("delegation edges: read the attachments: %w", err)
 	}
 	// The Agent nodes of each pipeline caller version are in its YAML.
-	var pipelineVersions []int64
+	var pipelineVersions []objectids.ApplicationVersionID
 	for _, c := range out {
 		if c.pipeline && !slices.Contains(pipelineVersions, c.callerVersionID) {
 			pipelineVersions = append(pipelineVersions, c.callerVersionID)
@@ -347,7 +351,7 @@ WHERE tool.type = 'application'
 		return nil, err
 	}
 	for i := range out {
-		if out[i].pipeline && !aliases[out[i].callerVersionID][out[i].alias] {
+		if out[i].pipeline && !aliases[out[i].callerVersionID.Int64()][out[i].alias] {
 			out[i].alias = "" // attached, but no Agent node of its YAML runs it
 		}
 	}
@@ -357,7 +361,7 @@ WHERE tool.type = 'application'
 // nodeAliases reads the tool aliases the Agent nodes of each pipeline version's
 // YAML run. A definition the save-time admission refuses or that does not parse
 // has none (applicationcomposition.ReadPipeline).
-func (e *DelegationEdges) nodeAliases(ctx context.Context, schema string, versionIDs []int64) (map[int64]map[string]bool, error) {
+func (e *DelegationEdges) nodeAliases(ctx context.Context, schema string, versionIDs []objectids.ApplicationVersionID) (map[int64]map[string]bool, error) {
 	out := map[int64]map[string]bool{}
 	if len(versionIDs) == 0 {
 		return out, nil
@@ -447,21 +451,21 @@ WHERE state IN ('pending', 'approved', 'stale') OR legacy`, schema))
 
 // exceeding reads what the pair's versions hold and answers the callee version
 // whose set exceeds its caller's by the most, when any does.
-func (e *DelegationEdges) exceeding(ctx context.Context, projectID int64, pair edgePair, attachments []edgeCandidate) (dg.Callee, bool, error) {
+func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.ProjectID, pair edgePair, attachments []edgeCandidate) (dg.Callee, bool, error) {
 	var (
 		best   dg.Callee
 		most   int
 		exceed bool
 	)
 	for _, attachment := range attachments {
-		callee, err := e.grants.callees.Snapshot(ctx, projectID, pair.callee, attachment.calleeVersionID)
+		callee, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.callee), attachment.calleeVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue // a deleted version holds nothing
 		}
 		if err != nil {
 			return dg.Callee{}, false, err
 		}
-		caller, err := e.grants.callees.Snapshot(ctx, projectID, pair.caller, attachment.callerVersionID)
+		caller, err := e.grants.callees.Snapshot(ctx, projectID, objectids.ApplicationIDFromInt64(pair.caller), attachment.callerVersionID)
 		if errors.Is(err, dg.ErrCalleeNotFound) {
 			continue
 		}
@@ -489,7 +493,7 @@ func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerI
 // delegations await review. The key carries the first grant of the caller in
 // this run, so a run that finds nothing new repeats nothing and a later run
 // that finds a new edge is a new notice.
-func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema string, projectID int64, grants []dg.Grant) (int, error) {
+func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, grants []dg.Grant) (int, error) {
 	byCaller := map[int64][]dg.Grant{}
 	var order []int64
 	for _, grant := range grants {
@@ -506,7 +510,7 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 		if err != nil {
 			return 0, err
 		}
-		callerName := agentName(ctx, tx, schema, caller)
+		callerName := agentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(caller))
 		meta := map[string]any{
 			"message":               legacyMessage(ctx, tx, schema, callerName, group),
 			"project_id":            projectID,
@@ -539,7 +543,7 @@ func legacyMessage(ctx context.Context, q grantQuerier, schema, callerName strin
 		if index > 0 {
 			names += ", "
 		}
-		names += agentName(ctx, q, schema, grant.Edge.CalleeEntityID)
+		names += agentName(ctx, q, schema, objectids.ApplicationIDFromInt64(grant.Edge.CalleeEntityID))
 	}
 	return fmt.Sprintf("Delegations awaiting review: %s calls %s, which hold more than it does. Nothing was approved, "+
 		"and the agent keeps what it could use before. Review each delegation so %s can use what it brings.",
@@ -548,7 +552,7 @@ func legacyMessage(ctx context.Context, q grantQuerier, schema, callerName strin
 
 // DelegationProjectQueue is one project's share of the review queue.
 type DelegationProjectQueue struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ProjectName string
 	// Pending are grants awaiting a first approval, Legacy those of them the
 	// migration wrote, Stale grants whose callee has since changed.
@@ -560,7 +564,7 @@ type DelegationProjectQueue struct {
 
 // DelegationQueueCaller is a calling agent with grants to review.
 type DelegationQueueCaller struct {
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	Name          string
 	Pending       int
 	Stale         int
@@ -604,7 +608,7 @@ ORDER BY p.id`)
 		batch := projects[start:end]
 		var union strings.Builder
 		for index, project := range batch {
-			schema, err := tenantSchema(strconv.FormatInt(project.ProjectID, 10))
+			schema, err := tenantSchema(strconv.FormatInt(project.ProjectID.Int64(), 10))
 			if err != nil {
 				continue
 			}
@@ -631,14 +635,14 @@ FROM %s.delegation_grants WHERE state IN ('pending', 'stale')`, project.ProjectI
 				counts.Close()
 				return nil, err
 			}
-			byProject[counted.ProjectID] = counted
+			byProject[counted.ProjectID.Int64()] = counted
 		}
 		counts.Close()
 		if err := counts.Err(); err != nil {
 			return nil, err
 		}
 		for _, project := range batch {
-			counted, ok := byProject[project.ProjectID]
+			counted, ok := byProject[project.ProjectID.Int64()]
 			if !ok || counted.Pending+counted.Stale == 0 {
 				continue
 			}
@@ -659,8 +663,8 @@ const queueBatch = 100
 
 // queueCallers lists the calling agents of a project with the most delegations
 // to review.
-func (s *DelegationGrants) queueCallers(ctx context.Context, projectID int64) ([]DelegationQueueCaller, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (s *DelegationGrants) queueCallers(ctx context.Context, projectID objectids.ProjectID) ([]DelegationQueueCaller, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}

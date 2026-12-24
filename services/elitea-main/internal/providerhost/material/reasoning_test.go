@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -19,7 +20,7 @@ type reasoningStub struct {
 	model        string
 }
 
-func (s *reasoningStub) ModelReasoning(_ context.Context, _ int64, model string) (Reasoning, error) {
+func (s *reasoningStub) ModelReasoning(_ context.Context, _ objectids.ProjectID, model string) (Reasoning, error) {
 	s.model = model
 	return Reasoning{Control: s.control, ToolSteps: s.toolSteps, OffWithTools: s.offWithTools}, s.err
 }
@@ -122,7 +123,7 @@ func TestCatalogueReasoningPrefersTheProjectsOwnRow(t *testing.T) {
 
 type oneMinter struct{}
 
-func (oneMinter) Mint(context.Context, int64, int64, string, time.Duration) (Grant, error) {
+func (oneMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (Grant, error) {
 	return Grant{Bearer: "b", UUID: "u"}, nil
 }
 func (oneMinter) Revoke(context.Context, int64, string) error { return nil }

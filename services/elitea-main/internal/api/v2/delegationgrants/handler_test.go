@@ -3,6 +3,7 @@ package delegationgrants
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,10 +23,10 @@ type fakeService struct {
 	view     appgrants.View
 }
 
-func (f *fakeService) List(context.Context, int64, int64, bool) ([]appgrants.View, error) {
+func (f *fakeService) List(context.Context, objectids.ProjectID, int64, bool) ([]appgrants.View, error) {
 	return []appgrants.View{f.view}, f.err
 }
-func (f *fakeService) Get(context.Context, int64, int64, int64) (appgrants.View, error) {
+func (f *fakeService) Get(context.Context, objectids.ProjectID, int64, int64) (appgrants.View, error) {
 	if f.err == dg.ErrGoverned { // the refusal is the approve route's, the read still works
 		return f.view, nil
 	}
@@ -34,12 +35,12 @@ func (f *fakeService) Get(context.Context, int64, int64, int64) (appgrants.View,
 func (f *fakeService) Propose(context.Context, appgrants.ProposeRequest) (appgrants.View, error) {
 	return f.view, f.err
 }
-func (f *fakeService) Approve(_ context.Context, _, _, _, _ int64, choose []dg.Item) (appgrants.View, error) {
+func (f *fakeService) Approve(_ context.Context, _ objectids.ProjectID, _ int64, _ int64, _ int64, choose []dg.Item) (appgrants.View, error) {
 	f.approves++
 	f.approve = choose
 	return f.view, f.err
 }
-func (f *fakeService) Revoke(context.Context, int64, int64, int64, int64) (appgrants.View, error) {
+func (f *fakeService) Revoke(context.Context, objectids.ProjectID, int64, int64, int64) (appgrants.View, error) {
 	return f.view, f.err
 }
 func (f *fakeService) Preview(context.Context, appgrants.PreviewRequest) (appgrants.Preview, error) {

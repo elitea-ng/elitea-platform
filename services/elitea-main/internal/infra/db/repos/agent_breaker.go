@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -335,7 +336,7 @@ func (b *AgentBreaker) ObserveWindow(ctx context.Context, key breaker.AgentKey, 
 
 func (b *AgentBreaker) observe(ctx context.Context, key breaker.AgentKey, window int, ignoreSuspension bool) (breaker.Observation, error) {
 	observation := breaker.Observation{Key: key, Tier: agentlifecycle.TierLow, Outcomes: []string{}}
-	agentRefText := strconv.FormatInt(key.ApplicationID, 10)
+	agentRefText := strconv.FormatInt(key.ApplicationID.Int64(), 10)
 	var (
 		active    *bool
 		resumedAt *time.Time
@@ -462,7 +463,7 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 	event := securityaudit.SecurityEvent{
 		Type: securityaudit.TypeAgentBreaker, TenantProjectID: trip.Key.ProjectID, Action: ActionBreakerTripped,
 		Reasons: trip.AuditReasons(created.ID), PrincipalRef: "system:agent_breaker",
-		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID, 10),
+		ResourceType: "agent", ResourceID: strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10),
 		ExecutionID: trip.ExecutionID,
 	}
 	if name, ok := trip.Detail()["tool_name"].(string); ok {
@@ -507,7 +508,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		add(*technical)
 	}
 	name := ""
-	if schema, err := tenantSchema(strconv.FormatInt(trip.Key.ProjectID, 10)); err == nil {
+	if schema, err := tenantSchema(strconv.FormatInt(trip.Key.ProjectID.Int64(), 10)); err == nil {
 		var owner *int64
 		var appName *string
 		if err := b.pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id::bigint, name FROM %s.applications WHERE id = $1`, schema),
@@ -526,7 +527,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 		}
 	}
 	if name == "" {
-		name = "#" + strconv.FormatInt(trip.Key.ApplicationID, 10)
+		name = "#" + strconv.FormatInt(trip.Key.ApplicationID.Int64(), 10)
 	}
 	message := fmt.Sprintf("The circuit breaker stopped agent %q. %s Who can resume it: %s.",
 		name, trip.Reason(), resumeWords(trip.ResumeRequires))
@@ -562,7 +563,7 @@ func resumeWords(requires safety.ResumeRequirement) string {
 // projectAdminIDs reads the project's admins, by the role rule chat
 // authority applies (conversation_activity.go). An absent role projection
 // has no admins.
-func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID int64) ([]int64, error) {
+func projectAdminIDs(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID) ([]int64, error) {
 	var present bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil || !present {

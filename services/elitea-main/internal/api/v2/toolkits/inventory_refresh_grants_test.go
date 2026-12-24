@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -38,7 +39,7 @@ func (g *grantStore) Put(_ context.Context, grant refreshapp.Grant) error {
 	g.grants[grant.Key] = grant
 	return nil
 }
-func (g *grantStore) Keep(_ context.Context, project, toolkit int64, keep []int64) error {
+func (g *grantStore) Keep(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, keep []objectids.ToolkitID) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for key := range g.grants {
@@ -55,7 +56,7 @@ func (g *grantStore) Keep(_ context.Context, project, toolkit int64, keep []int6
 	}
 	return nil
 }
-func (g *grantStore) SourceRow(context.Context, int64, int64) (string, map[string]any, bool, error) {
+func (g *grantStore) SourceRow(context.Context, objectids.ProjectID, objectids.ToolkitID) (string, map[string]any, bool, error) {
 	return "github", map[string]any{"repository": "o/r"}, true, nil
 }
 

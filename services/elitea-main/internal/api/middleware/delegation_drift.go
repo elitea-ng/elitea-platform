@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 
@@ -62,18 +63,18 @@ func driftSurface(path string) bool {
 // Trigger.ProjectChanged; nil returns next unchanged. It must sit below the
 // route resolution that sets the project (like Audit) and never changes the
 // response: the check runs later, in the background.
-func DelegationDrift(trigger func(projectID int64)) func(http.Handler) http.Handler {
+func DelegationDrift(trigger func(projectID objectids.ProjectID)) func(http.Handler) http.Handler {
 	if trigger == nil {
 		return DelegationDriftBy(nil)
 	}
-	return DelegationDriftBy(func(projectID, _ int64) { trigger(projectID) })
+	return DelegationDriftBy(func(projectID objectids.ProjectID, _ int64) { trigger(projectID) })
 }
 
 // DelegationDriftBy is DelegationDrift with the person who wrote: trigger also
 // receives the owning user id of the request's principal, 0 when it has none
 // (a token that names no user). The grant sync of a saved composition proposes
 // the grants of its new edges as that person.
-func DelegationDriftBy(trigger func(projectID, actorID int64)) func(http.Handler) http.Handler {
+func DelegationDriftBy(trigger func(projectID objectids.ProjectID, actorID int64)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		if trigger == nil {
 			return next
@@ -95,7 +96,7 @@ func DelegationDriftBy(trigger func(projectID, actorID int64)) func(http.Handler
 						actor = id
 					}
 				}
-				trigger(projectID, actor)
+				trigger(objectids.ProjectIDFromInt64(projectID), actor)
 			}
 		})
 	}

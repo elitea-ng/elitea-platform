@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -221,7 +222,7 @@ func TestTiersAndTheirAgentScope(t *testing.T) {
 	agentID := 7
 	adhoc := validDimension()
 	adhoc.Tier = evaluation.TierAgentAdhoc
-	adhoc.ApplicationID = &agentID
+	adhoc.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(agentID)))
 	if err := normalizedAndValidated(adhoc, true); err != nil {
 		t.Fatalf("an agent-scoped dimension must be accepted, got: %v", err)
 	}
@@ -230,7 +231,7 @@ func TestTiersAndTheirAgentScope(t *testing.T) {
 	// stored: it would make a library row look agent-scoped to every later
 	// reader while the tier says otherwise.
 	projectWithAgent := validDimension()
-	projectWithAgent.ApplicationID = &agentID
+	projectWithAgent.ApplicationID = new(objectids.ApplicationIDFromInt64(int64(agentID)))
 	projectWithAgent.Normalize()
 	if projectWithAgent.ApplicationID != nil {
 		t.Fatalf("a project-tier dimension must carry no application id, got %d", *projectWithAgent.ApplicationID)

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -38,7 +39,7 @@ type noAuthorityRetirementCandidate struct {
 	OutboxID            string
 	ExecutionID         string
 	Generation          int64
-	ProjectionProjectID int64
+	ProjectionProjectID objectids.ProjectID
 	DesiredState        string
 	// RefusalMessage is the refusal a retired row carried (shared 0197),
 	// read after the retirement by the index projections; empty otherwise.
@@ -332,7 +333,7 @@ func retireLockedNoAuthorityValidation(ctx context.Context, tx sqlExecutor, cand
 		eventBytes = cancellationRetirementEventBytes
 	}
 
-	var projectionProjectID int64
+	var projectionProjectID objectids.ProjectID
 	var refusalCode, refusalMessage string
 	err := tx.QueryRow(ctx, `
 WITH retired AS (

@@ -65,7 +65,7 @@ func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 			"elitea.audit.actor.id":   e.Actor.ID,
 		}
 		if e.Tenant.ProjectID != nil {
-			attrs["elitea.audit.tenant.project_id"] = strconv.FormatInt(*e.Tenant.ProjectID, 10)
+			attrs["elitea.audit.tenant.project_id"] = e.Tenant.ProjectID.String()
 		}
 		if e.DeliverySeq != nil {
 			attrs["elitea.audit.delivery_seq"] = strconv.FormatInt(*e.DeliverySeq, 10)

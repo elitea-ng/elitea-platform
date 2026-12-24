@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 
@@ -51,8 +52,8 @@ type Subject struct {
 type AgentRef struct {
 	BindingID            string
 	Epoch                int64
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte
 }
 
@@ -79,7 +80,7 @@ type Action struct {
 
 // Resource is what the operation touches.
 type Resource struct {
-	ToolkitID             int64
+	ToolkitID             objectids.ToolkitID
 	ToolkitDigest         [32]byte
 	CredentialReferenceID string
 	TargetBindingID       string
@@ -90,7 +91,7 @@ type Resource struct {
 
 // DecisionContext is the AuthZEN context.
 type DecisionContext struct {
-	TenantProjectID  int64
+	TenantProjectID  objectids.ProjectID
 	PolicyRevisionID string
 	PolicyDigest     [32]byte
 	ExecutionID      string

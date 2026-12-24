@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -21,13 +21,13 @@ var ErrDefaultModelUnavailable = errors.New("predict: project default model is u
 type defaultModelCompleter struct {
 	next            Completer
 	models          ModelCatalog
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 // WithDefaultModel resolves omitted models through the shared configuration catalog.
 // Explicit models and the caller's billing and authorization identity stay unchanged.
-func WithDefaultModel(next Completer, models ModelCatalog, publicProjectID int32) (Completer, error) {
-	if next == nil || models == nil || publicProjectID <= 0 {
+func WithDefaultModel(next Completer, models ModelCatalog, publicProjectID objectids.ProjectID) (Completer, error) {
+	if next == nil || models == nil || !publicProjectID.Valid() {
 		return nil, errors.New("predict: default model dependencies are required")
 	}
 	return &defaultModelCompleter{next: next, models: models, publicProjectID: publicProjectID}, nil
@@ -84,12 +84,12 @@ func (c *defaultModelCompleter) resolveReasoning(ctx context.Context, req Comple
 // default and returns the catalogue item of the request's model, or nil when
 // the catalogue has none of that name.
 func (c *defaultModelCompleter) resolveModel(ctx context.Context, req CompletionRequest) (CompletionRequest, *configurationapp.CurrentModelCatalogItem, error) {
-	projectID, err := strconv.ParseInt(req.ProjectID, 10, 32)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID32(req.ProjectID)
+	if err != nil || !projectID.Valid() {
 		return req, nil, ErrDefaultModelUnavailable
 	}
 	catalog, err := c.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: int32(projectID),
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
 		PublicProjectID: c.publicProjectID, IncludeShared: true,
 	})
 	if err != nil {
@@ -108,5 +108,5 @@ func (c *defaultModelCompleter) resolveModel(ctx context.Context, req Completion
 		}
 		return req, nil, ErrDefaultModelUnavailable
 	}
-	return req, configurationapp.FindModelCatalogItem(catalog.Items, req.Model, int32(projectID)), nil
+	return req, configurationapp.FindModelCatalogItem(catalog.Items, req.Model, projectID), nil
 }

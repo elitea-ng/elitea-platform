@@ -14,7 +14,8 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
-	"strconv"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // unsavedSecretReferencePattern is the whole-value reference shape the vault
@@ -54,11 +55,11 @@ func (h *Handler) resolveUnsavedSecretReferences(
 	if !containsSecretReference(data) {
 		return data, true
 	}
-	owner, err := strconv.Atoi(projectID)
+	owner, err := objectids.ParseProjectID(projectID)
 	if h.storedResolver == nil || err != nil || owner <= 0 || owner > math.MaxInt32 {
 		return nil, false
 	}
-	resolution := StoredConfigurationResolution{ProjectID: int32(owner), Data: data}
+	resolution := StoredConfigurationResolution{ProjectID: objectids.ProjectIDFromInt64(int64(int32(owner))), Data: data}
 	if caller, hasCaller := currentConfigurationMutationAuthorID(ctx); hasCaller && caller > 0 {
 		resolution.AuthorID = &caller
 	}

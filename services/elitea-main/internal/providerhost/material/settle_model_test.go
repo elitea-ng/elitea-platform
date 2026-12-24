@@ -15,13 +15,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
 // countingMinter counts its mints: a refused model must leave none behind.
 type countingMinter struct{ mints int }
 
-func (m *countingMinter) Mint(context.Context, int64, int64, string, time.Duration) (Grant, error) {
+func (m *countingMinter) Mint(context.Context, int64, objectids.ProjectID, string, time.Duration) (Grant, error) {
 	m.mints++
 	return Grant{Bearer: "b", UUID: "u"}, nil
 }
@@ -34,11 +35,11 @@ type availabilityStub struct {
 	reads  int
 }
 
-func (s *availabilityStub) ModelReasoning(context.Context, int64, string) (Reasoning, error) {
+func (s *availabilityStub) ModelReasoning(context.Context, objectids.ProjectID, string) (Reasoning, error) {
 	return Reasoning{}, nil
 }
 
-func (s *availabilityStub) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (s *availabilityStub) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	s.reads++
 	return s.models[model], s.err
 }

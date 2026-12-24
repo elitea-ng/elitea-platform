@@ -9,6 +9,7 @@ package eliteacore_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,13 +33,13 @@ type fakePublishGovernor struct {
 	lockStatement error
 }
 
-func (f *fakePublishGovernor) CheckDirectPublish(_ context.Context, _, applicationID int64) error {
-	f.checked = applicationID
+func (f *fakePublishGovernor) CheckDirectPublish(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID) error {
+	f.checked = applicationID.Int64()
 	f.calls = append(f.calls, "check")
 	return f.refuse
 }
 
-func (f *fakePublishGovernor) LockRegistryTx(ctx context.Context, tx pgx.Tx, _, _ int64) error {
+func (f *fakePublishGovernor) LockRegistryTx(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID, _ objectids.ApplicationID) error {
 	f.calls = append(f.calls, "lock")
 	// No transaction id yet: nothing was written or row-locked before.
 	f.lockStatement = tx.QueryRow(ctx, `SELECT pg_current_xact_id_if_assigned() IS NOT NULL`).Scan(&f.xidAtLock)

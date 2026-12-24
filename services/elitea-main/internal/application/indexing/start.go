@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 
@@ -33,9 +35,9 @@ var (
 // and check toolkit visibility. AI provider credentials remain behind Main's
 // authenticated LiteLLM facade and never enter this worker command.
 type StartRequest struct {
-	ProjectID            int64
+	ProjectID            objectids.ProjectID
 	ActorUserID          int64
-	ToolkitID            int64
+	ToolkitID            objectids.ToolkitID
 	ToolParameters       json.RawMessage
 	RequestedLLMModel    *string
 	RequestedLLMSettings json.RawMessage
@@ -95,9 +97,9 @@ type StartOutcome struct {
 // contain frozen references; transient unsecreted preflight values must never
 // be persisted in this request.
 type ScheduledStartRequest struct {
-	ProjectID              int64
+	ProjectID              objectids.ProjectID
 	AttributionActorUserID int64
-	ToolkitID              int64
+	ToolkitID              objectids.ToolkitID
 	Inputs                 AuthoritativeInputs
 	IdempotencyKey         string
 	CorrelationID          string

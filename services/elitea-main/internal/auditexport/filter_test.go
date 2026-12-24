@@ -3,13 +3,14 @@ package auditexport_test
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
 )
 
-func signalEvent(typ, category, severity string, project *int64) auditexport.Event {
+func signalEvent(typ, category, severity string, project *objectids.ProjectID) auditexport.Event {
 	return auditexport.Event{
 		Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ,
 		Signal: &auditexport.Signal{Type: typ, Category: category, Severity: severity}, Tenant: auditexport.Tenant{ProjectID: project},
@@ -17,7 +18,7 @@ func signalEvent(typ, category, severity string, project *int64) auditexport.Eve
 }
 
 func TestFilterAlwaysAdmitsFloorTypes(t *testing.T) {
-	project := int64(4)
+	project := objectids.ProjectID(4)
 	floor := signalEvent(securitysignal.TypeControlDisabled, "platform", "high", nil)
 	breakGlass := signalEvent(securitysignal.TypeBreakGlassActivated, "access", "critical", nil)
 	ordinary := signalEvent("platform.sink_test", "platform", "info", nil)
@@ -71,7 +72,7 @@ func TestPersistedDefaultFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := auditexport.FilterOf(stored)
-	project := int64(3)
+	project := objectids.ProjectID(3)
 	cases := []struct {
 		name  string
 		event auditexport.Event
@@ -148,9 +149,9 @@ func TestFloorTypesPassEveryPersistedFilter(t *testing.T) {
 	if len(floors) == 0 {
 		t.Fatal("the registry holds no floor type")
 	}
-	project := int64(4)
+	project := objectids.ProjectID(4)
 	for _, typ := range floors {
-		for _, p := range []*int64{nil, &project} {
+		for _, p := range []*objectids.ProjectID{nil, &project} {
 			e := signalEvent(typ, "platform", "info", p)
 			for _, f := range filters {
 				if !auditexport.FilterOf(f).Admits(e) {

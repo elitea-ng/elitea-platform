@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -168,7 +169,7 @@ WHERE l.id = r.id AND (l.rating_avg IS DISTINCT FROM r.avg OR l.rating_count <> 
 // hiredVersions lists the versions of the listing the project hired, newest
 // first. A hire that was later dismissed still counts: the person may review
 // what they used.
-func hiredVersions(ctx context.Context, db DB, projectID, listingID int64) ([]int64, error) {
+func hiredVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]int64, error) {
 	rows, err := db.Query(ctx, `
 SELECT DISTINCT version_id FROM elitea_marketplace.installs
 WHERE project_id = $1 AND listing_id = $2 ORDER BY version_id DESC`, projectID, listingID)
@@ -219,7 +220,7 @@ type ReviewInput struct {
 	VersionID int64
 	// ProjectID is the project the person reviews from. It must have hired the
 	// listing.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	UserID    int64
 	Rating    int
 	Body      string
@@ -247,7 +248,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 			return err
 		}
 		// Neither the publisher nor anyone reviewing from the publishing project.
-		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID {
+		if (publisher != nil && *publisher == in.UserID) || source == in.ProjectID.Int64() {
 			return ErrOwnListing
 		}
 		versions, err := hiredVersions(ctx, tx, in.ProjectID, in.ListingID)
@@ -312,12 +313,12 @@ func CleanScorecard(raw json.RawMessage) json.RawMessage {
 // demotion of a hired agent.
 type ReportInput struct {
 	ListingID int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// HiredEntityID is the hired agent the report is about. Its install gives
 	// the version the report belongs to.
-	HiredEntityID int64
+	HiredEntityID objectids.ApplicationID
 	// AgentID is the workforce manager that wrote the report.
-	AgentID int64
+	AgentID objectids.ApplicationID
 	// ApprovedBy is the person who approved the report. Under the
 	// auto_feedback policy it is the person who set the policy, and Policy is
 	// true.
@@ -368,7 +369,7 @@ func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (int64, e
 		if err != nil {
 			return err
 		}
-		if source == in.ProjectID {
+		if source == in.ProjectID.Int64() {
 			return ErrOwnListing
 		}
 		var version int64
@@ -407,8 +408,8 @@ RETURNING id`, in.ListingID, version, body, in.Outcome, stage, reason, string(sc
 
 // isWorkforceManager reports whether a published version of the agent sets
 // capabilities.can_review_agents in the project.
-func isWorkforceManager(ctx context.Context, db DB, projectID, agentID int64) (bool, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func isWorkforceManager(ctx context.Context, db DB, projectID objectids.ProjectID, agentID objectids.ApplicationID) (bool, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, ErrInvalidRequest
 	}
@@ -425,7 +426,7 @@ SELECT EXISTS (SELECT 1 FROM %s.application_versions
 // MarkDismissed records that a hired agent or skill was removed from its
 // project. It changes nothing for an entity that was not hired from the
 // Marketplace. by is the person acting, or zero.
-func MarkDismissed(ctx context.Context, db DB, projectID int64, entityKind string, entityID, by int64) error {
+func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID, by int64) error {
 	var who any
 	if by > 0 {
 		who = by
@@ -625,7 +626,7 @@ type FeedbackQuery struct {
 	// UserID and ProjectID are the viewer's. They decide which items are the
 	// viewer's own, and a hidden item shows to its own author.
 	UserID    int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Moderator sees hidden items and the reasons; Publisher sees the flag
 	// reasons.
 	Moderator bool
@@ -804,7 +805,7 @@ func (b *RatingBucket) finish() {
 
 // MyReview reads the person's own review of the listing, wherever it falls in
 // the list, or nil when they wrote none. A hidden review is still theirs.
-func MyReview(ctx context.Context, db DB, listingID, userID, projectID int64) (*FeedbackItem, error) {
+func MyReview(ctx context.Context, db DB, listingID, userID int64, projectID objectids.ProjectID) (*FeedbackItem, error) {
 	if userID <= 0 {
 		return nil, nil
 	}
@@ -825,7 +826,7 @@ type ReviewVersion struct {
 
 // ReviewableVersions lists the versions of the listing the project hired,
 // newest first, including a hire that was later dismissed.
-func ReviewableVersions(ctx context.Context, db DB, projectID, listingID int64) ([]ReviewVersion, error) {
+func ReviewableVersions(ctx context.Context, db DB, projectID objectids.ProjectID, listingID int64) ([]ReviewVersion, error) {
 	rows, err := db.Query(ctx, `
 SELECT DISTINCT v.version_id, v.name, v.published_at
 FROM elitea_marketplace.installs i

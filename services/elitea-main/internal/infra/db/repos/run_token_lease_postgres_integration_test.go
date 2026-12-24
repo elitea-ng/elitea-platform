@@ -10,6 +10,7 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 )
 
@@ -77,7 +78,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 		Generation:  decision.Lease.Fence.Generation,
 		ClaimID:     decision.Lease.ClaimID,
 		FenceToken:  append([]byte(nil), decision.Lease.Fence.Token[:]...),
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectID(projectID),
 		UserID:      actorID,
 		TokenID:     1,
 	}

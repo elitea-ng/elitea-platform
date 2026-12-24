@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
 	projectItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		query.ProjectID,
+		objectids.ProjectIDFromInt64(int64(query.ProjectID)),
 		false,
 		query.Types,
 		query.Sections,
@@ -43,7 +44,7 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 
 	publicItems, err := r.listCurrentConfigurationOptionScope(
 		ctx,
-		query.PublicProjectID,
+		objectids.ProjectIDFromInt64(int64(query.PublicProjectID)),
 		true,
 		query.Types,
 		query.Sections,
@@ -58,14 +59,14 @@ func (r *CurrentConfigurationsRepository) ListCurrentConfigurationOptionCandidat
 
 func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	sharedOnly bool,
 	types []string,
 	sections []string,
 	maxRows int,
 ) ([]configurationapp.CurrentConfigurationOption, error) {
 	items := make([]configurationapp.CurrentConfigurationOption, 0)
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {
@@ -76,7 +77,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 		rows, err := queries.ListCurrentConfigurationOptionCandidates(
 			ctx,
 			sqlcgen.ListCurrentConfigurationOptionCandidatesParams{
-				ProjectID:  projectID,
+				ProjectID:  int32(projectID.Int64()),
 				Types:      append([]string(nil), types...),
 				Sections:   append([]string(nil), sections...),
 				SharedOnly: sharedOnly,
@@ -92,7 +93,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 
 		items = make([]configurationapp.CurrentConfigurationOption, 0, len(rows))
 		for _, row := range rows {
-			if row.ProjectID != projectID || (sharedOnly && !row.Shared) {
+			if objectids.ProjectIDFromInt64(int64(row.ProjectID)) != projectID || (sharedOnly && !row.Shared) {
 				return errors.New("current configuration option candidate escaped its authorized scope")
 			}
 			items = append(items, configurationapp.CurrentConfigurationOption{
@@ -101,7 +102,7 @@ func (r *CurrentConfigurationsRepository) listCurrentConfigurationOptionScope(
 				Type:        row.Type,
 				Section:     row.Section,
 				Shared:      row.Shared,
-				ProjectID:   row.ProjectID,
+				ProjectID:   objectids.ProjectIDFromInt64(int64(row.ProjectID)),
 			})
 		}
 		return nil

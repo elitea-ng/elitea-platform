@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
@@ -20,8 +21,8 @@ import (
 // UploadScreenshots reads the project's `computer_use` setting. A project
 // with no row (or no tenant table) keeps screenshots on the device. An
 // undecodable row is an error, never "on".
-func (r *LocalTurnsRepo) UploadScreenshots(ctx context.Context, projectID int64) (bool, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *LocalTurnsRepo) UploadScreenshots(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return false, err
 	}
@@ -50,7 +51,7 @@ SELECT data FROM %s.configuration WHERE type = $1::text ORDER BY id LIMIT 1`, sc
 // it may take screenshot uploads: not committed, not expired, and started by
 // credential.
 func (r *LocalTurnsRepo) ScreenshotTurn(
-	ctx context.Context, projectID, actorUserID int64, executionID string, credential localturn.Credential,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, executionID string, credential localturn.Credential,
 ) (string, error) {
 	var (
 		conversationUUID   string
@@ -83,7 +84,7 @@ WHERE execution_id = $1::text AND project_id = $2::integer AND actor_id = $3::te
 // (system buckets) whose key starts with keyPrefix, and their bytes: a
 // turn's screenshots are keyed `{conversation}/computer-screenshot-{execution}-…`.
 // A placeholder reserved by an upload in flight counts too.
-func (r *LocalTurnsRepo) CountConversationAttachments(ctx context.Context, projectID int64, keyPrefix string) (int, int64, error) {
+func (r *LocalTurnsRepo) CountConversationAttachments(ctx context.Context, projectID objectids.ProjectID, keyPrefix string) (int, int64, error) {
 	var (
 		count int
 		bytes int64

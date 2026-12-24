@@ -6,9 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -51,18 +51,21 @@ func NewPostgresTracingAccess(db sqlcgen.DBTX) TracingAccess {
 	return postgresTracingAccessChecker{queries: sqlcgen.New(db)}
 }
 
+// CanManageTracing implements TracingAccess, whose project is still a number
+// (#4465); the first line gives it its type.
 func (checker postgresTracingAccessChecker) CanManageTracing(
 	ctx context.Context,
-	projectID int64,
+	project int64,
 	userID int64,
 ) (bool, error) {
+	projectID := objectids.ProjectIDFromInt64(project)
 	if checker.queries == nil || projectID <= 0 || userID <= 0 {
 		return false, errors.New("tracing access context is unavailable")
 	}
 	return checker.queries.CanManageCurrentTracingConfiguration(
 		ctx,
 		sqlcgen.CanManageCurrentTracingConfigurationParams{
-			ProjectID: projectID,
+			ProjectID: projectID.Int64(),
 			UserID:    userID,
 		},
 	)
@@ -107,7 +110,7 @@ func (rule TracingRule) isTracingType(typeName string) bool {
 
 // actorCanManage fails closed: no principal, no owning user, no access check
 // or a failed one all answer false.
-func (rule TracingRule) actorCanManage(ctx context.Context, projectID int64) bool {
+func (rule TracingRule) actorCanManage(ctx context.Context, projectID objectids.ProjectID) bool {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return false
@@ -116,7 +119,7 @@ func (rule TracingRule) actorCanManage(ctx context.Context, projectID int64) boo
 	if !ok || rule.access == nil {
 		return false
 	}
-	allowed, err := rule.access.CanManageTracing(ctx, projectID, userID)
+	allowed, err := rule.access.CanManageTracing(ctx, projectID.Int64(), userID)
 	if err != nil {
 		slog.WarnContext(ctx, "configuration tracing access check failed",
 			"project_id", projectID, "user_id", userID, "err", err)
@@ -128,7 +131,7 @@ func (rule TracingRule) actorCanManage(ctx context.Context, projectID int64) boo
 // forbidden reports whether one of typeNames is a tracing type and the
 // caller does not manage tracing in projectID. The access check runs only
 // for a tracing type.
-func (rule TracingRule) forbidden(ctx context.Context, projectID int64, typeNames ...string) bool {
+func (rule TracingRule) forbidden(ctx context.Context, projectID objectids.ProjectID, typeNames ...string) bool {
 	for _, typeName := range typeNames {
 		if rule.isTracingType(typeName) {
 			return !rule.actorCanManage(ctx, projectID)
@@ -166,11 +169,11 @@ func currentConfigurationEntryHasCategory(
 	return false
 }
 
-func (h *Handler) actorCanManageTracing(ctx context.Context, projectID int64) bool {
+func (h *Handler) actorCanManageTracing(ctx context.Context, projectID objectids.ProjectID) bool {
 	return h.tracingRule().actorCanManage(ctx, projectID)
 }
 
-func (h *Handler) tracingWriteForbidden(ctx context.Context, projectID int64, typeNames ...string) bool {
+func (h *Handler) tracingWriteForbidden(ctx context.Context, projectID objectids.ProjectID, typeNames ...string) bool {
 	return h.tracingRule().forbidden(ctx, projectID, typeNames...)
 }
 
@@ -196,7 +199,7 @@ func IsTracingRuleMark(mw func(http.Handler) http.Handler) bool {
 
 func (h *Handler) filterAvailableTracingTypes(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	entries []configurationapp.CurrentAvailableConfigurationType,
 ) []configurationapp.CurrentAvailableConfigurationType {
 	if projectID <= 0 || h.actorCanManageTracing(ctx, projectID) {
@@ -212,11 +215,11 @@ func (h *Handler) filterAvailableTracingTypes(
 }
 
 func availableProjectID(raw string) int64 {
-	projectID, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	projectID, err := objectids.ParseProjectID(strings.TrimSpace(raw))
 	if err != nil || projectID <= 0 {
 		return 0
 	}
-	return projectID
+	return projectID.Int64()
 }
 
 func (h *Handler) storedConfigurationType(

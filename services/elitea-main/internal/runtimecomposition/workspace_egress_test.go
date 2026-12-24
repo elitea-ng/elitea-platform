@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func (egressTestTurns) HandedOff(context.Context, workspaceruntime.TurnClaim) (b
 
 type egressTestPolicies struct{}
 
-func (egressTestPolicies) EffectiveCloudPolicy(context.Context, int64, string) (workspaceruntime.Policy, error) {
+func (egressTestPolicies) EffectiveCloudPolicy(context.Context, objectids.ProjectID, string) (workspaceruntime.Policy, error) {
 	return workspaceruntime.Policy{Enabled: true, Network: true, NetworkAllowlist: []string{"pypi.org"},
 		MaxSegmentBytes: 1, MaxFileBytes: 1, MaxFiles: 1, MaxUnpackedBytes: 1, TurnWallSeconds: 600}, nil
 }

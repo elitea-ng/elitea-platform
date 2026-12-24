@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"time"
 

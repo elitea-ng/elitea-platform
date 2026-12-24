@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -39,27 +40,24 @@ func (f actorTokenIssuerFunc) MintActorToken(ctx context.Context, userID int64) 
 	return f(ctx, userID)
 }
 
-type projectSystemTokenIssuerFunc func(context.Context, int64) (ProjectSystemToken, error)
+type projectSystemTokenIssuerFunc func(context.Context, objectids.ProjectID) (ProjectSystemToken, error)
 
 func (f projectSystemTokenIssuerFunc) MintProjectSystemToken(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (ProjectSystemToken, error) {
 	return f(ctx, projectID)
 }
 
-type projectSecretsHeaderReaderFunc func(context.Context, int64) (string, error)
+type projectSecretsHeaderReaderFunc func(context.Context, objectids.ProjectID) (string, error)
 
-func (f projectSecretsHeaderReaderFunc) ResolveProjectSecretsHeaderValue(
-	ctx context.Context,
-	projectID int64,
-) (string, error) {
+func (f projectSecretsHeaderReaderFunc) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	return f(ctx, projectID)
 }
 
 // stubProjectSecretsHeader answers every project with one value (#408).
 func stubProjectSecretsHeader(value string) projectSecretsHeaderReaderFunc {
-	return func(context.Context, int64) (string, error) { return value, nil }
+	return func(context.Context, objectids.ProjectID) (string, error) { return value, nil }
 }
 
 func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
@@ -132,7 +130,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
-		projectSystemTokenIssuerFunc(func(_ context.Context, projectID int64) (ProjectSystemToken, error) {
+		projectSystemTokenIssuerFunc(func(_ context.Context, projectID objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
 			require.EqualValues(t, 42, projectID)
 			return ProjectSystemToken{projectID: 42, userID: 777, token: token}, nil
@@ -156,9 +154,9 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 	require.Equal(t, 1, projectIssueCalls)
 }
 
-type projectSystemIdentityCheckerFunc func(context.Context, int64) (int64, error)
+type projectSystemIdentityCheckerFunc func(context.Context, objectids.ProjectID) (int64, error)
 
-func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID int64) (int64, error) {
+func (f projectSystemIdentityCheckerFunc) CheckProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	return f(ctx, projectID)
 }
 
@@ -170,7 +168,7 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	calls := 0
 	service, err := NewProjectSystemIdentityService(projectSystemIdentityCheckerFunc(func(
 		_ context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 	) (int64, error) {
 		calls++
 		require.EqualValues(t, 42, projectID)
@@ -184,8 +182,8 @@ func TestProjectSystemIdentityPreflightChecksWithoutMinting(t *testing.T) {
 	require.Error(t, err)
 
 	for name, check := range map[string]projectSystemIdentityCheckerFunc{
-		"refused":      func(context.Context, int64) (int64, error) { return 0, errors.New("identity canary") },
-		"no principal": func(context.Context, int64) (int64, error) { return 0, nil },
+		"refused":      func(context.Context, objectids.ProjectID) (int64, error) { return 0, errors.New("identity canary") },
+		"no principal": func(context.Context, objectids.ProjectID) (int64, error) { return 0, nil },
 	} {
 		refusing, err := NewProjectSystemIdentityService(check)
 		require.NoError(t, err)
@@ -261,7 +259,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 					t.Fatal("actor issuer must not be called")
 					return "", nil
 				}),
-				projectSystemTokenIssuerFunc(func(context.Context, int64) (ProjectSystemToken, error) {
+				projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 					return test.issued, test.issue
 				}),
 				projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {

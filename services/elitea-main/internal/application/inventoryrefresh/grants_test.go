@@ -4,11 +4,13 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type fakeGrants struct {
 	grants map[Key]Grant
-	rows   map[int64]map[string]any
+	rows   map[objectids.ToolkitID]map[string]any
 }
 
 func (f *fakeGrants) Grant(_ context.Context, key Key) (Grant, bool, error) {
@@ -16,7 +18,7 @@ func (f *fakeGrants) Grant(_ context.Context, key Key) (Grant, bool, error) {
 	return g, ok, nil
 }
 func (f *fakeGrants) Put(_ context.Context, g Grant) error { f.grants[g.Key] = g; return nil }
-func (f *fakeGrants) Keep(_ context.Context, project, toolkit int64, keep []int64) error {
+func (f *fakeGrants) Keep(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, keep []objectids.ToolkitID) error {
 	for key := range f.grants {
 		if key.ProjectID != project || key.ToolkitID != toolkit {
 			continue
@@ -31,7 +33,7 @@ func (f *fakeGrants) Keep(_ context.Context, project, toolkit int64, keep []int6
 	}
 	return nil
 }
-func (f *fakeGrants) SourceRow(_ context.Context, _, toolkit int64) (string, map[string]any, bool, error) {
+func (f *fakeGrants) SourceRow(_ context.Context, _ objectids.ProjectID, toolkit objectids.ToolkitID) (string, map[string]any, bool, error) {
 	row, ok := f.rows[toolkit]
 	return "github", row, ok, nil
 }
@@ -41,7 +43,7 @@ func inventorySettings(entry map[string]any) map[string]any {
 }
 
 func newRecorder() (Recorder, *fakeGrants) {
-	store := &fakeGrants{grants: map[Key]Grant{}, rows: map[int64]map[string]any{
+	store := &fakeGrants{grants: map[Key]Grant{}, rows: map[objectids.ToolkitID]map[string]any{
 		41: {"repository": "o/r", "github_configuration": map[string]any{"base_url": "https://api.github.com", "access_token": "ref-1"}},
 	}}
 	return Recorder{Store: store, Now: func() time.Time { return time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC) }}, store

@@ -2,8 +2,9 @@ package configurations
 
 import (
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -38,12 +39,12 @@ type CurrentModelCatalogItem struct {
 	DisplayName *string `json:"display_name,omitempty"`
 	// Description is the llm_model's optional one-line description
 	// (model_description.go). It is display text for the pickers only.
-	Description     *string `json:"description,omitempty"`
-	ProjectID       int32   `json:"project_id"`
-	Shared          bool    `json:"shared"`
-	ContextWindow   *int    `json:"context_window,omitempty"`
-	MaxOutputTokens *int    `json:"max_output_tokens,omitempty"`
-	MaxInputTokens  *int    `json:"max_input_tokens,omitempty"`
+	Description     *string             `json:"description,omitempty"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	Shared          bool                `json:"shared"`
+	ContextWindow   *int                `json:"context_window,omitempty"`
+	MaxOutputTokens *int                `json:"max_output_tokens,omitempty"`
+	MaxInputTokens  *int                `json:"max_input_tokens,omitempty"`
 	// These flags retain the provenance of catalogue read-time defaults.
 	ContextWindowFallback bool  `json:"-"`
 	MaxOutputFallback     bool  `json:"-"`
@@ -123,8 +124,8 @@ type CurrentModelCatalogDefaults struct {
 
 type CurrentModelCatalogRequest struct {
 	Section           CurrentModelSection
-	ProjectID         int32
-	PublicProjectID   int32
+	ProjectID         objectids.ProjectID
+	PublicProjectID   objectids.ProjectID
 	IncludeShared     bool
 	ProjectItems      []CurrentModelCatalogItem
 	PublicSharedItems []CurrentModelCatalogItem
@@ -135,7 +136,7 @@ type CurrentModelCatalogResponse struct {
 	Total                 int                       `json:"total"`
 	Items                 []CurrentModelCatalogItem `json:"items"`
 	DefaultModelName      *string                   `json:"default_model_name"`
-	DefaultModelProjectID *int32                    `json:"default_model_project_id"`
+	DefaultModelProjectID *objectids.ProjectID      `json:"default_model_project_id"`
 	// DefaultModelConfigured is true when DefaultModelName is the default an
 	// admin configured (for the project, or for the platform). It is false
 	// when no configured default is in the catalogue and DefaultModelName is
@@ -215,7 +216,7 @@ func BuildCurrentModelCatalog(request CurrentModelCatalogRequest) CurrentModelCa
 // grantedCurrentModelItems keeps the catalogue candidates projectID holds a
 // grant for. See model_grant.go for what an absent grant means.
 func grantedCurrentModelItems(
-	candidates []CurrentModelCatalogItem, projectID int32,
+	candidates []CurrentModelCatalogItem, projectID objectids.ProjectID,
 ) []CurrentModelCatalogItem {
 	granted := make([]CurrentModelCatalogItem, 0, len(candidates))
 	for _, candidate := range candidates {
@@ -232,7 +233,7 @@ func deduplicateCurrentModelItems(
 	sharedOnly bool,
 ) []CurrentModelCatalogItem {
 	type modelKey struct {
-		projectID int32
+		projectID objectids.ProjectID
 		name      string
 	}
 
@@ -319,7 +320,7 @@ func currentModelBoolDefault(value *bool, fallback bool) *bool {
 func selectCurrentModelCatalogDefault(
 	items []CurrentModelCatalogItem,
 	defaults CurrentModelCatalogDefaults,
-) (*string, *int32) {
+) (*string, *objectids.ProjectID) {
 	name, projectID := selectCurrentModelDefault(items, resolveCurrentModelDefault(defaults.Model), false, nil)
 	if name != nil {
 		return name, projectID
@@ -330,9 +331,9 @@ func selectCurrentModelCatalogDefault(
 // currentModelDefaultMatches reports whether the selected default is the
 // configured default named by want. An empty want never matches, so the
 // first-item fallback is never reported as configured.
-func currentModelDefaultMatches(name *string, projectID *int32, want CurrentModelDefault) bool {
+func currentModelDefaultMatches(name *string, projectID *objectids.ProjectID, want CurrentModelDefault) bool {
 	return name != nil && projectID != nil && want.Name != "" &&
-		*name == want.Name && strconv.FormatInt(int64(*projectID), 10) == want.ProjectID
+		*name == want.Name && projectID.String() == want.ProjectID
 }
 
 // currentProjectModelDefaultUnresolved reports a project whose OWN stored
@@ -349,7 +350,7 @@ func currentProjectModelDefaultUnresolved(
 	}
 	return response.DefaultModelName == nil || response.DefaultModelProjectID == nil ||
 		*response.DefaultModelName != own.Name ||
-		strconv.FormatInt(int64(*response.DefaultModelProjectID), 10) != own.ProjectID
+		response.DefaultModelProjectID.String() != own.ProjectID
 }
 
 func resolveCurrentModelDefault(sources CurrentModelDefaultSources) CurrentModelDefault {
@@ -368,10 +369,10 @@ func selectCurrentModelDefault(
 	configured CurrentModelDefault,
 	fallbackToFirst bool,
 	capability func(CurrentModelCatalogItem) bool,
-) (*string, *int32) {
+) (*string, *objectids.ProjectID) {
 	if configured.Name != "" && configured.ProjectID != "" {
 		for _, item := range items {
-			if item.Name != configured.Name || strconv.FormatInt(int64(item.ProjectID), 10) != configured.ProjectID {
+			if item.Name != configured.Name || item.ProjectID.String() != configured.ProjectID {
 				continue
 			}
 			if capability != nil && !capability(item) {
@@ -402,7 +403,7 @@ func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items
 	})
 	if lowName != nil && lowProjectID != nil {
 		response.LowTierDefaultModelName = lowName
-		response.LowTierDefaultModelProjectID = *lowProjectID
+		response.LowTierDefaultModelProjectID = int32(lowProjectID.Int64())
 	}
 
 	highName, highProjectID := selectCurrentModelDefault(items, resolveCurrentModelDefault(defaults.HighTier), false, func(item CurrentModelCatalogItem) bool {
@@ -410,7 +411,7 @@ func populateCurrentLLMTierDefaults(response *CurrentModelCatalogResponse, items
 	})
 	if highName != nil && highProjectID != nil {
 		response.HighTierDefaultModelName = highName
-		response.HighTierDefaultModelProjectID = *highProjectID
+		response.HighTierDefaultModelProjectID = int32(highProjectID.Int64())
 	}
 }
 

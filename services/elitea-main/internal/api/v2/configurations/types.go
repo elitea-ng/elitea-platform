@@ -71,7 +71,7 @@ type currentConfigurationTypesHandler struct {
 }
 
 func (handler *currentConfigurationTypesHandler) get(writer http.ResponseWriter, request *http.Request) {
-	projectID, ok := currentConfigurationID(chi.URLParam(request, "projectID"))
+	projectID, ok := currentProjectID(chi.URLParam(request, "projectID"))
 	if !ok {
 		writeCurrentConfigurationError(writer, http.StatusBadRequest, "invalid project")
 		return

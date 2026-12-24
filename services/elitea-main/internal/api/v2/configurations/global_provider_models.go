@@ -50,10 +50,10 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -271,11 +271,11 @@ func (h *Handler) providerModelLister() ProviderModelLister {
 // refused rather than narrowed. That is stored_check.go's rule, applied here
 // to the same resolver.
 func storedResolutionFor(projectID string, row storedConfigurationRow) (StoredConfigurationResolution, bool) {
-	owner, err := strconv.Atoi(projectID)
+	owner, err := objectids.ParseProjectID(projectID)
 	if err != nil || owner <= 0 || owner > math.MaxInt32 {
 		return StoredConfigurationResolution{}, false
 	}
-	resolution := StoredConfigurationResolution{ProjectID: int32(owner), Data: row.data}
+	resolution := StoredConfigurationResolution{ProjectID: owner, Data: row.data}
 	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
 		author := int32(*row.authorID)
 		resolution.AuthorID = &author

@@ -36,6 +36,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
@@ -56,12 +57,12 @@ type fakeToolkits struct {
 }
 
 func (f *fakeToolkits) Get(
-	_ context.Context, projectID, toolkitID int32,
+	_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, error) {
-	if projectID != testProject {
+	if projectID != objectids.ProjectIDFromInt64(int64(testProject)) {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
-	row, ok := f.rows[toolkitID]
+	row, ok := f.rows[int32(toolkitID.Int64())]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
@@ -131,7 +132,7 @@ type recordingMinter struct {
 }
 
 func (m *recordingMinter) Mint(
-	_ context.Context, _, _ int64, _ string, lifetime time.Duration,
+	_ context.Context, _ int64, _ objectids.ProjectID, _ string, lifetime time.Duration,
 ) (material.Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -151,7 +152,7 @@ func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) e
 
 // ModelAvailable is the project catalogue the facade checks a tool-level
 // llm_model in (#3970): it holds gpt-x, as the tests' callers choose it.
-func (m *recordingMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (m *recordingMinter) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	return model == "gpt-x", nil
 }
 
@@ -763,10 +764,10 @@ func TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources(t *testing.T) {
 	got := recorded[0]
 	minted, revoked := minter.snapshot()
 	if got.TokenUUID != minted[0] || got.OwnerID != 11 || got.ProjectID != 42 ||
-		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != inventoryRow {
+		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != objectids.ToolkitIDFromInt64(int64(inventoryRow)) {
 		t.Errorf("the record does not describe this invocation: %+v (minted %v)", got, minted)
 	}
-	if !slices.Equal(got.SourceToolkitIDs, []int32{githubRow, adoRow}) {
+	if !slices.Equal(got.SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
 		t.Errorf("recorded sources %v, want [101 103]", got.SourceToolkitIDs)
 	}
 	if len(revoked) != 0 {
@@ -1181,7 +1182,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 		}
 	}
 	if recorded := grants.snapshot(); len(recorded) != 1 ||
-		!slices.Equal(recorded[0].SourceToolkitIDs, []int32{githubRow, adoRow}) {
+		!slices.Equal(recorded[0].SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
 		t.Errorf("the recorded grant changed: %v", recorded)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -28,8 +29,8 @@ type fakeRemover struct {
 	deadline []time.Duration
 }
 
-func (f *fakeRemover) DeleteProjectData(ctx context.Context, projectID int64) (string, error) {
-	f.calls = append(f.calls, projectID)
+func (f *fakeRemover) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	f.calls = append(f.calls, projectID.Int64())
 	if deadline, ok := ctx.Deadline(); ok {
 		f.deadline = append(f.deadline, time.Until(deadline))
 	} else {

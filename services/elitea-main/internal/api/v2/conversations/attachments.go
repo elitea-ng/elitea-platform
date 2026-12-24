@@ -79,6 +79,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -131,14 +132,14 @@ type AttachmentStore interface {
 	// "max bytes across every file in one upload call" or "per-image cap"
 	// specifically — those two stay env/const-only; see
 	// attachmentMaxTotalBytes/attachmentMaxImageBytes's own doc comments.
-	AttachmentPolicy(ctx context.Context, projectID int64) (bucketName string, maxFileBytes *int64, retentionDays *int32, err error)
+	AttachmentPolicy(ctx context.Context, projectID objectids.ProjectID) (bucketName string, maxFileBytes *int64, retentionDays *int32, err error)
 	// RequireAttachmentBucket returns the reserved system bucket's database
 	// ID, creating the bucket row on first use. It returns no deadline: the
 	// bucket's expires_at is one frozen instant, so an attachment that
 	// copied it was born expired after the project's first attachment aged
 	// past retention_days. Each attachment carries its own deadline
 	// instead — see the RecordAttachmentObject call below.
-	RequireAttachmentBucket(ctx context.Context, projectID int64, bucketName string, retentionDays int32) (bucketID int64, err error)
+	RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (bucketID int64, err error)
 	// ReserveAttachmentObject claims key in the bucket for an upload whose
 	// bytes are not written yet: it inserts a placeholder metadata row unless
 	// a row already holds the key, and reports whether this caller got it.
@@ -156,7 +157,7 @@ type AttachmentStore interface {
 	// empty, retention-stamped bucket row — the create belongs to the upload
 	// path alone. Not found simply means nothing was ever stored, which is
 	// not an error for a delete.
-	LookupAttachmentBucket(ctx context.Context, projectID int64, bucketName string) (bucketID int64, err error)
+	LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (bucketID int64, err error)
 	// ListAttachmentObjectKeys returns the keys of the elitea_storage.objects
 	// metadata rows under keyPrefix in one bucket. DeleteAttachments derives
 	// its delete set from these ROWS, never from an ObjectStore.List of the
@@ -174,12 +175,12 @@ type AttachmentStore interface {
 	// (repos.CurrentAttachmentObjectRepository), so a download and a turn
 	// agree about which object a name addresses. DownloadAttachment is its
 	// only caller.
-	AttachmentObject(ctx context.Context, projectID int64, bucketName, key string) (AttachmentObjectInfo, error)
+	AttachmentObject(ctx context.Context, projectID objectids.ProjectID, bucketName, key string) (AttachmentObjectInfo, error)
 
-	UpsertAttachmentChunk(ctx context.Context, projectID int64, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error
-	CountAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) (int64, error)
-	ListAttachmentChunksOrdered(ctx context.Context, projectID int64, conversationID, fileID string) ([]AttachmentChunk, error)
-	DeleteAttachmentChunks(ctx context.Context, projectID int64, conversationID, fileID string) error
+	UpsertAttachmentChunk(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string, chunkIndex, totalChunks int32, fileName, contentType string, body []byte) error
+	CountAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) (int64, error)
+	ListAttachmentChunksOrdered(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) ([]AttachmentChunk, error)
+	DeleteAttachmentChunks(ctx context.Context, projectID objectids.ProjectID, conversationID, fileID string) error
 }
 
 func attachmentMaxTotalBytes() int64 {
@@ -283,7 +284,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 
 	projectIDStr := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDStr)
 	if err != nil || projectID <= 0 {
 		apierr.Write(w, apierr.BadRequest("invalid project id"))
 		return
@@ -567,7 +568,7 @@ func numberedAttachmentName(name string, attempt int) string {
 // S6/S9 metadata tables, and writes the response — the shared tail of both
 // the chunked and the plain-multipart paths above, mirroring the legacy runtime's own
 // process_uploaded_files, which both call identically.
-func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context, projectID int64, projectIDStr, conversationID, fileName, contentType string, content []byte) {
+func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context, projectID objectids.ProjectID, projectIDStr, conversationID, fileName, contentType string, content []byte) {
 	created, err := h.storeAttachment(ctx, projectID, projectIDStr, conversationID, fileName, contentType, content)
 	if err != nil {
 		apierr.Write(w, err)
@@ -581,12 +582,12 @@ func (h *Handler) finalizeAttachment(w http.ResponseWriter, ctx context.Context,
 // (`/{bucket}/{key}`). The desktop computer use screenshot upload (ADR-0047
 // decision 9) stores through it.
 func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore, attachments AttachmentStore,
-	projectID int64, conversationUUID, fileName, contentType string, content []byte) (string, error) {
+	projectID objectids.ProjectID, conversationUUID, fileName, contentType string, content []byte) (string, error) {
 	if store == nil || attachments == nil {
 		return "", apierr.Internal("attachment storage is not configured")
 	}
 	h := &Handler{store: store, attachments: attachments}
-	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID, 10), conversationUUID, fileName, contentType, content)
+	created, err := h.storeAttachment(ctx, projectID, strconv.FormatInt(projectID.Int64(), 10), conversationUUID, fileName, contentType, content)
 	if err != nil {
 		return "", err
 	}
@@ -595,7 +596,7 @@ func StoreConversationAttachment(ctx context.Context, store storage.ObjectStore,
 
 // storeAttachment is finalizeAttachment without the answer: the error is an
 // apierr error.
-func (h *Handler) storeAttachment(ctx context.Context, projectID int64, projectIDStr, conversationID, fileName, contentType string, content []byte) (attachmentCreated, error) {
+func (h *Handler) storeAttachment(ctx context.Context, projectID objectids.ProjectID, projectIDStr, conversationID, fileName, contentType string, content []byte) (attachmentCreated, error) {
 	bucketName, policyMaxFileBytes, policyRetentionDays, err := h.attachments.AttachmentPolicy(ctx, projectID)
 	if err != nil {
 		return attachmentCreated{}, apierr.Internal("get project storage policy: " + err.Error())

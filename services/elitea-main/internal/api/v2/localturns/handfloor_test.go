@@ -3,6 +3,7 @@ package localturns
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -25,7 +26,7 @@ func (f *fakeHands) Hand(_ context.Context, request localturn.HandRequest) (loca
 	return f.result, f.err
 }
 
-func (f *fakeHands) Skip(_ context.Context, _, _ int64, _ string, _ []string, code string) ([]string, error) {
+func (f *fakeHands) Skip(_ context.Context, _ objectids.ProjectID, _ int64, _ string, _ []string, code string) ([]string, error) {
 	f.skipCode = code
 	return f.skipped, f.err
 }

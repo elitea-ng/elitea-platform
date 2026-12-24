@@ -15,6 +15,7 @@ import (
 	"mime"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
@@ -136,6 +137,7 @@ type ContentServer struct {
 	runtimeMarketplaceWorkforce *RuntimeMarketplaceWorkforceService
 	runtimeArtifacts            *RuntimeArtifactObjectService
 	sandboxBundles              *SandboxBundleContentService
+	sandboxDepCache             *SandboxDependencyCacheService
 	compiledSnapshots           *CompiledSnapshotContentService
 	maxBytes                    int64
 	requests                    chan struct{}
@@ -656,7 +658,8 @@ func (s *ContentServer) GetApplicationVersion(ctx context.Context, request *runt
 	if request.GetApplicationId() == 0 || request.GetVersionId() == 0 {
 		return nil, contentStatus(codes.InvalidArgument)
 	}
-	value, err := s.runtimeVersions.Resolve(ctx, claim, request.GetApplicationId(), request.GetVersionId())
+	value, err := s.runtimeVersions.Resolve(ctx, claim,
+		objectids.ApplicationIDFromInt64(int64(request.GetApplicationId())), objectids.ApplicationVersionIDFromInt64(int64(request.GetVersionId())))
 	if err != nil {
 		code := codes.Unavailable
 		switch {

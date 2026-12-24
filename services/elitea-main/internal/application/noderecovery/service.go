@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
@@ -16,7 +17,7 @@ var (
 )
 
 type Selector struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 	GraphThread       string

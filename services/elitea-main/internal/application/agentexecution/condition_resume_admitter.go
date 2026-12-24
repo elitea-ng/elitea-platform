@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -25,7 +26,7 @@ const (
 // admission needs. Every field comes from the wake, wait, card and parked
 // job rows; nothing from a browser.
 type ConditionWakeTarget struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ConversationUUID  string
 	ResponseMessageID string

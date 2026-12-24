@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
@@ -27,9 +28,7 @@ type bindingResolver struct {
 	toolType string
 }
 
-func (r *bindingResolver) ResolveDelegatedAuthToolkitSettings(
-	context.Context, int32, int32, int32,
-) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *bindingResolver) ResolveDelegatedAuthToolkitSettings(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	copied := make(map[string]any, len(r.settings))
@@ -487,8 +486,8 @@ func TestCatalogueAndOwnBindingsDoNotEvictEachOther(t *testing.T) {
 
 	// Churn the own-secret cache far past its capacity.
 	now := time.Now()
-	for toolkit := int32(100); toolkit < 110; toolkit++ {
-		f.handler.mcpBindings.store(mcpBindingKey{projectID: 7, toolkitID: toolkit, startURL: "https://t.example/mcp"},
+	for toolkit := objectids.ToolkitID(100); toolkit < 110; toolkit++ {
+		f.handler.mcpBindings.store(mcpBindingKey{projectID: 7, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"},
 			[]string{"https://i.example/token"}, now)
 	}
 	// The catalogue binding survived: a metadata outage still releases.
@@ -536,8 +535,8 @@ func TestBindingCacheIsAnLRUNotAWipeAll(t *testing.T) {
 	now := time.Now()
 	endpoint, err := url.Parse("https://idp.example/token")
 	require.NoError(t, err)
-	key := func(toolkit int32) mcpBindingKey {
-		return mcpBindingKey{projectID: 1, toolkitID: toolkit, startURL: "https://t.example/mcp"}
+	key := func(toolkit objectids.ToolkitID) mcpBindingKey {
+		return mcpBindingKey{projectID: 1, toolkitID: objectids.ToolkitIDFromInt64(int64(toolkit)), startURL: "https://t.example/mcp"}
 	}
 	cache.store(key(1), []string{endpoint.String()}, now)
 	cache.store(key(2), []string{endpoint.String()}, now)

@@ -28,6 +28,8 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // wakeHarness adds the real agent admission path to the ledger harness.
@@ -789,7 +791,7 @@ type liveRecorder struct {
 	events []map[string]any
 }
 
-func (l *liveRecorder) PublishInterruptEvent(_ context.Context, projectID int64, eventType string, payload map[string]any) {
+func (l *liveRecorder) PublishInterruptEvent(_ context.Context, projectID objectids.ProjectID, eventType string, payload map[string]any) {
 	committed := 0
 	switch eventType {
 	case "agent_hitl_resolved":
@@ -800,7 +802,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2 AND revision = $3`,
 		_ = l.h.pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.execution_interrupt_wakes
 WHERE wake_execution_id = $1 AND state = 'ADMITTED'`, payload["execution_id"]).Scan(&committed)
 	}
-	recorded := map[string]any{"project": projectID, "type": eventType, "committed": committed}
+	recorded := map[string]any{"project": projectID.Int64(), "type": eventType, "committed": committed}
 	for key, value := range payload {
 		recorded[key] = value
 	}

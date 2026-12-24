@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -82,7 +83,7 @@ func containsAll(body string, fragments ...string) bool {
 // a secret and nobody has written an admin one.
 type absentVaultLoader struct{}
 
-func (absentVaultLoader) LoadProjectVault(context.Context, int64) (storage.SecretVault, error) {
+func (absentVaultLoader) LoadProjectVault(context.Context, objectids.ProjectID) (storage.SecretVault, error) {
 	return nil, storage.ErrVaultAbsent
 }
 
@@ -96,7 +97,7 @@ type currentModelCandidateStub struct{}
 
 func (currentModelCandidateStub) List(
 	_ context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	_ configurationapp.CurrentModelSection,
 	sharedOnly bool,
 ) ([]configurationapp.CurrentModelCatalogItem, error) {

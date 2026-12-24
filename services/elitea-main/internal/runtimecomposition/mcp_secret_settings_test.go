@@ -3,6 +3,8 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -27,7 +29,7 @@ const (
 // asked for.
 type mcpSecretVaultStub struct{ asked []map[string]any }
 
-func (v *mcpSecretVaultStub) Unsecret(_ context.Context, _ int32, data map[string]any) (map[string]any, error) {
+func (v *mcpSecretVaultStub) Unsecret(_ context.Context, _ objectids.ProjectID, data map[string]any) (map[string]any, error) {
 	v.asked = append(v.asked, data)
 	out := make(map[string]any, len(data))
 	for key, value := range data {
@@ -41,7 +43,7 @@ func (v *mcpSecretVaultStub) Unsecret(_ context.Context, _ int32, data map[strin
 
 type mcpSecretNoNestedToolkits struct{}
 
-func (mcpSecretNoNestedToolkits) GetCurrentNestedToolkit(context.Context, int32, int32, int32) (configurationapp.CurrentNestedToolkit, bool, error) {
+func (mcpSecretNoNestedToolkits) GetCurrentNestedToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (configurationapp.CurrentNestedToolkit, bool, error) {
 	return configurationapp.CurrentNestedToolkit{}, false, nil
 }
 
@@ -53,7 +55,7 @@ func (mcpSecretNoConfigurations) Expand(_ context.Context, request configuration
 
 type mcpSecretNoModels struct{}
 
-func (mcpSecretNoModels) IsCurrentModelVisible(context.Context, int32, string, string) (bool, error) {
+func (mcpSecretNoModels) IsCurrentModelVisible(context.Context, objectids.ProjectID, string, string) (bool, error) {
 	return true, nil
 }
 
@@ -152,7 +154,7 @@ type mcpSecretToolkitReader struct {
 	snapshot toolkitexecution.CurrentMCPToolkitSnapshot
 }
 
-func (r mcpSecretToolkitReader) GetCurrentMCPToolkit(context.Context, int32, int32, int32) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (r mcpSecretToolkitReader) GetCurrentMCPToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	return r.snapshot, true, nil
 }
 

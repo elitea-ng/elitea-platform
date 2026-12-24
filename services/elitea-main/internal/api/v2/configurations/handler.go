@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -75,7 +76,7 @@ type Handler struct {
 	// publicProjectID names the project whose shared configurations the list
 	// response's `shared` block serves. Zero means "not configured", and the
 	// block is then empty — see sharedConfigurationSchema.
-	publicProjectID int
+	publicProjectID objectids.ProjectID
 
 	// accessAudit appends the admin.access.changed events of the global
 	// provider routes (ADR-0059 R1.5); nil means the PostgreSQL appender.
@@ -171,7 +172,7 @@ func WithConnectionChecker(checker ConnectionChecker) Option {
 // that set the documented variable — as deploy/docker-compose.standalone-full.yml
 // does for BOTH services, with a CI gate asserting the two agree — was handing
 // this service a variable it did not read.
-func WithPublicProjectID(projectID int) Option {
+func WithPublicProjectID(projectID objectids.ProjectID) Option {
 	return func(handler *Handler) {
 		if projectID > 0 {
 			handler.publicProjectID = projectID
@@ -446,7 +447,7 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 		return
 	}
 	entries = h.filterAvailableTracingTypes(
-		r.Context(), availableProjectID(r.URL.Query().Get("project_id")), entries,
+		r.Context(), objectids.ProjectIDFromInt64(availableProjectID(r.URL.Query().Get("project_id"))), entries,
 	)
 	if discovery {
 		selected := r.URL.Query().Get("type")
@@ -483,22 +484,22 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 // type is what has to agree, and a Go `int` and an `int32` both marshal to a
 // JSON number. dto_test.go pins the agreement.
 type Configuration struct {
-	ID         int            `json:"id"`
-	UUID       string         `json:"uuid,omitempty"`
-	ProjectID  int            `json:"project_id"`
-	Label      string         `json:"label,omitempty"`
-	Name       string         `json:"name"`
-	Type       string         `json:"type"`
-	Section    string         `json:"section"`
-	Data       map[string]any `json:"data,omitempty"`
-	Meta       map[string]any `json:"meta,omitempty"`
-	Shared     bool           `json:"shared"`
-	StatusOK   bool           `json:"status_ok"`
-	StatusLogs string         `json:"status_logs,omitempty"`
-	Source     string         `json:"source"`
-	AuthorID   *int           `json:"author_id,omitempty"`
-	CreatedAt  string         `json:"created_at"`
-	UpdatedAt  string         `json:"updated_at,omitempty"`
+	ID         int                 `json:"id"`
+	UUID       string              `json:"uuid,omitempty"`
+	ProjectID  objectids.ProjectID `json:"project_id"`
+	Label      string              `json:"label,omitempty"`
+	Name       string              `json:"name"`
+	Type       string              `json:"type"`
+	Section    string              `json:"section"`
+	Data       map[string]any      `json:"data,omitempty"`
+	Meta       map[string]any      `json:"meta,omitempty"`
+	Shared     bool                `json:"shared"`
+	StatusOK   bool                `json:"status_ok"`
+	StatusLogs string              `json:"status_logs,omitempty"`
+	Source     string              `json:"source"`
+	AuthorID   *int                `json:"author_id,omitempty"`
+	CreatedAt  string              `json:"created_at"`
+	UpdatedAt  string              `json:"updated_at,omitempty"`
 }
 
 // MarshalJSON serves the stored title under BOTH `name` and `elitea_title`.
@@ -859,11 +860,11 @@ func (h *Handler) sharedConfigurationSchema(projectID string, request configurat
 	if !request.includeShared || h.publicProjectID <= 0 {
 		return "", false
 	}
-	callerID, err := strconv.Atoi(projectID)
+	callerID, err := objectids.ParseProjectID(projectID)
 	if err != nil || callerID == h.publicProjectID {
 		return "", false
 	}
-	shared, err := tenantschema.QuoteInt(int64(h.publicProjectID))
+	shared, err := tenantschema.QuoteInt(h.publicProjectID.Int64())
 	if err != nil {
 		return "", false
 	}
@@ -1145,7 +1146,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	projectIDNumber, parseErr := strconv.ParseInt(projectID, 10, 64)
+	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
 	if parseErr != nil || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
@@ -1264,7 +1265,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	configType := strVal(body, "type")
-	projectIDNumber, parseErr := strconv.ParseInt(projectID, 10, 64)
+	projectIDNumber, parseErr := objectids.ParseProjectID(projectID)
 	if parseErr != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
 		return
@@ -1318,7 +1319,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		RETURNING id, uuid::text, created_at
 	`, schema)
 
-	pID, err := strconv.Atoi(projectID)
+	pID, err := objectids.ParseProjectID(projectID)
 	if err != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
 		return
@@ -1379,7 +1380,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	c := Configuration{
 		ID:        id,
 		UUID:      uuid,
-		ProjectID: pID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(int(pID.Int64()))),
 		Label:     label,
 		Name:      title,
 		Type:      configType,
@@ -1488,7 +1489,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	pID, convErr := strconv.Atoi(projectID)
+	pID, convErr := objectids.ParseProjectID(projectID)
 	if convErr != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
 		return
@@ -1509,8 +1510,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		writeRetiredConfigurationTypeRefusal(w)
 		return
 	}
-	if h.tracingWriteForbidden(ctx, int64(pID), storedType) ||
-		h.tracingWriteForbidden(ctx, int64(pID), requestedType) {
+	if h.tracingWriteForbidden(ctx, pID, storedType) ||
+		h.tracingWriteForbidden(ctx, pID, requestedType) {
 		apierr.WriteStatus(w, http.StatusForbidden, tracingConfigurationsForbiddenMessage)
 		return
 	}
@@ -1546,7 +1547,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	); ok {
 		c.StatusOK = h.admitConfiguration(ctx, schema, c.StatusOK, snapshot)
 	}
-	h.announceCredentialRow(ctx, int64(pID), c.Section, c.UUID, c.ID)
+	h.announceCredentialRow(ctx, pID, c.Section, c.UUID, c.ID)
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -1560,7 +1561,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) applyConfigurationUpdate(
 	ctx context.Context,
 	body map[string]any,
-	projectID int,
+	projectID objectids.ProjectID,
 	schema string,
 	configID string,
 ) (Configuration, *configurationWriteFailure, error) {
@@ -1631,7 +1632,7 @@ func (h *Handler) applyConfigurationUpdate(
 	if err = h.sealTransactionSecrets(ctx, tx, projectID, secretMutations); err != nil {
 		return c, nil, err
 	}
-	if err = h.purgeOrphanedHiddenSecrets(ctx, tx, schema, int64(projectID), previousSecrets); err != nil {
+	if err = h.purgeOrphanedHiddenSecrets(ctx, tx, schema, projectID, previousSecrets); err != nil {
 		return c, nil, err
 	}
 	// The security audit event of a route that asked for one (the global
@@ -1835,7 +1836,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	projectNumber, parseErr := strconv.ParseInt(projectID, 10, 64)
+	projectNumber, parseErr := objectids.ParseProjectID(projectID)
 	if parseErr != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project")
 		return
@@ -1927,15 +1928,15 @@ func (h *Handler) inConfigurationTx(ctx context.Context, write func(pgx.Tx) erro
 // `ConfigID` in this same struct; a Go `int` and an `int32` both marshal to a
 // JSON number. dto_test.go pins the agreement.
 type Model struct {
-	ID         int            `json:"id"`
-	Name       string         `json:"name"`
-	Type       string         `json:"type"`
-	ProjectID  int            `json:"project_id"`
-	Section    string         `json:"section"`
-	IsDefault  bool           `json:"is_default"`
-	ConfigID   int            `json:"config_id"`
-	ConfigName string         `json:"config_name"`
-	Data       map[string]any `json:"data,omitempty"`
+	ID         int                 `json:"id"`
+	Name       string              `json:"name"`
+	Type       string              `json:"type"`
+	ProjectID  objectids.ProjectID `json:"project_id"`
+	Section    string              `json:"section"`
+	IsDefault  bool                `json:"is_default"`
+	ConfigID   int                 `json:"config_id"`
+	ConfigName string              `json:"config_name"`
+	Data       map[string]any      `json:"data,omitempty"`
 }
 
 type TypeDescriptor struct {
@@ -1985,13 +1986,13 @@ func (h *Handler) ListModels(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var m Model
 		var dataBytes []byte
-		var dbProjectID int
+		var dbProjectID objectids.ProjectID
 		if err := rows.Scan(&m.ID, &m.Name, &m.Type, &m.Section, &dataBytes, &dbProjectID); err != nil {
 			continue
 		}
 		m.ConfigID = m.ID
 		m.ConfigName = m.Name
-		m.ProjectID = dbProjectID
+		m.ProjectID = objectids.ProjectIDFromInt64(int64(int(dbProjectID.Int64())))
 		m.IsDefault = false
 		if dataBytes != nil {
 			if err := json.Unmarshal(dataBytes, &m.Data); err != nil {

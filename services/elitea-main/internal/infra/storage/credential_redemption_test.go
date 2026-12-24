@@ -16,6 +16,7 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 )
@@ -162,7 +163,7 @@ func TestRedeemCredentialAnswersDenialsAndEnvelopes(t *testing.T) {
 	require.Equal(t, "car_x", response.GetDenial().GetAuthorizationReference())
 	require.Equal(t, "d-1", response.GetDenial().GetDecisionId())
 	require.Equal(t, "execution-1", got.Run.ExecutionID)
-	require.Equal(t, int64(42), got.Run.TenantProjectID)
+	require.Equal(t, objectids.ProjectID(42), got.Run.TenantProjectID)
 	require.Equal(t, byte(3), got.SecurityContextDigest[0])
 	require.Equal(t, byte(2), got.Invocation.ArgumentsDigest[31])
 	require.Equal(t, "jira.issue.read", got.Invocation.OperationID)

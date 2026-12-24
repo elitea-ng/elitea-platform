@@ -1,9 +1,9 @@
 /**
  * Admin › Home (ADR-0059 decision 6, "Home" and the failure states; R3.3a,
- * issue 2533): the index of the console under the six-area navigation.
+ * issue 2533): the index of the console under the work-view navigation.
  *
- *  - One card per area the capability document opens, listing the items it
- *    opens there.
+ *  - One card per work view the capability document opens something in, with
+ *    one line of text and its number of pages (`./HomeViews`).
  *  - The queues that wait for the caller, with their counts: App requests,
  *    Connector requests and Delegations awaiting review. A queue shows only
  *    when the document gives its item at `write`: a caller who can read a
@@ -54,6 +54,8 @@ import { BREAK_GLASS_ACTION, useConsoleActionAccess, type ConsoleActionAccess } 
 import { HomeElevation, HomeEmergencyRequest, HomeOwnRequest } from './HomeBreakGlass';
 import { HomeFirstSteps } from './HomeFirstSteps';
 import { HomeMissingPages } from './HomeMissingPages';
+import { HomeViews } from './HomeViews';
+import { visibleWorkViews } from './adminWorkViews';
 import { useAdminAppRequests } from './api/adminAppRequestsApi';
 import { usePendingElevationRequests } from './api/adminBreakGlassApi';
 import { useElevationReverts, useElevationReviewQueue } from './api/adminBreakGlassReviewApi';
@@ -224,26 +226,6 @@ function QueueCard({ queue }: { readonly queue: QueueDefinition }): ReactNode {
   );
 }
 
-function AreaCard({ area }: { readonly area: AdminConsoleNavArea }): ReactNode {
-  const headingId = `admin-home-area-label-${area.id}`;
-  return (
-    <Box component="section" aria-labelledby={headingId} sx={cardSx} data-testid={`admin-home-area-${area.id}`}>
-      <Typography id={headingId} variant="headingSmall" component="h2" sx={{ margin: 0 }}>
-        {area.label}
-      </Typography>
-      <Box component="ul" sx={{ margin: 0, paddingInlineStart: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-        {area.items.map((entry) => (
-          <li key={entry.id}>
-            <Link component={RouterLink} to={entry.path} variant="bodyMedium" data-testid={`admin-home-item-${entry.id}`}>
-              {entry.label}
-            </Link>
-          </li>
-        ))}
-      </Box>
-    </Box>
-  );
-}
-
 const gridSx = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fill, minmax(16rem, 1fr))',
@@ -290,11 +272,7 @@ export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
           </Box>
         </Box>
       )}
-      <Box sx={gridSx} data-testid="admin-home-areas">
-        {areas.map((area) => (
-          <AreaCard key={area.id} area={area} />
-        ))}
-      </Box>
+      <HomeViews views={visibleWorkViews(areas)} />
       <HomeMissingPages areas={areas} />
       <HomeFirstSteps itemLevel={itemLevel} />
     </DrawerPage>

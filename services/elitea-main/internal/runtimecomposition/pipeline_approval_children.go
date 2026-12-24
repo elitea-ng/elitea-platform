@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -21,7 +22,7 @@ type pipelineApprovalChildren struct {
 var _ agentexecutionapp.PipelineChildVersionSource = pipelineApprovalChildren{}
 
 func (c pipelineApprovalChildren) ReadPipelineChildVersion(
-	ctx context.Context, projectID, applicationID, versionID int64,
+	ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 ) (json.RawMessage, error) {
 	record, err := c.versions.ReadCurrentApplicationVersion(ctx, projectID, applicationID, versionID)
 	if err != nil {

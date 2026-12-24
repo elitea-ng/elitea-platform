@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -23,20 +24,20 @@ type fakeComputer struct {
 	usage     ScreenshotUsage
 }
 
-func (f *fakeComputer) ScreenshotUsage(context.Context, int64, string, string) (ScreenshotUsage, error) {
+func (f *fakeComputer) ScreenshotUsage(context.Context, objectids.ProjectID, string, string) (ScreenshotUsage, error) {
 	return f.usage, nil
 }
 
-func (f *fakeComputer) UploadScreenshots(context.Context, int64) (bool, error) {
+func (f *fakeComputer) UploadScreenshots(context.Context, objectids.ProjectID) (bool, error) {
 	return f.upload, f.readErr
 }
 
-func (f *fakeComputer) ScreenshotTurn(_ context.Context, _, _ int64, _ string, credential localturn.Credential) (string, error) {
+func (f *fakeComputer) ScreenshotTurn(_ context.Context, _ objectids.ProjectID, _ int64, _ string, credential localturn.Credential) (string, error) {
 	f.turnCred = credential
 	return "6f1c2d3e-4a5b-4c6d-8e7f-901234567890", f.turnErr
 }
 
-func (f *fakeComputer) StoreScreenshot(_ context.Context, _ int64, conversationUUID, name, _ string, content []byte) (string, error) {
+func (f *fakeComputer) StoreScreenshot(_ context.Context, _ objectids.ProjectID, conversationUUID string, name string, _ string, content []byte) (string, error) {
 	f.stored, f.storedFor = content, conversationUUID
 	return "/chat-attachments/" + conversationUUID + "/" + name, nil
 }

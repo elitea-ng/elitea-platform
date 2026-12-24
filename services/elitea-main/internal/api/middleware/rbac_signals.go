@@ -17,6 +17,7 @@ package middleware
 // gate) and in the project's partition for a project route.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -70,7 +71,7 @@ func emitAuthzDenied(r *http.Request, mode, projectID string, userID int64, requ
 	}
 	refusal := accesssignal.Refusal{
 		Kind:        accesssignal.KindAuthzDenied,
-		ProjectID:   partitionOf(projectID),
+		ProjectID:   objectids.ProjectIDFromInt64(partitionOf(projectID)),
 		UserID:      max(userID, 0),
 		Route:       signalRoute(r),
 		Mode:        mode,

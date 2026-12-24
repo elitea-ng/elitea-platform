@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -18,7 +20,7 @@ import (
 // index-ingest dependency; those systems consume this capability rather than
 // owning provider credentials.
 type CurrentConfigurationsRuntime struct {
-	publicProjectID  int32
+	publicProjectID  objectids.ProjectID
 	rows             *repos.CurrentConfigurationsRepository
 	scope            *repos.CurrentExpansionScopeRepository
 	unsecreter       *storage.CurrentVaultUnsecreter
@@ -46,7 +48,7 @@ type CurrentConfigurationsRuntime struct {
 // no master key is set, and the E2E stack seeds it deliberately.
 func NewCurrentConfigurationsRuntime(
 	pool *pgxpool.Pool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	ring *vaultkey.Ring,
 ) (*CurrentConfigurationsRuntime, error) {
 	if pool == nil || publicProjectID <= 0 {

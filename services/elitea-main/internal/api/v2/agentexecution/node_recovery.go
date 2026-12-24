@@ -30,7 +30,7 @@ func NewCurrentNodeRecoveryRoute(useCase CurrentNodeRecoveryUseCase, authConfig 
 	}
 	router := chi.NewRouter()
 	endpoint := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		projectID, valid := positiveCanonicalID(chi.URLParam(r, "projectID"))
+		projectID, valid := positiveProjectID(chi.URLParam(r, "projectID"))
 		user, authenticated := auth.UserFromContext(r.Context())
 		actor, owning := user.OwningUserID()
 		if !authenticated || !owning {

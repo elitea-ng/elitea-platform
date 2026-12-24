@@ -366,7 +366,7 @@ func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID > 0 {
 		in.ProjectID = s.Target.ProjectID
 		if s.Target.Scope == safety.ScopeAgent && s.Target.ApplicationID > 0 {
-			in.Target = &Target{Type: "application", ID: formatID(s.Target.ApplicationID)}
+			in.Target = &Target{Type: "application", ID: formatID(s.Target.ApplicationID.Int64())}
 		}
 	}
 	return in, true

@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -51,7 +52,7 @@ const (
 // HTTPActionUnsecreter resolves {{secret.NAME}} placeholders of one
 // configuration's data from the project vault (storage.CurrentVaultUnsecreter).
 type HTTPActionUnsecreter interface {
-	Unsecret(ctx context.Context, projectID int32, data map[string]any) (map[string]any, error)
+	Unsecret(ctx context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error)
 }
 
 // HTTPActionCredentials implements app.Credentials.
@@ -99,12 +100,12 @@ type httpConfiguration struct {
 // executing actor and the rule's last writer), and its revision is derived
 // from identity, last write and data. It runs on the caller's transaction so
 // Begin orders it against concurrent changes.
-func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID, actorID, ruleUpdatedBy int64, configurationID int32, lock bool) (httpConfiguration, error) {
+func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy int64, configurationID int32, lock bool) (httpConfiguration, error) {
 	executor, ok := tx.(pgxExecutor)
 	if !ok || projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
-	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
@@ -123,7 +124,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID, act
 	}
 	// The schema name is built from Main's own integer project id, never from
 	// request input; identifiers cannot be parameters.
-	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
+	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
 	statement := `SELECT id,uuid::text,type,data::text,shared,author_id,COALESCE(updated_at,created_at)::text FROM ` + table + ` WHERE id=$1 AND project_id=$2`
 	if lock {
 		statement += " FOR SHARE"
@@ -174,7 +175,7 @@ func (c *HTTPActionCredentials) Resolve(ctx context.Context, admitted app.Admiss
 	if json.Unmarshal(configuration.data, &data) != nil || data == nil {
 		return app.Credential{}, httpPolicyDenied(nil)
 	}
-	resolved, err := c.unsecreter.Unsecret(ctx, int32(admitted.ProjectID), data)
+	resolved, err := c.unsecreter.Unsecret(ctx, objectids.ProjectIDFromInt64(int64(admitted.ProjectID)), data)
 	if err != nil {
 		return app.Credential{}, app.ErrUnavailable
 	}
@@ -208,7 +209,7 @@ func (c *HTTPActionCredentials) headers(ctx context.Context, admitted app.Admiss
 		if fields["client_id"] == "" || fields["client_secret"] == "" || fields["token_url"] == "" {
 			return nil, httpPolicyDenied(nil)
 		}
-		token, err := c.clientCredentialsToken(ctx, httpTokenKey{admitted.ProjectID, configurationID, revision}, fields)
+		token, err := c.clientCredentialsToken(ctx, httpTokenKey{admitted.ProjectID.Int64(), configurationID, revision}, fields)
 		if err != nil {
 			return nil, err
 		}

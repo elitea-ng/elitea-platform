@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
 )
 
@@ -38,7 +39,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	forkedV2 := version(822, "v2", "Forked steps, version 2", `{"parent_project_id": 2}`)
 
 	// No caller in ctx: a nested child is frozen with none.
-	got, err := repo.ResolveSkillVersionTrust(ctx, trustProject, []int64{ownV2, forkedV2, 999999})
+	got, err := repo.ResolveSkillVersionTrust(ctx, objectids.ProjectID(trustProject), []objectids.SkillVersionID{objectids.SkillVersionID(ownV2), objectids.SkillVersionID(forkedV2), 999999})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
@@ -59,7 +60,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 		revision); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
-	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []int64{forkedV2})
+	got, err = repo.ResolveSkillVersionTrust(ctx, objectids.ProjectID(trustProject), []objectids.SkillVersionID{objectids.SkillVersionID(forkedV2)})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}
@@ -69,7 +70,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 822`); err != nil {
 		t.Fatal(err)
 	}
-	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []int64{forkedV2})
+	got, err = repo.ResolveSkillVersionTrust(ctx, objectids.ProjectID(trustProject), []objectids.SkillVersionID{objectids.SkillVersionID(forkedV2)})
 	if err != nil {
 		t.Fatalf("ResolveSkillVersionTrust: %v", err)
 	}

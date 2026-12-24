@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -52,12 +53,12 @@ const destinationRefused = "DB action rule destination does not resolve to a per
 
 // Repository is the rule store (repos.DBActionRulesRepo).
 type Repository interface {
-	List(ctx context.Context, projectID int64) ([]repos.DBActionRuleRecord, error)
-	Get(ctx context.Context, projectID, ruleID int64) (repos.DBActionRuleRecord, error)
-	ListNames(ctx context.Context, projectID int64) ([]repos.DBActionRuleName, error)
-	LookupConfigurationTarget(ctx context.Context, projectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
-	Create(ctx context.Context, projectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
-	Update(ctx context.Context, projectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleRecord, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error)
+	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleName, error)
+	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -93,7 +94,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.List(r.Context(), projectID)
+	items, err := h.repo.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list", err)
 		return
@@ -106,7 +107,7 @@ func (h *Handler) names(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListNames(r.Context(), projectID)
+	items, err := h.repo.ListNames(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list names", err)
 		return
@@ -123,7 +124,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	record, err := h.repo.Get(r.Context(), projectID, ruleID)
+	record, err := h.repo.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID)
 	if err != nil {
 		h.fail(w, r, "get", err)
 		return
@@ -136,11 +137,11 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, target, ok := h.admit(w, r, projectID, 0)
+	rule, _, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), 0)
 	if !ok {
 		return
 	}
-	created, err := h.repo.Create(r.Context(), projectID, actorID, rule, target)
+	created, err := h.repo.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, rule, target)
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
@@ -158,11 +159,11 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, target, ok := h.admit(w, r, projectID, ruleID)
+	rule, revision, actorID, target, ok := h.admit(w, r, objectids.ProjectIDFromInt64(projectID), ruleID)
 	if !ok {
 		return
 	}
-	updated, err := h.repo.Update(r.Context(), projectID, ruleID, actorID, rule, *revision, target)
+	updated, err := h.repo.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID, actorID, rule, *revision, target)
 	if err != nil {
 		h.fail(w, r, "update", err)
 		return
@@ -189,7 +190,7 @@ type writeRequest struct {
 // rule existence for updates, and egress-checks the referenced SQL configuration's
 // host/port. Returns the validated target so Create/Update can verify inside the
 // FOR SHARE lock that no drift occurred.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
 	var zeroTarget repos.DBActionConfigurationTarget
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
@@ -251,7 +252,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID, updat
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
 		}
-		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("a DB action rule referencing a configuration requires configuration access"))
 			return dbaction.Rule{}, nil, 0, zeroTarget, false

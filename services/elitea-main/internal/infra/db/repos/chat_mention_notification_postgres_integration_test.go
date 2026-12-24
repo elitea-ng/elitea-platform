@@ -28,6 +28,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -46,14 +47,14 @@ func TestChatMentionNotificationsLandWithTheEventTypeTheWebResolves(t *testing.T
 	const projectID = int64(910_977)
 	rows := []agentexecutionapp.MentionNotification{
 		{
-			ProjectID:        projectID,
+			ProjectID:        objectids.ProjectID(projectID),
 			UserID:           9_771,
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
 			SenderUserID:     9_770,
 		},
 		{
-			ProjectID:        projectID,
+			ProjectID:        objectids.ProjectID(projectID),
 			UserID:           9_772,
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
@@ -206,7 +207,7 @@ ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
 		}
 	}
 
-	members, err := repo.ProjectMemberUserIDs(ctx, projectID)
+	members, err := repo.ProjectMemberUserIDs(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
@@ -281,7 +282,7 @@ ON CONFLICT DO NOTHING`, seed.projectID, seed.userID, roleOf(seed.projectID)); e
 		}
 	}
 
-	members, err := repo.ProjectMemberUserIDs(ctx, homeProject)
+	members, err := repo.ProjectMemberUserIDs(ctx, objectids.ProjectID(homeProject))
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
@@ -317,7 +318,7 @@ RETURNING id`).Scan(&sender); err != nil {
 	}
 	const projectID = int64(910_986)
 	if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
-		ProjectID:        projectID,
+		ProjectID:        objectids.ProjectID(projectID),
 		UserID:           9_861,
 		ConversationUUID: "33333333-3333-3333-3333-333333333333",
 		MessageID:        "44444444-4444-4444-4444-444444444444",

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -63,7 +64,7 @@ const (
 type Notification struct {
 	ID        int64
 	UserID    int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	EventType string
 	Meta      json.RawMessage
 }
@@ -336,13 +337,13 @@ func Backoff(attempt int) time.Duration {
 
 // Payload is what a push carries: the type and the ids. Never content.
 type Payload struct {
-	Type             string `json:"type"`
-	NotificationID   int64  `json:"notification_id"`
-	ProjectID        int64  `json:"project_id"`
-	ConversationUUID string `json:"conversation_uuid,omitempty"`
-	Outcome          string `json:"outcome,omitempty"`
-	ExecutionID      string `json:"execution_id,omitempty"`
-	MessageID        string `json:"message_id,omitempty"`
+	Type             string              `json:"type"`
+	NotificationID   int64               `json:"notification_id"`
+	ProjectID        objectids.ProjectID `json:"project_id"`
+	ConversationUUID string              `json:"conversation_uuid,omitempty"`
+	Outcome          string              `json:"outcome,omitempty"`
+	ExecutionID      string              `json:"execution_id,omitempty"`
+	MessageID        string              `json:"message_id,omitempty"`
 }
 
 // SecuritySignalPayload is what the push of a security_signal notification
@@ -415,11 +416,11 @@ func BuildPayload(row Notification) ([]byte, string, bool) {
 		return buildSecuritySignalPayload(row)
 	}
 	var meta struct {
-		Outcome          string `json:"outcome"`
-		ProjectID        int64  `json:"project_id"`
-		ConversationUUID string `json:"conversation_uuid"`
-		ExecutionID      string `json:"execution_id"`
-		MessageID        string `json:"message_id"`
+		Outcome          string              `json:"outcome"`
+		ProjectID        objectids.ProjectID `json:"project_id"`
+		ConversationUUID string              `json:"conversation_uuid"`
+		ExecutionID      string              `json:"execution_id"`
+		MessageID        string              `json:"message_id"`
 	}
 	_ = json.Unmarshal(row.Meta, &meta)
 	payload := Payload{

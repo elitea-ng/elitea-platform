@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	projectinfoapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	socialapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
@@ -48,10 +49,7 @@ func browserSessionRequest(t *testing.T, path string) *http.Request {
 
 type projectInfoReaderStub struct{ calls int }
 
-func (r *projectInfoReaderStub) GetCurrentProjectInfo(
-	context.Context,
-	int32,
-) (projectinfoapi.CurrentProjectInfo, error) {
+func (r *projectInfoReaderStub) GetCurrentProjectInfo(context.Context, objectids.ProjectID) (projectinfoapi.CurrentProjectInfo, error) {
 	r.calls++
 	return projectinfoapi.CurrentProjectInfo{TeammatesCount: 3}, nil
 }
@@ -130,10 +128,7 @@ func TestCurrentProjectInfoFormAuthAcceptsABrowserSession(t *testing.T) {
 
 type socialAuthorsReaderStub struct{ calls int }
 
-func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(
-	context.Context,
-	int32,
-) ([]socialapp.CurrentAuthor, error) {
+func (r *socialAuthorsReaderStub) ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 	r.calls++
 	return nil, nil
 }

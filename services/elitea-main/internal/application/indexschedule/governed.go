@@ -21,6 +21,7 @@ package indexschedule
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
@@ -30,7 +31,7 @@ import (
 
 // ScheduleMandates reads an index's attached mandate; empty for none.
 type ScheduleMandates interface {
-	IndexScheduleMandate(ctx context.Context, projectID, toolkitID int64, indexName string) (string, error)
+	IndexScheduleMandate(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexName string) (string, error)
 }
 
 // MandateGate is the fire-time mandate check (runmandate.Service).
@@ -66,7 +67,7 @@ func (executor *CurrentExecutor) admitMandate(
 	target := runmandate.Target{
 		Origin:          runmandate.OriginIndexSchedule,
 		TenantProjectID: candidate.ProjectID,
-		ResourceID:      strconv.FormatInt(candidate.ToolkitID, 10) + ":" + candidate.IndexMetaID,
+		ResourceID:      strconv.FormatInt(candidate.ToolkitID.Int64(), 10) + ":" + candidate.IndexMetaID,
 		Cron:            candidate.Schedule.Cron,
 	}
 	admitted, err := executor.gate.AdmitUnattended(ctx, mandateID, target)

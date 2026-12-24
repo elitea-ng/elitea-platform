@@ -16,6 +16,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerdelegation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
@@ -74,21 +75,21 @@ INSERT INTO p_7.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 	// The closure: the input's own toolkit and every version reached through
 	// attachments, the cycle walked once, an attached agent never a toolkit.
 	reachable, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{
-		ToolkitIDs: []int64{7},
+		ToolkitIDs: []objectids.ToolkitID{7},
 		Versions:   []applicationcomposition.Identity{{ApplicationID: 5, VersionID: 9}},
 	})
-	if err != nil || !slices.Equal(reachable, []int64{7, 8, 9}) {
+	if err != nil || !slices.Equal(reachable, []objectids.ToolkitID{7, 8, 9}) {
 		t.Fatalf("reachable = %v, err = %v; want [7 8 9]", reachable, err)
 	}
 	// An ad hoc conversation seeds toolkits only.
-	adhoc, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{ToolkitIDs: []int64{99, 7}})
-	if err != nil || !slices.Equal(adhoc, []int64{7, 99}) {
+	adhoc, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{ToolkitIDs: []objectids.ToolkitID{99, 7}})
+	if err != nil || !slices.Equal(adhoc, []objectids.ToolkitID{7, 99}) {
 		t.Fatalf("ad hoc = %v, err = %v", adhoc, err)
 	}
 	// A closure past the version limit is refused, never truncated.
 	var many []applicationcomposition.Identity
 	for i := 0; i <= workerdelegation.MaxClosureVersions; i++ {
-		many = append(many, applicationcomposition.Identity{ApplicationID: int64(1000 + i), VersionID: int64(2000 + i)})
+		many = append(many, applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(int64(1000 + i)), VersionID: objectids.ApplicationVersionID(int64(2000 + i))})
 	}
 	if _, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{Versions: many}); !errors.Is(err, workerdelegation.ErrPrincipalBoundTooLarge) {
 		t.Fatalf("oversize closure: %v", err)
@@ -111,7 +112,7 @@ INSERT INTO p_7.folder_access_overrides (id, folder_id, user_id, access_level) V
 	// User 31 is hidden toolkits 8 (an MCP item) and 9; an agent folder with the
 	// same id as toolkit 7 hides nothing. User 32 and an unnamed user see all.
 	hidden, err := sources.HiddenToolkits(ctx, 7, 31, reachable)
-	if err != nil || !slices.Equal(hidden, []int64{8, 9}) {
+	if err != nil || !slices.Equal(hidden, []objectids.ToolkitID{8, 9}) {
 		t.Fatalf("user 31 hidden = %v, err = %v; want [8 9]", hidden, err)
 	}
 	for _, user := range []int64{32, 0} {
@@ -121,7 +122,7 @@ INSERT INTO p_7.folder_access_overrides (id, folder_id, user_id, access_level) V
 	}
 	// An approver of a delegation grant is asked about the whole project, with no
 	// id filter: the same two toolkits for user 31, none for the others.
-	if all, err := sources.HiddenToolkitsForUser(ctx, 7, 31); err != nil || !slices.Equal(all, []int64{8, 9}) {
+	if all, err := sources.HiddenToolkitsForUser(ctx, 7, 31); err != nil || !slices.Equal(all, []objectids.ToolkitID{8, 9}) {
 		t.Fatalf("user 31 hidden in the project = %v, err = %v; want [8 9]", all, err)
 	}
 	for _, user := range []int64{32, 0} {

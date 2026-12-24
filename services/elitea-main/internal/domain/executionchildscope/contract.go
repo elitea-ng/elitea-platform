@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"unicode/utf8"
 )
@@ -233,8 +234,8 @@ type OwningDefinition struct {
 	ExecutionID            string
 	Generation             uint64
 	TenantID               string
-	ResourceProjectID      int64
-	ProjectionProjectID    int64
+	ResourceProjectID      objectids.ProjectID
+	ProjectionProjectID    objectids.ProjectID
 	ActorID                int64
 	RootInputSHA256        string
 	ApplicationID          uint64

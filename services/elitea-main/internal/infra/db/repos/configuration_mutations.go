@@ -9,6 +9,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -83,10 +84,10 @@ func newCurrentConfigurationMutationQueries(tx sqlExecutor) (currentConfiguratio
 
 func (r *CurrentConfigurationMutationRepository) WithinCurrentConfigurationMutation(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	fn func(configurationapp.CurrentConfigurationMutationStore) error,
 ) error {
-	return r.withinCurrentConfigurationMutation(ctx, projectID, false, fn)
+	return r.withinCurrentConfigurationMutation(ctx, objectids.ProjectIDFromInt64(int64(projectID)), false, fn)
 }
 
 // WithinSecretFreeConfigurationMutation is WithinCurrentConfigurationMutation
@@ -97,7 +98,7 @@ func (r *CurrentConfigurationMutationRepository) WithinCurrentConfigurationMutat
 // list.
 func (r *CurrentConfigurationMutationRepository) WithinSecretFreeConfigurationMutation(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	fn func(configurationapp.CurrentConfigurationMutationStore) error,
 ) error {
 	return r.withinCurrentConfigurationMutation(ctx, projectID, true, fn)
@@ -105,7 +106,7 @@ func (r *CurrentConfigurationMutationRepository) WithinSecretFreeConfigurationMu
 
 func (r *CurrentConfigurationMutationRepository) withinCurrentConfigurationMutation(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	secretFree bool,
 	fn func(configurationapp.CurrentConfigurationMutationStore) error,
 ) error {
@@ -120,7 +121,7 @@ func (r *CurrentConfigurationMutationRepository) withinCurrentConfigurationMutat
 	}
 
 	var callbackErr error
-	err := r.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := r.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadWrite,
 	}, func(tx sqlExecutor) error {
@@ -193,7 +194,7 @@ func (r *CurrentConfigurationMutationRepository) Destroy() {
 
 type currentConfigurationMutationStore struct {
 	ctx       context.Context
-	projectID int32
+	projectID objectids.ProjectID
 	tx        sqlExecutor
 	queries   currentConfigurationMutationQueries
 	vault     *lockedCurrentSecretVault
@@ -223,7 +224,7 @@ func (s *currentConfigurationMutationStore) GetForMutation(
 	}
 	row, err := s.queries.LockCurrentConfigurationForMutation(ctx, sqlcgen.LockCurrentConfigurationForMutationParams{
 		ConfigurationID: configurationID,
-		ProjectID:       s.projectID,
+		ProjectID:       int32(s.projectID.Int64()),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
@@ -232,7 +233,7 @@ func (s *currentConfigurationMutationStore) GetForMutation(
 		return configurationapp.CurrentConfiguration{}, currentConfigurationStorageError(ctx, err)
 	}
 	configuration, err := mapCurrentConfiguration(sqlcgen.GetCurrentConfigurationRow(row))
-	if err != nil || configuration.ProjectID != s.projectID || configuration.ID != configurationID {
+	if err != nil || objectids.ProjectIDFromInt64(int64(configuration.ProjectID)) != s.projectID || configuration.ID != configurationID {
 		return configurationapp.CurrentConfiguration{}, ErrCurrentConfigurationMutationUnavailable
 	}
 	s.locked[configurationID] = configuration
@@ -246,7 +247,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 	if err := s.validate(ctx); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
-	if s.rowMutationCount != 0 || input.ProjectID != s.projectID {
+	if s.rowMutationCount != 0 || objectids.ProjectIDFromInt64(int64(input.ProjectID)) != s.projectID {
 		return configurationapp.CurrentConfiguration{}, ErrInvalidCurrentConfigurationTransaction
 	}
 	data, meta, err := encodeCurrentConfigurationJSON(input.Data, input.Meta)
@@ -255,7 +256,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 	}
 	row, err := s.queries.InsertCurrentConfiguration(ctx, sqlcgen.InsertCurrentConfigurationParams{
 		ConfigurationUuid: input.UUID,
-		ProjectID:         input.ProjectID,
+		ProjectID:         int32(input.ProjectID.Int64()),
 		Label:             input.Label,
 		EliteaTitle:       input.EliteaTitle,
 		ConfigurationType: input.Type,
@@ -272,7 +273,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 		return configurationapp.CurrentConfiguration{}, currentConfigurationWriteError(ctx, err, false)
 	}
 	configuration, err := mapCurrentConfiguration(sqlcgen.GetCurrentConfigurationRow(row))
-	if err != nil || configuration.ProjectID != s.projectID || configuration.UUID != input.UUID {
+	if err != nil || objectids.ProjectIDFromInt64(int64(configuration.ProjectID)) != s.projectID || configuration.UUID != input.UUID {
 		return configurationapp.CurrentConfiguration{}, ErrCurrentConfigurationMutationUnavailable
 	}
 	s.recordRowMutation(configurationapp.CurrentConfigurationCreated, configuration)
@@ -287,7 +288,7 @@ func (s *currentConfigurationMutationStore) ReplaceConfiguration(
 	if err := s.validate(ctx); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
-	if s.rowMutationCount != 0 || input.ProjectID != s.projectID || !ok {
+	if s.rowMutationCount != 0 || objectids.ProjectIDFromInt64(int64(input.ProjectID)) != s.projectID || !ok {
 		return configurationapp.CurrentConfiguration{}, ErrInvalidCurrentConfigurationTransaction
 	}
 	data, meta, err := encodeCurrentConfigurationJSON(input.Data, input.Meta)
@@ -303,13 +304,13 @@ func (s *currentConfigurationMutationStore) ReplaceConfiguration(
 		StatusOk:        input.StatusOK,
 		StatusLogs:      input.StatusLogs,
 		ConfigurationID: input.ConfigurationID,
-		ProjectID:       input.ProjectID,
+		ProjectID:       int32(input.ProjectID.Int64()),
 	})
 	if err != nil {
 		return configurationapp.CurrentConfiguration{}, currentConfigurationWriteError(ctx, err, true)
 	}
 	configuration, err := mapCurrentConfiguration(sqlcgen.GetCurrentConfigurationRow(row))
-	if err != nil || configuration.ProjectID != s.projectID || configuration.ID != locked.ID || configuration.UUID != locked.UUID {
+	if err != nil || objectids.ProjectIDFromInt64(int64(configuration.ProjectID)) != s.projectID || configuration.ID != locked.ID || configuration.UUID != locked.UUID {
 		return configurationapp.CurrentConfiguration{}, ErrCurrentConfigurationMutationUnavailable
 	}
 	s.recordRowMutation(configurationapp.CurrentConfigurationUpdated, configuration)
@@ -326,7 +327,7 @@ func (s *currentConfigurationMutationStore) DeleteConfiguration(ctx context.Cont
 	}
 	deletedID, err := s.queries.DeleteCurrentConfiguration(ctx, sqlcgen.DeleteCurrentConfigurationParams{
 		ConfigurationID: configurationID,
-		ProjectID:       s.projectID,
+		ProjectID:       int32(s.projectID.Int64()),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return configurationapp.ErrCurrentConfigurationNotFound
@@ -418,7 +419,7 @@ func (s *currentConfigurationMutationStore) AppendLifecycleIntent(
 	digest := sha256.Sum256(snapshot)
 
 	revision, err := s.queries.GetLatestConfigurationLifecycleRevision(ctx, sqlcgen.GetLatestConfigurationLifecycleRevisionParams{
-		ProjectID:         s.projectID,
+		ProjectID:         int32(s.projectID.Int64()),
 		ConfigurationUuid: configurationUUID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -434,7 +435,7 @@ func (s *currentConfigurationMutationStore) AppendLifecycleIntent(
 	revision++
 	err = s.queries.InsertConfigurationLifecycleEvent(ctx, sqlcgen.InsertConfigurationLifecycleEventParams{
 		EventID:           intent.ID,
-		ProjectID:         s.projectID,
+		ProjectID:         int32(s.projectID.Int64()),
 		ConfigurationUuid: configurationUUID,
 		Revision:          revision,
 		Operation:         string(intent.Operation),
@@ -457,7 +458,7 @@ func (s *currentConfigurationMutationStore) validateIntent(
 		return "", ErrInvalidCurrentConfigurationTransaction
 	}
 	row := s.rowConfiguration
-	if !validCurrentPersistenceUUID(row.UUID, false) || row.ProjectID != s.projectID || row.ID <= 0 {
+	if !validCurrentPersistenceUUID(row.UUID, false) || objectids.ProjectIDFromInt64(int64(row.ProjectID)) != s.projectID || row.ID <= 0 {
 		return "", ErrCurrentConfigurationMutationUnavailable
 	}
 	sameIdentity := func(snapshot *configurationapp.CurrentConfigurationLifecycleSnapshot) bool {

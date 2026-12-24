@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -77,15 +78,15 @@ func NewReferences(ring *vaultkey.Ring, ttl time.Duration) (*References, error) 
 }
 
 type sealedRequirement struct {
-	TenantProjectID   int64  `json:"t"`
-	TargetBindingID   string `json:"tb"`
-	AgentBindingID    string `json:"ab"`
-	SubjectUserID     int64  `json:"u"`
-	ExecutionID       string `json:"e"`
-	Generation        uint64 `json:"g"`
-	ConversationUUID  string `json:"c"`
-	ResponseMessageID string `json:"m"`
-	ExpiresAt         int64  `json:"exp"`
+	TenantProjectID   objectids.ProjectID `json:"t"`
+	TargetBindingID   string              `json:"tb"`
+	AgentBindingID    string              `json:"ab"`
+	SubjectUserID     int64               `json:"u"`
+	ExecutionID       string              `json:"e"`
+	Generation        uint64              `json:"g"`
+	ConversationUUID  string              `json:"c"`
+	ResponseMessageID string              `json:"m"`
+	ExpiresAt         int64               `json:"exp"`
 }
 
 // Mint answers the reference of an MCP grant requirement. Any other
@@ -119,7 +120,7 @@ func (r *References) Mint(_ context.Context, req provideroauth.AuthorizationRequ
 // Open resolves a reference for the authenticated user in the tenant
 // project it names. Another user, another project, an expired reference
 // or a foreign key is ErrReferenceInvalid.
-func (r *References) Open(reference string, tenantProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
+func (r *References) Open(reference string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
 	encoded, ok := strings.CutPrefix(reference, ReferencePrefix)
 	if !ok || len(reference) > maxReferenceSize {
 		return provideroauth.AuthorizationRequirement{}, ErrReferenceInvalid

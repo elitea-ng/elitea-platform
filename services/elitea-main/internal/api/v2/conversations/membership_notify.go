@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 )
@@ -89,7 +90,7 @@ func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv C
 	if h.membership == nil || len(userIDs) == 0 {
 		return
 	}
-	project, err := strconv.ParseInt(projectID, 10, 64)
+	project, err := objectids.ParseProjectID(projectID)
 	if err != nil || project <= 0 {
 		return
 	}

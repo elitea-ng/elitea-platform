@@ -54,6 +54,8 @@ package chathistory
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -141,7 +143,7 @@ type chatContextKey struct{}
 
 type chatContext struct {
 	key       string
-	toolkitID int64
+	toolkitID objectids.ToolkitID
 }
 
 // WrapInvoke reads the chat's two headers, strips them, and — for a tool that
@@ -158,7 +160,7 @@ func (h *History) WrapInvoke(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		chat := chatContext{key: strings.TrimSpace(r.Header.Get(h.spec.ChatHeader))}
 		if id, err := strconv.ParseInt(strings.TrimSpace(r.Header.Get(h.spec.ToolkitHeader)), 10, 64); err == nil {
-			chat.toolkitID = id
+			chat.toolkitID = objectids.ToolkitIDFromInt64(id)
 		}
 		// Deleted whether or not they were readable: a header this platform
 		// gives a meaning to must not also reach the provider, where it means
@@ -211,7 +213,7 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	invocationID := run.InvocationIDOf(served.Response)
 	if invocationID == "" {
 		h.logger.Warn(h.spec.Source+": accepted invoke carried no invocation id; the question is not recorded",
-			"project", served.ProjectID)
+			"project", served.ProjectID.Int64())
 		return
 	}
 	body := readBody(served.Request)
@@ -219,10 +221,10 @@ func (h *History) observe(ctx context.Context, served material.Served) {
 	if question == "" {
 		return
 	}
-	if h.spec.ToolkitInBody && body.ApplicationID != chat.toolkitID {
+	if h.spec.ToolkitInBody && body.ToolkitID != chat.toolkitID {
 		h.logger.Warn(h.spec.Source+": chat turn is not recorded",
 			"reason", "the conversation's toolkit is not the toolkit the request invoked",
-			"project", served.ProjectID)
+			"project", served.ProjectID.Int64())
 		return
 	}
 
@@ -280,7 +282,7 @@ func (h *History) record(ctx context.Context, observed run.Observed) {
 	}
 	answer := providerchat.Answer{
 		Source:       h.spec.Source,
-		ProjectID:    project,
+		ProjectID:    objectids.ProjectIDFromInt64(project),
 		UserID:       user,
 		InvocationID: observed.InvocationID,
 		Content:      observed.Content,
@@ -313,9 +315,11 @@ func (h *History) record(ctx context.Context, observed run.Observed) {
 // `llm_model` sent as an object, would silently cost the turn its question.
 // Here a field of the wrong type reads as absent and the others still count.
 type invokeBody struct {
-	Question      string
-	Model         string
-	ApplicationID int64
+	Question string
+	Model    string
+	// ToolkitID is the toolkit the client invoked. The envelope sends it as
+	// "application_id".
+	ToolkitID objectids.ToolkitID
 }
 
 func readBody(body []byte) invokeBody {
@@ -329,7 +333,7 @@ func readBody(body []byte) invokeBody {
 	var payload invokeBody
 	_ = json.Unmarshal(envelope.Parameters["question"], &payload.Question)
 	_ = json.Unmarshal(envelope.Parameters["llm_model"], &payload.Model)
-	_ = json.Unmarshal(envelope.Configuration["application_id"], &payload.ApplicationID)
+	_ = json.Unmarshal(envelope.Configuration["application_id"], &payload.ToolkitID)
 	return payload
 }
 

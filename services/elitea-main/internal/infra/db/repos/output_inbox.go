@@ -8,6 +8,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -257,8 +258,8 @@ type outputRecord struct {
 	ExecutionID           string
 	Generation            uint64
 	TenantID              string
-	ResourceProjectID     int64
-	ProjectionProjectID   int64
+	ResourceProjectID     objectids.ProjectID
+	ProjectionProjectID   objectids.ProjectID
 	CommandID             string
 	WorkloadIdentity      string
 	WorkloadSessionID     string

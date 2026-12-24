@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -75,26 +76,26 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 
 // RunStepDetails is details for source run_step.
 type RunStepDetails struct {
-	RowID            int64             `json:"row_id"`
-	RunID            string            `json:"run_id"`
-	StepID           string            `json:"step_id"`
-	Seq              int64             `json:"seq"`
-	Generation       int64             `json:"generation"`
-	Kind             string            `json:"kind"`
-	ApplicationID    *int64            `json:"application_id,omitempty"`
-	ReleaseID        *int64            `json:"release_id,omitempty"`
-	DefinitionDigest string            `json:"definition_digest,omitempty"`
-	NodeID           string            `json:"node_id,omitempty"`
-	Name             string            `json:"name,omitempty"`
-	ToolkitID        string            `json:"toolkit_id,omitempty"`
-	StartedAt        string            `json:"started_at"`
-	EndedAt          string            `json:"ended_at"`
-	Summary          json.RawMessage   `json:"summary"`
-	Retrieval        json.RawMessage   `json:"retrieval,omitempty"`
-	CitedStepIDs     []string          `json:"cited_step_ids"`
-	CitedDocumentIDs []string          `json:"cited_document_ids"`
-	Inputs           RunStepContentRef `json:"inputs"`
-	Outputs          RunStepContentRef `json:"outputs"`
+	RowID            int64                    `json:"row_id"`
+	RunID            string                   `json:"run_id"`
+	StepID           string                   `json:"step_id"`
+	Seq              int64                    `json:"seq"`
+	Generation       int64                    `json:"generation"`
+	Kind             string                   `json:"kind"`
+	ApplicationID    *objectids.ApplicationID `json:"application_id,omitempty"`
+	ReleaseID        *int64                   `json:"release_id,omitempty"`
+	DefinitionDigest string                   `json:"definition_digest,omitempty"`
+	NodeID           string                   `json:"node_id,omitempty"`
+	Name             string                   `json:"name,omitempty"`
+	ToolkitID        string                   `json:"toolkit_id,omitempty"`
+	StartedAt        string                   `json:"started_at"`
+	EndedAt          string                   `json:"ended_at"`
+	Summary          json.RawMessage          `json:"summary"`
+	Retrieval        json.RawMessage          `json:"retrieval,omitempty"`
+	CitedStepIDs     []string                 `json:"cited_step_ids"`
+	CitedDocumentIDs []string                 `json:"cited_document_ids"`
+	Inputs           RunStepContentRef        `json:"inputs"`
+	Outputs          RunStepContentRef        `json:"outputs"`
 }
 
 // RunStepContentRef is one content side by digest and reference.

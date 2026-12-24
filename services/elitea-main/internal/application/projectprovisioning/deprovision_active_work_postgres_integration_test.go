@@ -59,23 +59,23 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	seedActiveJob(ctx, t, pool, projectID, "exec-1211-agent", execution.AgentApplicationCapability)
-	seedActiveJob(ctx, t, pool, projectID, "exec-1211-index", execution.IndexIngestCapability)
+	seedActiveJob(ctx, t, pool, projectID.Int64(), "exec-1211-agent", execution.AgentApplicationCapability)
+	seedActiveJob(ctx, t, pool, projectID.Int64(), "exec-1211-index", execution.IndexIngestCapability)
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_storage.buckets (project_id, name, bucket_type) VALUES ($1, 'docs', 'local')`, projectID); err != nil {
 		t.Fatal(err)
 	}
-	resourcesBefore := snapshotProject(ctx, t, pool, projectID)
+	resourcesBefore := snapshotProject(ctx, t, pool, projectID.Int64())
 
 	if _, err := provisioner.Deprovision(ctx, projectID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("deprovision err = %v, want ErrProjectWorkActive", err)
 	}
 	// Nothing changed (the 409 is TRUE): the row and every resource the delete
 	// would have removed are still there, and no cleanup was recorded.
-	if rows := projectRowCount(ctx, t, pool, projectID); rows != 1 {
+	if rows := projectRowCount(ctx, t, pool, projectID.Int64()); rows != 1 {
 		t.Fatalf("a refused delete changed state: project rows=%d", rows)
 	}
-	assertProjectIntact(ctx, t, pool, projectID, resourcesBefore)
-	if rows := journalRows(ctx, t, pool, projectID); rows != 0 {
+	assertProjectIntact(ctx, t, pool, projectID.Int64(), resourcesBefore)
+	if rows := journalRows(ctx, t, pool, projectID.Int64()); rows != 0 {
 		t.Fatalf("a refused delete wrote %d cleanup journal row(s)", rows)
 	}
 
@@ -96,7 +96,7 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision after the work settled: %v (steps=%+v)", err, result.RollbackSteps)
 	}
-	if rows := projectRowCount(ctx, t, pool, projectID); rows != 0 {
+	if rows := projectRowCount(ctx, t, pool, projectID.Int64()); rows != 0 {
 		t.Fatalf("after delete: project rows=%d, want 0", rows)
 	}
 }

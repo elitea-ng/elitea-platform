@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"unicode"
@@ -78,7 +79,7 @@ type ProvisionRequest struct {
 // the current comma-separated syntax; AdditionalGlobalAdminRoles are project
 // role names, not platform roles.
 type ProjectEnrollmentPolicy struct {
-	ProjectID                  int32
+	ProjectID                  objectids.ProjectID
 	AllowedDomains             string
 	AdditionalGlobalAdminRoles []string
 }
@@ -97,7 +98,7 @@ type ProvisioningPolicy struct {
 // reconciliation. Global administration roles remain authoritative in the
 // repository transaction and are therefore evaluated there.
 type ProjectEnrollmentDecision struct {
-	ProjectID                  int32
+	ProjectID                  objectids.ProjectID
 	Eligible                   bool
 	AdditionalGlobalAdminRoles []string
 }

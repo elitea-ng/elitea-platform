@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -27,7 +28,7 @@ func (f *typedConfigurationFixture) List(_ context.Context, query configapp.Curr
 
 func (f *typedConfigurationFixture) Get(_ context.Context, query configapp.CurrentModelCatalogQuery) (configapp.CurrentModelCatalogResponse, error) {
 	f.models = append(f.models, query)
-	name, project := "selected-model", int32(7)
+	name, project := "selected-model", objectids.ProjectID(7)
 	return configapp.CurrentModelCatalogResponse{
 		Items:            []configapp.CurrentModelCatalogItem{},
 		DefaultModelName: &name, DefaultModelProjectID: &project,
@@ -69,7 +70,7 @@ func TestInternalTypedConfigurationCatalogueRequiresComposition(t *testing.T) {
 		defaults configapi.CurrentModelDefaultWriter
 		public   int32
 	}{{nil, f, f, 1}, {f, nil, f, 1}, {f, f, nil, 1}, {f, f, f, 0}} {
-		if configapi.NewCurrentConfigurationToolHandler(input.types, input.models, input.defaults, input.public) != nil {
+		if configapi.NewCurrentConfigurationToolHandler(input.types, input.models, input.defaults, objectids.ProjectIDFromInt64(int64(input.public))) != nil {
 			t.Fatal("incomplete typed services were accepted")
 		}
 	}

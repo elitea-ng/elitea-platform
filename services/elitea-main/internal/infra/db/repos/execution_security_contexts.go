@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -38,14 +39,14 @@ func poolRows(pool *pgxpool.Pool) rowFunc {
 // securityContextFacts is what an admission knows about the run beyond its
 // pin. applicationVersionID is set for an agent run only.
 type securityContextFacts struct {
-	tenantProjectID      int64
+	tenantProjectID      objectids.ProjectID
 	actorID              string
-	applicationID        int64
-	applicationVersionID int64
+	applicationID        objectids.ApplicationID
+	applicationVersionID objectids.ApplicationVersionID
 	// bindingVersionID is the version whose agent binding the run binds
 	// when it is not applicationVersionID: the release's own version row
 	// for a release run (ADR-0040 decision 2). Zero is applicationVersionID.
-	bindingVersionID int64
+	bindingVersionID objectids.ApplicationVersionID
 	admittedAt       time.Time
 	// governed is the agent run's governed credential freeze (#1119); nil
 	// when admission resolved none.
@@ -61,16 +62,16 @@ var ErrGovernedBindingChanged = errors.New("the agent binding changed while gove
 // bindingVersion is the version whose agent binding the run binds.
 func (facts securityContextFacts) bindingVersion() int64 {
 	if facts.bindingVersionID > 0 {
-		return facts.bindingVersionID
+		return facts.bindingVersionID.Int64()
 	}
-	return facts.applicationVersionID
+	return facts.applicationVersionID.Int64()
 }
 
 // recordFacts reads the facts every admission record carries.
-func recordFacts(record executiondomain.Admission, admittedAt time.Time, applicationVersionID int64) securityContextFacts {
+func recordFacts(record executiondomain.Admission, admittedAt time.Time, applicationVersionID objectids.ApplicationVersionID) securityContextFacts {
 	tenant, _ := strconv.ParseInt(record.Job.ResourceProjectID, 10, 64)
 	return securityContextFacts{
-		tenantProjectID:      tenant,
+		tenantProjectID:      objectids.ProjectIDFromInt64(tenant),
 		actorID:              record.Job.ActorID,
 		applicationVersionID: applicationVersionID,
 		admittedAt:           admittedAt,
@@ -141,7 +142,7 @@ WHERE execution_id = $1 AND profile = 'elitea.credential-profile.governed.v1'`, 
 		built.ApplicationID, built.ApplicationVersionID = facts.applicationID, facts.applicationVersionID
 	}
 	if governed := facts.governed; governed != nil {
-		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != facts.bindingVersion() {
+		if governed.AgentBindingID != built.AgentBindingID || governed.ApplicationVersionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) {
 			return securitycontext.Reference{}, ErrGovernedBindingChanged
 		}
 		for _, ref := range governed.References {
@@ -213,7 +214,8 @@ func bindMandateAuthority(ctx context.Context, rows rowFunc, built *securitycont
 		subject                    *int64
 		mandateEpoch, bindingEpoch int64
 		bindingID, delegationID    string
-		applicationID, versionID   int64
+		applicationID              objectids.ApplicationID
+		versionID                  objectids.ApplicationVersionID
 		digest                     []byte
 		delegationEpoch            *int64
 	)
@@ -249,12 +251,12 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 		len(digest) != len(runtimedomain.Digest{}),
 		delegationID != "" && delegationEpoch == nil:
 		return ErrRunAuthorityNotUsable
-	case facts.applicationVersionID > 0 && facts.bindingVersion() != facts.applicationVersionID &&
+	case facts.applicationVersionID > 0 && objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()) != facts.applicationVersionID &&
 		versionID == facts.applicationVersionID:
 		// The mandate binds the trigger's version, and a rollback made the
 		// run execute an earlier release's version row.
 		return ErrRunAuthorityReleaseRolledBack
-	case facts.applicationVersionID > 0 && versionID != facts.bindingVersion(),
+	case facts.applicationVersionID > 0 && versionID != objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()),
 		// The mandate's binding pins another definition than the one the
 		// run executes (#1462).
 		definitionMismatch(facts, runtimedomain.Digest(digestArray(digest))):
@@ -297,7 +299,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 // audit; the comparison is repeated here because the binding is read again
 // in this transaction.
 func bindActiveAgentIdentity(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts) error {
-	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, facts.bindingVersion())
+	id, epoch, digest, found, err := usableBindingForVersion(ctx, rows, facts.tenantProjectID, objectids.ApplicationVersionIDFromInt64(facts.bindingVersion()))
 	if err != nil || !found {
 		return err
 	}
@@ -321,7 +323,7 @@ func definitionMismatch(facts securityContextFacts, bound runtimedomain.Digest) 
 // UsableBindingForVersion answers the usable binding the admission
 // transaction binds for an application version, with its definition digest
 // (agentexecution.GovernedAgentBindings, #1119, #1462).
-func (s *AgentIdentityBindings) UsableBindingForVersion(ctx context.Context, tenantProjectID, applicationVersionID int64) (string, [32]byte, bool, error) {
+func (s *AgentIdentityBindings) UsableBindingForVersion(ctx context.Context, tenantProjectID objectids.ProjectID, applicationVersionID objectids.ApplicationVersionID) (string, [32]byte, bool, error) {
 	if s == nil || s.pool == nil {
 		return "", [32]byte{}, false, errors.New("agent identity bindings: no database pool")
 	}
@@ -332,7 +334,7 @@ func (s *AgentIdentityBindings) UsableBindingForVersion(ctx context.Context, ten
 // usableBindingForVersion is bindActiveAgentIdentity's rule: the one usable
 // binding of the version. None, more than one, or a malformed digest is
 // found=false.
-func usableBindingForVersion(ctx context.Context, rows rowFunc, tenantProjectID, applicationVersionID int64) (string, int64, runtimedomain.Digest, bool, error) {
+func usableBindingForVersion(ctx context.Context, rows rowFunc, tenantProjectID objectids.ProjectID, applicationVersionID objectids.ApplicationVersionID) (string, int64, runtimedomain.Digest, bool, error) {
 	var (
 		id      string
 		epoch   int64

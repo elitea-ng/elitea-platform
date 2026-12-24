@@ -8,6 +8,7 @@ package middleware
 // project exist, is the caller a member) off the request path.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -43,7 +44,7 @@ func emitCrossTenant(r *http.Request, userID int64, project int, check accesssig
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindCrossTenant,
-		ProjectID: int64(project),
+		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
 		UserID:    userID,
 		Reason:    reason,
 		Check:     check,
@@ -55,7 +56,7 @@ func emitCrossTenant(r *http.Request, userID int64, project int, check accesssig
 // keeps the signal only when the entity exists in exactly one other project
 // the caller is not a member of. entityID is a uuid. It reads nothing and
 // never blocks.
-func SignalForeignEntity(r *http.Request, pathProject int64, kind, entityID string) {
+func SignalForeignEntity(r *http.Request, pathProject objectids.ProjectID, kind, entityID string) {
 	if r == nil || accesssignal.SinkFrom(r.Context()) == nil || pathProject <= 0 {
 		return
 	}
@@ -86,7 +87,7 @@ func emitProjectInactive(r *http.Request, user auth.User, boundID int) {
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindAuthzDenied,
-		ProjectID: int64(boundID),
+		ProjectID: objectids.ProjectIDFromInt64(int64(boundID)),
 		UserID:    max(callerUserID(user), 0),
 		Code:      AuthzReasonProjectInactive,
 	}))

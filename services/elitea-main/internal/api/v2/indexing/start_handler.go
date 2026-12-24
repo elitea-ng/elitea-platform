@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -86,7 +87,7 @@ func NewStartHandlerWithToolRuns(useCase StartUseCase, toolRuns toolkitrun.UseCa
 // run a tool. It is now the tool run, when one is composed; without a use case
 // the refusal is unchanged.
 func (h *StartHandler) Start(w http.ResponseWriter, r *http.Request) {
-	projectID, ok := positiveCanonicalID(chi.URLParam(r, "projectID"))
+	projectID, ok := positiveCanonicalProject(chi.URLParam(r, "projectID"))
 	if !ok {
 		writeValidationError(w, "project_id", "Input should be a valid integer")
 		return
@@ -213,7 +214,7 @@ func decodeCurrentStartBody(reader io.Reader) (currentStartBody, error) {
 	return body, nil
 }
 
-func toolkitReferenceID(raw json.RawMessage) (int64, error) {
+func toolkitReferenceID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	if !jsonObject(raw) {
 		return 0, indexingapp.ErrInvalidIndexStart
 	}
@@ -226,10 +227,10 @@ func toolkitReferenceID(raw json.RawMessage) (int64, error) {
 		// Some internal callers already use the post-resolution field name.
 		value = fields["id"]
 	}
-	return flexiblePositiveID(value)
+	return flexiblePositiveToolkitID(value)
 }
 
-func flexiblePositiveID(raw json.RawMessage) (int64, error) {
+func flexiblePositiveToolkitID(raw json.RawMessage) (objectids.ToolkitID, error) {
 	if len(raw) == 0 {
 		return 0, indexingapp.ErrInvalidIndexStart
 	}
@@ -239,8 +240,8 @@ func flexiblePositiveID(raw json.RawMessage) (int64, error) {
 			return 0, err
 		}
 	}
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id <= 0 {
+	id, err := objectids.ParseToolkitID(value)
+	if err != nil || !id.Valid() {
 		return 0, indexingapp.ErrInvalidIndexStart
 	}
 	return id, nil
@@ -283,9 +284,9 @@ func jsonObject(raw []byte) bool {
 	return len(trimmed) >= 2 && trimmed[0] == '{' && trimmed[len(trimmed)-1] == '}'
 }
 
-func positiveCanonicalID(raw string) (int64, bool) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == raw
+func positiveCanonicalProject(raw string) (objectids.ProjectID, bool) {
+	id, err := objectids.ParseProjectID(raw)
+	return id, err == nil && id.Valid() && id.String() == raw
 }
 
 func validTaskID(value string) bool {
@@ -391,7 +392,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 // runTool is the synchronous branch. It takes the caller's identity from the
 // authenticated context and the toolkit from the body, never the settings — see
 // toolkitrun.Body for that rule and what it costs.
-func (h *StartHandler) runTool(w http.ResponseWriter, r *http.Request, projectID int64) {
+func (h *StartHandler) runTool(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")

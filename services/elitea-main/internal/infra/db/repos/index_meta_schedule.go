@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,7 +45,8 @@ func newCurrentIndexMetaScheduleRepository(
 
 func (r *CurrentIndexMetaScheduleRepository) DeleteCurrentIndexSchedule(
 	ctx context.Context,
-	projectID, toolkitID int32,
+	projectID objectids.ProjectID,
+	toolkitID objectids.ToolkitID,
 	indexName string,
 ) error {
 	if r == nil || r.projects == nil || ctx == nil ||
@@ -58,7 +60,7 @@ func (r *CurrentIndexMetaScheduleRepository) DeleteCurrentIndexSchedule(
 
 	err := r.projects.WithinProjectTx(
 		ctx,
-		int64(projectID),
+		objectids.ProjectIDFromInt64(int64(projectID)),
 		pgx.TxOptions{
 			IsoLevel:   pgx.ReadCommitted,
 			AccessMode: pgx.ReadWrite,

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
@@ -20,14 +21,14 @@ import (
 type DelegationCallees struct {
 	pool    *pgxpool.Pool
 	classes interface {
-		AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error)
+		AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error)
 	}
 }
 
 // NewDelegationCallees builds the reader. classes reads the data classes an
 // agent declares on its registry row (WorkerEgressSources satisfies it).
 func NewDelegationCallees(pool *pgxpool.Pool, classes interface {
-	AgentDataClasses(ctx context.Context, projectID, applicationID int64) ([]string, error)
+	AgentDataClasses(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]string, error)
 }) (*DelegationCallees, error) {
 	if pool == nil || classes == nil {
 		return nil, errors.New("delegation callees: a pool and a data class reader are required")
@@ -37,8 +38,8 @@ func NewDelegationCallees(pool *pgxpool.Pool, classes interface {
 
 // ApplicationName is the name of an agent or pipeline of the project, or
 // dg.ErrCalleeNotFound.
-func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID, applicationID int64) (string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", err
 	}
@@ -54,8 +55,8 @@ func (r *DelegationCallees) ApplicationName(ctx context.Context, projectID, appl
 }
 
 // Snapshot reads the grant set the version holds now.
-func (r *DelegationCallees) Snapshot(ctx context.Context, projectID, applicationID, versionID int64) (dg.Callee, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *DelegationCallees) Snapshot(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (dg.Callee, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return dg.Callee{}, err
 	}
@@ -117,8 +118,8 @@ ORDER BY tool.id`, schema, schema), versionID)
 // run of the caller can reach, so they are what a drift check reads. It is
 // empty when the caller attaches the callee through no tool row (an edge
 // proposed through the API for a pipeline node).
-func (r *DelegationCallees) AttachedVersions(ctx context.Context, projectID, callerID, calleeID int64) ([]int64, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (r *DelegationCallees) AttachedVersions(ctx context.Context, projectID objectids.ProjectID, callerID, calleeID int64) ([]int64, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}

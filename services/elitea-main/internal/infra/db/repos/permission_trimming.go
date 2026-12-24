@@ -50,6 +50,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -92,30 +93,30 @@ func (e *TrimRefusal) Error() string { return "permission trimming: " + e.Reason
 
 // TrimmingItem is one granted permission in the report.
 type TrimmingItem struct {
-	Kind            string     `json:"kind"`
-	Key             string     `json:"key"`
-	ProjectID       int64      `json:"project_id"`
-	ApplicationID   int64      `json:"application_id"`
-	ApplicationName string     `json:"application_name"`
-	VersionID       *int64     `json:"version_id"`
-	VersionName     string     `json:"version_name"`
-	ToolkitID       *int64     `json:"toolkit_id"`
-	ToolkitName     string     `json:"toolkit_name"`
-	Tool            string     `json:"tool"`
-	GrantID         string     `json:"grant_id"`
-	ReferenceID     string     `json:"credential_reference_id"`
-	Scopes          []string   `json:"scopes"`
-	UnusedScopes    []string   `json:"unused_scopes"`
-	Host            string     `json:"host"`
-	AllowlistLevel  string     `json:"allowlist_level"`
-	Used            bool       `json:"used"`
-	Uses            int64      `json:"uses"`
-	LastUsedAt      *time.Time `json:"last_used_at"`
-	Candidate       bool       `json:"candidate"`
-	Removable       bool       `json:"removable"`
-	NotRemovable    string     `json:"not_removable_reason"`
-	CandidateSince  *time.Time `json:"candidate_since"`
-	NotifiedAt      *time.Time `json:"notified_at"`
+	Kind            string                          `json:"kind"`
+	Key             string                          `json:"key"`
+	ProjectID       objectids.ProjectID             `json:"project_id"`
+	ApplicationID   objectids.ApplicationID         `json:"application_id"`
+	ApplicationName string                          `json:"application_name"`
+	VersionID       *objectids.ApplicationVersionID `json:"version_id"`
+	VersionName     string                          `json:"version_name"`
+	ToolkitID       *objectids.ToolkitID            `json:"toolkit_id"`
+	ToolkitName     string                          `json:"toolkit_name"`
+	Tool            string                          `json:"tool"`
+	GrantID         string                          `json:"grant_id"`
+	ReferenceID     string                          `json:"credential_reference_id"`
+	Scopes          []string                        `json:"scopes"`
+	UnusedScopes    []string                        `json:"unused_scopes"`
+	Host            string                          `json:"host"`
+	AllowlistLevel  string                          `json:"allowlist_level"`
+	Used            bool                            `json:"used"`
+	Uses            int64                           `json:"uses"`
+	LastUsedAt      *time.Time                      `json:"last_used_at"`
+	Candidate       bool                            `json:"candidate"`
+	Removable       bool                            `json:"removable"`
+	NotRemovable    string                          `json:"not_removable_reason"`
+	CandidateSince  *time.Time                      `json:"candidate_since"`
+	NotifiedAt      *time.Time                      `json:"notified_at"`
 	// GrantedAt is since when the item has been granted, as far as it is
 	// known; null when nothing says so yet. TooNew marks an unused item
 	// granted for less than the window: too new to judge, so it is neither
@@ -133,9 +134,9 @@ type TrimmingItem struct {
 // TrimmingFilter selects the report.
 type TrimmingFilter struct {
 	// ProjectID 0 is every project (admin only).
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ApplicationID 0 is every agent of the project(s).
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// WindowDays 0 is the policy's window.
 	WindowDays int
 	// CandidatesOnly drops the used grants.
@@ -239,7 +240,7 @@ func (t *PermissionTrimming) requireCandidate(ctx context.Context, request Remov
 		// Only the project's allowlist: a project with no agents has an
 		// allowlist all the same.
 		var schema string
-		if schema, err = tenantSchema(strconv.FormatInt(request.ProjectID, 10)); err != nil {
+		if schema, err = tenantSchema(request.ProjectID.String()); err != nil {
 			return &TrimRefusal{Code: TrimRefusalUnknown, Reason: "the project is not valid"}
 		}
 		items, err = t.projectEgressItems(ctx, request.ProjectID, schema, since)
@@ -273,7 +274,7 @@ func (t *PermissionTrimming) requireCandidate(ctx context.Context, request Remov
 		Reason: "the item is not in the report (removed already, or on a published version)"}
 }
 
-func (t *PermissionTrimming) projects(ctx context.Context, projectID int64) ([]int64, error) {
+func (t *PermissionTrimming) projects(ctx context.Context, projectID objectids.ProjectID) ([]objectids.ProjectID, error) {
 	rows, err := t.review.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
 WHERE ($1::bigint = 0 OR p.id = $1::bigint)
@@ -284,13 +285,13 @@ ORDER BY p.id`, projectID)
 		return nil, fmt.Errorf("permission trimming: list projects: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ProjectID
 	for rows.Next() {
 		var id int32
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		ids = append(ids, int64(id))
+		ids = append(ids, objectids.ProjectIDFromInt64(int64(id)))
 	}
 	return ids, rows.Err()
 }
@@ -316,8 +317,8 @@ func (u useCount) add(count int64, last time.Time) useCount {
 	return u
 }
 
-func (t *PermissionTrimming) stepUsage(ctx context.Context, projectID, applicationID int64, since time.Time) (map[int64]*usage, error) {
-	out := map[int64]*usage{}
+func (t *PermissionTrimming) stepUsage(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) (map[objectids.ApplicationID]*usage, error) {
+	out := map[objectids.ApplicationID]*usage{}
 	if exists, err := relationExists(ctx, t.review.pool, "elitea_runtime.run_steps"); err != nil || !exists {
 		return out, err
 	}
@@ -338,7 +339,7 @@ GROUP BY 1, 2, 3, 4`, projectID, since, applicationID)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var app int64
+		var app objectids.ApplicationID
 		var toolkit, name, toolName string
 		var count int64
 		var last time.Time
@@ -386,10 +387,12 @@ func toolNameEndsWith(name, tool string) bool {
 }
 
 type grantedToolkit struct {
-	versionID, applicationID, toolkitID int64
-	versionName, applicationName        string
-	toolkitName                         string
-	stored, agent                       []string
+	versionID                    objectids.ApplicationVersionID
+	applicationID                objectids.ApplicationID
+	toolkitID                    objectids.ToolkitID
+	versionName, applicationName string
+	toolkitName                  string
+	stored, agent                []string
 	// attachedAt and editedAt are the mapping row's created_at and
 	// updated_at (UTC wall clock); editedAt is nil until the selection is
 	// edited.
@@ -437,8 +440,8 @@ func decodeStrings(raw []byte) []string {
 	return out
 }
 
-func (t *PermissionTrimming) projectItems(ctx context.Context, projectID, applicationID int64, since time.Time) ([]TrimmingItem, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (t *PermissionTrimming) projectItems(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) ([]TrimmingItem, error) {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +483,7 @@ ORDER BY a.id, v.id, m.tool_id`, schema), applicationID)
 	var items []TrimmingItem
 	for _, g := range granted {
 		u := used[g.applicationID]
-		toolkitKey := strconv.FormatInt(g.toolkitID, 10)
+		toolkitKey := g.toolkitID.String()
 		var toolkitUse useCount
 		var names map[string]useCount
 		if u != nil {
@@ -552,7 +555,7 @@ func markUse(item *TrimmingItem, use useCount) {
 	item.Removable = item.Candidate
 }
 
-func (t *PermissionTrimming) grantItems(ctx context.Context, projectID, applicationID int64, since time.Time) ([]TrimmingItem, error) {
+func (t *PermissionTrimming) grantItems(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) ([]TrimmingItem, error) {
 	pool := t.review.pool
 	if exists, err := relationExists(ctx, pool, "elitea_identity.credential_use_grants"); err != nil || !exists {
 		return nil, err
@@ -581,7 +584,8 @@ ORDER BY b.application_id, g.id`, projectID, applicationID, since)
 	var items []TrimmingItem
 	for rows.Next() {
 		var id, binding, reference string
-		var toolkit, app int64
+		var toolkit objectids.ToolkitID
+		var app objectids.ApplicationID
 		var scopes, usedOperations []string
 		var lastUsed *time.Time
 		var changed time.Time
@@ -636,7 +640,7 @@ func scopeUsed(scope string, used map[string]bool) bool {
 
 // reachedHosts reads the hosts the project's runs (every project's, for 0)
 // reached in the window, as "https://host:port" candidates.
-func (t *PermissionTrimming) reachedHosts(ctx context.Context, projectID int64, since time.Time) ([]string, error) {
+func (t *PermissionTrimming) reachedHosts(ctx context.Context, projectID objectids.ProjectID, since time.Time) ([]string, error) {
 	pool := t.review.pool
 	if exists, err := relationExists(ctx, pool, "elitea_runtime.egress_run_summaries"); err != nil || !exists {
 		return nil, err
@@ -685,7 +689,7 @@ func entryUsed(entry string, reached []string) bool {
 	return false
 }
 
-func (t *PermissionTrimming) projectEgressItems(ctx context.Context, projectID int64, schema string, since time.Time) ([]TrimmingItem, error) {
+func (t *PermissionTrimming) projectEgressItems(ctx context.Context, projectID objectids.ProjectID, schema string, since time.Time) ([]TrimmingItem, error) {
 	entries, err := (&WorkerEgressSources{pool: t.review.pool}).WorkerEgressProjectEntries(ctx, projectID)
 	if err != nil || len(entries) == 0 {
 		return nil, err
@@ -709,7 +713,7 @@ func (t *PermissionTrimming) platformEgressItems(ctx context.Context, since time
 	return egressItems(settings.Allowlist, reached, 0, "platform"), nil
 }
 
-func egressItems(entries, reached []string, projectID int64, level string) []TrimmingItem {
+func egressItems(entries, reached []string, projectID objectids.ProjectID, level string) []TrimmingItem {
 	items := make([]TrimmingItem, 0, len(entries))
 	for _, entry := range entries {
 		item := TrimmingItem{
@@ -768,8 +772,9 @@ func (t *PermissionTrimming) applyGrantAge(ctx context.Context, items []Trimming
 }
 
 type trimKey struct {
-	project, app int64
-	kind, item   string
+	project    objectids.ProjectID
+	app        objectids.ApplicationID
+	kind, item string
 }
 
 // observations reads the routine's first sightings of the items that need one.
@@ -812,8 +817,8 @@ func (t *PermissionTrimming) recordObservations(ctx context.Context, items []Tri
 	var projects, apps []int64
 	var kinds, keys []string
 	for _, item := range items {
-		projects = append(projects, item.ProjectID)
-		apps = append(apps, item.ApplicationID)
+		projects = append(projects, item.ProjectID.Int64())
+		apps = append(apps, item.ApplicationID.Int64())
 		kinds = append(kinds, item.Kind)
 		keys = append(keys, item.Key)
 	}
@@ -844,8 +849,9 @@ func (t *PermissionTrimming) decorateCandidates(ctx context.Context, items []Tri
 		return err
 	}
 	type key struct {
-		project, app int64
-		kind, item   string
+		project    objectids.ProjectID
+		app        objectids.ApplicationID
+		kind, item string
 	}
 	rows, err := t.review.pool.Query(ctx, `
 SELECT tenant_project_id, application_id, item_kind, item_key, first_seen_at, notified_at
@@ -884,8 +890,8 @@ FROM elitea_lifecycle.permission_trimming_candidates WHERE resolved_at IS NULL`)
 
 // RemoveRequest names one item of the report.
 type RemoveRequest struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	Kind          string
 	Key           string
 	ActorID       int64
@@ -922,18 +928,18 @@ func (t *PermissionTrimming) removeToolOrToolkit(ctx context.Context, request Re
 	if (request.Kind == TrimToolkit && len(parts) != 2) || (request.Kind == TrimTool && len(parts) != 3) {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
-	versionID, err1 := strconv.ParseInt(parts[0], 10, 64)
-	toolkitID, err2 := strconv.ParseInt(parts[1], 10, 64)
-	if err1 != nil || err2 != nil || versionID <= 0 || toolkitID <= 0 {
+	versionID, err1 := objectids.ParseApplicationVersionID(parts[0])
+	toolkitID, err2 := objectids.ParseToolkitID(parts[1])
+	if err1 != nil || err2 != nil || !versionID.Valid() || !toolkitID.Valid() {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
-	schema, err := tenantSchema(strconv.FormatInt(request.ProjectID, 10))
+	schema, err := tenantSchema(request.ProjectID.String())
 	if err != nil {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
 	var result RemoveResult
 	err = pgx.BeginTxFunc(ctx, t.review.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var applicationID int64
+		var applicationID objectids.ApplicationID
 		var entityType string
 		var stored, agent []byte
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
@@ -1012,7 +1018,7 @@ func (t *PermissionTrimming) removeGrant(ctx context.Context, request RemoveRequ
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
 	var grantID string
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	err := t.review.pool.QueryRow(ctx, `
 SELECT g.id::text, b.application_id
 FROM elitea_identity.credential_use_grants AS g
@@ -1094,8 +1100,8 @@ SELECT 1 FROM centry.platform_config WHERE section = $1 AND key = $2 FOR UPDATE`
 }
 
 // lockProjectEgress locks the project's worker_egress row for the removal.
-func lockProjectEgress(ctx context.Context, tx pgx.Tx, projectID int64) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func lockProjectEgress(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) error {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return ErrTrimItemNotFound
 	}
@@ -1121,8 +1127,8 @@ func withoutEntry(entries []string, entry string) ([]string, bool) {
 // configuration row without the entry: the row the configuration route
 // writes, the remaining list validated as that route's normaliser does, and
 // the configuration lifecycle event that route appends (actor: the remover).
-func removeProjectEgressEntry(ctx context.Context, tx pgx.Tx, projectID int64, entry string, actorID int64) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func removeProjectEgressEntry(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, entry string, actorID int64) error {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return ErrTrimItemNotFound
 	}
@@ -1244,7 +1250,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND item_kind = $3 AND item
 }
 
 func trimResourceID(request RemoveRequest) string {
-	id := strconv.FormatInt(request.ApplicationID, 10) + ":" + request.Key
+	id := request.ApplicationID.String() + ":" + request.Key
 	if len(id) > 512 {
 		id = id[:512]
 	}
@@ -1297,8 +1303,8 @@ func (t *PermissionTrimming) TrimmingPass(ctx context.Context) (TrimmingSummary,
 			continue
 		}
 		summary.Candidates++
-		projects = append(projects, item.ProjectID)
-		apps = append(apps, item.ApplicationID)
+		projects = append(projects, item.ProjectID.Int64())
+		apps = append(apps, item.ApplicationID.Int64())
 		kinds = append(kinds, item.Kind)
 		keys = append(keys, item.Key)
 	}
@@ -1337,7 +1343,10 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 	if err != nil {
 		return summary, fmt.Errorf("permission trimming: read the new candidates: %w", err)
 	}
-	type group struct{ project, app int64 }
+	type group struct {
+		project objectids.ProjectID
+		app     objectids.ApplicationID
+	}
 	pending := map[group][]string{}
 	var order []group
 	for rows.Next() {
@@ -1358,7 +1367,7 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 	}
 	names := map[string]string{}
 	for _, item := range report.Items {
-		names[strconv.FormatInt(item.ProjectID, 10)+"/"+strconv.FormatInt(item.ApplicationID, 10)] = item.ApplicationName
+		names[item.ProjectID.String()+"/"+item.ApplicationID.String()] = item.ApplicationName
 	}
 	for _, g := range order {
 		summary.New += len(pending[g])
@@ -1367,7 +1376,7 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 			summary.Errors++
 			continue
 		}
-		name := names[strconv.FormatInt(g.project, 10)+"/"+strconv.FormatInt(g.app, 10)]
+		name := names[g.project.String()+"/"+g.app.String()]
 		message := fmt.Sprintf("Agent %q has permissions not used in %d days (%d). Review them under Governance › Permission trimming.",
 			name, report.WindowDays, len(pending[g]))
 		if g.app == 0 {
@@ -1405,7 +1414,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND resolved_at IS NULL AND
 
 // owners are the agent's registry owners (ADR-0040), else its owner; the
 // project's owner for a project-level item; nobody for the platform.
-func (t *PermissionTrimming) owners(ctx context.Context, projectID, applicationID int64) ([]int64, error) {
+func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]int64, error) {
 	pool := t.review.pool
 	if projectID == 0 {
 		return nil, nil
@@ -1433,7 +1442,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 			add(technical)
 		}
 		if len(out) == 0 {
-			schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+			schema, err := tenantSchema(projectID.String())
 			if err != nil {
 				return nil, err
 			}

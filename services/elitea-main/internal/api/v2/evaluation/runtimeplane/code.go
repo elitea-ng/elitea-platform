@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 )
 
@@ -36,7 +37,7 @@ import (
 // CodeScorerStore provisions the scorer pipeline: it returns the application
 // and version that run `instructions`, creating them when missing.
 type CodeScorerStore interface {
-	EnsureScorer(ctx context.Context, projectID, authorID int64, versionName, instructions string) (applicationID, versionID int64, err error)
+	EnsureScorer(ctx context.Context, projectID objectids.ProjectID, authorID int64, versionName, instructions string) (applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, err error)
 }
 
 // CodeRunner implements evaluation.CodeExecutor over the case runner.
@@ -97,7 +98,7 @@ func (c *CodeRunner) ExecuteCode(ctx context.Context, request evaluation.CodeReq
 	if err != nil {
 		return evaluation.CodeExecution{}, err
 	}
-	applicationID, versionID, err := c.store.EnsureScorer(ctx, project, int64(request.ActorUserID), "code-"+digest[:24], instructions)
+	applicationID, versionID, err := c.store.EnsureScorer(ctx, objectids.ProjectIDFromInt64(project), int64(request.ActorUserID), "code-"+digest[:24], instructions)
 	if err != nil {
 		if ctx.Err() != nil {
 			return evaluation.CodeExecution{}, ctx.Err()

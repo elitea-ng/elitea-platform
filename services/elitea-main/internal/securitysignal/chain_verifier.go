@@ -67,6 +67,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"hash/fnv"
 	"log/slog"
 	"strconv"
@@ -531,7 +532,7 @@ func verifySecurityAudit(ctx context.Context, db TxBeginner, keys LinkKeySource,
 			}
 			from = max(1, last-ChainTailRows+1)
 		}
-		report, err := securityaudit.VerifyAcknowledging(ctx, tx, securityaudit.SourceEvents, tenant, from, linkKeys(keys))
+		report, err := securityaudit.VerifyAcknowledging(ctx, tx, securityaudit.SourceEvents, objectids.ProjectIDFromInt64(tenant), from, linkKeys(keys))
 		b = report.Break
 		return err
 	})

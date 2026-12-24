@@ -3,6 +3,7 @@ package applications
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +18,7 @@ func (s runCapsSettingsStub) Get(context.Context) (platformconfig.RunCaps, error
 
 type runCapsTierStub string
 
-func (s runCapsTierStub) AgentRiskTier(context.Context, int64, int64) (string, error) {
+func (s runCapsTierStub) AgentRiskTier(context.Context, objectids.ProjectID, objectids.ApplicationID) (string, error) {
 	return string(s), nil
 }
 

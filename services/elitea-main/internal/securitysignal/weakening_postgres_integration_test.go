@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -212,7 +213,7 @@ type sectionOverrides struct {
 	rec securitysignal.RecordingSettings
 }
 
-func (sectionOverrides) SeverityOverride(context.Context, pgx.Tx, int64, string, securitysignal.Disposition, string) (securitysignal.Severity, bool, error) {
+func (sectionOverrides) SeverityOverride(context.Context, pgx.Tx, objectids.ProjectID, string, securitysignal.Disposition, string) (securitysignal.Severity, bool, error) {
 	return "", false, nil
 }
 

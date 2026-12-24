@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -87,7 +88,7 @@ func scheduledEvaluationPass(
 // deniedIsRefused makes a removed or suspended user, or a suspended project, a
 // refusal: the permission resolver answers those with an error.
 func deniedIsRefused(check releasegate.ActorCheck) releasegate.ActorCheck {
-	return func(ctx context.Context, tenantProjectID, userID int64) (bool, error) {
+	return func(ctx context.Context, tenantProjectID objectids.ProjectID, userID int64) (bool, error) {
 		allowed, err := check(ctx, tenantProjectID, userID)
 		if errors.Is(err, auth.ErrPermissionDenied) {
 			return false, nil

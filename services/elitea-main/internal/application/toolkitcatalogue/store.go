@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -90,7 +91,7 @@ func (s *Store) ListGrants(ctx context.Context) ([]Grant, error) {
 // The catalogue path uses this rather than ListGrants: a deployment with many
 // per-project exceptions would otherwise carry every project's rows through
 // every project's catalogue request.
-func (s *Store) ListProjectGrants(ctx context.Context, projectID int64) ([]Grant, error) {
+func (s *Store) ListProjectGrants(ctx context.Context, projectID objectids.ProjectID) ([]Grant, error) {
 	if s == nil || s.pool == nil {
 		return nil, ErrNoPool
 	}
@@ -242,7 +243,7 @@ func (s *Store) SaveGrant(ctx context.Context, grant Grant) (Grant, error) {
 // DeleteGrant removes one project's exception. Reports ErrPolicyNotFound when
 // there was none, so a revoke of something already absent is visible to the
 // caller rather than reported as a change that did not happen.
-func (s *Store) DeleteGrant(ctx context.Context, toolkitType string, projectID int64) error {
+func (s *Store) DeleteGrant(ctx context.Context, toolkitType string, projectID objectids.ProjectID) error {
 	if s == nil || s.pool == nil {
 		return ErrNoPool
 	}
@@ -268,7 +269,7 @@ func (s *Store) DeleteGrant(ctx context.Context, toolkitType string, projectID i
 // caller decides what an unreadable policy table means for the surface it
 // serves, and for the catalogue that decision is "serve everything and log" —
 // which must be made where the log line names the surface, not here.
-func (s *Store) ProjectFilter(ctx context.Context, projectID int64) (Filter, error) {
+func (s *Store) ProjectFilter(ctx context.Context, projectID objectids.ProjectID) (Filter, error) {
 	if s == nil || s.pool == nil {
 		return EmptyFilter(), ErrNoPool
 	}

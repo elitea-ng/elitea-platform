@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -18,10 +19,10 @@ import (
 // and for the permission gate only.
 type unusedProbeDeps struct{}
 
-func (unusedProbeDeps) CredentialReference(context.Context, int64, string) (credentialgrant.CredentialReference, error) {
+func (unusedProbeDeps) CredentialReference(context.Context, objectids.ProjectID, string) (credentialgrant.CredentialReference, error) {
 	panic("unreachable")
 }
-func (unusedProbeDeps) ActiveGrantsWithCapability(context.Context, int64, string, credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error) {
+func (unusedProbeDeps) ActiveGrantsWithCapability(context.Context, objectids.ProjectID, string, credentialgrant.Capability) ([]credentialgrant.CredentialUseGrant, error) {
 	panic("unreachable")
 }
 func (unusedProbeDeps) RecordProbe(context.Context, securityaudit.SecurityEvent) error {

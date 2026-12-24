@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/google/uuid"
@@ -76,7 +77,7 @@ type VectorClaimTokenMinted struct {
 	// Minted is false when the claim is live but its execution gets no token
 	// (another capability, an actor that is not a user id, a passed deadline).
 	Minted    bool
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	Sources   []string
 	ExpiresAt time.Time
@@ -84,7 +85,7 @@ type VectorClaimTokenMinted struct {
 
 // VectorClaimTokenFacts is what introspection answers for a live token.
 type VectorClaimTokenFacts struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	ActorID   int64
 	Sources   []string
 	ExpiresAt time.Time
@@ -99,7 +100,7 @@ type VectorClaimTokenFacts struct {
 	ProjectMemoryWriteRefused bool
 	// MemoryToolkits are the memory toolkits the claim was given (all of the
 	// token's project); elitea-vector refuses a memory request for any other.
-	MemoryToolkits []int64
+	MemoryToolkits []objectids.ToolkitID
 	// ConversationUnbound is true when the execution is bound to no
 	// conversation (executionConversation found no agent turn at the root of
 	// its lineage); elitea-vector skips the shared-write question only then.
@@ -231,7 +232,7 @@ LEFT JOIN minted ON true`,
 	}
 	return VectorClaimTokenMinted{
 		Minted:    true,
-		ProjectID: int64(*project),
+		ProjectID: objectids.ProjectIDFromInt64(int64(*project)),
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -321,7 +322,7 @@ func (s *VectorClaimTokens) Facts(ctx context.Context, tokenSHA256 [32]byte, int
 		expiresAt      time.Time
 		execution      string
 		claimGen       int64
-		memoryToolkits []int64
+		memoryToolkits []objectids.ToolkitID
 	)
 	err := s.pool.QueryRow(ctx, `
 SELECT t.resource_project_id, t.actor_id, t.allowed_sources, t.expires_at, t.execution_id, t.generation,
@@ -364,7 +365,7 @@ WHERE t.token_sha256 = $1
 		return VectorClaimTokenFacts{}, ErrVectorClaimTokenFactsNotFound
 	}
 	facts := VectorClaimTokenFacts{
-		ProjectID: int64(project),
+		ProjectID: objectids.ProjectIDFromInt64(int64(project)),
 		ActorID:   actorID,
 		Sources:   sources,
 		ExpiresAt: expiresAt.UTC(),
@@ -402,18 +403,18 @@ WHERE t.token_sha256 = $1
 			slog.WarnContext(ctx, "vector claim token: could not build visibility reader; memory toolkits withheld", "err", srcErr)
 			memoryToolkits = nil
 		} else {
-			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, int64(project), actorID, memoryToolkits)
+			hidden, hideErr := sourcesRepo.HiddenToolkits(ctx, objectids.ProjectIDFromInt64(int64(project)), actorID, memoryToolkits)
 			if hideErr != nil {
 				slog.WarnContext(ctx, "vector claim token: could not read live hidden memory toolkits; memory toolkits withheld", "err", hideErr)
 				memoryToolkits = nil
 			} else if len(hidden) > 0 {
 				drop := make(map[int64]bool, len(hidden))
 				for _, id := range hidden {
-					drop[id] = true
+					drop[id.Int64()] = true
 				}
-				visible := make([]int64, 0, len(memoryToolkits))
+				visible := make([]objectids.ToolkitID, 0, len(memoryToolkits))
 				for _, id := range memoryToolkits {
-					if !drop[id] {
+					if !drop[id.Int64()] {
 						visible = append(visible, id)
 					}
 				}

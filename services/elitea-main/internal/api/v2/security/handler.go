@@ -30,6 +30,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -179,7 +180,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, q Query) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *int64) {
+func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *objectids.ProjectID) {
 	id, err := uuid.Parse(chi.URLParam(r, "signal_id"))
 	if err != nil {
 		// Not a signal id: nothing to find, in any partition.
@@ -207,8 +208,8 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *int6
 	writeJSON(w, http.StatusOK, out)
 }
 
-func pathProject(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
+func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
 	if err != nil || projectID <= 0 {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
 		return 0, false
@@ -233,7 +234,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		if !central {
 			return fail("project_id is not a filter of a project's signals")
 		}
-		id, err := strconv.ParseInt(raw, 10, 64)
+		id, err := objectids.ParseProjectID(raw)
 		if err != nil || id < 0 {
 			return fail("project_id must be a project id, or 0 for the platform partition")
 		}
@@ -275,7 +276,7 @@ func parseQuery(w http.ResponseWriter, r *http.Request, central bool) (Query, bo
 		q.MinConfidence = &rank
 	}
 	if raw := values.Get("agent_id"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
+		id, err := objectids.ParseApplicationID(raw)
 		if err != nil || id <= 0 {
 			return fail("agent_id must be an agent id")
 		}

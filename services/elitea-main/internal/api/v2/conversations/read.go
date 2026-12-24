@@ -13,12 +13,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // ReadState is the caller's read marker after a markConversationRead.
 type ReadState struct {
-	ConversationID   int64
+	ConversationID   objectids.ConversationID
 	ConversationUUID string
 	// ReaderID is the caller's user id: the only receiver of the read frame.
 	ReaderID int64
@@ -46,7 +47,7 @@ type ConversationReadMarker interface {
 // ReadEvents tells the reader's other devices about a new read marker
 // (conversationactivity.Notifier.Read). Optional.
 type ReadEvents interface {
-	Read(ctx context.Context, projectID, readerID, conversationID int64, conversationUUID string, readAt string)
+	Read(ctx context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, conversationUUID string, readAt string)
 }
 
 // WithReadEvents wires the read frame. A nil value (or a typed nil) sends
@@ -71,7 +72,7 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 	}
 	projectID := chi.URLParam(r, "projectID")
 	conversationID := chi.URLParam(r, "conversationID")
-	project, err := strconv.ParseInt(projectID, 10, 64)
+	project, err := objectids.ParseProjectID(projectID)
 	if err != nil || project <= 0 || project > math.MaxInt32 {
 		apierr.Write(w, apierr.NotFound("chat resource not found"))
 		return

@@ -303,8 +303,8 @@ func base(e auditexport.Event, at int64, severity string) Event {
 	if e.Correlation != nil {
 		out.Metadata.CorrelationUID = e.Correlation.TraceID
 	}
-	if p := e.Tenant.ProjectID; p != nil && *p > 0 {
-		out.Metadata.TenantUID = fmt.Sprint(*p)
+	if p := e.Tenant.ProjectID; p != nil && p.Valid() {
+		out.Metadata.TenantUID = p.String()
 	}
 	if e.Chain != nil && e.Chain.Sequence > 0 {
 		out.Metadata.Sequence = e.Chain.Sequence

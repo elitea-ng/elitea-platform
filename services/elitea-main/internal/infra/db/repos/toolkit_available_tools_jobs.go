@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkitdiscoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -164,7 +165,7 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		return executionapp.AdmissionOutcome{}, err
 	}
 	if err := insertRuntimeInputBundle(
-		ctx, txQueries, int32(resourceProject), admission.Record, timing.AdmittedAt,
+		ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}

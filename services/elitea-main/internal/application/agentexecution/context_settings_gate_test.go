@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -20,7 +22,7 @@ type contextPolicyStub struct {
 	reads, restores int
 }
 
-func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project, actor int64, conversation string) (contextsettings.Strategy, error) {
+func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project objectids.ProjectID, actor int64, conversation string) (contextsettings.Strategy, error) {
 	s.reads++
 	if project != 7 || actor != 11 || conversation != validCurrentApplicationStartRequest().ConversationUUID {
 		return contextsettings.Strategy{}, ErrInvalidCurrentAgentStart
@@ -30,7 +32,7 @@ func (s *contextPolicyStub) ContextStrategy(ctx context.Context, project, actor 
 	}
 	return s.strategy, s.err
 }
-func (s *contextPolicyStub) ContinuationContextPolicy(_ context.Context, project, actor int64, conversation, response, generation string) (FrozenContextPolicy, error) {
+func (s *contextPolicyStub) ContinuationContextPolicy(_ context.Context, project objectids.ProjectID, actor int64, conversation string, response string, generation string) (FrozenContextPolicy, error) {
 	s.restores++
 	if project != 7 || actor != 11 || conversation != validCurrentApplicationStartRequest().ConversationUUID || response != validCurrentRegenerationRequest().ResponseMessageID || generation != validCurrentRegenerationRequest().RegenerationID {
 		return FrozenContextPolicy{}, ErrInvalidCurrentAgentStart
@@ -187,7 +189,7 @@ func TestContinuationRevalidatesRetiredSummaryAndAllowsRetiredAdhocModelFallback
 	models := currentAgentModelCatalogForTest(true)
 	lowTier := true
 	defaultName := "model"
-	defaultProject := int32(7)
+	defaultProject := objectids.ProjectID(7)
 	models.response.DefaultModelName = &defaultName
 	models.response.DefaultModelProjectID = &defaultProject
 	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{

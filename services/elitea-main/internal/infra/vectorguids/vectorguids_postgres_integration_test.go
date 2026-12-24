@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -631,10 +632,10 @@ func TestTheResolverReadsEveryOwnerFromTheDatabaseOnly(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name      string
-		project   int64
+		project   objectids.ProjectID
 		source    vectorv1.Source
 		namespace string
-		toolkit   int64
+		toolkit   objectids.ToolkitID
 		owner     string
 	}{
 		{"an index of the registry", 7, sourceIndex, w.indexID, 0, w.toolkit[[2]int64{7, 11}]},
@@ -649,7 +650,7 @@ func TestTheResolverReadsEveryOwnerFromTheDatabaseOnly(t *testing.T) {
 	} {
 		project, owner, err := r.Resolve(ctx, tc.project, tc.source, tc.namespace, tc.toolkit)
 		require.NoError(t, err, tc.name)
-		require.Equal(t, w.guid[tc.project], project, tc.name)
+		require.Equal(t, w.guid[tc.project.Int64()], project, tc.name)
 		require.Equal(t, tc.owner, owner, tc.name)
 	}
 	project, owner, err := r.Resolve(ctx, 99, sourceWiki, uuid.NewString(), 0)

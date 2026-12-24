@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopwire"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
@@ -263,7 +264,7 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	outcome, err := h.useCase.Start(request.Context(), localturn.StartRequest{
-		ProjectID: projectID, ActorUserID: actor, TokenID: user.TokenID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, TokenID: user.TokenID,
 		NativeClientID: user.NativeClientID, ConversationUUID: chi.URLParam(request, "conversationID"),
 		QuestionID: body.QuestionID, UserInput: body.UserInput, ParticipantID: body.ParticipantID,
 		AuditRoute: StartPath, Unattended: body.Unattended.request(),
@@ -298,7 +299,7 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 	}
 	started["executor"] = outcome.Executor
 	// The project's computer use setting (ADR-0047 decision 9, contract 1.41).
-	started["computer_use"] = h.computerUseStarted(request.Context(), projectID)
+	started["computer_use"] = h.computerUseStarted(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	desktopwire.WriteJSON(writer, http.StatusOK, started)
 }
 
@@ -325,7 +326,7 @@ func (h *handler) commit(writer http.ResponseWriter, request *http.Request) {
 		steering = append(steering, message.Content)
 	}
 	turn, err := h.useCase.Commit(request.Context(), localturn.CommitRequest{
-		ProjectID: projectID, ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
 		Credential:       localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID},
 		UserMessage:      body.UserMessage.Content,
 		SteeringMessages: steering,

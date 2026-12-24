@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -152,16 +153,16 @@ func (handler *CurrentNotificationToolHandler) MarkSeen(writer http.ResponseWrit
 }
 
 type currentNotificationResponse struct {
-	ID        int32           `json:"id"`
-	UUID      string          `json:"uuid"`
-	IsSeen    bool            `json:"is_seen"`
-	ProjectID int32           `json:"project_id"`
-	Scope     string          `json:"scope"`
-	UserID    int32           `json:"user_id"`
-	Meta      json.RawMessage `json:"meta"`
-	CreatedAt string          `json:"created_at"`
-	UpdatedAt *string         `json:"updated_at"`
-	EventType string          `json:"event_type"`
+	ID        int32               `json:"id"`
+	UUID      string              `json:"uuid"`
+	IsSeen    bool                `json:"is_seen"`
+	ProjectID objectids.ProjectID `json:"project_id"`
+	Scope     string              `json:"scope"`
+	UserID    int32               `json:"user_id"`
+	Meta      json.RawMessage     `json:"meta"`
+	CreatedAt string              `json:"created_at"`
+	UpdatedAt *string             `json:"updated_at"`
+	EventType string              `json:"event_type"`
 }
 
 func (handler *currentNotificationAPIHandler) list(writer http.ResponseWriter, request *http.Request) {
@@ -577,17 +578,17 @@ const (
 // wireProjectID is the project on the wire: a required integer since
 // contract 1.0, so a platform notification (no project in the database)
 // reads as 0, which no project has. A client before 1.75 keeps parsing it.
-func wireProjectID(projectID *int32) int32 {
-	if projectID == nil || *projectID <= 0 {
+func wireProjectID(row *objectids.ProjectID) objectids.ProjectID {
+	if row == nil || *row <= 0 {
 		return 0
 	}
-	return *projectID
+	return *row
 }
 
 // notificationScope tells a 1.75 client which kind the row is, so it does
 // not rely on the 0 sentinel.
-func notificationScope(projectID *int32) string {
-	if wireProjectID(projectID) == 0 {
+func notificationScope(row *objectids.ProjectID) string {
+	if wireProjectID(row) == 0 {
 		return NotificationScopePlatform
 	}
 	return NotificationScopeProject

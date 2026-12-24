@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ import (
 
 func authzDenied(projectID int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: projectID,
+		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(projectID),
 		Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"},
 		Type:  "access.authz_denied", Disposition: securitysignal.DispositionRejected,
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -35,7 +36,7 @@ func newCurrentProviderToolkitSchemas(pool *pgxpool.Pool) currentProviderToolkit
 
 func (s currentProviderToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
@@ -62,7 +63,7 @@ type chainedToolkitSchemaSources []CurrentActorVisibleToolkitSchemaSource
 
 func (c chainedToolkitSchemaSources) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	userID int32,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {

@@ -22,6 +22,8 @@ package auditexport
 import (
 	"context"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -36,7 +38,7 @@ type SinkState struct {
 	ID      string
 	Name    string
 	Origin  string
-	Project int64
+	Project objectids.ProjectID
 	Enabled bool
 	// Target is the receiver; a change of type, target or options (the
 	// private egress names) is a target change.

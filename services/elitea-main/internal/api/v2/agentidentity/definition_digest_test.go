@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ type fakeDefinitions struct {
 	reads  int
 }
 
-func (f *fakeDefinitions) DefinitionDigest(_ context.Context, _, _, version int64) ([32]byte, bool, error) {
+func (f *fakeDefinitions) DefinitionDigest(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, version objectids.ApplicationVersionID) ([32]byte, bool, error) {
 	f.reads++
 	if f.err != nil {
 		return [32]byte{}, false, f.err
@@ -38,7 +39,7 @@ func (s *listingService) ListBindings(context.Context, agentidentity.ListFilter)
 	out := []agentidentity.AgentIdentityBinding{}
 	for _, version := range []int64{4, 4, 5} {
 		b := s.binding()
-		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = 7, 3, version
+		b.TenantProjectID, b.ApplicationID, b.ApplicationVersionID = 7, 3, objectids.ApplicationVersionIDFromInt64(version)
 		out = append(out, b)
 	}
 	return out, nil

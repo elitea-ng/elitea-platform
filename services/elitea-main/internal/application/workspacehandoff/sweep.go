@@ -242,13 +242,13 @@ func (s *Service) sweepIdle(ctx context.Context, now time.Time, report *SweepRep
 		}
 		for _, handoff := range due {
 			cursor = cursor.Next(handoff)
-			project, seen := projects[handoff.ProjectID]
+			project, seen := projects[handoff.ProjectID.Int64()]
 			if !seen {
 				policy, err := s.policy.Effective(ctx, handoff.ProjectID)
 				// A retention of 0 is never "forever": the minimum applies.
 				retention := max(policy.IdleRetention, MinIdleRetention)
 				project = idleProject{retention: retention, ok: err == nil}
-				projects[handoff.ProjectID] = project
+				projects[handoff.ProjectID.Int64()] = project
 			}
 			if !project.ok {
 				continue

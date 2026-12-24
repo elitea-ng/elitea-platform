@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Every version of an agent or pipeline that carries the `mcp` tag is a tool.
@@ -40,8 +42,8 @@ const (
 
 // agentRow is one tagged version of an application, newest first per application.
 type agentRow struct {
-	applicationID int64
-	versionID     int64
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
 	name          string
 	description   string
 	versionName   string
