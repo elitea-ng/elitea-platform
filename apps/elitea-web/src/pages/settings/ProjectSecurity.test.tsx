@@ -38,7 +38,7 @@ beforeEach(() => {
   server.events.on('request:start', ({ request }) => {
     const url = new URL(request.url);
     paths.push(url.pathname);
-    if (/\/security_signals\/prompt_lib\/\d+$/.test(url.pathname)) queries.push(url.searchParams);
+    if (/\/security_signals\/prompt_lib\/[0-9a-f-]{36}$/.test(url.pathname)) queries.push(url.searchParams);
   });
   server.use(
     http.get('*/elitea_core/security_signals/prompt_lib/:projectId', () => HttpResponse.json(LIST)),
@@ -60,9 +60,9 @@ describe('Settings › Security', () => {
     await waitFor(() => expect(paths.some((path) => path.endsWith(`/security_signals/prompt_lib/00000007-0000-4000-8001-000000000000/${FIRST.signal_id}`))).toBe(true));
 
     expect(paths.filter((path) => path.includes('/admin/'))).toEqual([]);
-    const projectPaths = paths.filter((path) => /\/prompt_lib\/\d+/.test(path));
+    const projectPaths = paths.filter((path) => /\/prompt_lib\/[0-9a-f]{8}-/.test(path));
     expect(projectPaths.length).toBeGreaterThan(0);
-    expect(projectPaths.every((path) => /\/prompt_lib\/7(\/|$)/.test(path))).toBe(true);
+    expect(projectPaths.every((path) => /\/prompt_lib\/00000007-0000-4000-8001-000000000000(\/|$)/.test(path))).toBe(true);
     expect(queries.length).toBeGreaterThan(0);
     expect(queries.every((query) => query.get('project_id') === null)).toBe(true);
     // The project view has no project filter and no triage form.

@@ -11,16 +11,20 @@ import { describe, expect, it } from 'vitest';
 import { publishTargetOf, versionStatusOf } from '@/features/skills/lib/publishTarget';
 import { SKILL_TABS, resolveSkillTab } from '../Skills';
 
+const SKILL = '00000001-0000-4000-8001-000000000000';
+const V11 = '00000011-0000-4000-8001-000000000000';
+const V12 = '00000012-0000-4000-8001-000000000000';
+
 const skill = {
-  id: 'skill-1',
+  id: SKILL,
   name: 'Reviewer',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
   owner_id: '1',
-  version_details: { id: 11, name: 'base', instructions: '', tags: [], status: 'draft' },
+  version_details: { id: V11, name: 'base', instructions: '', tags: [], status: 'draft' },
   versions: [
-    { id: 11, name: 'base', instructions: '', tags: [], status: 'draft' },
-    { id: 12, name: 'v1.0', instructions: '', tags: [], status: 'published' },
+    { id: V11, name: 'base', instructions: '', tags: [], status: 'draft' },
+    { id: V12, name: 'v1.0', instructions: '', tags: [], status: 'published' },
   ],
 } as unknown as Parameters<typeof publishTargetOf>[0];
 
@@ -38,17 +42,17 @@ describe('resolveSkillTab', () => {
 
 describe('publishTargetOf', () => {
   it('targets the version the URL selects', () => {
-    expect(publishTargetOf(skill, 'skill-1', '12')).toEqual({
-      skillId: Number('skill-1'),
-      versionId: '00000012-0000-4000-8001-000000000000',
+    expect(publishTargetOf(skill, SKILL, V12)).toEqual({
+      skillId: SKILL,
+      versionId: V12,
       versionStatus: 'published',
       versionNames: ['base', 'v1.0'],
     });
   });
 
   it('falls back to version_details, not to the first version in the list', () => {
-    const target = publishTargetOf(skill, '7', undefined);
-    expect(target.versionId).toBe(11);
+    const target = publishTargetOf(skill, SKILL, undefined);
+    expect(target.versionId).toBe(V11);
     expect(target.versionStatus).toBe('draft');
   });
 
@@ -56,7 +60,7 @@ describe('publishTargetOf', () => {
     // The status column arrived with the skill-publishing migration; a record
     // from before it must still offer the Publish control rather than silently
     // hiding it.
-    expect(versionStatusOf({ version_details: { id: 1, name: 'base' } } as never, undefined)).toBe(
+    expect(versionStatusOf({ version_details: { id: V11, name: 'base' } } as never, undefined)).toBe(
       'draft',
     );
     expect(versionStatusOf(undefined, undefined)).toBeUndefined();
