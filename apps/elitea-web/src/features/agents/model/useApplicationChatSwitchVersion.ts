@@ -62,7 +62,8 @@ interface ParticipantSettingsRequestWire extends ParticipantSettingsRequest {
 
 export interface ApplicationChatSwitchVersionInput {
   readonly projectId: string;
-  readonly conversationId: ChatId;
+  /** `null` when there is no conversation yet: nothing is sent. */
+  readonly conversationId: ChatId | null;
   readonly participantId: number;
   readonly activeEntitySettings: Readonly<Record<string, unknown>> | undefined;
   readonly versionId: VersionId | undefined;
@@ -108,6 +109,7 @@ export function useApplicationChatSwitchVersion(): UseApplicationChatSwitchVersi
 
   const updateParticipantWithNewVersionId = useCallback(
     async (input: ApplicationChatSwitchVersionInput): Promise<Readonly<Record<string, unknown>> | undefined> => {
+      if (input.conversationId === null) return undefined;
       setIsUpdating(true);
       setError(undefined);
       try {

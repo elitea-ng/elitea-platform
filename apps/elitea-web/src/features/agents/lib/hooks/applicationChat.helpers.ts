@@ -147,8 +147,8 @@ export function isMessageInFlight(msg: Pick<ChatHistoryMessage, 'isStreaming' | 
  * so the FIRST version is never mistaken for a "switch" — matching the
  * baseline's own `prevVersionId` seeding from the version present at mount.
  */
-function conversationIdOf(activeConversation: ChatConversation | null): string {
-  return activeConversation?.id ?? '';
+function conversationIdOf(activeConversation: ChatConversation | null): string | null {
+  return activeConversation?.id ?? null;
 }
 
 function numericParticipantId(activeParticipant: Participant | null): number {

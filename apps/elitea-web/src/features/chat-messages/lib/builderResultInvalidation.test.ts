@@ -37,7 +37,7 @@ describe('invalidateBuilderFrame', () => {
     invalidateBuilderFrame(pipeline.client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: '00000009-0000-4000-8001-000000000000' }));
     expect(pipeline.keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
     const skill = spyClient();
-    invalidateBuilderFrame(skill.client, '00000005-0000-4000-8001-000000000000', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/3).'));
+    invalidateBuilderFrame(skill.client, '00000005-0000-4000-8001-000000000000', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/00000003-0000-4000-8001-000000000000).'));
     expect(skill.keys()).toEqual([getListSkillsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });
 

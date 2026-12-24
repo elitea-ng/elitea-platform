@@ -37,7 +37,7 @@ describe('answerAuthor', () => {
   it('the application id is read only from an application participant', () => {
     const user = { id: '7', entity_name: 'user', kind: 'human', entity_meta: { id: 5 } } as MessageParticipantWire;
     expect(answerAuthor(group({ author_participant_id: 7 }), [user]).authorApplicationId).toBeUndefined();
-    expect(answerAuthor(group({ author_participant_id: 3 }), participants).authorApplicationId).toBe(42);
+    expect(answerAuthor(group({ author_participant_id: 3 }), participants).authorApplicationId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('classes agent-to-agent talk from visibility or the roster', () => {
