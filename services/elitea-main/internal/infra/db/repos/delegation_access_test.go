@@ -9,6 +9,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 )
 
+func tk(n uint64) objectids.ToolkitID { return objectids.ToolkitIDFromTestNumber(n) }
+
 type fakePermissions map[string]bool
 
 func (f fakePermissions) HasProjectPermission(_ context.Context, _ int64, _ objectids.ProjectID, permission string) (bool, error) {
@@ -16,7 +18,7 @@ func (f fakePermissions) HasProjectPermission(_ context.Context, _ int64, _ obje
 }
 
 type fakeVisibility struct {
-	hidden []int64
+	hidden []objectids.ToolkitID
 	uses   []ToolkitCredential
 	err    error
 	reads  int
@@ -24,11 +26,7 @@ type fakeVisibility struct {
 
 func (f *fakeVisibility) HiddenToolkitsForUser(context.Context, objectids.ProjectID, int64) ([]objectids.ToolkitID, error) {
 	f.reads++
-	hidden := make([]objectids.ToolkitID, len(f.hidden))
-	for i, id := range f.hidden {
-		hidden[i] = objectids.ToolkitID(id)
-	}
-	return hidden, f.err
+	return f.hidden, f.err
 }
 
 func (f *fakeVisibility) UsableCredentialsInProject(context.Context, objectids.ProjectID) ([]ToolkitCredential, error) {
@@ -49,7 +47,7 @@ func accessOf(t *testing.T, permissions fakePermissions, visibility *fakeVisibil
 	if err != nil {
 		t.Fatal(err)
 	}
-	access, err := resolver.AccessFor(context.Background(), 7, 31)
+	access, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), 31)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,17 +56,17 @@ func accessOf(t *testing.T, permissions fakePermissions, visibility *fakeVisibil
 
 func TestDelegationAccessIsPerToolkit(t *testing.T) {
 	both := fakePermissions{DelegationToolkitPermission: true, credentialgrant.PermissionUse: true}
-	access := accessOf(t, both, &fakeVisibility{hidden: []int64{8}}, false)
-	if !access.HoldsToolkit("toolkit:7") {
+	access := accessOf(t, both, &fakeVisibility{hidden: []objectids.ToolkitID{tk(8)}}, false)
+	if !access.HoldsToolkit("toolkit:00000000-0000-4000-8000-000000000007") {
 		t.Error("an open toolkit must be held")
 	}
-	if access.HoldsToolkit("toolkit:8") {
+	if access.HoldsToolkit("toolkit:00000000-0000-4000-8000-000000000008") {
 		t.Error("a toolkit the project's folder access hides from the approver must not be held")
 	}
 	if !access.HoldsToolkit("builtin:calculator") {
 		t.Error("a built-in toolkit holds no secret and is open to every approver")
 	}
-	for _, key := range []string{"toolkit:", "toolkit:x", "mcp:12", "12", ""} {
+	for _, key := range []string{"toolkit:", "toolkit:x", "mcp:00000000-0000-4000-8000-000000000012", "12", ""} {
 		if access.HoldsToolkit(key) {
 			t.Errorf("a key that is not a toolkit id (%q) must fail closed", key)
 		}
@@ -78,7 +76,7 @@ func TestDelegationAccessIsPerToolkit(t *testing.T) {
 	// hidden list is not even read.
 	visibility := &fakeVisibility{}
 	none := accessOf(t, fakePermissions{credentialgrant.PermissionUse: true}, visibility, false)
-	if none.HoldsToolkit("toolkit:7") || !none.HoldsToolkit("builtin:calculator") {
+	if none.HoldsToolkit("toolkit:00000000-0000-4000-8000-000000000007") || !none.HoldsToolkit("builtin:calculator") {
 		t.Error("no toolkit permission: only a built-in toolkit is held")
 	}
 	if visibility.reads != 0 {
@@ -90,25 +88,25 @@ func TestDelegationAccessIsPerCredential(t *testing.T) {
 	both := fakePermissions{DelegationToolkitPermission: true, credentialgrant.PermissionUse: true}
 
 	// Outside the governed profile the credential permission decides.
-	open := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: 7, Reference: "ref-a"}}}, false)
-	if !open.HoldsCredential("toolkit:7", "ref-a") || !open.HoldsCredential("toolkit:7", "ref-b") {
+	open := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}}}, false)
+	if !open.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") || !open.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-b") {
 		t.Error("ungoverned: the credential permission alone decides")
 	}
 
 	// Under it a reference no active use grant covers is not held, even with the
 	// permission: nobody can stand behind a reference that can never be used.
-	governed := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: 7, Reference: "ref-a"}, {ToolkitID: 8, Reference: "0192F5E2-7C3A"}}}, true)
-	if !governed.HoldsCredential("toolkit:7", "ref-a") {
+	governed := accessOf(t, both, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}, {ToolkitID: tk(8), Reference: "0192F5E2-7C3A"}}}, true)
+	if !governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") {
 		t.Error("governed: a covered reference must be held")
 	}
-	if !governed.HoldsCredential("toolkit:8", "0192f5e2-7c3a") || !governed.HoldsCredential("toolkit:8", "0192F5E2-7C3A") {
+	if !governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000008", "0192f5e2-7c3a") || !governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000008", "0192F5E2-7C3A") {
 		t.Error("governed: references compare in lower case, whatever case either side spells them")
 	}
-	if governed.HoldsCredential("toolkit:7", "ref-b") {
+	if governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-b") {
 		t.Error("governed: a reference with no use grant must not be held")
 	}
 	// #2215: the grant that covers a reference for toolkit 7 does not cover it for toolkit 8, or for a malformed key.
-	if governed.HoldsCredential("toolkit:8", "ref-a") || governed.HoldsCredential("toolkit:x", "ref-a") || governed.HoldsCredential("toolkit:", "ref-a") {
+	if governed.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000008", "ref-a") || governed.HoldsCredential("toolkit:x", "ref-a") || governed.HoldsCredential("toolkit:", "ref-a") {
 		t.Error("governed: a reference is held per toolkit, not project-wide")
 	}
 	if !governed.HoldsCredential("builtin:calculator", "ref-a") {
@@ -116,15 +114,15 @@ func TestDelegationAccessIsPerCredential(t *testing.T) {
 	}
 
 	// And the permission is still required.
-	denied := accessOf(t, fakePermissions{DelegationToolkitPermission: true}, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: 7, Reference: "ref-a"}}}, true)
-	if denied.HoldsCredential("toolkit:7", "ref-a") {
+	denied := accessOf(t, fakePermissions{DelegationToolkitPermission: true}, &fakeVisibility{uses: []ToolkitCredential{{ToolkitID: tk(7), Reference: "ref-a"}}}, true)
+	if denied.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000007", "ref-a") {
 		t.Error("no credential permission: nothing is held")
 	}
 }
 
 func TestDelegationAccessWithoutVisibilityIsTheTwoPermissions(t *testing.T) {
 	access := accessOf(t, fakePermissions{DelegationToolkitPermission: true, credentialgrant.PermissionUse: true}, nil, true)
-	if !access.HoldsToolkit("toolkit:8") || !access.HoldsCredential("toolkit:8", "ref-z") {
+	if !access.HoldsToolkit("toolkit:00000000-0000-4000-8000-000000000008") || !access.HoldsCredential("toolkit:00000000-0000-4000-8000-000000000008", "ref-z") {
 		t.Error("with no visibility reader the permissions decide")
 	}
 }
@@ -136,7 +134,7 @@ func TestDelegationAccessRefusesWhatItCannotRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := resolver.AccessFor(context.Background(), 7, 31); !errors.Is(err, boom) {
+	if _, err := resolver.AccessFor(context.Background(), objectids.ProjectIDFromTestNumber(7), 31); !errors.Is(err, boom) {
 		t.Fatalf("an unreadable folder access must not read as open: %v", err)
 	}
 }

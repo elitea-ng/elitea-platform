@@ -30,7 +30,7 @@ func (r stubRow) Scan(dest ...any) error {
 }
 
 type projectRuleKey struct {
-	projectID int64
+	projectID objectids.ProjectID
 	name      string
 }
 
@@ -41,13 +41,7 @@ type stubHTTPRuleQuerier struct {
 
 func (q *stubHTTPRuleQuerier) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
 	q.queries++
-	var projectID int64
-	switch id := args[0].(type) {
-	case objectids.ProjectID:
-		projectID = id.Int64()
-	case int64:
-		projectID = id
-	}
+	projectID, _ := args[0].(objectids.ProjectID)
 	name, _ := args[1].(string)
 	if row, ok := q.rules[projectRuleKey{projectID: projectID, name: name}]; ok {
 		return row
@@ -70,7 +64,7 @@ nodes:
 `
 	t.Run("non-http pipeline makes zero queries", func(t *testing.T) {
 		q := &stubHTTPRuleQuerier{}
-		if err := CheckHTTPActionOperations(t.Context(), q, 42, "nodes:\n  - id: s\n    type: state_modifier\n"); err != nil {
+		if err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), "nodes:\n  - id: s\n    type: state_modifier\n"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if q.queries != 0 {
@@ -79,8 +73,8 @@ nodes:
 	})
 
 	t.Run("enabled rule is admitted", func(t *testing.T) {
-		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: 42, name: "billing.list_invoices"}: {enabled: true}}}
-		if err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline); err != nil {
+		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: objectids.ProjectIDFromTestNumber(42), name: "billing.list_invoices"}: {enabled: true}}}
+		if err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), httpPipeline); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if q.queries != 1 {
@@ -89,8 +83,8 @@ nodes:
 	})
 
 	t.Run("rule in another project is refused as unknown", func(t *testing.T) {
-		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: 99, name: "billing.list_invoices"}: {enabled: true}}}
-		err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline)
+		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: objectids.ProjectIDFromTestNumber(99), name: "billing.list_invoices"}: {enabled: true}}}
+		err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), httpPipeline)
 		refusal := pipelinelimits.Refusal(err)
 		if refusal == nil || refusal.Code != pipelinelimits.CodeHTTPNodeInvalid {
 			t.Fatalf("got %v, want %s", err, pipelinelimits.CodeHTTPNodeInvalid)
@@ -102,7 +96,7 @@ nodes:
 
 	t.Run("unknown rule is refused with readable error", func(t *testing.T) {
 		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{}}
-		err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline)
+		err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), httpPipeline)
 		refusal := pipelinelimits.Refusal(err)
 		if refusal == nil || refusal.Code != pipelinelimits.CodeHTTPNodeInvalid {
 			t.Fatalf("got %v, want %s", err, pipelinelimits.CodeHTTPNodeInvalid)
@@ -113,8 +107,8 @@ nodes:
 	})
 
 	t.Run("disabled rule is refused with readable error", func(t *testing.T) {
-		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: 42, name: "billing.list_invoices"}: {enabled: false}}}
-		err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline)
+		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: objectids.ProjectIDFromTestNumber(42), name: "billing.list_invoices"}: {enabled: false}}}
+		err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), httpPipeline)
 		refusal := pipelinelimits.Refusal(err)
 		if refusal == nil || refusal.Code != pipelinelimits.CodeHTTPNodeInvalid {
 			t.Fatalf("got %v, want %s", err, pipelinelimits.CodeHTTPNodeInvalid)
@@ -126,8 +120,8 @@ nodes:
 
 	t.Run("database errors surface without masking", func(t *testing.T) {
 		boom := errors.New("connection lost")
-		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: 42, name: "billing.list_invoices"}: {err: boom}}}
-		err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline)
+		q := &stubHTTPRuleQuerier{rules: map[projectRuleKey]stubRow{{projectID: objectids.ProjectIDFromTestNumber(42), name: "billing.list_invoices"}: {err: boom}}}
+		err := CheckHTTPActionOperations(t.Context(), q, objectids.ProjectIDFromTestNumber(42), httpPipeline)
 		if !errors.Is(err, boom) {
 			t.Fatalf("got %v, want wrapped boom", err)
 		}
@@ -137,11 +131,11 @@ nodes:
 func TestCheckHTTPActionOperationRefsTenantSchemaParsing(t *testing.T) {
 	ops := []pipelinelimits.HTTPNodeOperation{{NodeID: "fetch", Operation: "billing.list_invoices"}}
 
-	quoted1, err := tenantschema.Quote("1")
+	quoted1, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(1).String())
 	if err != nil {
 		t.Fatalf("tenantschema.Quote(1): %v", err)
 	}
-	quoted7, err := tenantschema.Quote("7")
+	quoted7, err := tenantschema.Quote(objectids.ProjectIDFromTestNumber(7).String())
 	if err != nil {
 		t.Fatalf("tenantschema.Quote(7): %v", err)
 	}
@@ -150,11 +144,11 @@ func TestCheckHTTPActionOperationRefsTenantSchemaParsing(t *testing.T) {
 		cases := []struct {
 			name      string
 			schema    string
-			projectID int64
+			projectID objectids.ProjectID
 		}{
-			{name: "quoted p_1", schema: quoted1, projectID: 1},
-			{name: "quoted p_7", schema: quoted7, projectID: 7},
-			{name: "unquoted p_7", schema: "p_7", projectID: 7},
+			{name: "quoted p_1", schema: quoted1, projectID: objectids.ProjectIDFromTestNumber(1)},
+			{name: "quoted p_7", schema: quoted7, projectID: objectids.ProjectIDFromTestNumber(7)},
+			{name: "unquoted p_7", schema: strings.Trim(quoted7, `"`), projectID: objectids.ProjectIDFromTestNumber(7)},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -192,11 +186,17 @@ func TestCheckHTTPActionOperationRefsTenantSchemaParsing(t *testing.T) {
 			"promptlib_public",
 			"\"promptlib_public\"",
 			"p_99999999999999999999",
+			// The old numeric form, the nil GUID, upper case and the dashed form.
+			"p_7",
+			"\"p_7\"",
+			"p_" + strings.Repeat("0", 32),
+			"p_" + strings.ToUpper(strings.ReplaceAll(objectids.ProjectIDFromTestNumber(1).String(), "-", "")),
+			"p_" + objectids.ProjectIDFromTestNumber(1).String(),
 		}
 		for _, bad := range badSchemas {
 			q := &stubHTTPRuleQuerier{
 				rules: map[projectRuleKey]stubRow{
-					{projectID: 1, name: "billing.list_invoices"}: {enabled: true},
+					{projectID: objectids.ProjectIDFromTestNumber(1), name: "billing.list_invoices"}: {enabled: true},
 				},
 			}
 			err := checkHTTPActionOperationRefs(t.Context(), q, bad, ops)

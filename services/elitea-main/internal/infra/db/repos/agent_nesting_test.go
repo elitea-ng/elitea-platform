@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -14,14 +13,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func nv(n uint64) objectids.ApplicationVersionID {
+	return objectids.ApplicationVersionIDFromTestNumber(n)
+}
+
+func na(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
+
 type currentApplicationNestingQuerierStub struct {
-	nodes map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow
+	nodes map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow
 	err   error
 }
 
 func (stub *currentApplicationNestingQuerierStub) ResolveCurrentApplicationNestingNode(
 	_ context.Context,
-	versionID int32,
+	versionID objectids.ApplicationVersionID,
 ) (sqlcgen.ResolveCurrentApplicationNestingNodeRow, error) {
 	if stub.err != nil {
 		return sqlcgen.ResolveCurrentApplicationNestingNodeRow{}, stub.err
@@ -35,8 +40,8 @@ func (stub *currentApplicationNestingQuerierStub) ResolveCurrentApplicationNesti
 
 func currentApplicationNestingTestNode(
 	t *testing.T,
-	versionID int32,
-	applicationID int32,
+	versionID uint64,
+	applicationID uint64,
 	agentType string,
 	children ...currentApplicationNestingReference,
 ) sqlcgen.ResolveCurrentApplicationNestingNodeRow {
@@ -49,8 +54,8 @@ func currentApplicationNestingTestNode(
 		t.Fatal(err)
 	}
 	return sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-		ApplicationVersionID:  versionID,
-		ApplicationID:         applicationID,
+		ApplicationVersionID:  nv(versionID),
+		ApplicationID:         na(applicationID),
 		AgentType:             agentType,
 		SkillsJson:            "[]",
 		ChildApplicationsJson: string(encoded),
@@ -58,14 +63,14 @@ func currentApplicationNestingTestNode(
 }
 
 func currentApplicationNestingTestReference(
-	toolID int32,
-	applicationID int32,
-	versionID int32,
+	toolID uint64,
+	applicationID uint64,
+	versionID uint64,
 ) currentApplicationNestingReference {
 	return currentApplicationNestingReference{
-		ToolID: objectids.ToolkitID(toolID), ToolName: nil,
-		ApplicationID:        json.RawMessage(fmt.Sprintf("%d", applicationID)),
-		ApplicationVersionID: json.RawMessage(fmt.Sprintf("%d", versionID)),
+		ToolID: objectids.ToolkitIDFromTestNumber(toolID), ToolName: nil,
+		ApplicationID:        na(applicationID),
+		ApplicationVersionID: nv(versionID),
 	}
 }
 
@@ -73,88 +78,88 @@ func TestValidateCurrentApplicationNestingMatchesCurrentTierRules(t *testing.T) 
 	tests := []struct {
 		name       string
 		startDepth int
-		nodes      map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow
+		nodes      map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow
 		wantErr    bool
 	}{
 		{
 			name:       "six agent tiers",
 			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
-				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
-				6: currentApplicationNestingTestNode(t, 6, 106, "agent"),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				nv(6): currentApplicationNestingTestNode(t, 6, 106, "agent"),
 			},
 		},
 		{
 			name:       "seventh agent tier",
 			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
-				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
-				6: currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(17, 107, 7)),
-				7: currentApplicationNestingTestNode(t, 7, 107, "agent"),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				nv(6): currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(17, 107, 7)),
+				nv(7): currentApplicationNestingTestNode(t, 7, 107, "agent"),
 			},
 			wantErr: true,
 		},
 		{
 			name:       "pipelines are transparent",
 			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "pipeline", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "pipeline", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
-				5: currentApplicationNestingTestNode(t, 5, 105, "agent"),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "pipeline", currentApplicationNestingTestReference(13, 103, 3)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "pipeline", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent"),
 			},
 		},
 		{
 			name:       "ad hoc root starts at tier two",
 			startDepth: 2,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
-				5: currentApplicationNestingTestNode(t, 5, 105, "agent"),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent"),
 			},
 		},
 		{
 			name:       "ad hoc tier six container",
 			startDepth: 2,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
-				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
-				6: currentApplicationNestingTestNode(t, 6, 106, "agent"),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				nv(6): currentApplicationNestingTestNode(t, 6, 106, "agent"),
 			},
 			wantErr: true,
 		},
 		{
 			name:       "path local diamond",
 			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent",
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent",
 					currentApplicationNestingTestReference(12, 102, 2),
 					currentApplicationNestingTestReference(13, 103, 3),
 				),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(15, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent"),
+				nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(15, 104, 4)),
+				nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent"),
 			},
 		},
 		{
 			name:       "path cycle",
 			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "pipeline", currentApplicationNestingTestReference(12, 101, 1)),
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				nv(1): currentApplicationNestingTestNode(t, 1, 101, "pipeline", currentApplicationNestingTestReference(12, 101, 1)),
 			},
 			wantErr: true,
 		},
@@ -165,7 +170,7 @@ func TestValidateCurrentApplicationNestingMatchesCurrentTierRules(t *testing.T) 
 			err := validateCurrentApplicationNesting(
 				context.Background(),
 				&currentApplicationNestingQuerierStub{nodes: test.nodes},
-				1,
+				nv(1),
 				test.startDepth,
 			)
 			if test.wantErr && !errors.Is(err, errInvalidCurrentApplicationNesting) {
@@ -184,8 +189,8 @@ func TestValidateCurrentApplicationNestingMatchesCurrentTierRules(t *testing.T) 
 }
 
 func TestValidateCurrentApplicationNestingEnforcesRawHopBackstop(t *testing.T) {
-	nodes := make(map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow)
-	for versionID := int32(1); versionID <= currentMaxApplicationNestingHops+2; versionID++ {
+	nodes := make(map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow)
+	for versionID := uint64(1); versionID <= currentMaxApplicationNestingHops+2; versionID++ {
 		children := []currentApplicationNestingReference(nil)
 		if versionID <= currentMaxApplicationNestingHops+1 {
 			// The child's own application id: the fixture used the parent's,
@@ -196,7 +201,7 @@ func TestValidateCurrentApplicationNestingEnforcesRawHopBackstop(t *testing.T) {
 				versionID+1,
 			))
 		}
-		nodes[versionID] = currentApplicationNestingTestNode(
+		nodes[nv(versionID)] = currentApplicationNestingTestNode(
 			t,
 			versionID,
 			versionID+1000,
@@ -207,7 +212,7 @@ func TestValidateCurrentApplicationNestingEnforcesRawHopBackstop(t *testing.T) {
 	err := validateCurrentApplicationNesting(
 		context.Background(),
 		&currentApplicationNestingQuerierStub{nodes: nodes},
-		1,
+		nv(1),
 		1,
 	)
 	if !errors.Is(err, errInvalidCurrentApplicationNesting) || !errors.Is(err, errCurrentApplicationCompositionBound) {
@@ -218,17 +223,17 @@ func TestValidateCurrentApplicationNestingEnforcesRawHopBackstop(t *testing.T) {
 func TestFilterCurrentAdhocApplicationNestingSkipsOnlyInvalidApplication(t *testing.T) {
 	tools := json.RawMessage(`[
   {"id":19,"type":"github"},
-  {"id":null,"type":"application","name":"leaf","settings":{"application_id":101,"application_version_id":1}},
-  {"id":null,"type":"application","name":"container","settings":{"application_id":102,"application_version_id":2}}
+  {"id":null,"type":"application","name":"leaf","settings":{"application_id":"00000000-0000-0000-0000-000000000101","application_version_id":"00000000-0000-0000-0000-000000000001"}},
+  {"id":null,"type":"application","name":"container","settings":{"application_id":"00000000-0000-0000-0000-000000000102","application_version_id":"00000000-0000-0000-0000-000000000002"}}
 ]`)
-	stub := &currentApplicationNestingQuerierStub{nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-		1: currentApplicationNestingTestNode(t, 1, 101, "agent"),
-		2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(23, 103, 3)),
-		3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(24, 104, 4)),
-		4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(25, 105, 5)),
-		5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(26, 106, 6)),
-		6: currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(27, 107, 7)),
-		7: currentApplicationNestingTestNode(t, 7, 107, "agent"),
+	stub := &currentApplicationNestingQuerierStub{nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+		nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent"),
+		nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(23, 103, 3)),
+		nv(3): currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(24, 104, 4)),
+		nv(4): currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(25, 105, 5)),
+		nv(5): currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(26, 106, 6)),
+		nv(6): currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(27, 107, 7)),
+		nv(7): currentApplicationNestingTestNode(t, 7, 107, "agent"),
 	}}
 	filtered, err := filterCurrentAdhocApplicationNesting(context.Background(), stub, compositionFixture{}, tools)
 	if err != nil {
@@ -245,15 +250,15 @@ func TestFilterCurrentAdhocApplicationNestingSkipsOnlyInvalidApplication(t *test
 
 func TestFilterCurrentAdhocApplicationNestingFreezesCompactChildSkills(t *testing.T) {
 	node := currentApplicationNestingTestNode(t, 1, 101, "agent")
-	node.SkillsJson = `[{"skill_id":7,"name":"Deploy","icon_meta":{"icon":"deploy"}}]`
+	node.SkillsJson = `[{"skill_id":"00000000-0000-0000-0000-000000000007","name":"Deploy","icon_meta":{"icon":"deploy"}}]`
 	filtered, err := filterCurrentAdhocApplicationNesting(
 		context.Background(),
 		&currentApplicationNestingQuerierStub{
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{1: node},
+			nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{nv(1): node},
 		},
 		compositionFixture{},
 		json.RawMessage(`[
-  {"id":null,"type":"application","name":"child-agent","settings":{"application_id":101,"application_version_id":1}}
+  {"id":null,"type":"application","name":"child-agent","settings":{"application_id":"00000000-0000-0000-0000-000000000101","application_version_id":"00000000-0000-0000-0000-000000000001"}}
 ]`),
 	)
 	if err != nil {
@@ -268,7 +273,7 @@ func TestFilterCurrentAdhocApplicationNestingFreezesCompactChildSkills(t *testin
 	if len(tools) != 1 || len(tools[0].NestedSkills) != 1 ||
 		tools[0].NestedSkills[0].ApplicationName != "child-agent" ||
 		len(tools[0].NestedSkills[0].Skills) != 1 ||
-		tools[0].NestedSkills[0].Skills[0].SkillID != 7 ||
+		tools[0].NestedSkills[0].Skills[0].SkillID != objectids.SkillIDFromTestNumber(7) ||
 		tools[0].NestedSkills[0].Skills[0].Name != "Deploy" ||
 		string(tools[0].NestedSkills[0].Skills[0].IconMeta) != `{"icon":"deploy"}` {
 		t.Fatalf("materialized tools=%s", filtered)
@@ -283,7 +288,7 @@ func TestValidateCurrentApplicationNestingPropagatesQueryFailure(t *testing.T) {
 	err := validateCurrentApplicationNesting(
 		context.Background(),
 		&currentApplicationNestingQuerierStub{err: databaseErr},
-		1,
+		nv(1),
 		1,
 	)
 	if !errors.Is(err, databaseErr) || errors.Is(err, errInvalidCurrentApplicationNesting) {
@@ -293,38 +298,38 @@ func TestValidateCurrentApplicationNestingPropagatesQueryFailure(t *testing.T) {
 
 // compositionFixture is the saved composition by version id; a version it does
 // not hold is unreadable, which leaves the tool to the nesting resolution.
-type compositionFixture map[int64]applicationcomposition.Version
+type compositionFixture map[objectids.ApplicationVersionID]applicationcomposition.Version
 
 func (f compositionFixture) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := f[id.VersionID.Int64()]
+	version, ok := f[id.VersionID]
 	return version, ok, nil
 }
 
 // PLAN §8.8 (ad-hoc): a participant that is valid as a root but breaks a bound
 // one level below the chat model is not offered to it; the others still are.
 func TestFilterCurrentAdhocApplicationNestingOffersOnlyWhatFitsBelowTheChatModel(t *testing.T) {
-	agentVersion := func(name string, attached ...int64) applicationcomposition.Version {
+	agentVersion := func(name string, attached ...uint64) applicationcomposition.Version {
 		version := applicationcomposition.Version{Kind: applicationcomposition.KindAgent, Name: name}
 		for _, n := range attached {
 			version.Attachments = append(version.Attachments, applicationcomposition.Attachment{
-				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(100 + n), VersionID: objectids.ApplicationVersionID(n)},
+				Identity: applicationcomposition.Identity{ApplicationID: na(100 + n), VersionID: nv(n)},
 			})
 		}
 		return version
 	}
 	composition := compositionFixture{
-		1: agentVersion("Leaf"),
-		2: agentVersion("Orchestrator", 3), 3: agentVersion("Team Lead", 4), 4: agentVersion("Specialist", 5),
-		5: agentVersion("Sub-specialist", 6), 6: agentVersion("Helper", 7), 7: agentVersion("Leaf"),
+		nv(1): agentVersion("Leaf"),
+		nv(2): agentVersion("Orchestrator", 3), nv(3): agentVersion("Team Lead", 4), nv(4): agentVersion("Specialist", 5),
+		nv(5): agentVersion("Sub-specialist", 6), nv(6): agentVersion("Helper", 7), nv(7): agentVersion("Leaf"),
 	}
 	// The nesting resolution alone would offer both (its rows are leaves).
-	stub := &currentApplicationNestingQuerierStub{nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-		1: currentApplicationNestingTestNode(t, 1, 101, "agent"),
-		2: currentApplicationNestingTestNode(t, 2, 102, "agent"),
+	stub := &currentApplicationNestingQuerierStub{nodes: map[objectids.ApplicationVersionID]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+		nv(1): currentApplicationNestingTestNode(t, 1, 101, "agent"),
+		nv(2): currentApplicationNestingTestNode(t, 2, 102, "agent"),
 	}}
 	tools := json.RawMessage(`[
-  {"id":null,"type":"application","name":"leaf","settings":{"application_id":101,"application_version_id":1}},
-  {"id":null,"type":"application","name":"six-levels","settings":{"application_id":102,"application_version_id":2}}
+  {"id":null,"type":"application","name":"leaf","settings":{"application_id":"00000000-0000-0000-0000-000000000101","application_version_id":"00000000-0000-0000-0000-000000000001"}},
+  {"id":null,"type":"application","name":"six-levels","settings":{"application_id":"00000000-0000-0000-0000-000000000102","application_version_id":"00000000-0000-0000-0000-000000000002"}}
 ]`)
 	filtered, err := filterCurrentAdhocApplicationNesting(context.Background(), stub, composition, tools)
 	if err != nil {
