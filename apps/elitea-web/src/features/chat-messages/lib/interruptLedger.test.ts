@@ -109,7 +109,7 @@ describe('a delegated sign-in card (FU-250)', () => {
     expect(bound && cardToInterrupt(bound).toolkit_id).toBe(DELEGATED_AUTH_TOOLKIT_ID);
     expect(older && cardToInterrupt(older).toolkit_id).toBeUndefined();
     // An old number names no toolkit: such a card stays skip-only.
-    const raw = fanoutFixture<Record<string, unknown>>('fanout-interrupt-card-v1.delegated-auth-toolkit');
+    const raw = delegatedAuthToolkitCard();
     const numbered = readInterruptCard({ ...raw, display: { ...(raw['display'] as Record<string, unknown>), toolkit_id: 17 } });
     expect(numbered && cardToInterrupt(numbered).toolkit_id).toBeUndefined();
   });

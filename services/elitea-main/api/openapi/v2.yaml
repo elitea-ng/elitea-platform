@@ -14045,7 +14045,7 @@ components:
         kind: { type: string, enum: [architecture, legal, model_risk, data_owner, data_accuracy, custom] }
         custom_kind: { type: string, pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$', description: Required for kind custom; empty otherwise. }
         subject_type: { $ref: '#/components/schemas/AgentAttestationSubjectType' }
-        subject_id: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$', description: The numeric id of an agent or a release; the reference of a toolkit or an index. }
+        subject_id: { type: string, pattern: '^[A-Za-z0-9-]{1,64}$', description: The GUID of an agent or the number of a release; the reference of a toolkit or an index. }
         attester: { type: string, minLength: 1, maxLength: 256 }
         attester_user_id: { type: integer, format: int64, minimum: 1 }
         valid_until: { type: string, format: date-time }

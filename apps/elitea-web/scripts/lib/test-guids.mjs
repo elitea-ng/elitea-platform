@@ -51,7 +51,7 @@ export function testGuid(n) {
 export const PUBLIC_PROJECT_GUID = testGuid(99);
 
 /** Where a seed writes what it found, next to the signed-in states: `<state dir>/rig.json`. */
-export const RIG_FILE = 'rig.json';
+const RIG_FILE = 'rig.json';
 
 /**
  * The project the personas work in, as the seed wrote it, or undefined when no
