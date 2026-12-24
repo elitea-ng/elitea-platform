@@ -212,13 +212,8 @@ function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(r
  * sees the refusal, rather than a message that silently ran without a skill.
  */
 function projectSkillIDs(raw: unknown): SkillId[] {
-  if (!Array.isArray(raw)) return [];
-  const ids: SkillId[] = [];
-  for (const value of raw) {
-    const id = parseObjectId(value);
-    if (id !== null && !ids.includes(id)) ids.push(id);
-  }
-  return ids;
+  const parsed = Array.isArray(raw) ? (raw as unknown[]).map((value) => parseObjectId(value)) : [];
+  return [...new Set(parsed.filter((id): id is SkillId => id !== null))];
 }
 
 /** Project skill picks by id: an agent turn and, since skills epic 2169 (ADR-0050 amendment 1, A1.4), a model chat. */

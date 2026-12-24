@@ -228,7 +228,7 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
     // Only a GUID is a toolkit id; an old number or other text in the address is dropped
     // from the address without a look-up.
     const newToolkitId = parseObjectId(rawNewToolkitId);
-    const handledKey = newToolkitId ?? String(rawNewToolkitId);
+    const handledKey = newToolkitId ?? JSON.stringify(rawNewToolkitId);
     if (processedReturnedToolkitIds.current.has(handledKey)) return;
     processedReturnedToolkitIds.current.add(handledKey);
 
