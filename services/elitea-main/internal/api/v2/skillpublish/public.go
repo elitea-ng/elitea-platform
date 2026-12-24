@@ -284,8 +284,9 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 	skillID := chi.URLParam(r, "skillID")
 	versionName := chi.URLParam(r, "versionName")
 	skill, valid := objectids.Param[objectids.SkillID](skillID)
-	if !valid {
-		// The answer for a GUID nobody has.
+	// A text that is no skill id, and a catalogue that is not composed, answer as
+	// a GUID nobody has does: nothing is published under it.
+	if !valid || h.pool == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
 		})
