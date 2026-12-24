@@ -121,10 +121,10 @@ var (
 	// listQuoted are the settings whose stored value is already in the form of a
 	// list (GUC_LIST_QUOTE). pg_dump writes them as they are, and so does this.
 	// listValue is what such a value may hold: names (also quoted), commas, dots,
-	// dollar signs, spaces and the quote and the dollar of a quoted name. A value
-	// with a semicolon, a backslash or a comment is not replayed, so a damaged
+	// dollar signs, spaces, the star and the quote of a quoted name. A value
+	// with a semicolon, a backslash, a hyphen or a comment is not replayed, so a damaged
 	// record cannot add a statement.
-	listValue  = regexp.MustCompile(`^[A-Za-z0-9_$ ,."'*@-]*$`)
+	listValue  = regexp.MustCompile(`^[A-Za-z0-9_$ ,."'*]*$`)
 	listQuoted = map[string]bool{
 		"search_path": true, "temp_tablespaces": true, "session_preload_libraries": true,
 		"shared_preload_libraries": true, "local_preload_libraries": true,
