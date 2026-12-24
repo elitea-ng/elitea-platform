@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sort"
 	"strings"
 	"time"
 
@@ -202,34 +203,38 @@ func (c *converter) Migrate(ctx context.Context, env upgrade.Env, place upgrade.
 	return nil
 }
 
-// providerDatabaseProblem refuses a deployment whose DeepWiki or Inventory store
-// has a database of its own. The conversion reads the project map in the main
-// database, and those engines are not converted from another database.
-func providerDatabaseProblem(databases []upgrade.Database) error {
-	var names []string
-	for _, d := range databases {
-		if d.Role == upgrade.RoleDeepWiki || d.Role == upgrade.RoleInventory {
-			names = append(names, d.Role)
-		}
-	}
-	if len(names) == 0 {
-		return nil
-	}
-	return upgrade.Refusef("%s keep their tables in a database of their own, and this release converts them only inside the main database: point %s at the main database, or remove it, and run the upgrade again",
-		strings.Join(names, " and "), providerSettings(names))
+// providerDatabases are the databases of DeepWiki and Inventory when a service
+// keeps its tables apart. A service that shares the main database has no entry:
+// its tables are converted with the main database. The settings are the URLs
+// that name the database.
+var providerDatabases = map[string]struct{ role, setting string }{
+	upgrade.RoleDeepWiki:  {guidswitch.ProviderDeepWiki, upgrade.EnvDeepWikiDatabaseURL},
+	upgrade.RoleInventory: {guidswitch.ProviderInventory, upgrade.EnvInventoryDatabaseURL},
 }
 
-func providerSettings(roles []string) string {
-	var out []string
-	for _, r := range roles {
-		switch r {
-		case upgrade.RoleDeepWiki:
-			out = append(out, upgrade.EnvDeepWikiDatabaseURL)
-		case upgrade.RoleInventory:
-			out = append(out, upgrade.EnvInventoryDatabaseURL)
+// providerPools opens the databases that the services keep apart, by the name of
+// the service. The close function is always safe to call. A deployment whose
+// services share the main database gets none.
+func (c *converter) providerPools(ctx context.Context, env upgrade.Env, place upgrade.Place) (map[string]*pgxpool.Pool, func(), error) {
+	pools := map[string]*pgxpool.Pool{}
+	closeAll := func() {
+		for _, pool := range pools {
+			pool.Close()
 		}
 	}
-	return strings.Join(out, " and ")
+	for _, d := range env.Run.Databases {
+		provider, ok := providerDatabases[d.Role]
+		if !ok {
+			continue
+		}
+		pool, err := c.openPool(ctx, provider.setting, d.Physical(place), "")
+		if err != nil {
+			closeAll()
+			return nil, func() {}, err
+		}
+		pools[provider.role] = pool
+	}
+	return pools, closeAll, nil
 }
 
 // ledgerStable keeps a value in the ledger under the scope that outlives a run.
@@ -245,9 +250,6 @@ func (s ledgerStable) SaveOnce(ctx context.Context, key, value string) (string, 
 // are open are ended by the first steps of Convert, in the same transaction
 // order as the switch command.
 func (c *converter) Prepare(ctx context.Context, env upgrade.Env, place upgrade.Place) error {
-	if err := providerDatabaseProblem(env.Run.Databases); err != nil {
-		return err
-	}
 	main, err := c.mainDatabase(env)
 	if err != nil {
 		return err
@@ -339,6 +341,20 @@ func (c *converter) preflight(ctx context.Context, pool *pgxpool.Pool, env upgra
 	if err := guidswitch.QueuesDrained(ctx, pool, streams); err != nil {
 		refusals = append(refusals, err)
 	}
+	providers, closeProviders, err := c.providerPools(ctx, env, upgrade.OnCopy)
+	if err != nil {
+		return err
+	}
+	defer closeProviders()
+	for name, db := range providers {
+		problems, err := guidswitch.CheckProvider(ctx, db, name, list, rules)
+		if err != nil {
+			return fmt.Errorf("check the database of %s: %w", name, err)
+		}
+		for _, p := range problems {
+			refusals = append(refusals, fmt.Errorf("%s: %s", p.Column, p.Problem))
+		}
+	}
 	if joined := errors.Join(refusals...); joined != nil {
 		return upgrade.Refuse(joined)
 	}
@@ -415,6 +431,17 @@ func (c *converter) Convert(ctx context.Context, env upgrade.Env, place upgrade.
 		RunID:              runID,
 	}
 	options.Before, options.After, options.Last = switchSteps(runtime, readers, secrets, counters, tolerance)
+	// DeepWiki and Inventory keep every wiki and graph. When a service has a database
+	// of its own it is converted here, with the map of this run; when it shares the
+	// main database the list converts its tables.
+	providers, closeProviders, err := c.providerPools(ctx, env, place)
+	if err != nil {
+		return err
+	}
+	defer closeProviders()
+	if len(providers) > 0 {
+		options.After = append(options.After, guidswitch.ProviderStep{Pools: providers, List: list})
+	}
 	summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
 	if err != nil {
 		if errors.Is(err, guidswitch.ErrBlocked) || errors.Is(err, guidswitch.ErrNumberLeft) {
@@ -486,6 +513,31 @@ func (c *converter) Verify(ctx context.Context, env upgrade.Env) error {
 	}
 	if err := c.compareWithFresh(ctx, pool, main, agentName == main.CopyName(), list, log); err != nil {
 		return err
+	}
+	return c.verifyProviders(ctx, env, list)
+}
+
+// verifyProviders reads the databases that DeepWiki and Inventory keep apart, on
+// the copy: every id column of their tables is a GUID and every definition is back.
+func (c *converter) verifyProviders(ctx context.Context, env upgrade.Env, list []byte) error {
+	providers, closeProviders, err := c.providerPools(ctx, env, upgrade.OnCopy)
+	if err != nil {
+		return err
+	}
+	defer closeProviders()
+	var lines []string
+	for name, db := range providers {
+		problems, err := guidswitch.VerifyProvider(ctx, db, name, list, guidswitch.DefaultRules())
+		if err != nil {
+			return fmt.Errorf("verify the database of %s: %w", name, err)
+		}
+		for _, p := range problems {
+			lines = append(lines, name+": "+p)
+		}
+	}
+	if len(lines) > 0 {
+		sort.Strings(lines)
+		return fmt.Errorf("verify: the database of a service has %d problems: %s", len(lines), strings.Join(firstLines(lines, 10), "; "))
 	}
 	return nil
 }

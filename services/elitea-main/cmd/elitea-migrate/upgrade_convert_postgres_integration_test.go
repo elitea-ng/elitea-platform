@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -167,13 +171,139 @@ func TestThePreparePartPutsBackTheGUIDsOfTheEarlierAttempt(t *testing.T) {
 	require.Equal(t, before, after)
 }
 
-func TestADeploymentWithAProviderDatabaseOfItsOwnIsRefused(t *testing.T) {
-	err := providerDatabaseProblem([]upgrade.Database{{Role: upgrade.RoleMain, Name: "app"}, {Role: upgrade.RoleDeepWiki, Name: "wiki"}, {Role: upgrade.RoleInventory, Name: "inv"}})
-	require.Error(t, err)
-	require.ErrorIs(t, err, upgrade.ErrRefused)
-	require.Contains(t, err.Error(), upgrade.EnvDeepWikiDatabaseURL)
-	require.Contains(t, err.Error(), upgrade.EnvInventoryDatabaseURL)
-	require.NoError(t, providerDatabaseProblem([]upgrade.Database{{Role: upgrade.RoleMain, Name: "app"}, {Role: upgrade.RoleAgentState, Name: "as"}}))
+// DeepWiki and Inventory may keep their tables in databases of their own. Their
+// wikis and graphs come through the upgrade with the map of the main database.
+func TestAServiceDatabaseOfItsOwnIsConvertedWithTheMap(t *testing.T) {
+	f := newConvertFixture(t)
+	ctx := context.Background()
+
+	// Each service has a database and the copy of it that the upgrade makes.
+	type service struct {
+		role, setting, dir, rows string
+	}
+	services := []service{
+		{upgrade.RoleDeepWiki, upgrade.EnvDeepWikiDatabaseURL, "../../../elitea-deepwiki-engine/migrations",
+			`INSERT INTO public.wikis (project_id, wiki_id, repo, branch, display_name) VALUES (1, 'w', 'o/r', 'main', 'W'), (2, 'w', 'o/r', 'main', 'W2'), (77, 'gone', 'o/g', 'main', 'G');
+			 INSERT INTO public.wiki_sections (project_id, wiki_id, section_id, page_key, ordinal, markdown) VALUES (1, 'w', 's', 'p', 0, 'text'), (77, 'gone', 's', 'p', 0, 'x')`},
+		{upgrade.RoleInventory, upgrade.EnvInventoryDatabaseURL, "../../../elitea-inventory-engine/migrations",
+			`INSERT INTO inventory_graph.graphs (project_id, application_id) VALUES (1, 1), (2, 1), (77, 1);
+			 INSERT INTO inventory_graph.entities (project_id, application_id, entity_id, ordinal, attributes, embedding) VALUES (1, 1, 'e', 0, '{"name": "n"}', '{0.5, 0.25}'), (77, 1, 'e', 0, '{}', NULL);
+			 INSERT INTO inventory_graph.sources (project_id, application_id, toolkit_id, toolkit_name, toolkit_type, status) VALUES (1, 1, '1', 'r', 'github', 'completed')`},
+	}
+	f.c.lookup = lookupOf(map[string]string{upgrade.EnvMainDatabaseURL: f.dsn, envUpgradeAdminURL: f.dsn, upgrade.EnvAgentStateURL: f.dsn})
+	require.NoError(t, f.c.Migrate(ctx, f.env, upgrade.OnCopy))
+	f.seedOldForm()
+	_, err := f.copyPool().Exec(ctx, `INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1)`)
+	require.NoError(t, err)
+	_, err = f.copyPool().Exec(ctx, `INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1)`)
+	require.NoError(t, err)
+	admin, err := pgx.Connect(ctx, f.dsn)
+	require.NoError(t, err)
+	defer admin.Close(ctx)
+	lookup := map[string]string{upgrade.EnvMainDatabaseURL: f.dsn, envUpgradeAdminURL: f.dsn, upgrade.EnvAgentStateURL: f.dsn}
+	pools := map[string]*pgxpool.Pool{}
+	for i, svc := range services {
+		db := upgrade.Database{Role: svc.role, Name: fmt.Sprintf("%s_svc%d", f.main.Name, i)}
+		_, err := admin.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{db.CopyName()}.Sanitize())
+		require.NoError(t, err)
+		name := db.CopyName()
+		t.Cleanup(func() {
+			c, err := pgx.Connect(ctx, f.dsn)
+			if err == nil {
+				_, _ = c.Exec(ctx, `DROP DATABASE IF EXISTS `+pgx.Identifier{name}.Sanitize()+` WITH (FORCE)`)
+				_ = c.Close(ctx)
+			}
+		})
+		f.env.Run.Databases = append(f.env.Run.Databases, db)
+		lookup[svc.setting] = f.dsn
+		pool := openCopy(t, f.dsn, name)
+		pools[svc.role] = pool
+		files, err := filepath.Glob(filepath.Join(svc.dir, "*.sql"))
+		require.NoError(t, err)
+		sort.Strings(files)
+		for _, file := range files {
+			if strings.HasSuffix(file, "_guid_ids.sql") {
+				continue // the old release has no such file
+			}
+			text, err := os.ReadFile(file)
+			require.NoError(t, err)
+			_, err = pool.Exec(ctx, string(text))
+			require.NoError(t, err, file)
+		}
+		_, err = pool.Exec(ctx, svc.rows)
+		require.NoError(t, err)
+	}
+	f.c.lookup = lookupOf(lookup)
+
+	require.NoError(t, f.c.Prepare(ctx, f.env, upgrade.OnCopy))
+	require.NoError(t, f.c.Convert(ctx, f.env, upgrade.OnCopy))
+	require.NoError(t, f.c.Verify(ctx, f.env))
+
+	project1 := scalarString(t, f.copyPool(), `SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_number = 1`)
+	project2 := scalarString(t, f.copyPool(), `SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_number = 2`)
+	wiki, graph := pools[upgrade.RoleDeepWiki], pools[upgrade.RoleInventory]
+	require.ElementsMatch(t, []string{project1, project2}, stringsOf(t, wiki, `SELECT project_id::text FROM public.wikis`), "the wiki of a project that is gone is removed")
+	require.Equal(t, project1, scalarString(t, wiki, `SELECT project_id::text FROM public.wiki_sections`))
+	require.Equal(t, "text", scalarString(t, wiki, `SELECT markdown FROM public.wiki_sections`))
+	require.ElementsMatch(t, []string{project1, project2}, stringsOf(t, graph, `SELECT project_id::text FROM inventory_graph.graphs`))
+	require.Equal(t, "0.5,0.25", scalarString(t, graph, `SELECT array_to_string(embedding, ',') FROM inventory_graph.entities`), "the vectors are kept")
+	toolkit := scalarString(t, f.copyPool(), `SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'toolkit' AND old_project_number = 1 AND old_number = 1`)
+	require.Equal(t, toolkit, scalarString(t, graph, `SELECT toolkit_id FROM inventory_graph.sources`))
+
+	// The migration of the service on the converted copy changes nothing.
+	for _, file := range []string{"../../../elitea-deepwiki-engine/migrations/0013_guid_ids.sql", "../../../elitea-inventory-engine/migrations/0014_guid_ids.sql"} {
+		text, err := os.ReadFile(file)
+		require.NoError(t, err)
+		pool := wiki
+		if strings.Contains(file, "inventory") {
+			pool = graph
+		}
+		_, err = pool.Exec(ctx, string(text))
+		require.NoError(t, err)
+	}
+	require.Equal(t, 2, scalarInt(t, wiki, `SELECT count(*) FROM public.wikis`))
+	require.Equal(t, 2, scalarInt(t, graph, `SELECT count(*) FROM inventory_graph.graphs`))
+
+}
+
+func openCopy(t *testing.T, dsn, database string) *pgxpool.Pool {
+	t.Helper()
+	cfg, err := pgxpool.ParseConfig(dsn)
+	require.NoError(t, err)
+	cfg.ConnConfig.Database = database
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+func scalarString(t *testing.T, pool *pgxpool.Pool, sql string) string {
+	t.Helper()
+	var v string
+	require.NoError(t, pool.QueryRow(context.Background(), sql).Scan(&v), sql)
+	return v
+}
+
+func scalarInt(t *testing.T, pool *pgxpool.Pool, sql string) int {
+	t.Helper()
+	var v int
+	require.NoError(t, pool.QueryRow(context.Background(), sql).Scan(&v), sql)
+	return v
+}
+
+func stringsOf(t *testing.T, pool *pgxpool.Pool, sql string) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), sql)
+	require.NoError(t, err)
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		require.NoError(t, rows.Scan(&v))
+		out = append(out, v)
+	}
+	require.NoError(t, rows.Err())
+	return out
 }
 
 // Verify stops a copy that lost a row that no rule removes.

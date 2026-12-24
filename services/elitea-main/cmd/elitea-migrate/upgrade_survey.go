@@ -94,9 +94,6 @@ func (s *surveyor) CheckInputs(ctx context.Context, env upgrade.Env) error {
 	if s.get(envUpgradeAdminURL) == "" && s.get(envUpgradeAdminAlt) == "" {
 		add("the admin database URL is not set (%s): the job needs a role that may create databases", envUpgradeAdminURL)
 	}
-	if err := providerDatabaseProblem(env.Run.Databases); err != nil {
-		problems = append(problems, err)
-	}
 	if _, err := s.binary(); err != nil {
 		add("the check of the new server cannot be run: %v", err)
 	}
