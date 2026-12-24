@@ -51,8 +51,9 @@ type CompositionApproval struct {
 const maxCompositionDepth = 5
 
 type compositionEdge struct {
-	caller, callee, calleeVersion int64
-	pipeline                      bool
+	caller, callee objectids.ApplicationID
+	calleeVersion  objectids.ApplicationVersionID
+	pipeline       bool
 }
 
 // ReconcileCompositionTx brings the grants of an installed agent's composition
@@ -214,25 +215,25 @@ WHERE state IN ('pending', 'approved', 'stale')
 // compositionEdges lists the agent-as-tool edges below the root, breadth first
 // to maxCompositionDepth, each agent once: the `application` toolkit rows of
 // every version of the caller.
-func compositionEdges(ctx context.Context, tx pgx.Tx, schema string, root int64) ([]compositionEdge, error) {
+func compositionEdges(ctx context.Context, tx pgx.Tx, schema string, root objectids.ApplicationID) ([]compositionEdge, error) {
 	var out []compositionEdge
-	seen := map[int64]bool{root: true}
-	frontier := []int64{root}
+	seen := map[objectids.ApplicationID]bool{root: true}
+	frontier := []objectids.ApplicationID{root}
 	for depth := 0; depth < maxCompositionDepth && len(frontier) > 0; depth++ {
-		var next []int64
+		var next []objectids.ApplicationID
 		for _, caller := range frontier {
 			var pipeline bool
 			if err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT COALESCE((SELECT agent_type = 'pipeline' FROM %s.application_versions WHERE application_id = $1 ORDER BY id LIMIT 1), false)`, schema), caller).Scan(&pipeline); err != nil {
+SELECT COALESCE((SELECT agent_type = 'pipeline' FROM %s.application_versions WHERE application_id = $1 ORDER BY created_at, id LIMIT 1), false)`, schema), caller).Scan(&pipeline); err != nil {
 				return nil, fmt.Errorf("delegation grants: read the caller type: %w", err)
 			}
 			rows, err := tx.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT (tool.settings ->> 'application_id')::bigint, (%[1]s)::bigint
+SELECT DISTINCT (tool.settings ->> 'application_id')::uuid, (%[1]s)::uuid
 FROM %[2]s.entity_tool_mapping AS mapping
 JOIN %[2]s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %[2]s.application_versions AS caller_version ON caller_version.id = mapping.entity_version_id
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application' AND caller_version.application_id = $1
-  AND tool.settings ->> 'application_id' ~ '^[0-9]+$' AND (%[1]s) ~ '^[0-9]+$'
+  AND tool.settings ->> 'application_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND (%[1]s) ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 ORDER BY 1, 2`, ApplicationToolSettingsVersionSQL, schema), caller)
 			if err != nil {
 				return nil, fmt.Errorf("delegation grants: read the composition edges: %w", err)

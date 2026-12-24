@@ -474,7 +474,7 @@ func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family s
 	// The declaration owns the selected application. A captured name must be the
 	// generated selected-ID name, not another same-named editable alias.
 	selected, err := storage.SavedChildEdge(parent.PreRedemptionVersion, family, parent.ResourceProjectID)
-	if err != nil || lineage.Tool != storage.SavedApplicationCallName(selected[0], selected[1]) {
+	if err != nil || lineage.Tool != storage.SavedApplicationCallName(selected.ApplicationID, selected.VersionID) {
 		return scope.ErrDenied
 	}
 	hash := sha256.New()

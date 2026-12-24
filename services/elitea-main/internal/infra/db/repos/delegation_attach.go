@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -42,8 +41,8 @@ func WithDelegationGoverned(governed func(context.Context) bool) DelegationGrant
 // DelegationAttach is an attachment written in the caller's transaction.
 type DelegationAttach struct {
 	ProjectID       objectids.ProjectID
-	CallerID        int64
-	CalleeID        int64
+	CallerID        objectids.ApplicationID
+	CalleeID        objectids.ApplicationID
 	CalleeVersionID objectids.ApplicationVersionID
 	// Pipeline is true when the caller is a pipeline: the edge is then a
 	// pipeline child, and an agent tool otherwise.
@@ -108,7 +107,7 @@ JOIN %s.elitea_tools AS tool ON tool.id = mapping.tool_id
 JOIN %s.application_versions AS version ON version.id = mapping.entity_version_id
 WHERE mapping.entity_type = 'agent' AND tool.type = 'application'
   AND version.application_id = $1 AND tool.settings ->> 'application_id' = $2`, schema, schema, schema),
-		attach.CallerID, strconv.FormatInt(attach.CalleeID, 10)).Scan(&remaining); err != nil {
+		attach.CallerID, attach.CalleeID.String()).Scan(&remaining); err != nil {
 		return fmt.Errorf("delegation grants: count the remaining attachments: %w", err)
 	}
 	if remaining > 0 {

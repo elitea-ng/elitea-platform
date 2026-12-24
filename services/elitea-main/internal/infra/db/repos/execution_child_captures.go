@@ -24,8 +24,8 @@ import (
 // and session rows until commit, so the RUNNING check stays true; the existing
 // capture and the limits are read after the advisory lock; and the shared rows
 // are immutable and read back.
-func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application, version uint64, expected string, raw, sourceDefinition json.RawMessage) error {
-	if repo == nil || application == 0 || application > 2147483647 || version == 0 || version > 2147483647 || !scope.ValidDigest(expected) || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || len(sourceDefinition) == 0 || len(sourceDefinition) > scope.MaxDefinitionBytes || !json.Valid(sourceDefinition) {
+func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, expected string, raw, sourceDefinition json.RawMessage) error {
+	if repo == nil || !application.Valid() || !version.Valid() || !scope.ValidDigest(expected) || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || len(sourceDefinition) == 0 || len(sourceDefinition) > scope.MaxDefinitionBytes || !json.Valid(sourceDefinition) {
 		return scope.ErrDenied
 	}
 	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
@@ -91,8 +91,8 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 	})
 	return normalizeScopeTxErr(err)
 }
-func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application, version uint64, expected string) (json.RawMessage, error) {
-	if repo == nil || application == 0 || version == 0 || !scope.ValidDigest(expected) {
+func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, expected string) (json.RawMessage, error) {
+	if repo == nil || !application.Valid() || !version.Valid() || !scope.ValidDigest(expected) {
 		return nil, scope.ErrDenied
 	}
 	var raw []byte
@@ -117,7 +117,7 @@ func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx cont
 
 // One immutable bytes/frame owner serves root and descendant relations. Only
 // Main producer methods can write it; no Worker definition upload exists.
-func captureMainDefinition(ctx context.Context, tx sqlExecutor, project objectids.ProjectID, application, version uint64, full string, raw []byte) error {
+func captureMainDefinition(ctx context.Context, tx sqlExecutor, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID, full string, raw []byte) error {
 	if tx == nil || !project.Valid() || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || scope.FrozenDefinitionDigest(project, application, version, raw) != full {
 		return scope.ErrDenied
 	}
@@ -139,7 +139,7 @@ func captureMainDefinition(ctx context.Context, tx sqlExecutor, project objectid
 // The saved-runtime fingerprint and original source fingerprint can differ.
 // This original execution relation, minted by Main before redemption, links
 // both exact common-store captures without rehashing a redeemed runtime.
-func readCapturedSavedChildSource(ctx context.Context, tx sqlExecutor, original storage.HTTPActionInput, claim storage.ContentClaim, application, version uint64, frozen string) (scope.SourceDefinition, error) {
+func readCapturedSavedChildSource(ctx context.Context, tx sqlExecutor, original storage.HTTPActionInput, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, frozen string) (scope.SourceDefinition, error) {
 	var raw, definition []byte
 	if err := tx.QueryRow(ctx, `SELECT r.canonical_wire,d.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions d ON d.resource_project_id=r.resource_project_id AND d.application_id=r.application_id AND d.version_id=r.version_id AND d.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 AND r.resource_project_id=c.resource_project_id AND r.actor_id=c.actor_id AND r.application_id=c.application_id AND r.version_id=c.version_id FOR SHARE OF c,r,d`, claim.ExecutionID, claim.Generation, application, version, frozen, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&raw, &definition); err != nil {
 		return scope.SourceDefinition{}, classifyScopeQueryErr(err)

@@ -1699,8 +1699,9 @@ func checkDBActionOperationsForSchema(ctx context.Context, q querier, schema, in
 }
 
 func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.DBNodeOperation) error {
-	projectID, ok := tenantschema.ProjectID(schema)
-	if !ok {
+	projectText, ok := tenantschema.ProjectID(schema)
+	projectID, valid := guidText[objectids.ProjectID](projectText)
+	if !ok || !valid {
 		return apierr.BadRequest("invalid project id")
 	}
 	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)

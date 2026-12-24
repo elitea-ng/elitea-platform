@@ -12,7 +12,7 @@ import (
 
 // DelegationMigrationReport counts what one pass of the startup migration did.
 type DelegationMigrationReport struct {
-	Projects objectids.ProjectID
+	Projects int
 	// Done are the projects the marker said had been migrated already.
 	Done int
 	// Migrated are the projects migrated by this pass, Failed the ones that
@@ -105,7 +105,7 @@ func (e *DelegationEdges) SyncQuietly(ctx context.Context, projectID objectids.P
 }
 
 // projectIDs lists the projects that have the delegation tables.
-func (e *DelegationEdges) projectIDs(ctx context.Context) ([]int64, error) {
+func (e *DelegationEdges) projectIDs(ctx context.Context) ([]objectids.ProjectID, error) {
 	rows, err := e.grants.pool.Query(ctx, `
 SELECT p.id FROM centry.project AS p
 WHERE to_regclass(format('%I.delegation_migration_runs', `+tenantschema.SQLName("p.id")+`)) IS NOT NULL
@@ -117,9 +117,9 @@ ORDER BY p.id`)
 		return nil, fmt.Errorf("delegation migration: list the projects: %w", err)
 	}
 	defer rows.Close()
-	var ids []int64
+	var ids []objectids.ProjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ProjectID
 		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}

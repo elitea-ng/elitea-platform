@@ -801,7 +801,7 @@ ORDER BY caller_entity_id, callee_entity_id, edge_kind`, delegationGrantColumns,
 // covers the set it recorded (which may be broader than what the callee holds
 // today) and the drift is narrowed out, until its editors re-approve or revoke
 // it. A database without the tenant table answers none.
-func (s *DelegationGrants) ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error) {
+func (s *DelegationGrants) ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) ([]dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err
@@ -918,10 +918,8 @@ func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 		requested, approved, omitted, drift             []byte
 		proposedBy, approvedBy, revokedBy, supersededBy *int64
 		approvedAt, revokedAt                           *time.Time
-		calleeVersion                                   int32
-		caller, callee                                  int32
 	)
-	dest := append([]any{&g.ID, &g.ProjectID, &caller, &callee, &kind, &calleeVersion,
+	dest := append([]any{&g.ID, &g.ProjectID, &g.Edge.CallerEntityID, &g.Edge.CalleeEntityID, &kind, &g.CalleeVersionID,
 		&requested, &g.RequestedDigest, &approved, &g.Digest, &omitted, &state, &g.Legacy, &g.Governed, &origin,
 		&proposedBy, &approvedBy, &approvedAt, &revokedBy, &revokedAt, &supersededBy, &g.CreatedAt, &g.UpdatedAt, &drift,
 		&g.SecondApproverRequired}, extra...)
@@ -951,8 +949,7 @@ func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 		}
 		g.Drift = &recorded
 	}
-	g.Edge = dg.Edge{CallerEntityID: int64(caller), CalleeEntityID: int64(callee), Kind: dg.EdgeKind(kind)}
-	g.CalleeVersionID = int64(calleeVersion)
+	g.Edge.Kind = dg.EdgeKind(kind)
 	g.State, g.Origin = dg.State(state), dg.Origin(origin)
 	g.ProposedBy, g.ApprovedBy, g.RevokedBy, g.SupersededBy = proposedBy, approvedBy, revokedBy, supersededBy
 	g.ApprovedAt, g.RevokedAt = approvedAt, revokedAt
@@ -1119,7 +1116,7 @@ SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_us
 // With nobody on record at all the grant is not blocked: no second person
 // could ever be named for it. A read that FAILS refuses the approval: it never
 // reads as "nobody on record".
-func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID objectids.ProjectID, callerID int64, proposer *int64, approver int64) (bool, error) {
+func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, schema string, governed, stamped bool, projectID objectids.ProjectID, callerID objectids.ApplicationID, proposer *int64, approver int64) (bool, error) {
 	if governed {
 		return false, nil
 	}
@@ -1152,16 +1149,16 @@ func (s *DelegationGrants) checkSecondApprover(ctx context.Context, tx pgx.Tx, s
 // when nobody is on record (no version, or none with an author), an error when
 // the read itself fails. The two are different answers: "nobody on record" lets
 // an approval go on, a failed read must not.
-func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID int64) (int64, error) {
+func lastAuthorOf(ctx context.Context, q grantQuerier, schema string, callerID objectids.ApplicationID) (int64, error) {
 	var author *int64
 	err := q.QueryRow(ctx, fmt.Sprintf(`
-SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY id DESC LIMIT 1`, schema),
+SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, schema),
 		callerID).Scan(&author)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return 0, nil
 	case err != nil:
-		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
 	case author == nil:
 		return 0, nil
 	}
@@ -1171,10 +1168,10 @@ SELECT author_id::bigint FROM %s.application_versions WHERE application_id = $1 
 // lastAuthorInTx reads the same inside the approval's transaction, in a
 // savepoint, so that a failed read leaves the transaction usable for the
 // refusal.
-func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID int64) (int64, error) {
+func lastAuthorInTx(ctx context.Context, tx pgx.Tx, schema string, callerID objectids.ApplicationID) (int64, error) {
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("delegation grants: read the last author of agent %d: %w", callerID, err)
+		return 0, fmt.Errorf("delegation grants: read the last author of agent %s: %w", callerID, err)
 	}
 	author, err := lastAuthorOf(ctx, savepoint, schema, callerID)
 	_ = savepoint.Rollback(ctx) // a read: nothing to keep, and a failed one leaves it aborted
