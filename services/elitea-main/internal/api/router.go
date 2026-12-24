@@ -3,13 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/libs/go/routines"
-	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
-	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
-	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -18,6 +11,14 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
+	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
@@ -6693,7 +6694,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// permission, in a personal project too, like the project's
 				// name and icon above.
 				{
-					templates := v2chattemplates.NewHandler(dbrepos.NewChatTemplates(cfg.Pool), objectids.ProjectIDFromInt64(int64(apimw.PublicProjectID())))
+					templates := v2chattemplates.NewHandler(dbrepos.NewChatTemplates(cfg.Pool), apimw.PublicProjectID())
 					r.With(requireProjectContextView).Get(v2chattemplates.TemplatesPath, templates.List)
 					r.With(requireProjectSettingsEdit).Post(v2chattemplates.TemplatesPath, templates.Create)
 					r.With(requireProjectSettingsEdit).Put(v2chattemplates.TemplatePath, templates.Update)

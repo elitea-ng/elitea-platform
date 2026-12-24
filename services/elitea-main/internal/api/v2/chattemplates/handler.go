@@ -290,12 +290,13 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// pathProjectID parses the project of the path once, at the edge.
+// pathProjectID parses the project of the path once, at the edge. A path that is
+// not a project GUID answers like a project nobody has.
 func pathProjectID(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
-	id, err := objectids.ParseProjectID(chi.URLParam(r, "projectID"))
-	if err != nil || !id.Valid() || id.Int64() > maxID {
-		apierr.Write(w, apierr.BadRequest("the path's projectID is not a valid id"))
-		return 0, false
+	id, ok := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "The project does not exist.", "code": CodeNotFound})
+		return objectids.ProjectID{}, false
 	}
 	return id, true
 }

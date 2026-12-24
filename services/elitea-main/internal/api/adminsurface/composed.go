@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -131,7 +132,7 @@ func ComposedRouter() (Composed, error) {
 		return Composed{}, err
 	}
 	configurationRead, err := v2configurations.NewCurrentConfigurationReadRoute(
-		guardedSettingRows{}, 1, configurationAuth, resolver, configurationTracing)
+		guardedSettingRows{}, surfacePublicProject, configurationAuth, resolver, configurationTracing)
 	if err != nil {
 		return Composed{}, err
 	}
@@ -797,4 +798,17 @@ func surfaceProjectAuditExportSinks(pool *pgxpool.Pool) *auditexport.ProjectSink
 		return nil
 	}
 	return &auditexport.ProjectSinkService{Sinks: services.Sinks, Tester: services.Tester}
+}
+
+// surfacePublicProject is the public project the surface walk composes the
+// Configurations read route with. The route needs a valid project and the
+// rows it reads are refused, so no real project is involved.
+var surfacePublicProject = mustProjectID("00000000-0000-4000-8000-000000000001")
+
+func mustProjectID(text string) objectids.ProjectID {
+	id, err := objectids.ParseProjectID(text)
+	if err != nil {
+		panic(err)
+	}
+	return id
 }
