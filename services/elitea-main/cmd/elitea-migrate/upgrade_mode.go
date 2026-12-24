@@ -30,11 +30,18 @@ type pgMode struct{ dsn string }
 //     guard of the window: ALLOW_CONNECTIONS false): ModeMissing. Both are the
 //     middle of a run, and only the run record can explain them;
 //   - the finished marker of the switch is there: ModeConverted;
-//   - no migration history and no project: ModeFresh. The compose bootstrap and
-//     the legacy-era base schema make an empty centry.project before the first
-//     migration, so an empty table is no data;
-//   - no migration history but a project: an unmigrated old database, ModeLegacy;
-//   - anything else: ModeLegacy, which needs the window.
+//   - no migration history (the table is missing or empty) and no project, or
+//     only the project that the base schema seeds (id 1, "Default Project"):
+//     ModeFresh. Nothing we released ever ran on such a database. The compose
+//     service db-init and the native stack apply the base schema (001_initial.sql)
+//     before this command runs, and that file seeds the one project, so the seed
+//     is no data. An interrupted first start leaves the same picture, with the
+//     history table there and empty;
+//   - no migration history and other data (another project, or the first one
+//     renamed): refused. No release produced such a database, and a conversion
+//     in place has no copy to go back to;
+//   - a migration history, or the record of a started switch: ModeLegacy, which
+//     needs the window.
 func (m pgMode) Detect(ctx context.Context) (upgrade.Mode, error) {
 	pool, err := pgxpool.New(ctx, m.dsn)
 	if err != nil {
@@ -67,14 +74,29 @@ func (m pgMode) Detect(ctx context.Context) (upgrade.Mode, error) {
 			return "", fmt.Errorf("read the migration history: %w", err)
 		}
 	}
-	hasProjectRow := false
+	if hasHistory {
+		return upgrade.ModeLegacy, nil
+	}
+	// A switch that started has recorded steps: it only ever runs on a database that has a history,
+	// so what it left is an old database in the middle of the conversion, and the window decides.
+	var switchStarted bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('elitea_switch.progress') IS NOT NULL`).Scan(&switchStarted); err != nil {
+		return "", fmt.Errorf("read the switch record: %w", err)
+	}
+	if switchStarted {
+		return upgrade.ModeLegacy, nil
+	}
+	var projects int64
+	var seeded bool
 	if hasProject {
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM centry.project)`).Scan(&hasProjectRow); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*), COALESCE(bool_and(id = 1 AND to_jsonb(p) ->> 'name' = 'Default Project'), false) FROM centry.project AS p`).Scan(&projects, &seeded); err != nil {
 			return "", fmt.Errorf("read the projects: %w", err)
 		}
 	}
-	if !hasHistory && !hasProjectRow {
+	if projects == 0 || (projects == 1 && seeded) {
 		return upgrade.ModeFresh, nil
 	}
-	return upgrade.ModeLegacy, nil
+	return "", upgrade.Refusef("the database has %d project(s) and no migration history. No release of this platform leaves a database like that, "+
+		"and a conversion in place has no copy to go back to. Nothing was written. Restore the database from a backup of a released version, "+
+		"or start from an empty database", projects)
 }

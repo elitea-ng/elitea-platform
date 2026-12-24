@@ -81,9 +81,24 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 	bootstrap, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`)
 	require.Equal(t, upgrade.ModeFresh, detect(bootstrap), "the compose bootstrap makes an empty centry.project before the first migration")
 
-	legacyEra, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
-		`INSERT INTO centry.project DEFAULT VALUES`)
-	require.Equal(t, upgrade.ModeLegacy, detect(legacyEra), "a project with no ledger is an old database")
+	// What db-init leaves: the base schema's seed, one project, and no history.
+	seeded, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text)`,
+		`INSERT INTO centry.project (id, name) VALUES (1, 'Default Project')`)
+	require.Equal(t, upgrade.ModeFresh, detect(seeded), "the project of the base schema is no data")
+	seededEmptyLedger, _ := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text)`,
+		`INSERT INTO centry.project (id, name) VALUES (1, 'Default Project')`,
+		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`)
+	require.Equal(t, upgrade.ModeFresh, detect(seededEmptyLedger), "a first start that was interrupted before its first migration")
+
+	for _, data := range [][]string{
+		{`INSERT INTO centry.project DEFAULT VALUES`},
+		{`INSERT INTO centry.project (id, name) VALUES (1, 'Default Project'), (2, 'Mine')`},
+		{`INSERT INTO centry.project (id, name) VALUES (1, 'Renamed')`},
+	} {
+		real, _ := newUpgradeDatabase(t, append([]string{`CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text)`}, data...)...)
+		_, err := pgMode{dsn: real}.Detect(ctx)
+		require.ErrorIs(t, err, upgrade.ErrRefused, "data with no history is refused, not converted without a copy: %v", data)
+	}
 
 	withLedger, _ := newUpgradeDatabase(t,
 		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`,
