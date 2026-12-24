@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -461,8 +462,8 @@ func countOutcome(outcomes []ImportOutcome, outcome string) int {
 
 func annotateSkill(r *http.Request, action, skillID string) {
 	annotation := audit.Annotation{Action: action, EntityType: "skill"}
-	if id, err := strconv.ParseInt(skillID, 10, 64); err == nil && id > 0 {
-		annotation.EntityID = audit.ID(id)
+	if id, ok := objectids.Param[objectids.SkillID](skillID); ok {
+		annotation.EntityGUID = audit.GUID(id)
 	}
 	audit.Annotate(r.Context(), annotation)
 }
