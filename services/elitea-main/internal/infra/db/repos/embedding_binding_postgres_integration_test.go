@@ -194,7 +194,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     shared, status_ok, source
 , created_at) VALUES (
     gen_random_uuid(),
-    2,
+    '00000000-0000-0000-0000-000000000002'::uuid,
     'Large but admitted embedding',
     'large_but_admitted_embedding',
     'embedding_model',

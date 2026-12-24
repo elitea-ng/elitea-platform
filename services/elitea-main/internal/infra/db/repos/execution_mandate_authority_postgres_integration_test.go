@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker/epoch"
 	mandatedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -272,8 +273,9 @@ func TestPostgresUnattendedRunMandatesAudit(t *testing.T) {
 	}
 	// The template's application_versions holds only what the tenant history
 	// alters; the schedule's foreign key needs nothing more than the id.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(931), VersionID: objectids.ApplicationVersionIDFromTestNumber(932), Name: "scheduled pipeline", Type: "pipeline"})
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id, created_at) VALUES ('00000000-0000-0000-0000-000000000932', now() AT TIME ZONE 'utc');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules (application_id, version_id, cron, active, user_input, author_id)
 VALUES ('00000000-0000-0000-0000-000000000931', '00000000-0000-0000-0000-000000000932', '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
@@ -353,8 +355,9 @@ func TestPostgresThreadScheduleAttachReadsThePrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(941), VersionID: objectids.ApplicationVersionIDFromTestNumber(942), Name: "stale pipeline", Type: "pipeline"})
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (id, created_at) VALUES ('00000000-0000-0000-0000-000000000942', now() AT TIME ZONE 'utc');
 INSERT INTO p_00000000000000000000000000000001.pipeline_schedules
     (application_id, version_id, cron, active, user_input, author_id,
      target_kind, target_conversation_uuid, target_prompt)

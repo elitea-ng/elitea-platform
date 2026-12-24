@@ -12,9 +12,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // The import (issue 4138) and the cases from chat turns (issue 4139), through
@@ -215,6 +217,9 @@ func TestCaseTurnsRespectWhoMayReadTheChat(t *testing.T) {
 	router := newCaseSourcesRouter(pool)
 	open := seedTurn(t, pool, "open", seededTurn{question: "Capital of Canada?", answer: "Ottawa."})
 	private := seedTurn(t, pool, "private", seededTurn{question: "Capital of Chad?", answer: "N'Djamena.", private: true})
+	// A dataset scoped to an agent names an agent of the project.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(9), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Name: "agent", Type: "agent"})
 	dataset := createEvalDataset(t, router, `{"name":"d","application_id":"00000000-0000-0000-0000-000000000009"}`)
 
 	// The participant sees both. Another user sees the open chat alone, also
@@ -259,16 +264,15 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	router := newCaseSourcesRouter(pool)
 	private := seedTurn(t, pool, "private", seededTurn{question: "q", answer: "a", private: true})
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
-	// The tenant harness has no role tables; the access rule reads these two.
+	// The converted catalogue has the project roles; the administrator takes its admin role.
 	if _, err := pool.Exec(context.Background(), `
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id SERIAL PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL);
-		CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
-		WITH role AS (INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin') RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 77, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
+		SELECT project_id, 77, id FROM public.auth_core__project_role
+		WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'admin'`); err != nil {
 		t.Fatalf("seed administrator: %v", err)
 	}
 	// The administrator really is one: the listing rule shows the chat.
-	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "1")
+	scope, err := chatauthority.Load(auth.ContextWithUser(context.Background(), auth.User{ID: "77"}), pool, "00000000-0000-0000-0000-000000000001")
 	if err != nil || !scope.Admin {
 		t.Fatalf("user 77 is not an administrator: %+v, %v", scope, err)
 	}
@@ -283,6 +287,9 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newCaseSourcesRouter(pool)
+	// A dataset scoped to an agent names an agent of the project.
+	dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(9), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Name: "agent", Type: "agent"})
 	dataset := createEvalDataset(t, router, `{"name":"d","application_id":"00000000-0000-0000-0000-000000000009"}`)
 	usable := func(turn seededTurn) seededTurn {
 		if turn.question == "" {

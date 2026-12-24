@@ -90,7 +90,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.callback_token_grant
     (token_id, provider, tool, project_id, owner_toolkit_id, source_toolkit_ids)
-VALUES ($1::integer, $2, 'wiki', $3, '00000000-0000-0000-0000-000000000000', '{}'::integer[])`, tokenID, provider, grantProject)
+VALUES ($1::integer, $2, 'wiki', $3, '00000000-0000-0000-0000-000000000000', '{}'::uuid[])`, tokenID, provider, grantProject)
 		require.NoError(t, err)
 	}
 	grant(live, "deepwiki", project)

@@ -48,7 +48,7 @@ JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.particip
 WHERE c.id = $1::uuid AND m.participant_id = $2`, conversation, participant).Scan(&source, &entity, &versionID))
 	require.Equal(t, EvalConversationSource, source)
 	require.Equal(t, "application", entity)
-	require.Equal(t, "4002", versionID)
+	require.Equal(t, objectids.ApplicationVersionIDFromTestNumber(4002).String(), versionID)
 
 	var users int
 	require.NoError(t, store.pool.QueryRow(ctx, `

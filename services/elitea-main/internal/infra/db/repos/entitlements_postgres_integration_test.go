@@ -177,7 +177,7 @@ func TestEntitlements_AgreeWithTheResolver(t *testing.T) {
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	ctx := context.Background()
 
-	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = 202`)
+	_, _ = pool.Exec(ctx, `UPDATE centry.project SET suspended = false WHERE id = '00000000-0000-0000-0000-000000000202'`)
 	for _, check := range []struct {
 		user, project int64
 		mode          string
