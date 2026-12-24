@@ -369,7 +369,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// conversation uuid, a participant id, a question uuid, and the caller's
 	// text. Nothing extra and nothing missing.
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
-		t.Fatalf("ProjectID = %d, want 1", request.ProjectID)
+		t.Fatalf("ProjectID = %s, want 1", request.ProjectID)
 	}
 	if request.ActorUserID != ownerUserID {
 		t.Fatalf("ActorUserID = %d, want the trigger's creator %d — the run identity must come "+
