@@ -71,7 +71,7 @@ func admitRegistryRun(
 		t.Fatal(err)
 	}
 	request := postgresIndexSubmitRequest(key, name)
-	request.Identity.TenantID = "1"
+	request.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 	admitted, err := newPostgresIndexAdmissionService(t, jobs, key).Submit(context.Background(), request)
 	if err != nil || !admitted.Created {
 		t.Fatalf("admit %s: %+v err=%v", key, admitted, err)
@@ -924,7 +924,7 @@ func TestIndexRegistryResultIsAppliedByTheOutputProjectionOnlyInRustMode(t *test
 				t.Fatal(err)
 			}
 			request := postgresIndexSubmitRequest("request-registry", "docs")
-			request.Identity.TenantID = "1"
+			request.Identity.TenantID = objectids.ProjectIDFromTestNumber(1).String()
 			admitted, err := newPostgresIndexAdmissionService(t, jobs, "registry").Submit(context.Background(), request)
 			if err != nil || !admitted.Created {
 				t.Fatalf("admit: %+v err=%v", admitted, err)

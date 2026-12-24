@@ -58,9 +58,9 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 	t.Run("projection allows second child thread when job already suspended", func(t *testing.T) {
 		t.Parallel()
 		frame := testNodeEventFrame()
-		frame.ResourceProjectID = "7"
-		frame.ProjectionProjectID = "7"
-		frame.TenantID = "7"
+		frame.ResourceProjectID = objectids.ProjectIDFromTestNumber(7).String()
+		frame.ProjectionProjectID = objectids.ProjectIDFromTestNumber(7).String()
+		frame.TenantID = objectids.ProjectIDFromTestNumber(7).String()
 		frame.BrowserData, _ = json.Marshal(map[string]any{
 			"type":                 "agent_node_recovery_required",
 			"stream_id":            "stream-1",

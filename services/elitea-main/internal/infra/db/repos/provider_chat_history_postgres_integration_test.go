@@ -19,6 +19,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 const wikiHistoryUser int64 = 4242
@@ -398,14 +399,9 @@ func TestAnInventoryTurnIsFiledUnderItsSourceWithItsResult(t *testing.T) {
 	repo := newWikiHistoryRepo(t)
 	ctx := context.Background()
 	// The facade only knows the path's tool family; the label is the row's.
-	// This private database has no toolkit table (the platform migrations
-	// own it), so the test creates the two columns the lookup reads.
-	if _, err := repo.pool.Exec(ctx, fmt.Sprintf(`
-CREATE TABLE p_%[1]d.elitea_tools (id bigint PRIMARY KEY, name varchar(128) NOT NULL);
-INSERT INTO p_%[1]d.elitea_tools (id, name, created_at) VALUES (91, 'Payments graph', (now() AT TIME ZONE 'utc'))`,
-		wikiSchema)); err != nil {
-		t.Fatalf("seed the toolkit: %v", err)
-	}
+	// The label comes from the toolkit row, so the test files a real toolkit.
+	toolkit := dbtest.On(repo.pool).SeedToolkit(t, objectids.ProjectIDFromTestNumber(uint64(postgresIntegrationTenant)),
+		dbtest.ToolkitSeed{ID: objectids.ToolkitIDFromTestNumber(91), Name: "Payments graph"})
 	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-a", "inv-i1", 91)); err != nil {
 		t.Fatalf("record question: %v", err)
 	}
@@ -416,8 +412,8 @@ INSERT INTO p_%[1]d.elitea_tools (id, name, created_at) VALUES (91, 'Payments gr
 		t.Fatalf("record answer: written=%v err=%v", written, err)
 	}
 
-	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-a"); fmt.Sprint(got) != "[91]" {
-		t.Fatalf("conversations = %v, want one filed under toolkit 91", got)
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-a"); fmt.Sprint(got) != fmt.Sprintf("[%s]", toolkit) {
+		t.Fatalf("conversations = %v, want one filed under toolkit %s", got, toolkit)
 	}
 	var model, tokens, citation string
 	if err := repo.pool.QueryRow(ctx, fmt.Sprintf(`
@@ -454,7 +450,7 @@ func TestAKeyFromAnotherToolkitOrSourceIsNeverAppendedTo(t *testing.T) {
 	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-b", "inv-i3", 92)); err != nil {
 		t.Fatalf("record question: %v", err)
 	}
-	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-b"); fmt.Sprint(got) != "[91 92]" {
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-b"); fmt.Sprint(got) != fmt.Sprintf("[%s %s]", objectids.ToolkitIDFromTestNumber(91), objectids.ToolkitIDFromTestNumber(92)) {
 		t.Fatalf("conversations = %v, want one per toolkit", got)
 	}
 

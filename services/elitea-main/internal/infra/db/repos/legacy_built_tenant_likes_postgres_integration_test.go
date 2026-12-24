@@ -11,6 +11,7 @@ package repos
 // filter returns the one application the actor liked.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -32,7 +33,7 @@ func TestAnUpgradedLegacyBuiltProjectListsApplicationsLikedByTheActor(t *testing
 		t.Fatalf("insert a like into the upgraded schema: %v", err)
 	}
 
-	mine, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", MyLiked: true, SortBy: "name", SortOrder: "asc"})
+	mine, err := repo.List(ctx, applications.ListRequest{ProjectID: objectids.ProjectIDFromTestNumber(1).String(), MyLiked: true, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatalf("list with the liked-by-me filter: %v", err)
 	}
@@ -40,7 +41,7 @@ func TestAnUpgradedLegacyBuiltProjectListsApplicationsLikedByTheActor(t *testing
 		t.Fatalf("liked-by-me list = total %d, rows %+v; want only %q", mine.Total, mine.Rows, "Liked")
 	}
 
-	byLikes, err := repo.List(ctx, applications.ListRequest{ProjectID: "1", SortBy: "likes", SortOrder: "desc"})
+	byLikes, err := repo.List(ctx, applications.ListRequest{ProjectID: objectids.ProjectIDFromTestNumber(1).String(), SortBy: "likes", SortOrder: "desc"})
 	if err != nil {
 		t.Fatalf("list sorted by like count: %v", err)
 	}

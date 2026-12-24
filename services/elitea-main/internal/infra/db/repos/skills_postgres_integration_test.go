@@ -14,25 +14,19 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 )
 
-// newSkillsTestPool returns an isolated, fully migrated PostgreSQL pool with
-// tenant schema p_00000000000000000000000000000001 ready to use (the baseline migration creates it via
-// `SELECT create_tenant_schema('p_00000000000000000000000000000001')`, see migrations/001_initial.sql).
+// skillsProject is the default project of the converted test catalog, as the
+// text the skills repository takes.
+const skillsProject = "00000000-0000-0000-0000-000000000001"
+
+// newSkillsTestPool returns an isolated converted PostgreSQL pool with the
+// tenant schema of the default project ready to use (pins tables included).
 // Skipped unless ELITEA_TEST_DATABASE_URL is set, matching every other
 // *_postgres_integration_test.go in this package.
 func newSkillsTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := newPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
-	defer cancel()
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("run baseline migrations: %v", err)
-	}
-	// The list orders by the caller's pins (#3916).
-	applyTenantPinsTables(ctx, t, pool)
-	return pool
+	return newMigratedPostgresIntegrationPool(t)
 }
 
 func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
@@ -41,7 +35,7 @@ func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
 		Name:         "Code Reviewer",
 		Description:  "Reviews code for bugs",
 		Instructions: "Always check for security issues.",
@@ -68,7 +62,7 @@ func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
 
 	// Read back — instructions/tags must round-trip through skill_versions
 	// and skill_version_tag_association, not just live on the create response.
-	fetched, err := repo.Get(ctx, "1", created.ID)
+	fetched, err := repo.Get(ctx, skillsProject, created.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -97,7 +91,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1,
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1,
 		Name: "Doc Writer", Description: "Writes docs",
 		Instructions: "Be concise.", Tags: []string{"docs", "writing"},
 	})
@@ -105,7 +99,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	updated, err := repo.Update(ctx, "1", created.ID, skills.Skill{AuthorID: 1,
+	updated, err := repo.Update(ctx, skillsProject, created.ID, skills.Skill{AuthorID: 1,
 		Name: "Doc Writer", Description: "Writes docs",
 		Instructions: "Be thorough.", Tags: []string{"writing", "clarity"},
 	})
@@ -116,7 +110,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 		t.Errorf("updated instructions=%q", updated.Instructions)
 	}
 
-	fetched, err := repo.Get(ctx, "1", created.ID)
+	fetched, err := repo.Get(ctx, skillsProject, created.ID)
 	if err != nil {
 		t.Fatalf("get after update: %v", err)
 	}
@@ -148,13 +142,13 @@ func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 		{AuthorID: 1, Name: "Beta Helper", Description: "helps with alpha tasks"},
 		{AuthorID: 1, Name: "Gamma Writer", Description: "writes content"},
 	} {
-		if _, err := repo.Create(ctx, "1", sk); err != nil {
+		if _, err := repo.Create(ctx, skillsProject, sk); err != nil {
 			t.Fatalf("create %q: %v", sk.Name, err)
 		}
 	}
 
 	// Search matches name OR description (ILIKE), case-insensitive.
-	resp, err := repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 20, Query: "alpha"})
+	resp, err := repo.List(ctx, skillsProject, skills.ListParams{Page: 1, PageSize: 20, Query: "alpha"})
 	if err != nil {
 		t.Fatalf("list search: %v", err)
 	}
@@ -163,7 +157,7 @@ func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 	}
 
 	// Sort by name ascending must actually order results.
-	resp, err = repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 20, SortBy: "name", SortOrder: "asc"})
+	resp, err = repo.List(ctx, skillsProject, skills.ListParams{Page: 1, PageSize: 20, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatalf("list sort asc: %v", err)
 	}
@@ -171,7 +165,7 @@ func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 		t.Fatalf("unexpected asc order: %+v", namesOf(resp.Items))
 	}
 
-	resp, err = repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 20, SortBy: "name", SortOrder: "desc"})
+	resp, err = repo.List(ctx, skillsProject, skills.ListParams{Page: 1, PageSize: 20, SortBy: "name", SortOrder: "desc"})
 	if err != nil {
 		t.Fatalf("list sort desc: %v", err)
 	}
@@ -192,7 +186,7 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 
 	var gammaID objectids.ObjectID
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
-		created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: name})
+		created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: name})
 		if err != nil {
 			t.Fatalf("create %q: %v", name, err)
 		}
@@ -204,13 +198,13 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 	}
 	order := func(c context.Context, sortBy, sortOrder string) []string {
 		t.Helper()
-		resp, err := repo.List(c, "1", skills.ListParams{Page: 1, PageSize: 20, SortBy: sortBy, SortOrder: sortOrder})
+		resp, err := repo.List(c, skillsProject, skills.ListParams{Page: 1, PageSize: 20, SortBy: sortBy, SortOrder: sortOrder})
 		if err != nil {
 			t.Fatalf("list %s %s: %v", sortBy, sortOrder, err)
 		}
 		return namesOf(resp.Items)
 	}
-	if err := folders.SetPin(ctx, "1", entityfolders.KindSkill, gammaID, true); err != nil {
+	if err := folders.SetPin(ctx, skillsProject, entityfolders.KindSkill, gammaID, true); err != nil {
 		t.Fatalf("pin: %v", err)
 	}
 	for _, tc := range []struct {
@@ -229,7 +223,7 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 	if got := order(other, "name", "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
 		t.Errorf("another member's list = %v, want no pin applied", got)
 	}
-	if err := folders.SetPin(ctx, "1", entityfolders.KindSkill, gammaID, false); err != nil {
+	if err := folders.SetPin(ctx, skillsProject, entityfolders.KindSkill, gammaID, false); err != nil {
 		t.Fatalf("unpin: %v", err)
 	}
 	if got := order(ctx, "name", "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
@@ -251,11 +245,11 @@ func TestSkillsRepoPostgres_GetByName(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	if _, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: "Unique Skill", Description: "d"}); err != nil {
+	if _, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Unique Skill", Description: "d"}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	found, ok, err := repo.GetByName(ctx, "1", "Unique Skill")
+	found, ok, err := repo.GetByName(ctx, skillsProject, "Unique Skill")
 	if err != nil || !ok {
 		t.Fatalf("expected to find skill by name, ok=%v err=%v", ok, err)
 	}
@@ -263,7 +257,7 @@ func TestSkillsRepoPostgres_GetByName(t *testing.T) {
 		t.Errorf("found=%+v", found)
 	}
 
-	_, ok, err = repo.GetByName(ctx, "1", "No Such Skill")
+	_, ok, err = repo.GetByName(ctx, skillsProject, "No Such Skill")
 	if err != nil {
 		t.Fatalf("get by name (missing): %v", err)
 	}
@@ -278,16 +272,16 @@ func TestSkillsRepoPostgres_DeleteCascadesVersionsAndTags(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: "Temp Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Temp Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	if err := repo.Delete(ctx, "1", created.ID); err != nil {
+	if err := repo.Delete(ctx, skillsProject, created.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
-	if _, err := repo.Get(ctx, "1", created.ID); err == nil {
+	if _, err := repo.Get(ctx, skillsProject, created.ID); err == nil {
 		t.Error("expected the skill to be gone after delete")
 	}
 
@@ -310,7 +304,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
 	defer cancel()
 
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: "Published Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "Published Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -322,7 +316,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 		t.Fatalf("seed published version: %v", err)
 	}
 
-	err = repo.Delete(ctx, "1", created.ID)
+	err = repo.Delete(ctx, skillsProject, created.ID)
 	if err == nil {
 		t.Fatal("delete succeeded while a version is published")
 	}
@@ -341,7 +335,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1 AND status = 'published'`, created.ID); err != nil {
 		t.Fatalf("unpublish: %v", err)
 	}
-	if err := repo.Delete(ctx, "1", created.ID); err != nil {
+	if err := repo.Delete(ctx, skillsProject, created.ID); err != nil {
 		t.Fatalf("delete after unpublish: %v", err)
 	}
 }
@@ -365,11 +359,11 @@ func TestSkillsRepoPostgres_WritesVersionUUIDWithoutDatabaseDefault(t *testing.T
 		t.Fatal(err)
 	}
 	repo := NewSkillsRepo(pool)
-	created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: "UUID compatibility", Instructions: "Use the existing schema."})
+	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: 1, Name: "UUID compatibility", Instructions: "Use the existing schema."})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.CreateVersion(ctx, "1", created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "next"}); err != nil {
+	if _, err := repo.CreateVersion(ctx, skillsProject, created.ID, skills.VersionCreateInput{AuthorID: 1, Name: "next"}); err != nil {
 		t.Fatal(err)
 	}
 	var versions, identities int

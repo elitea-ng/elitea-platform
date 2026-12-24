@@ -166,7 +166,7 @@ func recoveryClaim() storage.ContentClaim {
 	return storage.ContentClaim{PeerCertificate: &x509.Certificate{URIs: []*url.URL{u}}, ExecutionID: recoverySubmission().Request.ExecutionID, Generation: 1, ClaimID: "claim-recovery-2", FenceToken: bytes.Repeat([]byte{7}, 32)}
 }
 func recoveryClaimRows() []scriptedRow {
-	row := scriptedRow{values: []any{int64(7), int64(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
+	row := scriptedRow{values: []any{objectids.ProjectIDFromTestNumber(7), int64(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
 	return []scriptedRow{row, row}
 }
 
