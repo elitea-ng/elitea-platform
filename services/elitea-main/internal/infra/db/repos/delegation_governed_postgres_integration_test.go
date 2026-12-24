@@ -273,6 +273,7 @@ func TestAttachProposesAndDetachRevokesInTheRelationTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	if err := store.AttachTx(ctx, tx, attach); err != nil {
 		t.Fatal(err)
 	}

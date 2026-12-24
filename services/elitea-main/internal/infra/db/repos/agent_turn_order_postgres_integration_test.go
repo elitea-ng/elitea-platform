@@ -87,7 +87,7 @@ FROM response_item`, first); err != nil {
 		"second question", "execution-fast-turn-2",
 	)
 
-	listed, err := NewConversationsRepo(pool).ListMessages(t.Context(), "1", conversationRaw,
+	listed, err := NewConversationsRepo(pool).ListMessages(t.Context(), "00000000-0000-0000-0000-000000000001", conversationRaw,
 		conversations.MessagesQuery{Limit: 50, SortBy: "created_at", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)

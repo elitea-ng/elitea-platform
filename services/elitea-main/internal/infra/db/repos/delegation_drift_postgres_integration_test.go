@@ -322,6 +322,7 @@ func TestMarketplaceChangeApprovesAndReapprovesTheInternalEdges(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 		if err := store.ReconcileCompositionTx(ctx, tx, CompositionApproval{
 			ProjectID: pn(1), RootApplicationID: na(32), Origin: dg.OriginMarketplaceUpgrade, ProposerID: 7, ApproverIDs: approvers,
 		}); err != nil {

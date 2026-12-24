@@ -49,7 +49,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 
 	// 2. The user carves the WHOLE answer into a canvas and saves an edit.
 	conversationsRepo := NewConversationsRepo(pool)
-	canvas, err := conversationsRepo.CreateCanvas(ctx, "1", map[string]any{
+	canvas, err := conversationsRepo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
 		"message_group_id":         groupID,
 		"message_item_id":          textItemID,
 		"name":                     "My edited canvas",
@@ -63,7 +63,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 	}
 	canvasUUID, _ := canvas["uuid"].(string)
 	const edited = "What the user wrote by hand."
-	if err := conversationsRepo.UpdateCanvas(ctx, "1", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
+	if err := conversationsRepo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 	resetAndAnswerRegeneration(t, pool, target, "The regenerated answer.")
 
 	// 4. The canvas and its full history are still there and still open.
-	opened, err := conversationsRepo.GetCanvas(ctx, "1", canvasUUID)
+	opened, err := conversationsRepo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID)
 	if err != nil {
 		t.Fatalf("the kept canvas no longer opens: %v", err)
 	}
@@ -133,7 +133,7 @@ ORDER BY item.order_index, item.id`, groupID)
 	}
 
 	// 6. The transcript read shows the kept canvas on the answer.
-	groups, err := conversationsRepo.ListMessageGroups(ctx, "1", conversationIDString(t, pool, groupID), 50, "asc")
+	groups, err := conversationsRepo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationIDString(t, pool, groupID), 50, "asc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ ORDER BY item.order_index, item.id`, groupID)
 		t.Fatalf("a second regeneration is refused: %v", err)
 	}
 	resetAndAnswerRegeneration(t, pool, target, "The third answer.")
-	if _, err := conversationsRepo.GetCanvas(ctx, "1", canvasUUID); err != nil {
+	if _, err := conversationsRepo.GetCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID); err != nil {
 		t.Fatalf("the canvas is lost after a second regeneration: %v", err)
 	}
 }
@@ -228,6 +228,7 @@ func beginRegeneration(
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
 	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)

@@ -55,7 +55,7 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	}
 	read := func() contextsettings.Status {
 		// A fresh reader uses only product read-model rows, never worker state.
-		state, err := NewConversationsRepo(pool).GetContextState(t.Context(), "1", conversationID)
+		state, err := NewConversationsRepo(pool).GetContextState(t.Context(), "00000000-0000-0000-0000-000000000001", conversationID)
 		if err != nil {
 			t.Fatal(err)
 		}

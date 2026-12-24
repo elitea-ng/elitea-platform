@@ -157,6 +157,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	if err := store.ClearUsers(ctx, tx, []int64{1, 3, 0, -4}); err != nil {
 		_ = tx.Rollback(ctx)
 		t.Fatalf("clear: %v", err)

@@ -34,7 +34,7 @@ func soulTestSave(t *testing.T, repo *ApplicationsRepo, soul json.RawMessage) ap
 	t.Helper()
 	v := applications.Version{Soul: soul, EditorID: 11}
 	v.Present.Soul = true
-	saved, err := repo.UpdateVersion(t.Context(), "1", "31", "41", v)
+	saved, err := repo.UpdateVersion(t.Context(), "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000031", "00000000-0000-0000-0000-000000000041", v)
 	if err != nil {
 		t.Fatalf("save the soul: %v", err)
 	}

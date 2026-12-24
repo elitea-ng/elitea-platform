@@ -291,6 +291,7 @@ func withPostgresCurrentProjectTx(t *testing.T, pool *pgxpool.Pool, fn func(pgx.
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	committed := false
 	defer func() {
 		if !committed {

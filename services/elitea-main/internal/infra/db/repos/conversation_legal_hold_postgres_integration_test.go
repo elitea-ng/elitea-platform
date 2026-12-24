@@ -75,6 +75,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 	err = resetCurrentAgentResponse(ctx, tx, nil, uuid.NewString(), agentexecutionapp.CurrentRegenerateTurn{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ConversationUUID: conversationUUID, TargetParticipantID: 1,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(1),

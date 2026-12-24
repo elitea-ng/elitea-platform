@@ -187,6 +187,7 @@ WHERE execution_id = $1`, w.executions[response])
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
 		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
 			t.Fatal(err)
 		}

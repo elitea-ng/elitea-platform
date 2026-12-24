@@ -342,6 +342,7 @@ func TestATransientDatabaseFailureIsRetryableNeverARefusalPostgres(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 		if _, err := tx.Exec(t.Context(), `LOCK TABLE elitea_runtime.original_code_visits IN ACCESS EXCLUSIVE MODE`); err != nil {
 			t.Fatal(err)
 		}
@@ -479,6 +480,7 @@ func TestAPermissionRevokedDuringIntentRegistrationIsNeverSignedPostgres(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = hold.Rollback(context.WithoutCancel(t.Context())) }()
 	if _, err := hold.Exec(ctx, `SELECT 1 FROM elitea_runtime.original_code_visits WHERE visit_id=$1 FOR UPDATE`, visit.OriginalVisit.VisitID); err != nil {
 		t.Fatal(err)
 	}
