@@ -20,7 +20,7 @@ package repos
 // `group_uid` column.
 //
 // WHAT THE RED RUN SHOWS. Against the unchanged previous code every test here
-// fails on `relation "p_1.chat_messages" does not exist (SQLSTATE 42P01)`,
+// fails on `relation "p_00000000000000000000000000000001.chat_messages" does not exist (SQLSTATE 42P01)`,
 // raised by the first offending statement each method reaches. Correct only the
 // table names and the tests still fail on the FK from chat_message_items to
 // chat_message_group, which is what the item-level DELETEs exist for.
@@ -36,11 +36,11 @@ import (
 func countConversationRows(t *testing.T, repo *ConversationsRepo) (conversations, groups, items, texts, mappings int) {
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
-SELECT (SELECT count(*) FROM p_1.chat_conversations),
-       (SELECT count(*) FROM p_1.chat_message_group),
-       (SELECT count(*) FROM p_1.chat_message_items),
-       (SELECT count(*) FROM p_1.chat_messages_text),
-       (SELECT count(*) FROM p_1.chat_participant_mapping)`).
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_items),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_text),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_participant_mapping)`).
 		Scan(&conversations, &groups, &items, &texts, &mappings); err != nil {
 		t.Fatalf("count rows: %v", err)
 	}
@@ -66,7 +66,7 @@ func seedConversationWithParticipant(t *testing.T, repo *ConversationsRepo, cont
 	ctx := context.Background()
 
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'delete-me', 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -74,12 +74,12 @@ RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil
 
 	var participantID int
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
 VALUES (gen_random_uuid(), 'user', '{"id": 7}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := repo.pool.Exec(ctx, `
-INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1::int, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err != nil {
 		t.Fatalf("seed participant mapping: %v", err)
 	}
@@ -88,15 +88,15 @@ VALUES ($1::int, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err 
 		var groupUUID string
 		if err := repo.pool.QueryRow(ctx, `
 WITH grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $1, $2::int, now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 ), txt AS (
-    INSERT INTO p_1.chat_messages_text (id, content)
+    INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
     SELECT item.id, $3 FROM item
     RETURNING id
 )
@@ -201,7 +201,7 @@ func TestDeleteMessageDetachesReplyReferences(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_1.chat_message_group SET reply_to_id = (SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid)
+UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)
 WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 		t.Fatalf("link reply: %v", err)
 	}
@@ -212,7 +212,7 @@ WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 
 	var replyTo *int
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT reply_to_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[0]).
+		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[0]).
 		Scan(&replyTo); err != nil {
 		t.Fatalf("read the surviving group: %v", err)
 	}
@@ -258,11 +258,11 @@ func seedGroupAuthoredBy(t *testing.T, repo *ConversationsRepo, conversationID, 
 	var groupUUID string
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::int))
     RETURNING id
 ), grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $1::int, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING uuid
 )
@@ -332,7 +332,7 @@ func TestDeleteMessageRefusesASummarizedGroup(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question")
 
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_1.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
 WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark summarized: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestDeleteMessageTreatsAbsentContextMetaAsIncluded(t *testing.T) {
 
 	for _, meta := range []string{`{}`, `{"context": {}}`, `{"other": 1}`} {
 		if _, err := repo.pool.Exec(ctx,
-			`UPDATE p_1.chat_message_group SET meta = $2::jsonb WHERE uuid = $1::uuid`,
+			`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = $2::jsonb WHERE uuid = $1::uuid`,
 			groupUUIDs[0], meta); err != nil {
 			t.Fatalf("set meta %s: %v", meta, err)
 		}
@@ -401,7 +401,7 @@ func TestDeleteMessageBreaksCreatedAtTiesByID(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "first", "second")
 
 	if _, err := repo.pool.Exec(ctx,
-		`UPDATE p_1.chat_message_group SET created_at = '2026-01-01 00:00:00'`); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET created_at = '2026-01-01 00:00:00'`); err != nil {
 		t.Fatalf("flatten timestamps: %v", err)
 	}
 
@@ -420,8 +420,8 @@ func TestDeleteMessageBreaksCreatedAtTiesByID(t *testing.T) {
 func linkReply(t *testing.T, repo *ConversationsRepo, replyUUID, questionUUID string) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
-UPDATE p_1.chat_message_group
-SET reply_to_id = (SELECT id FROM p_1.chat_message_group WHERE uuid = $2::uuid)
+UPDATE p_00000000000000000000000000000001.chat_message_group
+SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2::uuid)
 WHERE uuid = $1::uuid`, replyUUID, questionUUID); err != nil {
 		t.Fatalf("link reply: %v", err)
 	}
@@ -512,7 +512,7 @@ func TestDeleteMessageRefusesWhenThePairedQuestionIsSummarized(t *testing.T) {
 	linkReply(t, repo, groupUUIDs[1], groupUUIDs[0])
 
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_1.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
 WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark the question summarized: %v", err)
 	}
@@ -553,7 +553,7 @@ func TestDeleteMessagePairDetachesOutsideReferences(t *testing.T) {
 	// The answer group survives, and no longer points at the removed question.
 	var replyTo *int
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT reply_to_id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[1]).
+		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[1]).
 		Scan(&replyTo); err != nil {
 		t.Fatalf("read the surviving group: %v", err)
 	}
@@ -571,12 +571,12 @@ func seedAttachmentItem(t *testing.T, repo *ConversationsRepo, groupUUID, bucket
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'attachment_message', 1, id, now() AT TIME ZONE 'UTC'
-    FROM p_1.chat_message_group WHERE uuid = $1::uuid
+    FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_attachment (id, name, bucket, attachment_type, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_attachment (id, name, bucket, attachment_type, content)
 SELECT item.id, $3, $2, 'document', '[]'::json FROM item`, groupUUID, bucket, name); err != nil {
 		t.Fatalf("seed attachment item: %v", err)
 	}
@@ -623,7 +623,7 @@ func TestDeleteMessageReportsTheAttachmentsItRemoved(t *testing.T) {
 
 	// The rows themselves are gone, carried by the item cascade 0127 declares.
 	var attachments int
-	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 0 {
@@ -679,7 +679,7 @@ func TestDeleteMessageReportsNoAttachmentsWhenItRefuses(t *testing.T) {
 	}
 
 	var attachments int
-	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_messages_attachment`).Scan(&attachments); err != nil {
+	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_attachment`).Scan(&attachments); err != nil {
 		t.Fatalf("count attachment rows: %v", err)
 	}
 	if attachments != 2 {
@@ -715,10 +715,10 @@ func TestDeleteConversationRemovesItsMemoryTaint(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-DELETE FROM p_1.chat_participant_mapping WHERE conversation_id IN (SELECT id FROM p_1.chat_conversations WHERE uuid = $1::uuid)`, raw); err != nil {
+DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id IN (SELECT id FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid)`, raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.chat_conversations AS conversation WHERE conversation.uuid = $1::uuid`, raw); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversations AS conversation WHERE conversation.uuid = $1::uuid`, raw); err != nil {
 		t.Fatalf("raw delete: %v", err)
 	}
 	var left []string

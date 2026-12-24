@@ -93,8 +93,8 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT DO NOTHING`,
-		`CREATE TABLE IF NOT EXISTS p_1.applications (id serial PRIMARY KEY, name varchar NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS p_1.elitea_tools (id serial PRIMARY KEY, name varchar NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.applications (id serial PRIMARY KEY, name varchar NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.elitea_tools (id serial PRIMARY KEY, name varchar NOT NULL)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
@@ -102,10 +102,10 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	}
 	ids := map[string]int{}
 	for entity, statement := range map[string]string{
-		"application": `INSERT INTO p_1.applications (name) VALUES ('pin-app') RETURNING id`,
-		"toolkit":     `INSERT INTO p_1.elitea_tools (name) VALUES ('pin-toolkit') RETURNING id`,
-		"skill":       `INSERT INTO p_1.skills (name, description) VALUES ('pin-skill', 'd') RETURNING id`,
-		"configuration": `INSERT INTO p_1.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+		"application": `INSERT INTO p_00000000000000000000000000000001.applications (name) VALUES ('pin-app') RETURNING id`,
+		"toolkit":     `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name) VALUES ('pin-toolkit') RETURNING id`,
+		"skill":       `INSERT INTO p_00000000000000000000000000000001.skills (name, description) VALUES ('pin-skill', 'd') RETURNING id`,
+		"configuration": `INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 			VALUES (gen_random_uuid(), 1, 'pin-config', 'openapi', 'credentials', '{}', '{}', false, false, 'user', now() AT TIME ZONE 'UTC') RETURNING id`,
 	} {
 		var id int
@@ -214,7 +214,7 @@ func TestSocialPinRefusesAProjectWithNoTenantSchemaWithoutNamingIt(t *testing.T)
 	grantPinMembership(t, pool, 1, 7)
 	pins := NewCurrentSocialPinsRepository(pool)
 
-	// Project 2 has a row but no p_2 schema; project 3 has neither. A
+	// Project 2 has a row but no p_00000000000000000000000000000002 schema; project 3 has neither. A
 	// non-member must get the same 403 for both, not an undefined-schema 500.
 	for _, project := range []string{"2", "3"} {
 		requirePinStatus(t, pins.Pin(asUser("7"), project, "application", "1"), http.StatusForbidden, "Pin in project "+project)
@@ -330,7 +330,7 @@ func TestSocialPinWriteStatementEnforcesMembershipOnItsOwn(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				if err := pinEntity(ctx, tx, "p_1", "applications", "application", 1, appID, tc.actor); err != nil {
+				if err := pinEntity(ctx, tx, "p_00000000000000000000000000000001", "applications", "application", 1, appID, tc.actor); err != nil {
 					return err
 				}
 				return unpinEntity(ctx, tx, "application", 1, appID, tc.actor)
@@ -462,7 +462,7 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 
 	write := func(actor int32) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			if err := pinEntity(ctx, tx, "p_1", "applications", "application", 1, appID, actor); err != nil {
+			if err := pinEntity(ctx, tx, "p_00000000000000000000000000000001", "applications", "application", 1, appID, actor); err != nil {
 				return err
 			}
 			return unpinEntity(ctx, tx, "application", 1, appID, actor)

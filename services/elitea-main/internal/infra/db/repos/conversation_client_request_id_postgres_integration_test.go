@@ -54,7 +54,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		t.Fatalf("%d creates were replays, want 2", replayed)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_conversations WHERE meta->>'client_request_id' = $1`, id).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->>'client_request_id' = $1`, id).Scan(&count); err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {

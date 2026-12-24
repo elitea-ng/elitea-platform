@@ -95,7 +95,7 @@ func TestArtifactBucketsRepositoryGetReturnsNotFoundForMissing(t *testing.T) {
 func TestArtifactBucketsRepositoryUpdatesRetention(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, repo, 9004, "temp")
+	bucket := mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(9004), "temp")
 
 	days := int32(30)
 	expires := time.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Second)
@@ -118,7 +118,7 @@ func TestArtifactBucketsRepositoryUpdatesRetention(t *testing.T) {
 func TestArtifactBucketsRepositorySetsPinned(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, repo, 9005, "pinned-bucket")
+	bucket := mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(9005), "pinned-bucket")
 
 	updated, err := repo.SetBucketPinned(ctx, bucket.ID, true)
 	if err != nil {
@@ -140,7 +140,7 @@ func TestArtifactBucketsRepositorySetsPinned(t *testing.T) {
 func TestArtifactBucketsRepositoryUpdatesTags(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	bucket := mustCreateArtifactBucket(t, repo, 9006, "tagged-bucket")
+	bucket := mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(9006), "tagged-bucket")
 
 	tags := json.RawMessage(`{"team":"platform","env":"prod"}`)
 	updated, err := repo.UpdateBucketTags(ctx, bucket.ID, tags)
@@ -238,10 +238,10 @@ func TestArtifactBucketsRepositoryListsProjectIDsWithBuckets(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
 
-	mustCreateArtifactBucket(t, repo, 100, "reports")
-	mustCreateArtifactBucket(t, repo, 100, "exports")
-	mustCreateArtifactBucket(t, repo, 200, "reports")
-	deletedOnly := mustCreateArtifactBucket(t, repo, 300, "reports")
+	mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(100), "reports")
+	mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(100), "exports")
+	mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(200), "reports")
+	deletedOnly := mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(300), "reports")
 	if err := repo.SoftDeleteBucket(ctx, deletedOnly.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestArtifactBucketsRepositoryListsProjectIDsWithBuckets(t *testing.T) {
 func TestIndexArtifactBucketRefusesALeftoverNonSystemBucket(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
 	ctx := context.Background()
-	mustCreateArtifactBucket(t, repo, 1, indexArtifactBucketName)
+	mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(1), indexArtifactBucketName)
 	if _, err := requireIndexArtifactBucket(ctx, repo, objectids.ProjectIDFromTestNumber(1)); !errors.Is(err, storage.ErrSystemBucketNameTaken) {
 		t.Fatalf("a leftover local bucket = %v, want ErrSystemBucketNameTaken", err)
 	}
@@ -289,9 +289,9 @@ func TestCountBucketsWithRetentionSkipsDeletedAndUnlimited(t *testing.T) {
 		t.Fatal(err)
 	}
 	days := int32(7)
-	mustCreateArtifactBucket(t, repo, 9071, "unlimited")
+	mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(9071), "unlimited")
 	for _, name := range []string{"kept", "gone"} {
-		bucket := mustCreateArtifactBucket(t, repo, 9071, name)
+		bucket := mustCreateArtifactBucket(t, repo, objectids.ProjectIDFromTestNumber(9071), name)
 		if _, err := repo.UpdateBucketRetention(ctx, bucket.ID, &days, nil); err != nil {
 			t.Fatal(err)
 		}

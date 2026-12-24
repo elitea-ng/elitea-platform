@@ -25,7 +25,7 @@ import (
 )
 
 // ensureApplicationVersionPublicationColumns completes the package's minimal
-// `p_1.application_versions` fixture with the three columns this enrichment
+// `p_00000000000000000000000000000001.application_versions` fixture with the three columns this enrichment
 // reads.
 //
 // STATED RATHER THAN SKIPPED. The table is declared minimally
@@ -43,7 +43,7 @@ import (
 func ensureApplicationVersionPublicationColumns(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
-ALTER TABLE p_1.application_versions
+ALTER TABLE p_00000000000000000000000000000001.application_versions
     ADD COLUMN IF NOT EXISTS name VARCHAR(128) NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS status VARCHAR NOT NULL DEFAULT 'draft',
     ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb`); err != nil {
@@ -59,14 +59,14 @@ func seedApplicationVersion(t *testing.T, repo *ConversationsRepo, name, status,
 	ensureApplicationVersionPublicationColumns(t, repo)
 	var versionID int64
 	if err := repo.pool.QueryRow(context.Background(), `
-INSERT INTO p_1.application_versions (name, status, meta)
+INSERT INTO p_00000000000000000000000000000001.application_versions (name, status, meta)
 VALUES ($1, $2, $3::jsonb)
 RETURNING id`, name, status, meta).Scan(&versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	t.Cleanup(func() {
 		_, _ = repo.pool.Exec(context.Background(),
-			`DELETE FROM p_1.application_versions WHERE id = $1`, versionID)
+			`DELETE FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, versionID)
 	})
 	return versionID
 }
@@ -220,11 +220,13 @@ func TestListParticipantsServesTheAgentsCurrentName(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("attach agent participant: %v", err)
 	}
-	if _, err := repo.pool.Exec(ctx, `INSERT INTO p_1.applications (id, name) VALUES ($1, 'Renamed agent')`, applicationID); err != nil {
+	if _, err := repo.pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name) VALUES ($1, 'Renamed agent')`, applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	t.Cleanup(func() { _, _ = repo.pool.Exec(ctx, `DELETE FROM p_1.applications WHERE id = $1`, applicationID) })
-	if _, err := repo.pool.Exec(ctx, `UPDATE p_1.application_versions SET application_id = $1 WHERE id = $2`, applicationID, versionID); err != nil {
+	t.Cleanup(func() {
+		_, _ = repo.pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = $1`, applicationID)
+	})
+	if _, err := repo.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET application_id = $1 WHERE id = $2`, applicationID, versionID); err != nil {
 		t.Fatalf("bind version to application: %v", err)
 	}
 

@@ -107,7 +107,7 @@ func newTwoTenantPool(t *testing.T) *pgxpool.Pool {
 	pool := newFreshInstallPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_2')`); err != nil {
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_00000000000000000000000000000002')`); err != nil {
 		t.Fatalf("create the second tenant schema: %v", err)
 	}
 	return pool
@@ -119,8 +119,8 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	firstID, firstUUID := seedCanvasItem(t, pool, "p_1", "project one canvas")
-	secondID, secondUUID := seedCanvasItem(t, pool, "p_2", "project two canvas")
+	firstID, firstUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000001", "project one canvas")
+	secondID, secondUUID := seedCanvasItem(t, pool, "p_00000000000000000000000000000002", "project two canvas")
 
 	// The premise. If the sequences ever stopped being per-schema this test
 	// would silently stop discriminating, so it is asserted rather than assumed.
@@ -168,7 +168,7 @@ func TestResolveCanvasRefusesNonCanvasAndUnknownIDs(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	textID := seedTextItem(t, pool, "p_1")
+	textID := seedTextItem(t, pool, "p_00000000000000000000000000000001")
 
 	// chat_message_items holds text, tool-call and canvas items on one id
 	// sequence, so without the item_type filter a text item's id would resolve
@@ -185,7 +185,7 @@ func TestResolveCanvasRefusesNonCanvasAndUnknownIDs(t *testing.T) {
 		t.Fatalf("resolving a malformed id returned %v, want 404", err)
 	}
 	// A project id that is not a plain decimal never reaches SQL at all.
-	if _, _, err := repo.ResolveCanvas(ctx, "p_1; DROP SCHEMA public", "1"); err == nil {
+	if _, _, err := repo.ResolveCanvas(ctx, "p_00000000000000000000000000000001; DROP SCHEMA public", "1"); err == nil {
 		t.Fatal("a non-decimal project id resolved; tenantSchema must refuse it")
 	}
 }

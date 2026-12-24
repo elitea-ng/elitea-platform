@@ -29,7 +29,7 @@ func TestProjectSkillVersionTrustReadsTheAttachedVersion(t *testing.T) {
 	version := func(skillID int, name, instructions, meta string) objectids.SkillVersionID {
 		t.Helper()
 		var id objectids.SkillVersionID
-		if err := pool.QueryRow(ctx, `INSERT INTO p_1.skill_versions (skill_id, name, instructions, meta)
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, meta)
 VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta).Scan(&id); err != nil {
 			t.Fatalf("seed version %s of skill %d: %v", name, skillID, err)
 		}
@@ -56,7 +56,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	// A trusted revision of the skill is answered, for the freeze to compare
 	// with the text it froze; a revoked one is not.
 	revision := skilltrust.Revision("Forked steps, version 2")
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES (822, $1, 2, 7)`,
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by) VALUES (822, $1, 2, 7)`,
 		revision); err != nil {
 		t.Fatalf("insert trust: %v", err)
 	}
@@ -67,7 +67,7 @@ VALUES ($1, $2, $3, $4::jsonb) RETURNING id`, skillID, name, instructions, meta)
 	if revisions := got[forkedV2].TrustedRevisions; len(revisions) != 1 || revisions[0] != revision {
 		t.Fatalf("trusted revisions = %v, want [%s]", revisions, revision)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 822`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_trust SET revoked_at = now(), revoked_by = 7 WHERE skill_id = 822`); err != nil {
 		t.Fatal(err)
 	}
 	got, err = repo.ResolveSkillVersionTrust(ctx, trustProject, []objectids.SkillVersionID{forkedV2})

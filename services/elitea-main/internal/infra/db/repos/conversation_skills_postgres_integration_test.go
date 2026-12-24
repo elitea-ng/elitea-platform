@@ -44,7 +44,7 @@ func newPinFixture(t *testing.T) pinFixture {
 	var id int
 	var uuid string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`).Scan(&id, &uuid); err != nil {
 		t.Fatalf("seed a conversation: %v", err)
 	}
@@ -91,13 +91,13 @@ func TestPinningASkillStoresARowAndNoText(t *testing.T) {
 		t.Fatalf("pinning twice: created=%v id=%d want %d err=%v", created, again.ID, pin.ID, err)
 	}
 	var rows int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skills`).Scan(&rows); err != nil || rows != 1 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("rows = %d err=%v", rows, err)
 	}
 	// The row holds ids, never the skill text: an edit of the skill reaches the next turn.
 	var columns int
 	if err := f.pool.QueryRow(context.Background(), `
-SELECT count(*) FROM information_schema.columns WHERE table_schema = 'p_1' AND table_name = 'conversation_skills' AND column_name IN ('instructions', 'content', 'text')`).Scan(&columns); err != nil || columns != 0 {
+SELECT count(*) FROM information_schema.columns WHERE table_schema = 'p_00000000000000000000000000000001' AND table_name = 'conversation_skills' AND column_name IN ('instructions', 'content', 'text')`).Scan(&columns); err != nil || columns != 0 {
 		t.Fatalf("a pin must not carry text: columns=%d err=%v", columns, err)
 	}
 }
@@ -151,7 +151,7 @@ func TestAConversationHoldsAtMostFiveSkills(t *testing.T) {
 		t.Fatalf("an existing pin: created=%v err=%v", created, err)
 	}
 	var rows int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skills`).Scan(&rows); err != nil || rows != 5 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills`).Scan(&rows); err != nil || rows != 5 {
 		t.Fatalf("rows = %d err=%v", rows, err)
 	}
 }
@@ -167,7 +167,7 @@ func TestAPinnedForkedSkillShowsItsTrust(t *testing.T) {
 	if pin.Trust.State != "untrusted" || pin.Trust.PublisherProjectID == nil || *pin.Trust.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("a fresh fork pins untrusted: %+v", pin.Trust)
 	}
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_1.skill_trust (skill_id, revision, trusted_by) VALUES (920, $1, 7)`, skilltrust.Revision(text)); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES (920, $1, 7)`, skilltrust.Revision(text)); err != nil {
 		t.Fatal(err)
 	}
 	pins, err := f.repo.List(f.ctx, pinProject, f.conversation)
@@ -180,14 +180,14 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	f := newPinFixture(t)
 	listing, version := seedListing(t, f.pool, "Reviewer", "Review steps", "listed", "available")
 
-	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, objectids.SkillVersionIDFromTestNumber(uint64(version)))
+	pin, created, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, listing, version)
 	if err != nil || !created || pin.Kind != conversationskills.KindListing || pin.Name != "Reviewer" ||
 		pin.VersionName != "v1" || pin.Trust.State != "untrusted" || pin.SkillID != nil {
 		t.Fatalf("listing pin = %+v created=%v err=%v", pin, created, err)
 	}
 	// Nothing was forked into the project.
 	var skills int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.skills`).Scan(&skills); err != nil || skills != 0 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.skills`).Scan(&skills); err != nil || skills != 0 {
 		t.Fatalf("a listing pin forked %d skills (err=%v)", skills, err)
 	}
 	// The turn reads the text from the listing version.
@@ -210,9 +210,12 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	// A yanked, withdrawn or delisted listing cannot be pinned.
 	yankedListing, yankedVersion := seedListing(t, f.pool, "Yanked", "x", "listed", "yanked")
 	delisted, delistedVersion := seedListing(t, f.pool, "Delisted", "x", "delisted", "available")
-	for name, ids := range map[string][2]int64{"a yanked version": {yankedListing, yankedVersion}, "a delisted listing": {delisted, delistedVersion}} {
+	for name, ids := range map[string]struct {
+		listing int64
+		version objectids.SkillVersionID
+	}{"a yanked version": {yankedListing, yankedVersion}, "a delisted listing": {delisted, delistedVersion}} {
 		var apiErr *apierr.APIError
-		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids[0], objectids.SkillVersionIDFromTestNumber(uint64(ids[1]))); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+		if _, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, ids.listing, ids.version); !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 			t.Errorf("%s: error = %v, want a 404", name, err)
 		}
 	}
@@ -233,7 +236,7 @@ func TestUnpinningAndTheCascades(t *testing.T) {
 	// A pin of another conversation cannot be removed through this one.
 	var other string
 	if err := f.pool.QueryRow(context.Background(), `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&other); err != nil {
 		t.Fatal(err)
 	}
@@ -248,20 +251,20 @@ VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURN
 		t.Fatalf("unpin twice: error = %v", err)
 	}
 	// Deleting the skill takes its pin; deleting the conversation takes the rest.
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_1.skills WHERE id = 931`); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skills WHERE id = 931`); err != nil {
 		t.Fatal(err)
 	}
 	var rows int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skills WHERE id = $1`, two.ID).Scan(&rows); err != nil || rows != 0 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills WHERE id = $1`, two.ID).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("a deleted skill left %d pins (err=%v)", rows, err)
 	}
 	if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(930)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_1.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skills`).Scan(&rows); err != nil || rows != 0 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("a deleted conversation left %d pins (err=%v)", rows, err)
 	}
 }
@@ -270,9 +273,9 @@ func TestAPinHoldsExactlyOneForm(t *testing.T) {
 	f := newPinFixture(t)
 	seedTrustSkill(t, f.pool, 940, "Both", "steps", `{}`)
 	for name, statement := range map[string]string{
-		"a skill and a listing":       `INSERT INTO p_1.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::int, 940, 1, 1, 7)`,
-		"neither":                     `INSERT INTO p_1.conversation_skills (conversation_id, pinned_by) VALUES ($1::int, 7)`,
-		"a listing without a version": `INSERT INTO p_1.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::int, 1, 7)`,
+		"a skill and a listing":       `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::int, 940, 1, 1, 7)`,
+		"neither":                     `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, pinned_by) VALUES ($1::int, 7)`,
+		"a listing without a version": `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::int, 1, 7)`,
 	} {
 		if _, err := f.pool.Exec(context.Background(), statement, f.conversation); err == nil {
 			t.Errorf("%s must be refused by the table", name)

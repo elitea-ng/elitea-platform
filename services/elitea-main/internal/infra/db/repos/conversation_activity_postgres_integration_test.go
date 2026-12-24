@@ -512,7 +512,7 @@ func TestMarkConversationReadRoute(t *testing.T) {
 
 	code, body := call("8", c.uuid, `{"message_id": "`+itoa(answer)+`"}`)
 	if code != http.StatusOK || body["unread"] != false || body["last_read_message_id"] != float64(answer) ||
-		body["conversation_id"] != float64(c.id) || body["read_at"] == "" {
+		body["conversation_id"] != c.id.String() || body["read_at"] == "" {
 		t.Fatalf("PUT answered %d %v", code, body)
 	}
 	// No body: up to now. A numeric message id is accepted too.

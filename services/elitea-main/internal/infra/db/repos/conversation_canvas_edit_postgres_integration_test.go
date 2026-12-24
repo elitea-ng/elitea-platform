@@ -60,7 +60,7 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID, c
 		t.Fatalf("CreateCanvas answered no uuid: %v", canvas)
 	}
 	if err := pool.QueryRow(ctx,
-		`SELECT conversation_id FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&conversationID); err != nil {
+		`SELECT conversation_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&conversationID); err != nil {
 		t.Fatalf("read the group's conversation: %v", err)
 	}
 	return canvasUUID, groupID, conversationID
@@ -72,7 +72,7 @@ func conversationName(t *testing.T, pool *pgxpool.Pool, conversationID int) stri
 	defer cancel()
 	var name string
 	if err := pool.QueryRow(ctx,
-		`SELECT name FROM p_1.chat_conversations WHERE id = $1`, conversationID).Scan(&name); err != nil {
+		`SELECT name FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, conversationID).Scan(&name); err != nil {
 		t.Fatalf("read the conversation name: %v", err)
 	}
 	return name
@@ -143,8 +143,8 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	// 3. HISTORY, not overwrite: the previous text is still there.
 	var versions int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.chat_canvas_versions v
-JOIN p_1.chat_message_items mi ON mi.id = v.canvas_item_id
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions v
+JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.id = v.canvas_item_id
 WHERE mi.uuid::text = $1`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatalf("count the canvas versions: %v", err)
 	}
@@ -210,7 +210,7 @@ func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID int) string 
 	defer cancel()
 	var id string
 	if err := pool.QueryRow(ctx,
-		`SELECT conversation_id::text FROM p_1.chat_message_group WHERE id = $1`, groupID).Scan(&id); err != nil {
+		`SELECT conversation_id::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&id); err != nil {
 		t.Fatalf("read the group's conversation id: %v", err)
 	}
 	return id

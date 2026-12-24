@@ -50,7 +50,7 @@ func TestArtifactRetentionNotificationRepositoryInsertsExpectedShape(t *testing.
 	if err := repository.NotifyBucketExpiring(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, 99, expiresAt); err != nil {
 		t.Fatal(err)
 	}
-	if queries.insertCalls != 1 || queries.insertArg.ProjectID == nil || *insertArg.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.insertArg.UserID != 42 {
+	if queries.insertCalls != 1 || queries.insertArg.ProjectID == nil || *queries.insertArg.ProjectID != objectids.ProjectIDFromTestNumber(7) || queries.insertArg.UserID != 42 {
 		t.Fatalf("calls=%d arg=%+v", queries.insertCalls, queries.insertArg)
 	}
 	var metadata map[string]any

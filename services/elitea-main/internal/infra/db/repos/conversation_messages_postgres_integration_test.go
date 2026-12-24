@@ -34,7 +34,7 @@ func seedTranscript(t *testing.T, repo *ConversationsRepo) (numericID, conversat
 	ctx := context.Background()
 
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -43,19 +43,19 @@ RETURNING id::text, uuid::text`).Scan(&numericID, &conversationUUID); err != nil
 	for _, entityName := range []string{"user", "application"} {
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES (gen_random_uuid(), $1, '{"id": 42, "project_id": 1}'::jsonb)
     RETURNING id
 ), grp AS (
-    INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $2::int, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING id
 ), item AS (
-    INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
-INSERT INTO p_1.chat_messages_text (id, content)
+INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
 SELECT item.id, $3 FROM item`,
 			entityName, numericID, "said by "+entityName); err != nil {
 			t.Fatalf("seed %s message group: %v", entityName, err)
@@ -154,7 +154,7 @@ func TestDeleteMessagesClearsTheTranscriptByConversationUUID(t *testing.T) {
 	// The conversation itself survives; only its messages go.
 	var conversations int
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT count(*) FROM p_1.chat_conversations WHERE uuid = $1::uuid`, conversationUUID).
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE uuid = $1::uuid`, conversationUUID).
 		Scan(&conversations); err != nil {
 		t.Fatalf("count conversations: %v", err)
 	}
@@ -227,11 +227,11 @@ func TestListMessagesServesTheUpdateTimeOfARewrittenGroup(t *testing.T) {
 
 	// Exactly what a regeneration's finalize does to the answer row.
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_1.chat_message_group
+UPDATE p_00000000000000000000000000000001.chat_message_group
 SET updated_at = clock_timestamp() AT TIME ZONE 'UTC'
 WHERE conversation_id = $1::int
   AND author_participant_id IN (
-      SELECT id FROM p_1.chat_participants WHERE entity_name <> 'user'
+      SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
 		t.Fatalf("stamp the rewritten group: %v", err)
 	}
@@ -283,11 +283,11 @@ func TestListMessagesNamesTheExecutionOfATurnInFlight(t *testing.T) {
 	}
 
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_1.chat_message_group
+UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = TRUE, task_id = 'a1b2c3d4e5f60718'
 WHERE conversation_id = $1::int
   AND author_participant_id IN (
-      SELECT id FROM p_1.chat_participants WHERE entity_name <> 'user'
+      SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
 		t.Fatalf("mark the answer in flight: %v", err)
 	}
@@ -316,7 +316,7 @@ WHERE conversation_id = $1::int
 	// A row whose stream ended keeps its task_id column; the route omits it,
 	// so the client never reattaches to a finished execution.
 	if _, err := repo.pool.Exec(ctx,
-		`UPDATE p_1.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::int`, numericID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::int`, numericID); err != nil {
 		t.Fatalf("settle the answer: %v", err)
 	}
 	ended, err := repo.ListMessages(ctx, "1", numericID, wholeTranscript())

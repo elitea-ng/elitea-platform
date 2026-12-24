@@ -37,7 +37,7 @@ func newInternalToolsFixture(t *testing.T) *internalToolsFixture {
 	repo := NewConversationsRepo(pool)
 	_, uuid, _ := seedConversationWithParticipant(t, repo, "hello")
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE p_1.chat_conversations SET meta = '{"steps_limit": 9, "internal_tools": ["planner"]}'::jsonb WHERE uuid = $1::uuid`, uuid); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET meta = '{"steps_limit": 9, "internal_tools": ["planner"]}'::jsonb WHERE uuid = $1::uuid`, uuid); err != nil {
 		t.Fatalf("seed meta: %v", err)
 	}
 	handler := conversations.NewHandler(repo).WithPool(pool)

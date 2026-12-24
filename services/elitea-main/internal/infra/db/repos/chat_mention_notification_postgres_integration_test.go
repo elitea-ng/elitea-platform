@@ -44,7 +44,7 @@ func TestChatMentionNotificationsLandWithTheEventTypeTheWebResolves(t *testing.T
 	repo, pool := newMentionNotificationRepo(t)
 	ctx := context.Background()
 
-	const projectID = int64(910_977)
+	projectID := objectids.ProjectIDFromTestNumber(910_977)
 	rows := []agentexecutionapp.MentionNotification{
 		{
 			ProjectID:        projectID,
@@ -166,7 +166,7 @@ func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {
 	repo := NewChatMentionNotificationRepo(pool)
 	ctx := context.Background()
 
-	const projectID = int64(910_978)
+	projectID := objectids.ProjectIDFromTestNumber(910_978)
 	// The membership row's `role_id` is a FOREIGN KEY into
 	// `auth_core__project_role`, and 001_initial seeds no project roles — so
 	// the role has to exist before any member can hold it.
@@ -240,8 +240,8 @@ func TestProjectMemberUserIDsExcludesAMemberOfAnotherProject(t *testing.T) {
 	repo := NewChatMentionNotificationRepo(pool)
 	ctx := context.Background()
 
-	const homeProject = int64(910_984)
-	const otherProject = int64(910_985)
+	homeProject := objectids.ProjectIDFromTestNumber(910_984)
+	otherProject := objectids.ProjectIDFromTestNumber(910_985)
 	roleOf := func(projectID int64) int64 {
 		var roleID int64
 		if err := pool.QueryRow(ctx, `
@@ -268,7 +268,7 @@ RETURNING id`, email).Scan(&userID); err != nil {
 	insider := userOf("mention-insider@example.test")
 	outsider := userOf("mention-outsider@example.test")
 	for _, seed := range []struct {
-		projectID int64
+		projectID objectids.ProjectID
 		userID    int64
 	}{
 		{homeProject, insider},
@@ -316,7 +316,7 @@ ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name
 RETURNING id`).Scan(&sender); err != nil {
 		t.Fatalf("seed sender: %v", err)
 	}
-	const projectID = int64(910_986)
+	projectID := objectids.ProjectIDFromTestNumber(910_986)
 	if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
 		ProjectID:        projectID,
 		UserID:           9_861,

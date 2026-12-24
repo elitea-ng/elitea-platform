@@ -32,7 +32,7 @@ func TestCreateSkillSQLBindsTheProjectToOwnerID(t *testing.T) {
 	}
 	statement := createSkillSQL(schema)
 
-	columns := regexp.MustCompile(`INSERT INTO "p_7"\.skills \(([^)]*)\)`).FindStringSubmatch(statement)
+	columns := regexp.MustCompile(`INSERT INTO "p_00000000000000000000000000000007"\.skills \(([^)]*)\)`).FindStringSubmatch(statement)
 	if columns == nil {
 		t.Fatalf("createSkillSQL produced an unrecognisable INSERT:\n%s", statement)
 	}
@@ -73,7 +73,7 @@ func TestCreateSkillRefusesAProjectIDThatNamesNoSchema(t *testing.T) {
 	t.Parallel()
 
 	repo := &SkillsRepo{}
-	for _, projectID := range []string{"", "0", "prompt_lib", "1; DROP SCHEMA p_1"} {
+	for _, projectID := range []string{"", "0", "prompt_lib", "1; DROP SCHEMA p_00000000000000000000000000000001"} {
 		if _, err := repo.Create(context.Background(), projectID, skills.Skill{Name: "n"}); err == nil {
 			t.Errorf("Create(%q) succeeded, want a refusal", projectID)
 		}

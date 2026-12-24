@@ -26,7 +26,7 @@ func countFeedbackRows(t *testing.T, repo *ConversationsRepo, messageUUID string
 	t.Helper()
 	var count int
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM p_1.chat_message_feedback WHERE message_group_uuid = $1::uuid`, messageUUID,
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_feedback WHERE message_group_uuid = $1::uuid`, messageUUID,
 	).Scan(&count); err != nil {
 		t.Fatalf("count feedback rows: %v", err)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 // applySkillTrustMigration adds tenant 0250 (skill_trust) to the baseline-migrated
-// p_1, which is where this pool's skills tables come from.
+// p_00000000000000000000000000000001, which is where this pool's skills tables come from.
 func applySkillTrustMigration(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ddl, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "tenant", "0250_skill_trust.sql"))
@@ -23,7 +23,7 @@ func applySkillTrustMigration(t *testing.T, pool *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, `SET search_path TO p_1`); err != nil {
+	if _, err := conn.Exec(ctx, `SET search_path TO p_00000000000000000000000000000001`); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _, _ = conn.Exec(ctx, `RESET search_path`) }()

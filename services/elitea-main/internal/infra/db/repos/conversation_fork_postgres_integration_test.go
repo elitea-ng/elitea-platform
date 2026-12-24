@@ -141,30 +141,30 @@ func newForkFixture(t *testing.T) *forkFixture {
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
-	exec(`UPDATE p_1.chat_conversations SET instructions = 'be brief',
+	exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET instructions = 'be brief',
 		meta = '{"steps_limit": 9, "attachments": [{"name": "old"}], "forked_from": {"conversation_id": 999}}'::jsonb WHERE id = $1::int`, f.sourceID)
 	exec(`WITH agent AS (
-		INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": 41, "project_id": 1}'::jsonb) RETURNING id)
-		INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": 41, "project_id": 1}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1::int, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (
-		INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": 8}'::jsonb) RETURNING id)
-		INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::int, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
-	exec(`INSERT INTO p_1.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::int, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": 8}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::int, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
+	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::int, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
 	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "1", "conversation", f.sourceID); err != nil {
 		t.Fatalf("pin the source: %v", err)
 	}
-	exec(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_name, text)
-		SELECT id, 'tool', 'search', 'found it' FROM p_1.chat_message_group WHERE uuid = $1::uuid`, f.groups[1])
+	exec(`INSERT INTO p_00000000000000000000000000000001.chat_message_trace_step (message_group_id, kind, tool_name, text)
+		SELECT id, 'tool', 'search', 'found it' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.groups[1])
 	// The participants read names users from auth_core__user; the membership
 	// fixture's table has no name or email.
 	exec(`ALTER TABLE public.auth_core__user ADD COLUMN IF NOT EXISTS name text, ADD COLUMN IF NOT EXISTS email text`)
 	// An earlier group that still carries a stale pause key.
-	exec(`UPDATE p_1.chat_message_group SET meta = '{"hitl_interrupt": {"stale": true}}'::jsonb WHERE uuid = $1::uuid`, f.groups[2])
-	exec(`UPDATE p_1.chat_message_group SET meta = '{"is_error": false, "thread_id": "t1"}'::jsonb WHERE uuid = $1::uuid`, f.groups[1])
+	exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"hitl_interrupt": {"stale": true}}'::jsonb WHERE uuid = $1::uuid`, f.groups[2])
+	exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"is_error": false, "thread_id": "t1"}'::jsonb WHERE uuid = $1::uuid`, f.groups[1])
 	name := f.sourceUUID + "/notes.txt"
 	seedAttachmentItem(t, repo, f.groups[0], forkBucket, name)
-	exec(`UPDATE p_1.chat_messages_attachment SET content = json_build_array(json_build_object('type', 'text', 'text', 'filepath: /chat-attachments/' || $1::text))
+	exec(`UPDATE p_00000000000000000000000000000001.chat_messages_attachment SET content = json_build_array(json_build_object('type', 'text', 'text', 'filepath: /chat-attachments/' || $1::text))
 		WHERE name = $1`, name)
 	f.objects.objects[forkBucket+"/"+name] = []byte("hello notes")
 	f.attachments.rows[name] = conversations.AttachmentObjectInfo{MediaType: "text/plain", ByteLength: 11}
@@ -220,9 +220,9 @@ func rowID(t *testing.T, row map[string]any) objectids.ConversationID {
 func forkTranscript(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `SELECT COALESCE(t.content, '')
-		FROM p_1.chat_message_group g
-		LEFT JOIN p_1.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
-		LEFT JOIN p_1.chat_messages_text t ON t.id = i.id
+		FROM p_00000000000000000000000000000001.chat_message_group g
+		LEFT JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
+		LEFT JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 		WHERE g.conversation_id = $1 ORDER BY g.created_at, g.id`, conversationID)
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	if got := strings.Join(forkTranscript(t, f.pool, forkID), ","); got != "q1,a1" {
 		t.Fatalf("the fork's transcript is %q, want q1,a1", got)
 	}
-	if got := strings.Join(forkTranscript(t, f.pool, mustInt(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
+	if got := strings.Join(forkTranscript(t, f.pool, mustConversationID(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
 		t.Fatalf("the source changed: %q", got)
 	}
 
@@ -261,10 +261,10 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	}
 	ff, _ := row["forked_from"].(map[string]any)
 	var answerID int64
-	if err := f.pool.QueryRow(ctx, `SELECT id FROM p_1.chat_message_group WHERE uuid = $1::uuid`, f.groups[1]).Scan(&answerID); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.groups[1]).Scan(&answerID); err != nil {
 		t.Fatal(err)
 	}
-	if ff["conversation_id"] != float64(mustInt(t, f.sourceID)) || ff["conversation_uuid"] != f.sourceUUID ||
+	if ff["conversation_id"] != f.sourceID || ff["conversation_uuid"] != f.sourceUUID ||
 		ff["message_id"] != float64(answerID) || ff["message_uuid"] != f.groups[1] {
 		t.Fatalf("forked_from = %v", ff)
 	}
@@ -272,12 +272,12 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	// Ordering, created_at and the reply link are kept; the copies are new rows.
 	var sameCreated, linked, newIDs bool
 	if err := f.pool.QueryRow(ctx, `SELECT
-		(SELECT array_agg(created_at ORDER BY created_at, id) FROM p_1.chat_message_group WHERE conversation_id = $1)
-		  = (SELECT array_agg(created_at ORDER BY created_at, id) FROM p_1.chat_message_group WHERE conversation_id = $2::int
+		(SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)
+		  = (SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $2::int
 		       AND uuid = ANY($3::uuid[])),
-		EXISTS (SELECT 1 FROM p_1.chat_message_group a JOIN p_1.chat_message_group q ON q.id = a.reply_to_id
+		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group a JOIN p_00000000000000000000000000000001.chat_message_group q ON q.id = a.reply_to_id
 		        WHERE a.conversation_id = $1 AND q.conversation_id = $1),
-		NOT EXISTS (SELECT 1 FROM p_1.chat_message_group WHERE conversation_id = $1 AND uuid = ANY($3::uuid[]))`,
+		NOT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND uuid = ANY($3::uuid[]))`,
 		forkID, f.sourceID, []string{f.groups[0], f.groups[1]}).Scan(&sameCreated, &linked, &newIDs); err != nil {
 		t.Fatal(err)
 	}
@@ -289,10 +289,10 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	var traces int
 	var pause, thread bool
 	if err := f.pool.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM p_1.chat_message_trace_step s JOIN p_1.chat_message_group g ON g.id = s.message_group_id
+		(SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_trace_step s JOIN p_00000000000000000000000000000001.chat_message_group g ON g.id = s.message_group_id
 		 WHERE g.conversation_id = $1 AND s.tool_name = 'search'),
-		EXISTS (SELECT 1 FROM p_1.chat_message_group WHERE conversation_id = $1 AND meta ? 'hitl_interrupt'),
-		EXISTS (SELECT 1 FROM p_1.chat_message_group WHERE conversation_id = $1 AND meta->>'thread_id' = 't1')`, forkID).
+		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta ? 'hitl_interrupt'),
+		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta->>'thread_id' = 't1')`, forkID).
 		Scan(&traces, &pause, &thread); err != nil {
 		t.Fatal(err)
 	}
@@ -303,16 +303,16 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	// Participants: the agent with its settings and the caller; not user 8.
 	var settings []byte
 	var users []string
-	if err := f.pool.QueryRow(ctx, `SELECT m.entity_settings FROM p_1.chat_participant_mapping m
-		JOIN p_1.chat_participants p ON p.id = m.participant_id WHERE m.conversation_id = $1 AND p.entity_name = 'application'`, forkID).
+	if err := f.pool.QueryRow(ctx, `SELECT m.entity_settings FROM p_00000000000000000000000000000001.chat_participant_mapping m
+		JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id WHERE m.conversation_id = $1 AND p.entity_name = 'application'`, forkID).
 		Scan(&settings); err != nil {
 		t.Fatalf("agent participant: %v", err)
 	}
 	if !strings.Contains(string(settings), `"version_id": 5`) || !strings.Contains(string(settings), `"temperature": 0.2`) {
 		t.Fatalf("agent settings = %s", settings)
 	}
-	if err := f.pool.QueryRow(ctx, `SELECT array_agg(p.entity_meta->>'id' ORDER BY 1) FROM p_1.chat_participant_mapping m
-		JOIN p_1.chat_participants p ON p.id = m.participant_id WHERE m.conversation_id = $1 AND p.entity_name = 'user'`, forkID).
+	if err := f.pool.QueryRow(ctx, `SELECT array_agg(p.entity_meta->>'id' ORDER BY 1) FROM p_00000000000000000000000000000001.chat_participant_mapping m
+		JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id WHERE m.conversation_id = $1 AND p.entity_name = 'user'`, forkID).
 		Scan(&users); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	var meta []byte
 	var instructions string
 	var private bool
-	if err := f.pool.QueryRow(ctx, `SELECT meta, instructions, is_private FROM p_1.chat_conversations WHERE id = $1`, forkID).
+	if err := f.pool.QueryRow(ctx, `SELECT meta, instructions, is_private FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1`, forkID).
 		Scan(&meta, &instructions, &private); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	var pinned, archived bool
 	if err := f.pool.QueryRow(ctx, `SELECT
 		EXISTS (SELECT 1 FROM centry.social_pins WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1),
-		EXISTS (SELECT 1 FROM p_1.chat_conversation_archives WHERE conversation_id = $1)`, forkID).Scan(&pinned, &archived); err != nil {
+		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1)`, forkID).Scan(&pinned, &archived); err != nil {
 		t.Fatal(err)
 	}
 	if pinned || archived {
@@ -366,7 +366,7 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 	}
 	// The stale pause key of q2 is not copied; its other content is.
 	var pause bool
-	if err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM p_1.chat_message_group
+	if err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group
 		WHERE conversation_id = $1 AND meta ? 'hitl_interrupt')`, rowID(t, row)).Scan(&pause); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,7 @@ func TestForkOfAnInvisibleSourceOrAForeignMessageIs404(t *testing.T) {
 		}
 	}
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.chat_conversations WHERE meta ? 'forked_from' AND author_id <> 7`).Scan(&forks); err != nil {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta ? 'forked_from' AND author_id <> 7`).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
 	if forks != 1 {
@@ -414,7 +414,7 @@ func TestForkOfAnInvisibleSourceOrAForeignMessageIs404(t *testing.T) {
 func TestForkPointMustBeSettled(t *testing.T) {
 	f := newForkFixture(t)
 	ctx := context.Background()
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = TRUE WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = TRUE WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
 	for _, body := range []string{`{"message_id": "` + f.groups[3] + `"}`, ""} {
@@ -428,7 +428,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 		t.Fatalf("a settled fork point answered %d: %s", code, raw)
 	}
 	// A pending approval is unsettled too.
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE,
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
 		meta = '{"authorization_requests": []}'::jsonb WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 	}
 	// FU-284: a fan-out parked on its cards is unsettled too (its cards
 	// belong to the source response's ledger).
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = FALSE,
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
 		meta = '{"thread_id": "t1", "fanout_parked_v1": {"open": 1}}'::jsonb WHERE uuid = $1::uuid`, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 		t.Fatalf("a parked fork point answered %d %v", code, decoded)
 	}
 	var forks int
-	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM p_1.chat_conversations WHERE meta ? 'forked_from' AND name LIKE '%(fork)'`).Scan(&forks); err != nil {
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta ? 'forked_from' AND name LIKE '%(fork)'`).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
 	if forks != 1 {
@@ -455,7 +455,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 
 func TestForkOfAnEditorTestConversationIsRefused(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET source = 'editor_test' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'editor_test' WHERE id = $1::int`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	if code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_not_supported" {
@@ -465,7 +465,7 @@ func TestForkOfAnEditorTestConversationIsRefused(t *testing.T) {
 
 func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET source = 'local_work',
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work',
 		meta = meta || '{"local_work": {"folder_name": "api"}}'::jsonb WHERE id = $1::int`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
@@ -498,8 +498,8 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 
 	// The copy names the fork's own object, in the name and in the content.
 	var name, content string
-	if err := f.pool.QueryRow(context.Background(), `SELECT a.name, a.content::text FROM p_1.chat_messages_attachment a
-		JOIN p_1.chat_message_items i ON i.id = a.id JOIN p_1.chat_message_group g ON g.id = i.message_group_id
+	if err := f.pool.QueryRow(context.Background(), `SELECT a.name, a.content::text FROM p_00000000000000000000000000000001.chat_messages_attachment a
+		JOIN p_00000000000000000000000000000001.chat_message_items i ON i.id = a.id JOIN p_00000000000000000000000000000001.chat_message_group g ON g.id = i.message_group_id
 		WHERE g.conversation_id = $1`, forkID).Scan(&name, &content); err != nil {
 		t.Fatal(err)
 	}
@@ -553,7 +553,7 @@ func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing
 	}
 
 	// Make the fork public: user 9 then sees the fork, not the private source.
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET is_private = FALSE WHERE uuid = $1::uuid`, forkUUID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = FALSE WHERE uuid = $1::uuid`, forkUUID); err != nil {
 		t.Fatal(err)
 	}
 	code, detail, raw := f.do(t, http.MethodGet, "9", "/conversation/1/"+forkUUID, "")
@@ -629,8 +629,8 @@ func TestForkAnswersTheCopiedMessagesAndAForkOfTheForkTakesThem(t *testing.T) {
 	}
 	for from, to := range mapped {
 		var inFork bool
-		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_1.chat_message_group g
-			JOIN p_1.chat_conversations c ON c.id = g.conversation_id WHERE g.uuid = $1::uuid AND c.uuid = $2::uuid)`,
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group g
+			JOIN p_00000000000000000000000000000001.chat_conversations c ON c.id = g.conversation_id WHERE g.uuid = $1::uuid AND c.uuid = $2::uuid)`,
 			to, forkUUID).Scan(&inFork); err != nil {
 			t.Fatal(err)
 		}
@@ -662,14 +662,14 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	f := newForkFixture(t)
 	ctx := context.Background()
 	// q2 is user 8's; the answers are the agent's.
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET author_participant_id = (
-		SELECT p.id FROM p_1.chat_participants p JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (
+		SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 		WHERE m.conversation_id = $1::int AND p.entity_name = 'user' AND p.entity_meta->>'id' = '8')
 		WHERE uuid = $2::uuid`, f.sourceID, f.groups[2]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET author_participant_id = (
-		SELECT p.id FROM p_1.chat_participants p JOIN p_1.chat_participant_mapping m ON m.participant_id = p.id
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (
+		SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 		WHERE m.conversation_id = $1::int AND p.entity_name = 'application')
 		WHERE uuid = ANY($2::uuid[])`, f.sourceID, []string{f.groups[1], f.groups[3]}); err != nil {
 		t.Fatal(err)
@@ -693,7 +693,7 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 		}
 	}
 	var otherAuthored bool
-	if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_1.chat_message_group g JOIN p_1.chat_participants p
+	if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group g JOIN p_00000000000000000000000000000001.chat_participants p
 		ON p.id = g.author_participant_id WHERE g.uuid = $1::uuid AND p.entity_name = 'user' AND p.entity_meta->>'id' = '8')`,
 		mapped[f.groups[2]]).Scan(&otherAuthored); err != nil {
 		t.Fatal(err)
@@ -717,16 +717,16 @@ func seedForkGroup(t *testing.T, f *forkFixture, content, meta string) string {
 	t.Helper()
 	var groupUUID string
 	if err := f.pool.QueryRow(context.Background(), `WITH grp AS (
-		  INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
+		  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
 		  SELECT gen_random_uuid(), q.author_participant_id, q.conversation_id, $3::jsonb,
-		         (SELECT max(created_at) FROM p_1.chat_message_group WHERE conversation_id = q.conversation_id) + interval '1 second'
-		  FROM p_1.chat_message_group q WHERE q.uuid = $1::uuid
+		         (SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = q.conversation_id) + interval '1 second'
+		  FROM p_00000000000000000000000000000001.chat_message_group q WHERE q.uuid = $1::uuid
 		  RETURNING id, uuid
 		), item AS (
-		  INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+		  INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
 		  SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp RETURNING id
 		)
-		INSERT INTO p_1.chat_messages_text (id, content) SELECT item.id, $2 FROM item
+		INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT item.id, $2 FROM item
 		RETURNING (SELECT uuid::text FROM grp)`, f.groups[0], content, meta).Scan(&groupUUID); err != nil {
 		t.Fatalf("seed group %s: %v", content, err)
 	}
@@ -752,9 +752,9 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 	var parent string
 	var replyCopied bool
 	if err := f.pool.QueryRow(ctx, `SELECT c.meta->>'parent_message_id',
-		EXISTS (SELECT 1 FROM p_1.chat_message_group l JOIN p_1.chat_message_group q ON q.id = l.reply_to_id
+		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group l JOIN p_00000000000000000000000000000001.chat_message_group q ON q.id = l.reply_to_id
 		        WHERE l.uuid = $2::uuid AND q.uuid = $3::uuid)
-		FROM p_1.chat_message_group c WHERE c.uuid = $1::uuid`, mapped[child], mapped[late], mapped[f.groups[0]]).
+		FROM p_00000000000000000000000000000001.chat_message_group c WHERE c.uuid = $1::uuid`, mapped[child], mapped[late], mapped[f.groups[0]]).
 		Scan(&parent, &replyCopied); err != nil {
 		t.Fatal(err)
 	}
@@ -769,7 +769,7 @@ func TestForkCopiesTheLaterRepliesAndSwarmChildrenOfTheCopiedMessages(t *testing
 	}
 
 	// A later reply that is still streaming is an unfinished answer.
-	if _, err := f.pool.Exec(ctx, `UPDATE p_1.chat_message_group SET is_streaming = TRUE WHERE uuid = $1::uuid`, late); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = TRUE WHERE uuid = $1::uuid`, late); err != nil {
 		t.Fatal(err)
 	}
 	code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, `{"message_id": "`+f.groups[1]+`"}`)
@@ -849,10 +849,19 @@ func TestAFailedForkDeletesTheObjectUnderTheKeyTheStoreWrote(t *testing.T) {
 
 func TestForkOfAnUnnamedConversationTakesTheDefaultName(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET name = '   ' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET name = '   ' WHERE id = $1::int`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	if row := f.fork(t, "7", ""); row["name"] != "New conversation (fork)" {
 		t.Fatalf("the fork of an unnamed conversation is named %q", row["name"])
 	}
+}
+
+func mustConversationID(t *testing.T, text string) objectids.ConversationID {
+	t.Helper()
+	id, err := objectids.ParseConversationID(text)
+	if err != nil {
+		t.Fatalf("conversation id %q: %v", text, err)
+	}
+	return id
 }

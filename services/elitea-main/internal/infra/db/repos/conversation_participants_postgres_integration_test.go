@@ -50,8 +50,8 @@ func countParticipantRows(t *testing.T, repo *ConversationsRepo, conversationID 
 	ctx := context.Background()
 	if err := repo.pool.QueryRow(ctx, `
 SELECT count(DISTINCT p.id), count(m.id)
-FROM p_1.chat_participant_mapping m
-JOIN p_1.chat_participants p ON p.id = m.participant_id
+FROM p_00000000000000000000000000000001.chat_participant_mapping m
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
 WHERE m.conversation_id = $1`, conversationID).Scan(&participants, &mappings); err != nil {
 		t.Fatalf("count participants: %v", err)
 	}
@@ -62,7 +62,7 @@ func seedConversation(t *testing.T, repo *ConversationsRepo) string {
 	t.Helper()
 	var conversationID string
 	if err := repo.pool.QueryRow(context.Background(), `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'participants', 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
@@ -184,8 +184,8 @@ func TestAddParticipantRecordsTheDisplayName(t *testing.T) {
 	var name *string
 	if err := repo.pool.QueryRow(context.Background(), `
 SELECT p.meta->>'name'
-FROM p_1.chat_participant_mapping m
-JOIN p_1.chat_participants p ON p.id = m.participant_id
+FROM p_00000000000000000000000000000001.chat_participant_mapping m
+JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
 WHERE m.conversation_id = $1`, conversationID).Scan(&name); err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestAddParticipantFillsAMissingToolkitName(t *testing.T) {
 
 	seedToolkitTables(t, repo)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.elitea_tools (id, type, name, description, owner_id, author_id)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id)
 VALUES (3363, 'ado_boards', 'ado-board-tools', '', 7, 7),
        (3364, 'github', 'stored-name', '', 7, 7)`); err != nil {
 		t.Fatalf("seed toolkits: %v", err)
@@ -221,7 +221,7 @@ VALUES (3363, 'ado_boards', 'ado-board-tools', '', 7, 7),
 
 	rows, err := pool.Query(ctx, `
 SELECT p.entity_meta->>'id', p.meta->>'name'
-FROM p_1.chat_participant_mapping m JOIN p_1.chat_participants p ON p.id = m.participant_id
+FROM p_00000000000000000000000000000001.chat_participant_mapping m JOIN p_00000000000000000000000000000001.chat_participants p ON p.id = m.participant_id
 WHERE m.conversation_id = $1`, conversationID)
 	if err != nil {
 		t.Fatal(err)
@@ -247,10 +247,10 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 	seedToolkitTables(t, repo)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":3365,"project_id":1}'::jsonb, '{}'::json)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":3365,"project_id":1}'::jsonb, '{}'::json)`); err != nil {
 		t.Fatal(err)
 	}
 	conversationID := seedConversation(t, repo)
@@ -258,7 +258,7 @@ func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
 		t.Fatal(err)
 	}
 	var name string
-	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_1.chat_participants WHERE entity_meta->>'id' = '3365'`).Scan(&name); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_00000000000000000000000000000001.chat_participants WHERE entity_meta->>'id' = '3365'`).Scan(&name); err != nil {
 		t.Fatal(err)
 	}
 	if name != "late-name" {

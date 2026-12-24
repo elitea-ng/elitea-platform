@@ -35,7 +35,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "question", "answer")
 	seedAttachmentItem(t, repo, groups[1], "chat-attachments", "conv/held.pdf")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversations
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversations
 		SET meta = '{"attachments": [{"name": "held.pdf"}]}'::jsonb WHERE id = $1::int`, numericID); err != nil {
 		t.Fatal(err)
 	}
@@ -57,8 +57,8 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "1", conversationUUID))
 
 	var groupID, itemID int
-	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_1.chat_message_group g
-		JOIN p_1.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
+	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_00000000000000000000000000000001.chat_message_group g
+		JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 		WHERE g.uuid = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 			conversations, groupsLeft, items, texts)
 	}
 	var attachmentsKept bool
-	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_1.chat_conversations WHERE id = $1::int`,
+	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`,
 		numericID).Scan(&attachmentsKept); err != nil || !attachmentsKept {
 		t.Fatalf("held conversation lost its attachment meta: %v, %v", attachmentsKept, err)
 	}

@@ -18,7 +18,7 @@ import (
 
 // newEntityFoldersFixture is the full legacy-shaped project schema (001_initial
 // carries applications, skills and elitea_tools) plus the REAL tenant/0247 file
-// applied to p_1, so the entity tables the folders point at exist.
+// applied to p_00000000000000000000000000000001, so the entity tables the folders point at exist.
 func newEntityFoldersFixture(t *testing.T) (*ApplicationsRepo, *EntityFoldersRepo, *pgxpool.Pool) {
 	t.Helper()
 	apps, pool := newApplicationsTestRepo(t)
@@ -28,7 +28,7 @@ func newEntityFoldersFixture(t *testing.T) (*ApplicationsRepo, *EntityFoldersRep
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_00000000000000000000000000000001`); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
@@ -137,11 +137,11 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO p_1.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
+	exec(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
 		(501, 'github', 'plain', '', '{}'::jsonb, 1, 1, '{}'::jsonb, now()),
 		(502, 'mcp', 'remote', '', '{}'::jsonb, 1, 1, '{}'::jsonb, now()),
 		(503, 'custom', 'flagged', '', '{}'::jsonb, 1, 1, '{"mcp": true}'::jsonb, now())`)
-	exec(`INSERT INTO p_1.skills (id, name, description, owner_id, author_id) VALUES (601, 'skill-a', '', 1, 1)`)
+	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES (601, 'skill-a', '', 1, 1)`)
 
 	mk := func(kind entityfolders.Kind, name string) entityfolders.Folder {
 		f, err := repo.Create(ctx, "1", kind, name, nil)
@@ -235,10 +235,10 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		t.Fatal(err)
 	}
 	var skills, placements int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.skills WHERE id = 601`).Scan(&skills); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skills WHERE id = 601`).Scan(&skills); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.project_folder_items WHERE entity_kind = 'skill'`).Scan(&placements); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.project_folder_items WHERE entity_kind = 'skill'`).Scan(&placements); err != nil {
 		t.Fatal(err)
 	}
 	if skills != 1 || placements != 0 {
@@ -346,7 +346,7 @@ func TestEntityFoldersRepoPostgres_ItemIDsDropDeletedAndRekindedEntities(t *test
 			t.Fatal(err)
 		}
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM p_1.applications WHERE id = $1`, num(gone.ID)); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = $1`, num(gone.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := apps.CreateVersion(ctx, "1", becomes.ID, applications.Version{Name: "flow", AgentType: "pipeline", AuthorID: 1}); err != nil {
@@ -412,7 +412,7 @@ func TestApplicationKindClassificationAgreesBetweenListsAndFolders(t *testing.T)
 func TestEntityFoldersMigrationIsInTheLedgeredCorpus(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	var folders, items *string
-	if err := pool.QueryRow(testContext(t), `SELECT to_regclass('p_1.project_folders')::text, to_regclass('p_1.project_folder_items')::text`).Scan(&folders, &items); err != nil {
+	if err := pool.QueryRow(testContext(t), `SELECT to_regclass('p_00000000000000000000000000000001.project_folders')::text, to_regclass('p_00000000000000000000000000000001.project_folder_items')::text`).Scan(&folders, &items); err != nil {
 		t.Fatal(err)
 	}
 	if folders == nil || items == nil {
@@ -426,7 +426,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	seedUser(t, pool, 1, "first@example.com")
 	seedUser(t, pool, 2, "second@example.com")
 	for _, id := range []int{701, 702, 703, 704} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_1.skills (id, name, description, owner_id, author_id) VALUES ($1, $2, '', 1, 1)`, id, "skill"); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES ($1, $2, '', 1, 1)`, id, "skill"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -503,7 +503,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	}
 	// A top position that would leave a 32-bit integer respaces the folder
 	// instead of failing every later move with a 500.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.project_folder_items SET position = 2147483000 WHERE folder_id = $1 AND entity_id = 703`, folder.ID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.project_folder_items SET position = 2147483000 WHERE folder_id = $1 AND entity_id = 703`, folder.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := move(701, entityfolders.Placement{}); err != nil {

@@ -137,7 +137,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	}
 
 	var refCount int
-	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_1.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", entry.SHA256).Scan(&refCount); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", entry.SHA256).Scan(&refCount); err != nil {
 		t.Fatalf("query ref_count: %v", err)
 	}
 	if refCount != 2 {
@@ -243,7 +243,7 @@ func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *t
 		t.Fatalf("Create: %v", err)
 	}
 	baseID := created.VersionDetails.ID
-	if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET meta = '{"icon_meta": {"name": "i.png", "url": "/icons/i.png"}}'::jsonb WHERE id = $1`, baseID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET meta = '{"icon_meta": {"name": "i.png", "url": "/icons/i.png"}}'::jsonb WHERE id = $1`, baseID); err != nil {
 		t.Fatalf("set icon: %v", err)
 	}
 	for path, body := range map[string]string{"references/rules.md": "# Rules\n", "scripts/calc.py": "print(1)\n"} {
@@ -353,7 +353,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 		t.Fatalf("Delete skill A: %v", err)
 	}
 	var refCount int
-	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_1.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", secretEntry.SHA256).Scan(&refCount); err != nil {
+	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_00000000000000000000000000000001.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", secretEntry.SHA256).Scan(&refCount); err != nil {
 		t.Fatalf("query ref_count after Delete: %v", err)
 	}
 	if refCount != 0 {

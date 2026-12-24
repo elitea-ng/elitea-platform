@@ -24,7 +24,7 @@ import (
 func (f *forkFixture) forkCount(t *testing.T) int {
 	t.Helper()
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.chat_conversations WHERE meta->'forked_from'->>'conversation_uuid' = $1`,
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_uuid' = $1`,
 		f.sourceUUID).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestRewindStoresABranchSummaryOfTheAbandonedTurnsAndTheCut(t *testing.T) {
 	if got := strings.Join(forkTranscript(t, f.pool, rowID(t, row)), ","); got != "q1,a1" {
 		t.Fatalf("the rewound conversation's transcript is %q, want q1,a1", got)
 	}
-	if got := strings.Join(forkTranscript(t, f.pool, mustInt(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
+	if got := strings.Join(forkTranscript(t, f.pool, mustConversationID(t, f.sourceID)), ","); got != "q1,a1,q2,a2" {
 		t.Fatalf("the source changed: %q", got)
 	}
 	cut := forkedMessages(t, row)[f.groups[1]]
@@ -125,7 +125,7 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 	}
 	var indexed bool
 	if err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM pg_indexes
-		WHERE schemaname = 'p_1' AND indexname = 'chat_conversations_fork_id_idx')`).Scan(&indexed); err != nil || !indexed {
+		WHERE schemaname = 'p_00000000000000000000000000000001' AND indexname = 'chat_conversations_fork_id_idx')`).Scan(&indexed); err != nil || !indexed {
 		t.Fatalf("the fork_id index (tenant/0155) is missing (%v)", err)
 	}
 	// The key names that fork only: another fork point is a conflict.
@@ -141,7 +141,7 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 
 func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_1.chat_conversations SET source = 'local_work' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::int`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}
@@ -160,9 +160,9 @@ func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 
 func TestAForkOfTooManyMessagesIsRefused(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
 		SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.created_at - interval '1 day'
-		FROM p_1.chat_message_group g, generate_series(1, $2::int)
+		FROM p_00000000000000000000000000000001.chat_message_group g, generate_series(1, $2::int)
 		WHERE g.uuid = $1::uuid`, f.groups[0], maxForkGroups); err != nil {
 		t.Fatal(err)
 	}

@@ -11,8 +11,8 @@ package repos
 // `version_withdrawn: false` or nothing, so the chat showed no notice and kept
 // the composer enabled.
 //
-// Two tenant schemas: p_1 is the public project (publicproject.Default) and
-// p_21 holds the conversation, as in the report.
+// Two tenant schemas: p_00000000000000000000000000000001 is the public project (publicproject.Default) and
+// p_00000000000000000000000000000021 holds the conversation, as in the report.
 //
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
@@ -24,18 +24,18 @@ import (
 
 const marketplaceConversationProject = "21"
 
-// seedMarketplaceConversationTenant creates p_21 with the chat and agent
-// tables this read touches, shaped like p_1's.
+// seedMarketplaceConversationTenant creates p_00000000000000000000000000000021 with the chat and agent
+// tables this read touches, shaped like p_00000000000000000000000000000001's.
 func seedMarketplaceConversationTenant(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
 	ensureApplicationVersionPublicationColumns(t, repo)
 	if _, err := repo.pool.Exec(context.Background(), `
-CREATE SCHEMA p_21;
-CREATE TABLE p_21.chat_conversations (LIKE p_1.chat_conversations INCLUDING ALL);
-CREATE TABLE p_21.chat_participants (LIKE p_1.chat_participants INCLUDING ALL);
-CREATE TABLE p_21.chat_participant_mapping (LIKE p_1.chat_participant_mapping INCLUDING ALL);
-CREATE TABLE p_21.application_versions (LIKE p_1.application_versions INCLUDING DEFAULTS);
-CREATE TABLE p_21.applications (LIKE p_1.applications INCLUDING DEFAULTS);`); err != nil {
+CREATE SCHEMA p_00000000000000000000000000000021;
+CREATE TABLE p_00000000000000000000000000000021.chat_conversations (LIKE p_00000000000000000000000000000001.chat_conversations INCLUDING ALL);
+CREATE TABLE p_00000000000000000000000000000021.chat_participants (LIKE p_00000000000000000000000000000001.chat_participants INCLUDING ALL);
+CREATE TABLE p_00000000000000000000000000000021.chat_participant_mapping (LIKE p_00000000000000000000000000000001.chat_participant_mapping INCLUDING ALL);
+CREATE TABLE p_00000000000000000000000000000021.application_versions (LIKE p_00000000000000000000000000000001.application_versions INCLUDING DEFAULTS);
+CREATE TABLE p_00000000000000000000000000000021.applications (LIKE p_00000000000000000000000000000001.applications INCLUDING DEFAULTS);`); err != nil {
 		t.Fatalf("create the conversation's tenant schema: %v", err)
 	}
 }
@@ -54,7 +54,7 @@ VALUES ($1, $2, $3, $4, '{}'::jsonb)`, versionID, applicationID, name, status); 
 	}
 }
 
-// seedMarketplaceParticipant creates a conversation in p_21 with one agent
+// seedMarketplaceParticipant creates a conversation in p_00000000000000000000000000000021 with one agent
 // participant bound to project participantProject at versionID, the way
 // "Try in chat" binds it.
 func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participantProject string, applicationID, versionID int64) string {
@@ -62,13 +62,13 @@ func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participa
 	ctx := context.Background()
 	var conversationID, participantID int64
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_21.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000021.chat_conversations (uuid, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'marketplace', 7, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_21.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000021.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application',
         jsonb_build_object('id', $1::int, 'project_id', $2::text, 'name', 'Marketplace agent'),
         '{"name":"Marketplace agent"}'::json)
@@ -76,7 +76,7 @@ RETURNING id`, applicationID, participantProject).Scan(&participantID); err != n
 		t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := repo.pool.Exec(ctx, `
-INSERT INTO p_21.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+INSERT INTO p_00000000000000000000000000000021.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE 'UTC')`,
 		conversationID, participantID, strconv.FormatInt(versionID, 10)); err != nil {
 		t.Fatalf("seed participant mapping: %v", err)
@@ -109,7 +109,7 @@ func TestListParticipantsReportsARemovedMarketplaceTwinAsWithdrawn(t *testing.T)
 	seedMarketplaceConversationTenant(t, repo)
 
 	const versionID, twinApplicationID = 910001, 920001
-	seedVersionIn(t, repo, "p_21", versionID, 930001, "Local agent", "base", "draft")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000021", versionID, 930001, "Local agent", "base", "draft")
 	conversationID := seedMarketplaceParticipant(t, repo, "1", twinApplicationID, versionID)
 
 	meta, _ := marketplaceParticipant(t, repo, conversationID)
@@ -131,8 +131,8 @@ func TestListParticipantsReadsAMarketplaceAgentInThePublicSchema(t *testing.T) {
 	seedMarketplaceConversationTenant(t, repo)
 
 	const versionID, twinApplicationID = 910002, 920002
-	seedVersionIn(t, repo, "p_1", versionID, twinApplicationID, "Marketplace agent", "rel1", "published")
-	seedVersionIn(t, repo, "p_21", versionID, 930002, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000001", versionID, twinApplicationID, "Marketplace agent", "rel1", "published")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000021", versionID, 930002, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
 	conversationID := seedMarketplaceParticipant(t, repo, "1", twinApplicationID, versionID)
 
 	meta, entityMeta := marketplaceParticipant(t, repo, conversationID)
@@ -153,7 +153,7 @@ func TestListParticipantsDoesNotReadAnotherProjectsVersionInTheConversationSchem
 	seedMarketplaceConversationTenant(t, repo)
 
 	const versionID = 910003
-	seedVersionIn(t, repo, "p_21", versionID, 930003, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000021", versionID, 930003, "Local impostor", "rel1"+withdrawnVersionNameMarker+"1", "draft")
 	conversationID := seedMarketplaceParticipant(t, repo, "33", 940003, versionID)
 
 	meta, entityMeta := marketplaceParticipant(t, repo, conversationID)
@@ -177,7 +177,7 @@ func TestListParticipantsLeavesAMarketplaceVersionOfAnotherApplicationUnresolved
 	seedMarketplaceConversationTenant(t, repo)
 
 	const versionID = 910004
-	seedVersionIn(t, repo, "p_1", versionID, 920004, "Other twin", "rel1", "published")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000001", versionID, 920004, "Other twin", "rel1", "published")
 	conversationID := seedMarketplaceParticipant(t, repo, "1", 920099, versionID)
 
 	meta, _ := marketplaceParticipant(t, repo, conversationID)
@@ -194,7 +194,7 @@ func TestListParticipantsReadsAnUnparsableProjectInTheConversationSchema(t *test
 	seedMarketplaceConversationTenant(t, repo)
 
 	const versionID, applicationID = 910005, 930005
-	seedVersionIn(t, repo, "p_21", versionID, applicationID, "Local agent", "rel1"+withdrawnVersionNameMarker+"1", "draft")
+	seedVersionIn(t, repo, "p_00000000000000000000000000000021", versionID, applicationID, "Local agent", "rel1"+withdrawnVersionNameMarker+"1", "draft")
 	conversationID := seedMarketplaceParticipant(t, repo, "not-a-project", applicationID, versionID)
 
 	meta, _ := marketplaceParticipant(t, repo, conversationID)

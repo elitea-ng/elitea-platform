@@ -31,7 +31,7 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 		t.Fatalf("a turn of the conversation: %+v err=%v", resolved, err)
 	}
 	var updatedBy int64
-	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_1.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != 7 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != 7 {
 		t.Fatalf("updated_by = %d err=%v", updatedBy, err)
 	}
 	if _, err := f.repo.SetModelSkills(f.ctx, pinProject, f.conversation, true); err != nil {
@@ -45,11 +45,11 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 		t.Fatal("an anonymous write must fail")
 	}
 	// The row goes with its conversation.
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_1.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
 		t.Fatal(err)
 	}
 	var rows int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_1.conversation_skill_settings`).Scan(&rows); err != nil || rows != 0 {
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("rows after delete = %d err=%v", rows, err)
 	}
 }
@@ -63,12 +63,12 @@ func TestTheCatalogueListsWhatTheNamedPersonCanRead(t *testing.T) {
 	seedTrustSkill(t, pool, 952, "Foldered", "foldered steps", `{}`)
 	seedTrustSkill(t, pool, 953, "PeopleOnly", "people steps", `{"disable_model_invocation": true}`)
 	if _, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-INSERT INTO p_1.entity_folders (id, entity_type) VALUES (91, 'skill');
-INSERT INTO p_1.social_folder_items (id, folder_id, entity, entity_id) VALUES (91, 91, 'skill', 952);
-INSERT INTO p_1.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 55, 'no_access');`); err != nil {
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'skill');
+INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES (91, 91, 'skill', 952);
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 55, 'no_access');`); err != nil {
 		t.Fatalf("seed a folder: %v", err)
 	}
 	repo := NewProjectSkillsRepo(pool)

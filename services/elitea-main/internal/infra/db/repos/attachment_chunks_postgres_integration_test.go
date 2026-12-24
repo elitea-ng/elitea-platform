@@ -25,7 +25,8 @@ func newAttachmentChunksTestRepo(t *testing.T) *AttachmentChunksRepository {
 func TestArtifactAttachmentChunksRetryOverwritesNotDoubles(t *testing.T) {
 	repo := newAttachmentChunksTestRepo(t)
 	ctx := context.Background()
-	const projectID, conversationID, fileID = int64(9001), "conv-1", "file-1"
+	projectID := objectids.ProjectIDFromTestNumber(9001)
+	const conversationID, fileID = "conv-1", "file-1"
 
 	if err := repo.UpsertChunk(ctx, projectID, conversationID, fileID, 0, 2, "big.bin", "application/octet-stream", []byte("first-attempt")); err != nil {
 		t.Fatalf("UpsertChunk (initial): %v", err)
