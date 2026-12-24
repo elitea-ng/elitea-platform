@@ -24,7 +24,7 @@
  * app agrees it has made.
  */
 import { readFileSync } from 'node:fs';
-import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
 
@@ -59,7 +59,7 @@ import { readRigFile } from '../../scripts/lib/test-guids.mjs';
  * GUID (ADR-0068), so `scripts/e2e-stack.sh seed` writes it next to the signed-in
  * states. The directory is the one `playwright.config.ts` reads them from.
  */
-const STATE_DIR = process.env['E2E_STATE_DIR'] ?? path.join(__dirname, '..', '..', '.playwright-state');
+const STATE_DIR = process.env['E2E_STATE_DIR'] ?? fileURLToPath(new URL('../../.playwright-state', import.meta.url));
 
 const TENANCY = e2eTenancy(process.env, readRigFile(STATE_DIR, (file) => readFileSync(file, 'utf8')));
 
