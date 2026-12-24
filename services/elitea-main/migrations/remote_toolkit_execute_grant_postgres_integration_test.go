@@ -34,9 +34,9 @@ func TestCleanDatabaseGrantsRemoteToolkitExecuteToTheChatRoles(t *testing.T) {
 
 // A viewer of a Go-provisioned project resolves it (the entitled direction).
 func TestAViewerResolvesRemoteToolkitExecuteOnACleanDatabase(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 15601, "viewer", 1)
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 	if !slices.Contains(resolution.Permissions, remoteToolkitExecutePermission) {
 		t.Fatalf("a viewer does not resolve %s (resolved %v)", remoteToolkitExecutePermission, resolution.Permissions)
 	}
@@ -47,28 +47,28 @@ func TestAViewerResolvesRemoteToolkitExecuteOnACleanDatabase(t *testing.T) {
 // the split does not, and a project role with no rows is left on the central
 // fallback.
 func TestTheOverrideBlockReachesProjectsWithSavedMatrices(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	viewerRole := seedRoleMembership(t, pool, 15602, "viewer", 1)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'auditor')
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'auditor')
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	var auditorRole int
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'auditor'`).Scan(&auditorRole); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.create')`, viewerRole, auditorRole); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.chat.messages.create'), ('00000000-0000-0000-0000-000000000001', $2, 'models.chat.messages.create')`, viewerRole, auditorRole); err != nil {
 		t.Fatal(err)
 	}
 	// The suppression this block exists for: the saved row hides the central
 	// grant from the viewer until the migration delivers it.
-	if resolution := resolveDefaultModeFor(t, pool, "1", "1"); slices.Contains(resolution.Permissions, remoteToolkitExecutePermission) {
+	if resolution := resolveDefaultModeFor(t, pool, "1", projectOne); slices.Contains(resolution.Permissions, remoteToolkitExecutePermission) {
 		t.Fatalf("the fixture does not suppress the central fallback: %v", resolution.Permissions)
 	}
 
@@ -84,7 +84,7 @@ VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.cre
 		t.Fatalf("re-run 0156 a second time: %v", err)
 	}
 
-	if resolution := resolveDefaultModeFor(t, pool, "1", "1"); !slices.Contains(resolution.Permissions, remoteToolkitExecutePermission) {
+	if resolution := resolveDefaultModeFor(t, pool, "1", projectOne); !slices.Contains(resolution.Permissions, remoteToolkitExecutePermission) {
 		t.Fatalf("a viewer with a saved matrix does not resolve %s after 0156 (resolved %v)",
 			remoteToolkitExecutePermission, resolution.Permissions)
 	}

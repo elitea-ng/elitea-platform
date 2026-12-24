@@ -642,3 +642,17 @@ WHERE ub.project_id = $1 AND ub.user_id = $2`
 		}
 	})
 }
+
+// newConvertedPool is a database of the converted (GUID) catalog, made as a
+// fresh install makes it: the migrations of this corpus, then the switch. A test
+// of server code (it resolves a permission, reads a policy) runs on it, because
+// the server reads GUIDs; a test of the migrations themselves keeps
+// newMigratedPool, which holds the numbers of before the switch.
+func newConvertedPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return dbtest.New(t).Pool
+}
+
+// projectOne is the GUID of the project that the bootstrap schema makes, as a
+// converted database names it (the test GUID of number 1).
+const projectOne = "00000000-0000-0000-0000-000000000001"

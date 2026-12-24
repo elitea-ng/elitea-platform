@@ -141,10 +141,10 @@ func TestCleanDatabaseGrantsAgentCancelAndConfigurationPermissions(t *testing.T)
 // The entitled direction. An editor of a Go-provisioned project resolves all six
 // permissions, so every gate admits them.
 func TestAnEditorPassesAllSixGatesOnACleanDatabase(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3591, "editor", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for _, permission := range slices.Concat(readGatePermissions, writeGatePermissions) {
 		if !slices.Contains(resolution.Permissions, permission) {
@@ -161,10 +161,10 @@ func TestAnEditorPassesAllSixGatesOnACleanDatabase(t *testing.T) {
 // one resolution. A migration that granted the write strings too widely fails
 // here, and a migration that granted nothing fails the read half.
 func TestAViewerIsRefusedTheConfigurationWriteGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	seedRoleMembership(t, pool, 3592, "viewer", 1)
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 
 	for _, permission := range readGatePermissions {
 		if !slices.Contains(resolution.Permissions, permission) {
@@ -192,18 +192,18 @@ func TestAViewerIsRefusedTheConfigurationWriteGates(t *testing.T) {
 // legacy dump and the end-to-end stack, so the
 // migration cannot change what their members may do.
 func TestACallerWithoutTheGrantsIsRefusedAtAllSixGates(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	roleID := seedRoleMembership(t, pool, 3593, "editor", 1)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.something.else')`, roleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.something.else')`, roleID); err != nil {
 		t.Fatalf("seed the per-project grant: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "1", "1")
+	resolution := resolveDefaultModeFor(t, pool, "1", projectOne)
 	if !slices.Equal(resolution.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions = %v, want only the project's own grant; the central fallback must "+
 			"not apply to a project that carries per-project rows", resolution.Permissions)
@@ -283,19 +283,19 @@ func seedRoleMembership(t *testing.T, pool *pgxpool.Pool, roleID int, roleName s
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (id, project_id, name)
-VALUES ($1, 1, $2)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', $2)
 ON CONFLICT (project_id, name) DO NOTHING`, roleID, roleName); err != nil {
 		t.Fatalf("seed the %q project role: %v", roleName, err)
 	}
 	var assignedRoleID int
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = $1`,
+		`SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = $1`,
 		roleName).Scan(&assignedRoleID); err != nil {
 		t.Fatalf("resolve the %q project role: %v", roleName, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-VALUES (1, $1, $2)
+VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
 ON CONFLICT DO NOTHING`, userID, assignedRoleID); err != nil {
 		t.Fatalf("assign the %q project role: %v", roleName, err)
 	}

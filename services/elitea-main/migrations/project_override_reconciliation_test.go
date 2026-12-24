@@ -100,7 +100,7 @@ func TestALaterGrantMigrationCarriesItsOwnOverrideBlock(t *testing.T) {
 // idempotent by construction, and running the real statement is the point: a
 // copy of it in this file would measure the copy.
 func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 
 	// One member of project 1, holding a project `admin` role that states one
 	// permission of its own. That single row suppresses the whole central set.
@@ -108,7 +108,7 @@ func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.
 	adminRoleID := seedRoleMembership(t, pool, 8901, "admin", 890)
 	seedOverrideRows(t, pool, 1, adminRoleID, "models.something.else")
 
-	before := resolveDefaultModeFor(t, pool, "890", "1")
+	before := resolveDefaultModeFor(t, pool, "890", projectOne)
 	if !slices.Equal(before.Permissions, []string{"models.something.else"}) {
 		t.Fatalf("permissions before reconciliation = %v, want only the project's own grant; "+
 			"this test cannot discriminate anything if the fallback is not suppressed here",
@@ -128,7 +128,7 @@ func TestReconciliationDeliversCentralGrantsToAProjectWithItsOwnRows(t *testing.
 
 	applyReconciliation(t, pool)
 
-	after := resolveDefaultModeFor(t, pool, "890", "1")
+	after := resolveDefaultModeFor(t, pool, "890", projectOne)
 	if !slices.Contains(after.Permissions, "models.something.else") {
 		t.Errorf("reconciliation dropped the project's own grant: %v", after.Permissions)
 	}

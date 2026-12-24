@@ -23,7 +23,7 @@ import (
 // This test applies the authoritative migration corpus to an isolated database.
 // It exercises real PostgreSQL locks and retries, without worker or HTTP traffic.
 func TestToolkitDiscoveryArtifactAtomicReplayAndFencing(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx := context.Background()
 	project := seedToolRunProject(t, pool)
 	bundle := seedToolRunInputBundle(t, pool, project)

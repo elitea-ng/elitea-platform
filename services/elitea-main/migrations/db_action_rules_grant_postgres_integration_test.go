@@ -29,7 +29,7 @@ func TestCleanDatabaseGrantsDBActionRulePermissions(t *testing.T) {
 }
 
 func TestProjectRolesResolveDBActionRulePermissions(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	for i, role := range []string{"admin", "editor", "viewer"} {
 		userID := 17201 + i
 		if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)
@@ -37,7 +37,7 @@ ON CONFLICT (id) DO NOTHING`, userID, role+"-0288@test.local"); err != nil {
 			t.Fatal(err)
 		}
 		seedRoleMembership(t, pool, 17201+i, role, userID)
-		resolution := resolveDefaultModeFor(t, pool, strconv.Itoa(userID), "1")
+		resolution := resolveDefaultModeFor(t, pool, strconv.Itoa(userID), projectOne)
 		manage := slices.Contains(resolution.Permissions, dbactions.PermissionManage)
 		list := slices.Contains(resolution.Permissions, dbactions.PermissionList)
 		if manage != (role == "admin") || !list {
@@ -47,28 +47,28 @@ ON CONFLICT (id) DO NOTHING`, userID, role+"-0288@test.local"); err != nil {
 }
 
 func TestDBActionRuleGrantsReachProjectsWithSavedMatrices(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	adminRole := seedRoleMembership(t, pool, 17211, "admin", 1)
 	viewerRole := seedRoleMembership(t, pool, 17212, "viewer", 1)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'auditor')
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'auditor')
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	var auditorRole int
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = 1 AND name = 'auditor'`).Scan(&auditorRole); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.create'), (1, $3, 'models.chat.messages.create')`,
+VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.chat.messages.create'), ('00000000-0000-0000-0000-000000000001', $2, 'models.chat.messages.create'), ('00000000-0000-0000-0000-000000000001', $3, 'models.chat.messages.create')`,
 		adminRole, viewerRole, auditorRole); err != nil {
 		t.Fatal(err)
 	}
-	if resolution := resolveDefaultModeFor(t, pool, "1", "1"); slices.Contains(resolution.Permissions, dbactions.PermissionList) {
+	if resolution := resolveDefaultModeFor(t, pool, "1", projectOne); slices.Contains(resolution.Permissions, dbactions.PermissionList) {
 		t.Fatalf("the fixture does not suppress the central fallback: %v", resolution.Permissions)
 	}
 
@@ -87,7 +87,7 @@ VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.cre
 		var count int
 		if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__project_role_permission
-WHERE project_id = 1 AND role_id = $1 AND permission = $2`, roleID, permission).Scan(&count); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND role_id = $1 AND permission = $2`, roleID, permission).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -109,7 +109,7 @@ WHERE project_id = 1 AND role_id = $1 AND permission = $2`, roleID, permission).
 			t.Errorf("%s holds %d row(s) of %s, want %d", want.name, got, want.permission, want.rows)
 		}
 	}
-	if resolution := resolveDefaultModeFor(t, pool, "1", "1"); !slices.Contains(resolution.Permissions, dbactions.PermissionList) {
+	if resolution := resolveDefaultModeFor(t, pool, "1", projectOne); !slices.Contains(resolution.Permissions, dbactions.PermissionList) {
 		t.Fatalf("a viewer with a saved matrix does not resolve %s after 0288 (resolved %v)", dbactions.PermissionList, resolution.Permissions)
 	}
 }

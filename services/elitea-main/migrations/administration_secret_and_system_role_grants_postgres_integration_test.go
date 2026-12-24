@@ -97,7 +97,7 @@ func TestCleanDatabaseGrantsTheAdministrationSecretPermissions(t *testing.T) {
 // per central default-mode role name plus `system`, the system user assigned
 // the `system` role, and NO auth_core__project_role_permission row.
 func TestTheProjectSystemIdentityResolvesTheWorkerCallbackPermissions(t *testing.T) {
-	pool := newMigratedPool(t)
+	pool := newConvertedPool(t)
 	ctx, cancel := testContext()
 	defer cancel()
 
@@ -123,11 +123,11 @@ ON CONFLICT (project_id, name) DO NOTHING`, 1, "system"); err != nil {
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT 1, 8880, id
 FROM public.auth_core__project_role
-WHERE project_id = 1 AND name = 'system'`); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'system'`); err != nil {
 		t.Fatalf("assign the system project role: %v", err)
 	}
 
-	resolution := resolveDefaultModeFor(t, pool, "8880", "1")
+	resolution := resolveDefaultModeFor(t, pool, "8880", projectOne)
 	for _, permission := range []string{
 		"configuration.artifacts.artifacts.view",
 		"configuration.artifacts.artifacts.create",

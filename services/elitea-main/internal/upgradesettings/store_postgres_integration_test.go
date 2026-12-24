@@ -104,7 +104,7 @@ func TestApplySetsTheTranslatedValueAndSaysWhatCanBeRemoved(t *testing.T) {
 	require.NoError(t, upgradesettings.Apply(ctx, log, conn, lookup, set))
 	require.Equal(t, guid, env["ELITEA_AI_PROJECT_ID"], "every later reader of the environment sees the GUID")
 	require.Equal(t, "else", env["NOTHING"])
-	require.Contains(t, logged.String(), "can be removed")
+	require.Contains(t, logged.String(), "Set ELITEA_AI_PROJECT_ID to the GUID", "the note names the variable and says what to do (the gateway and the web app cannot use a number)")
 	require.Contains(t, logged.String(), "ELITEA_AI_PROJECT_ID")
 
 	// A second start finds a GUID that a person (or the first start) set and changes nothing.
