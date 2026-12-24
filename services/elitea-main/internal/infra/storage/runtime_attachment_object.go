@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
-	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -358,7 +357,7 @@ const (
 // skipped: the first turn then extracts, as before.
 func (service *RuntimeAttachmentObjectService) WarmAttachmentExtraction(projectID objectids.ProjectID, bucket, name string) {
 	if service == nil || service.cache == nil || service.objects == nil ||
-		service.extractor == nil || service.extractions == nil || projectID <= 0 ||
+		service.extractor == nil || service.extractions == nil || !projectID.Valid() ||
 		!addressableAttachmentBucket(bucket) || !addressableAttachmentKey(name) {
 		return
 	}
@@ -438,8 +437,7 @@ func (service *RuntimeAttachmentObjectService) Resolve(
 			runtimeContextStageClaimAuthorize,
 		)
 	}
-	if authorization.ResourceProjectID <= 0 ||
-		authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeAttachmentObjectContext{}, runtimeContextUnavailable(
 			runtimeContextStageProjectIdentity,
 		)
@@ -519,7 +517,7 @@ func (service *RuntimeAttachmentObjectService) extraction(
 	// The key names the object VERSION, so a re-upload under the same key
 	// starts its own extraction rather than joining the old one.
 	key := strings.Join([]string{
-		strconv.FormatInt(projectID.Int64(), 10), bucket, name,
+		projectID.String(), bucket, name,
 		strconv.FormatInt(version.ObjectID, 10), strconv.FormatInt(version.UpdatedAt, 10),
 		extract.Version,
 	}, "\x00")

@@ -103,7 +103,7 @@ func (r *CodeNativeReader) authorize(ctx context.Context, a domain.Admission, pe
 		return ctx, domain.ErrUnauthorized
 	}
 	user := auth.User{ID: actor, UserID: actor}
-	resolved, err := r.permissions.ResolvePermissions(ctx, user, auth.PermissionModeDefault, strconv.FormatInt(a.Job.ProjectID.Int64(), 10))
+	resolved, err := r.permissions.ResolvePermissions(ctx, user, auth.PermissionModeDefault, a.Job.ProjectID.String())
 	if err != nil {
 		return ctx, err
 	}
@@ -143,7 +143,7 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 	if err != nil {
 		return nativeReadFailure(err), nil
 	}
-	project := strconv.FormatInt(a.Job.ProjectID.Int64(), 10)
+	project := a.Job.ProjectID.String()
 	switch request.Operation {
 	case "user_get":
 		return catalogResult(map[string]string{"id": strconv.FormatInt(a.Job.ActorID, 10)})
@@ -210,7 +210,7 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 				return status("dependency_unavailable"), nil
 			}
 			// The native resolver independently applies exact ID/actor/folder visibility.
-			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID.Int64(), ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 			if errors.Is(err, toolkit.ErrToolkitNotVisible) {
 				continue
 			}
@@ -317,7 +317,7 @@ func (r *CodeNativeReader) AuthorizeCodeReply(ctx context.Context, a domain.Admi
 	if err != nil {
 		return err
 	}
-	project := strconv.FormatInt(a.Job.ProjectID.Int64(), 10)
+	project := a.Job.ProjectID.String()
 	if request.Operation == "user_get" || reply.Status == "not_found" {
 		return nil
 	}
@@ -352,7 +352,7 @@ func (r *CodeNativeReader) AuthorizeCodeReply(ctx context.Context, a domain.Admi
 		if json.Unmarshal(row["revision"], &selected) != nil {
 			return domain.ErrConflict
 		}
-		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID.Int64(), ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 		if err != nil {
 			return err
 		}

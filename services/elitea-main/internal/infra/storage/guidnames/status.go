@@ -7,8 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Status is the state of the copy in all stores of the deployment.
@@ -55,8 +53,8 @@ type StoreStatus struct {
 
 // ProjectError is why a project is not equal.
 type ProjectError struct {
-	ProjectID objectids.ProjectID `json:"project_id"`
-	Error     string              `json:"error"`
+	ProjectID int64  `json:"project_id"`
+	Error     string `json:"error"`
 }
 
 // ReadStatus reads the state tables. It does not look at the stores: a write by

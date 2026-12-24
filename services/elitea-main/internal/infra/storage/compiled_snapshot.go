@@ -87,7 +87,7 @@ func (store *SandboxBundleStore) SweepCompiledSnapshots(ctx context.Context, ind
 			failures = errors.Join(failures, err)
 			continue
 		}
-		scope, err := NewSandboxBundleScope(row.Candidate.Scope.TenantID, int32(row.Candidate.Scope.ProjectID.Int64()))
+		scope, err := NewSandboxBundleScope(row.Candidate.Scope.TenantID, row.Candidate.Scope.ProjectID)
 		if err != nil {
 			failures = errors.Join(failures, err)
 			continue

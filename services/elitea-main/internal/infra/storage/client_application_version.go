@@ -164,7 +164,7 @@ func (service *ClientApplicationVersionService) Resolve(
 	if err := ctx.Err(); err != nil {
 		return ClientApplicationVersion{}, err
 	}
-	if projectID <= 0 || projectID > math.MaxInt32 || actorID <= 0 || actorID > math.MaxInt32 {
+	if !projectID.Valid() || actorID <= 0 || actorID > math.MaxInt32 {
 		return ClientApplicationVersion{}, ErrContentNotFound
 	}
 	record, frozen, err := freezeSavedApplicationVersion(
@@ -289,12 +289,7 @@ type ClientVersionIdentity struct {
 }
 
 func (identity ClientVersionIdentity) valid() bool {
-	for _, id := range []int64{identity.ProjectID.Int64(), identity.ApplicationID.Int64(), identity.VersionID.Int64()} {
-		if id <= 0 || id > math.MaxInt32 {
-			return false
-		}
-	}
-	return true
+	return identity.ProjectID.Valid() && identity.ApplicationID.Valid() && identity.VersionID.Valid()
 }
 
 // ClientToolkitRef is the stable opaque reference of one saved toolkit AS
@@ -304,20 +299,20 @@ func (identity ClientVersionIdentity) valid() bool {
 // names and refuses a mismatch, so a reference copied from another version,
 // project or toolkit type cannot be replayed against this one.
 func ClientToolkitRef(identity ClientVersionIdentity, toolkitID objectids.ToolkitID, toolkitType string) string {
-	var identities [32]byte
-	binary.BigEndian.PutUint64(identities[0:8], uint64(identity.ProjectID))
-	binary.BigEndian.PutUint64(identities[8:16], uint64(identity.ApplicationID))
-	binary.BigEndian.PutUint64(identities[16:24], uint64(identity.VersionID))
-	binary.BigEndian.PutUint64(identities[24:32], uint64(toolkitID))
 	digest := sha256.New()
 	_, _ = digest.Write([]byte(clientToolkitRefDomain))
-	_, _ = digest.Write(identities[:])
+	// The four ids as canonical GUID text, 36 bytes each. A platform server
+	// has no saved toolkit: its id is the zero id and writes the nil GUID.
+	_, _ = digest.Write([]byte(identity.ProjectID.String()))
+	_, _ = digest.Write([]byte(identity.ApplicationID.String()))
+	_, _ = digest.Write([]byte(identity.VersionID.String()))
+	_, _ = digest.Write([]byte(toolkitID.String()))
 	_, _ = digest.Write([]byte(toolkitType))
 	return ClientToolkitRefPrefix + hex.EncodeToString(digest.Sum(nil)[:16])
 }
 
 func projectClientTool(
-	identity ClientVersionIdentity, tool map[string]any, savedSelections map[int64][]string, platform clientPlatformProjection,
+	identity ClientVersionIdentity, tool map[string]any, savedSelections map[objectids.ToolkitID][]string, platform clientPlatformProjection,
 ) (map[string]any, bool) {
 	toolType, ok := tool["type"].(string)
 	if !ok || toolType == "" {
@@ -339,22 +334,22 @@ func projectClientTool(
 		if !ok {
 			return nil, false
 		}
-		applicationID, okApplication := positiveClientJSONInteger(settings["application_id"])
-		versionID, okVersion := positiveClientJSONInteger(settings["application_version_id"])
+		applicationID, okApplication := clientJSONID[objectids.ApplicationID](settings["application_id"])
+		versionID, okVersion := clientJSONID[objectids.ApplicationVersionID](settings["application_version_id"])
 		if !okApplication || !okVersion {
 			return nil, false
 		}
 		projected := common(ClientToolKindApplication)
-		if id, ok := positiveClientJSONInteger(tool["id"]); ok {
-			projected["id"] = id
+		if id, ok := clientJSONID[objectids.ToolkitID](tool["id"]); ok {
+			projected["id"] = id.String()
 		} else {
 			projected["id"] = nil
 		}
 		if agentType, ok := tool["agent_type"].(string); ok {
 			projected["agent_type"] = agentType
 		}
-		projected["application_id"] = applicationID
-		projected["application_version_id"] = versionID
+		projected["application_id"] = applicationID.String()
+		projected["application_version_id"] = versionID.String()
 		if registry, ok := tool["nested_skill_registry"]; ok && registry != nil {
 			projected["nested_skill_registry"] = registry
 		}
@@ -376,18 +371,18 @@ func projectClientTool(
 			projected["tools"] = clientPlatformToolValues(listed)
 		}
 		projected["toolkit_ref"] = map[string]any{
-			"toolkit_id": int64(0),
-			"project_id": identity.ProjectID,
-			"ref":        ClientToolkitRef(identity, 0, toolType),
+			"toolkit_id": nil,
+			"project_id": identity.ProjectID.String(),
+			"ref":        ClientToolkitRef(identity, objectids.ToolkitID{}, toolType),
 		}
 		return projected, true
 	}
-	toolkitID, ok := positiveClientJSONInteger(tool["id"])
+	toolkitID, ok := clientJSONID[objectids.ToolkitID](tool["id"])
 	if !ok {
 		return nil, false
 	}
 	projected := common(ClientToolKindRemoteToolkit)
-	projected["id"] = toolkitID
+	projected["id"] = toolkitID.String()
 	frozenSelection := selectedToolNames(tool)
 	savedSelection, known := savedSelections[toolkitID]
 	if !known {
@@ -398,8 +393,8 @@ func projectClientTool(
 	projected["all_tools"] = allTools
 	projected["toolkit_ref"] = map[string]any{
 		"toolkit_id": toolkitID,
-		"project_id": identity.ProjectID,
-		"ref":        ClientToolkitRef(identity, objectids.ToolkitIDFromInt64(toolkitID), toolType),
+		"project_id": identity.ProjectID.String(),
+		"ref":        ClientToolkitRef(identity, toolkitID, toolType),
 	}
 	return projected, true
 }
@@ -442,44 +437,26 @@ func jsonPointerToken(key string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(key, "~", "~0"), "/", "~1")
 }
 
-func positiveClientJSONInteger(value any) (int64, bool) {
-	var parsed int64
-	switch typed := value.(type) {
-	case json.Number:
-		number, err := strconv.ParseInt(typed.String(), 10, 64)
-		if err != nil {
-			return 0, false
-		}
-		parsed = number
-	case float64:
-		if typed != math.Trunc(typed) || typed > math.MaxInt32 {
-			return 0, false
-		}
-		parsed = int64(typed)
-	case int64:
-		parsed = typed
-	case int32:
-		parsed = int64(typed)
-	case int:
-		parsed = int64(typed)
-	default:
-		return 0, false
+// clientJSONID reads an id from a frozen version document. The document holds
+// canonical GUID text; a number, other text or the nil GUID is no id.
+func clientJSONID[T ~[16]byte](value any) (T, bool) {
+	text, ok := value.(string)
+	if !ok {
+		var zero T
+		return zero, false
 	}
-	if parsed <= 0 || parsed > math.MaxInt32 {
-		return 0, false
-	}
-	return parsed, true
+	return objectids.Param[T](text)
 }
 
 func clientApplicationVersionSHA256(projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, document []byte) string {
-	var identities [32]byte
-	binary.BigEndian.PutUint64(identities[0:8], uint64(projectID))
-	binary.BigEndian.PutUint64(identities[8:16], uint64(applicationID))
-	binary.BigEndian.PutUint64(identities[16:24], uint64(versionID))
-	binary.BigEndian.PutUint64(identities[24:32], uint64(len(document)))
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(len(document)))
 	digest := sha256.New()
 	_, _ = digest.Write([]byte(clientApplicationVersionDigestDomain))
-	_, _ = digest.Write(identities[:])
+	_, _ = digest.Write([]byte(projectID.String()))
+	_, _ = digest.Write([]byte(applicationID.String()))
+	_, _ = digest.Write([]byte(versionID.String()))
+	_, _ = digest.Write(length[:])
 	_, _ = digest.Write(document)
 	return hex.EncodeToString(digest.Sum(nil))
 }
@@ -514,14 +491,14 @@ func selectedToolNames(tool map[string]any) []string {
 
 // clientToolkitSelections maps each toolkit id of a version document to its
 // selected_tools.
-func clientToolkitSelections(document json.RawMessage) (map[int64][]string, error) {
+func clientToolkitSelections(document json.RawMessage) (map[objectids.ToolkitID][]string, error) {
 	tools, err := decodeClientTools(document)
 	if err != nil {
 		return nil, err
 	}
-	selections := make(map[int64][]string, len(tools))
+	selections := make(map[objectids.ToolkitID][]string, len(tools))
 	for _, tool := range tools {
-		if id, ok := positiveClientJSONInteger(tool["id"]); ok {
+		if id, ok := clientJSONID[objectids.ToolkitID](tool["id"]); ok {
 			if _, seen := selections[id]; !seen {
 				selections[id] = selectedToolNames(tool)
 			}

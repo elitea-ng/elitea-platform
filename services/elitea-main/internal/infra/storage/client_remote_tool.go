@@ -131,10 +131,10 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 	}
 	identity := ClientVersionIdentity{ProjectID: request.ProjectID, ApplicationID: request.ApplicationID, VersionID: request.VersionID}
 	if !identity.valid() || request.ActorID <= 0 || request.ActorID > math.MaxInt32 ||
-		request.ToolkitID < 0 || request.ToolkitID > math.MaxInt32 || request.ToolName == "" {
+		request.ToolName == "" {
 		return RemoteToolGrant{}, ErrRemoteToolNotInAgent
 	}
-	if request.TurnApplicationID <= 0 || request.TurnVersionID <= 0 {
+	if !request.TurnApplicationID.Valid() || !request.TurnVersionID.Valid() {
 		return RemoteToolGrant{}, ErrRemoteToolNotInAgent
 	}
 	reachable, err := service.reachableFromTurn(ctx, request)
@@ -154,7 +154,7 @@ func (service *ClientApplicationVersionService) AuthorizeRemoteTool(
 	}
 	defer clearContentBytes(frozen)
 
-	if request.ToolkitID == 0 {
+	if request.ToolkitID.IsZero() {
 		return service.authorizePlatformTool(ctx, identity, request, frozen)
 	}
 
@@ -232,7 +232,7 @@ func (service *ClientApplicationVersionService) authorizePlatformTool(
 	toolkitType := ""
 	for _, builder := range mcpregistry.InternalBuilders() {
 		candidate := mcpregistry.InternalBuilderTypePrefix + builder.Key
-		want := ClientToolkitRef(identity, 0, candidate)
+		want := ClientToolkitRef(identity, objectids.ToolkitID{}, candidate)
 		if subtle.ConstantTimeCompare([]byte(want), []byte(request.ToolkitRef)) == 1 {
 			toolkitType = candidate
 		}
@@ -339,7 +339,7 @@ func (service *ClientApplicationVersionService) reachableFromTurn(ctx context.Co
 				continue
 			}
 			for _, child := range children {
-				next = append(next, node{objectids.ApplicationIDFromInt64(child[0]), objectids.ApplicationVersionIDFromInt64(child[1])})
+				next = append(next, node{child.application, child.version})
 			}
 		}
 		frontier = next
@@ -406,8 +406,8 @@ func findClientToolkit(document json.RawMessage, toolkitID objectids.ToolkitID) 
 		if _, internal := mcpregistry.InternalBuilderForType(toolType); internal {
 			continue
 		}
-		id, ok := positiveClientJSONInteger(tool["id"])
-		if !ok || objectids.ToolkitIDFromInt64(id) != toolkitID {
+		id, ok := clientJSONID[objectids.ToolkitID](tool["id"])
+		if !ok || id != toolkitID {
 			continue
 		}
 		entry := clientToolkitEntry{toolkitType: toolType}
@@ -424,12 +424,12 @@ func findClientToolkit(document json.RawMessage, toolkitID objectids.ToolkitID) 
 
 // savedNestedApplications answers the (application id, version id) pairs of a
 // saved version's `application` tools.
-func savedNestedApplications(document json.RawMessage) ([][2]int64, error) {
+func savedNestedApplications(document json.RawMessage) ([]savedChildRef, error) {
 	tools, err := decodeClientTools(document)
 	if err != nil {
 		return nil, err
 	}
-	var children [][2]int64
+	var children []savedChildRef
 	for _, tool := range tools {
 		if tool["type"] != "application" {
 			continue
@@ -438,10 +438,10 @@ func savedNestedApplications(document json.RawMessage) ([][2]int64, error) {
 		if !ok {
 			continue
 		}
-		applicationID, okApplication := positiveClientJSONInteger(settings["application_id"])
-		versionID, okVersion := positiveClientJSONInteger(settings["application_version_id"])
+		applicationID, okApplication := clientJSONID[objectids.ApplicationID](settings["application_id"])
+		versionID, okVersion := clientJSONID[objectids.ApplicationVersionID](settings["application_version_id"])
 		if okApplication && okVersion {
-			children = append(children, [2]int64{applicationID, versionID})
+			children = append(children, savedChildRef{application: applicationID, version: versionID})
 		}
 	}
 	return children, nil
@@ -502,4 +502,10 @@ func frozenRunModel(frozen json.RawMessage) (string, json.RawMessage) {
 		return model, nil
 	}
 	return model, encoded
+}
+
+// savedChildRef is one `application` tool of a saved version: the agent and its version.
+type savedChildRef struct {
+	application objectids.ApplicationID
+	version     objectids.ApplicationVersionID
 }

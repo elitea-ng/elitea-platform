@@ -484,7 +484,7 @@ func (service *RuntimeArtifactObjectService) authorizeClaim(
 			runtimeContextStageClaimAuthorize,
 		)
 	}
-	if authorization.ResourceProjectID <= 0 || authorization.ResourceProjectID > math.MaxInt32 {
+	if !authorization.ResourceProjectID.Valid() {
 		return RuntimeContextAuthorization{}, runtimeArtifactPrincipal{}, runtimeContextUnavailable(
 			runtimeContextStageProjectIdentity,
 		)

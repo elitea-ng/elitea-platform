@@ -114,7 +114,7 @@ func (service *SandboxBundleContentService) authorize(ctx context.Context, root 
 	if claims.Revision != 3 || claims.CancelOnly || claims.Audience != peer || claims.Generation == 0 || !sandboxClaimIdentity(claims.TenantId) || !sandboxClaimIdentity(claims.ExecutionId) || !sandboxClaimIdentity(claims.ActivationId) || !sandboxClaimIdentity(claims.SubmitterWorkloadIdentity) || len(claims.RequestDigest) != 32 || len(claims.DependencyBundleSha256) != 32 || hex.EncodeToString(claims.DependencyBundleSha256) != root || claims.IssuedAtUnixMillis > now || claims.ExpiresAtUnixMillis <= now || claims.IssuedAtUnixMillis < 0 || claims.ExpiresAtUnixMillis-claims.IssuedAtUnixMillis > 30000 {
 		return SandboxBundleScope{}, nil, ErrContentUnauthorized
 	}
-	scope, err := NewSandboxBundleScope(claims.TenantId, claims.ProjectId)
+	scope, err := NewSandboxBundleScope(claims.TenantId, mustRequestID[objectids.ProjectID](claims.ProjectId))
 	if err != nil {
 		return SandboxBundleScope{}, nil, err
 	}

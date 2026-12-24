@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialbroker"
@@ -210,7 +209,7 @@ func redeemRequestFields(request *runtimev1.RedeemCredentialRequestV1) (credenti
 		return credentialbroker.BoundToolInvocation{}, digest, false
 	}
 	invocation := credentialbroker.BoundToolInvocation{
-		InvocationID: message.GetInvocationId(), ToolCallID: message.GetToolCallId(), ToolkitID: objectids.ToolkitIDFromInt64(message.GetToolkitId()),
+		InvocationID: message.GetInvocationId(), ToolCallID: message.GetToolCallId(), ToolkitID: message.GetToolkitId(),
 		OperationID: message.GetOperationId(), ResourceRef: message.GetResourceRef(),
 		CredentialReferenceID: message.GetCredentialReferenceId(),
 	}
