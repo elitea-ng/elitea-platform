@@ -156,3 +156,26 @@ func TestEveryStoredSettingThatHoldsAnObjectNumberHasARule(t *testing.T) {
 		require.True(t, slices.Contains(declared, key), "the rule for %q names no setting", key)
 	}
 }
+
+// The support project is read as a GUID after the switch (the permission matrix
+// of the admin area), so it is translated like the public project and is no stop
+// of the upgrade.
+func TestTheSupportProjectIsTranslatedAndNoStop(t *testing.T) {
+	var support *Setting
+	for _, s := range Catalog() {
+		if s.Key == "support_project" {
+			support = &s
+		}
+	}
+	require.NotNil(t, support)
+	require.True(t, support.ServedByGUID)
+	require.Empty(t, Unserved(lookupOf(map[string]string{"SUPPORT_PROJECT_ID": "9", "ELITEA_AI_PROJECT_ID": "7"})))
+
+	stored := map[string]Entry{"support_project": {GUID: projectGUID, Old: "9"}}
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"SUPPORT_PROJECT_ID": "9"}), stored)
+	require.NoError(t, err)
+	got, ok := lookup("SUPPORT_PROJECT_ID")
+	require.True(t, ok)
+	require.Equal(t, projectGUID, got)
+	require.Len(t, notes, 1)
+}

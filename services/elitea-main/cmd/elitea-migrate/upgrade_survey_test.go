@@ -101,23 +101,16 @@ func TestADatabaseOfTheProviderIsConvertedAndNotRefused(t *testing.T) {
 		upgrade.Database{Role: upgrade.RoleInventory, Name: "inv"})))
 }
 
-// This build of the server cannot read the public project as a GUID, so a
-// converted platform would stop at start. The stop must come here, before the
-// window, and not in the self-check inside it.
-func TestAPublicProjectSettingIsRefusedBeforeTheWindow(t *testing.T) {
+// The server reads the public project and the support project as GUIDs, and the
+// upgrade translates the old number and stores the GUID (step B6). So a number in
+// either setting is no stop: the platform starts with the stored translation.
+func TestAProjectSettingIsNoStopBecauseTheUpgradeTranslatesIt(t *testing.T) {
 	main := upgrade.Database{Role: upgrade.RoleMain, Name: "app"}
 	values := map[string]string{envUpgradeAdminURL: "postgres://root@db/postgres", "ELITEA_ARTIFACTS_ENABLED": "false"}
 	require.NoError(t, newSurveyor(values, nil).CheckInputs(context.Background(), surveyEnv(main)))
 
 	values["ELITEA_AI_PROJECT_ID"] = "7"
 	values["PUBLIC_PROJECT_ID"] = "7"
-	err := newSurveyor(values, nil).CheckInputs(context.Background(), surveyEnv(main))
-	require.ErrorIs(t, err, upgrade.ErrRefused)
-	require.ErrorContains(t, err, "ELITEA_AI_PROJECT_ID")
-	require.ErrorContains(t, err, "PUBLIC_PROJECT_ID")
-	require.ErrorContains(t, err, "Nothing was changed")
-
-	// an empty value is not set
-	values = map[string]string{envUpgradeAdminURL: "postgres://root@db/postgres", "ELITEA_ARTIFACTS_ENABLED": "false", "ELITEA_AI_PROJECT_ID": " "}
+	values["SUPPORT_PROJECT_ID"] = "9"
 	require.NoError(t, newSurveyor(values, nil).CheckInputs(context.Background(), surveyEnv(main)))
 }

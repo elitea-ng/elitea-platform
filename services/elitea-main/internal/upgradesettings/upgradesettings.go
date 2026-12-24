@@ -63,10 +63,11 @@ func Catalog() []Setting {
 		// Served by GUID: the server reads the public project as a GUID, and stops
 		// at start on a number (cmd/elitea-main/public_project_config.go).
 		{Key: "public_project", Kind: KindProject, Names: public, ServedByGUID: true},
-		// The support assistant reads this variable when its platform setting was
-		// never saved (internal/api/v2/admin/roles.go), as a number, on each
-		// request, and not through the stored translation.
-		{Key: "support_project", Kind: KindProject, Names: []string{"SUPPORT_PROJECT_ID"}},
+		// The support project is read as a GUID too: the admin permission matrix
+		// takes this variable when the platform setting was never saved
+		// (internal/api/v2/admin/roles.go). Apply puts the stored GUID in place of
+		// the number before any request is served, so that reader sees a GUID.
+		{Key: "support_project", Kind: KindProject, Names: []string{"SUPPORT_PROJECT_ID"}, ServedByGUID: true},
 	}
 }
 
