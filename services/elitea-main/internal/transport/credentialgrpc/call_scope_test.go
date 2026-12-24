@@ -182,7 +182,7 @@ func TestAdmitModel(t *testing.T) {
 		},
 		{
 			name:     "expanded link by uuid",
-			data:     `{"name":"gpt-4o","ai_credentials":{"configuration_type":"open_ai","configuration_uuid":"` + rowShared + `","configuration_project_id":1}}`,
+			data:     `{"name":"gpt-4o","ai_credentials":{"configuration_type":"open_ai","configuration_uuid":"` + rowShared + `","configuration_project_id":"` + publicProject.String() + `"}}`,
 			match:    true,
 			admitted: CredentialRow{ConfigurationID: rowShared},
 			owner:    publicProject,
@@ -239,6 +239,7 @@ func TestAdmitModel(t *testing.T) {
 }
 
 func TestAdmitRoutingRow(t *testing.T) {
+	callerGUID, otherGUID := callerProject.String(), otherProject.String()
 	for _, tc := range []struct {
 		name string
 		data string
@@ -246,10 +247,14 @@ func TestAdmitRoutingRow(t *testing.T) {
 	}{
 		{"inline rule for every project", `{"cel":"true","targets":[{"provider":"anthropic","model":"c","weight":1}]}`, true},
 		{"routing.rules array", `{"routing":{"rules":[{"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}]}}`, true},
-		{"row scoped to the caller", `{"scope":{"project_ids":[7]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, true},
-		{"row scoped to another project", `{"scope":{"project_ids":[9]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, false},
-		{"rule scope overrides the row's", `{"scope":{"project_ids":[9]},"rules":[{"project_ids":["7"],"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}]}`, true},
-		{"rule scoped elsewhere under an open row", `{"rules":[{"scope":{"project_ids":[9]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}]}`, false},
+		{"row scoped to the caller", `{"scope":{"project_ids":["` + callerGUID + `"]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, true},
+		{"row scoped to another project", `{"scope":{"project_ids":["` + otherGUID + `"]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, false},
+		{"rule scope overrides the row's", `{"scope":{"project_ids":["` + otherGUID + `"]},"rules":[{"project_ids":["` + callerGUID + `"],"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}]}`, true},
+		{"rule scoped elsewhere under an open row", `{"rules":[{"scope":{"project_ids":["` + otherGUID + `"]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}]}`, false},
+		// One entry that is not a GUID rejects the row in the gateway: it runs for nobody.
+		{"an old number in the scope", `{"scope":{"project_ids":[` + "7" + `]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, false},
+		{"a number as text in the scope", `{"scope":{"project_ids":["7"]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, false},
+		{"a good entry beside a bad one", `{"scope":{"project_ids":["` + callerGUID + `","7"]},"cel":"true","targets":[{"provider":"anthropic","model":"c"}]}`, false},
 		{"not JSON", `{`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

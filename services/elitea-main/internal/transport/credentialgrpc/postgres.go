@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -41,7 +39,7 @@ const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea
 
 // CredentialRow implements RowReader.
 func (p *PostgresRows) CredentialRow(ctx context.Context, owner objectids.ProjectID, configurationID string) (CredentialRow, error) {
-	schema, err := tenantschema.QuoteInt(owner.Int64())
+	schema, err := tenantschema.Quote(owner.String())
 	if err != nil {
 		return CredentialRow{}, ErrRowNotFound
 	}
@@ -72,10 +70,10 @@ const publishedModelsSQL = `SELECT data
 // (by configuration_uuid with the public project as configuration_project_id,
 // or by title).
 func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID) (func(CredentialRow) bool, error) {
-	public, caller := publicProjectID.Int64(), callerProjectID.Int64()
+	public, caller := publicProjectID, callerProjectID
 	none := func(CredentialRow) bool { return false }
-	schema, err := tenantschema.QuoteInt(public)
-	if err != nil || caller <= 0 || caller > math.MaxInt32 {
+	schema, err := tenantschema.Quote(public.String())
+	if err != nil || !public.Valid() || !caller.Valid() {
 		return none, nil
 	}
 	rows, err := p.db.Query(ctx, fmt.Sprintf(publishedModelsSQL, schema))
@@ -92,7 +90,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID,
 		if err := rows.Scan(&data); err != nil {
 			return nil, fmt.Errorf("scan published model: %w", err)
 		}
-		if link, ok := grantedLink(data, int32(caller)); ok {
+		if link, ok := grantedLink(data, caller); ok {
 			links = append(links, link)
 		}
 	}
@@ -103,7 +101,7 @@ func (p *PostgresRows) PublishedModelLinks(ctx context.Context, publicProjectID,
 	} else if err != nil {
 		return nil, fmt.Errorf("iterate published models: %w", err)
 	}
-	publicID := strconv.FormatInt(public, 10)
+	publicID := public.String()
 	return func(row CredentialRow) bool {
 		for _, link := range links {
 			if link.names(row, publicID) {
@@ -127,7 +125,7 @@ type modelLink struct {
 
 // grantedLink is the link of a model row granted to caller, when the link
 // is not private.
-func grantedLink(data []byte, caller int32) (modelLink, bool) {
+func grantedLink(data []byte, caller objectids.ProjectID) (modelLink, bool) {
 	var decoded map[string]any
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return modelLink{}, false

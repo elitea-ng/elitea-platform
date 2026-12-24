@@ -58,6 +58,12 @@ type stored struct {
 	mediaType string
 }
 
+// The two projects the tests name, by their GUID.
+const (
+	project7 = "00000000-0000-0000-0000-000000000007"
+	project8 = "00000000-0000-0000-0000-000000000008"
+)
+
 func newFake() *fakeArtifacts {
 	return &fakeArtifacts{
 		objects:  map[string]stored{},
@@ -93,7 +99,7 @@ func (f *fakeArtifacts) handler() http.Handler {
 	})
 	project := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if chi.URLParam(r, "projectID") != "7" {
+			if chi.URLParam(r, "projectID") != project7 {
 				writeError(w, http.StatusForbidden, "Forbidden", "no access to this project")
 				return
 			}
@@ -404,14 +410,14 @@ func TestAuthorizedCallerRoundTripsAMultiChunkObject(t *testing.T) {
 	artifacts := client(t, start(t, pki, fake.handler()), pki.ClientTLS(t, workerName))
 	ctx := bearer(context.Background(), token7)
 
-	created, err := artifacts.CreateBucket(ctx, &runtimev1.ArtifactCreateBucketRequestV1{ProjectId: 7, Name: "decks", RetentionDays: proto.Int32(30)})
+	created, err := artifacts.CreateBucket(ctx, &runtimev1.ArtifactCreateBucketRequestV1{ProjectId: project7, Name: "decks", RetentionDays: proto.Int32(30)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if created.GetBucket().GetName() != "decks" || created.GetBucket().GetRetentionDays() != 30 {
 		t.Errorf("created %v", created)
 	}
-	buckets, err := artifacts.ListBuckets(ctx, &runtimev1.ArtifactListBucketsRequestV1{ProjectId: 7})
+	buckets, err := artifacts.ListBuckets(ctx, &runtimev1.ArtifactListBucketsRequestV1{ProjectId: project7})
 	if err != nil || len(buckets.GetBuckets()) != 2 {
 		t.Fatalf("buckets %v, %v", buckets, err)
 	}
@@ -425,7 +431,7 @@ func TestAuthorizedCallerRoundTripsAMultiChunkObject(t *testing.T) {
 	key := "reports/Q3 résumé.pptx"
 	claim := &runtimev1.ArtifactRuntimeClaimV1{ExecutionId: "exec-1", Generation: 3, ClaimId: "claim-1", Fence: "fence-1"}
 	written, err := put(ctx, artifacts, &runtimev1.ArtifactPutObjectHeadV1{
-		ProjectId: 7, Bucket: "decks", Key: key, Overwrite: true, Claim: claim,
+		ProjectId: project7, Bucket: "decks", Key: key, Overwrite: true, Claim: claim,
 		MediaType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 	}, data, 700*1024)
 	if err != nil {
@@ -434,7 +440,7 @@ func TestAuthorizedCallerRoundTripsAMultiChunkObject(t *testing.T) {
 	if written.GetInfo().GetKey() != key || written.GetInfo().GetSizeBytes() != int64(len(data)) {
 		t.Errorf("written %v", written.GetInfo())
 	}
-	ref := &runtimev1.ArtifactObjectRefV1{ProjectId: 7, Bucket: "decks", Key: key, Claim: claim}
+	ref := &runtimev1.ArtifactObjectRefV1{ProjectId: project7, Bucket: "decks", Key: key, Claim: claim}
 	info, body, chunks, err := get(ctx, artifacts, ref)
 	if err != nil {
 		t.Fatal(err)
@@ -458,7 +464,7 @@ func TestAuthorizedCallerRoundTripsAMultiChunkObject(t *testing.T) {
 	}
 
 	// Without overwrite, a taken key is the route's 409.
-	_, err = put(ctx, artifacts, &runtimev1.ArtifactPutObjectHeadV1{ProjectId: 7, Bucket: "decks", Key: key}, []byte("x"), 1)
+	_, err = put(ctx, artifacts, &runtimev1.ArtifactPutObjectHeadV1{ProjectId: project7, Bucket: "decks", Key: key}, []byte("x"), 1)
 	if status.Code(err) != codes.Aborted {
 		t.Errorf("a second write without overwrite: %v", err)
 	}
@@ -487,11 +493,11 @@ func TestListObjectsFollowsTheCursorAndBatchDeletes(t *testing.T) {
 	artifacts := client(t, start(t, pki, fake.handler()), pki.ClientTLS(t, workerName))
 	ctx := bearer(context.Background(), token7)
 	for i := range 5 {
-		if _, err := put(ctx, artifacts, &runtimev1.ArtifactPutObjectHeadV1{ProjectId: 7, Bucket: "docs", Key: fmt.Sprintf("wiki/p%d.md", i)}, []byte("page"), 4); err != nil {
+		if _, err := put(ctx, artifacts, &runtimev1.ArtifactPutObjectHeadV1{ProjectId: project7, Bucket: "docs", Key: fmt.Sprintf("wiki/p%d.md", i)}, []byte("page"), 4); err != nil {
 			t.Fatal(err)
 		}
 	}
-	stream, err := artifacts.ListObjects(ctx, &runtimev1.ArtifactListObjectsRequestV1{ProjectId: 7, Bucket: "docs", Prefix: "wiki/", PageSize: 2, MaxPages: 10})
+	stream, err := artifacts.ListObjects(ctx, &runtimev1.ArtifactListObjectsRequestV1{ProjectId: project7, Bucket: "docs", Prefix: "wiki/", PageSize: 2, MaxPages: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +524,7 @@ func TestListObjectsFollowsTheCursorAndBatchDeletes(t *testing.T) {
 	}
 
 	// One page only: the caller can resume from its cursor.
-	one, err := artifacts.ListObjects(ctx, &runtimev1.ArtifactListObjectsRequestV1{ProjectId: 7, Bucket: "docs", PageSize: 2})
+	one, err := artifacts.ListObjects(ctx, &runtimev1.ArtifactListObjectsRequestV1{ProjectId: project7, Bucket: "docs", PageSize: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +536,7 @@ func TestListObjectsFollowsTheCursorAndBatchDeletes(t *testing.T) {
 		t.Fatalf("a one-page listing went on: %v", err)
 	}
 
-	batch, err := artifacts.DeleteBatch(ctx, &runtimev1.ArtifactDeleteBatchRequestV1{ProjectId: 7, Bucket: "docs", Keys: []string{"wiki/p0.md", "wiki/missing.md"}})
+	batch, err := artifacts.DeleteBatch(ctx, &runtimev1.ArtifactDeleteBatchRequestV1{ProjectId: project7, Bucket: "docs", Keys: []string{"wiki/p0.md", "wiki/missing.md"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,7 +549,7 @@ func TestRefusals(t *testing.T) {
 	pki := grpcauthtest.NewPKI(t)
 	fake := newFake()
 	address := start(t, pki, fake.handler())
-	request := &runtimev1.ArtifactListBucketsRequestV1{ProjectId: 7}
+	request := &runtimev1.ArtifactListBucketsRequestV1{ProjectId: project7}
 
 	t.Run("wrong identity", func(t *testing.T) {
 		artifacts := client(t, address, pki.ClientTLS(t, otherName))
@@ -582,22 +588,22 @@ func TestRefusals(t *testing.T) {
 		artifacts := client(t, address, pki.ClientTLS(t, workerName))
 		var trailer metadata.MD
 		_, _, _, err := get(bearer(context.Background(), token7), artifacts,
-			&runtimev1.ArtifactObjectRefV1{ProjectId: 8, Bucket: "docs", Key: "secret.md"})
+			&runtimev1.ArtifactObjectRefV1{ProjectId: project8, Bucket: "docs", Key: "secret.md"})
 		if status.Code(err) != codes.PermissionDenied {
 			t.Fatalf("project 7's bearer read project 8: %v", err)
 		}
 		_ = trailer
 		_, err = artifacts.Stat(bearer(context.Background(), token7),
-			&runtimev1.ArtifactStatRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: 8, Bucket: "docs", Key: "secret.md"}}, grpc.Trailer(&trailer))
+			&runtimev1.ArtifactStatRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: project8, Bucket: "docs", Key: "secret.md"}}, grpc.Trailer(&trailer))
 		if status.Code(err) != codes.PermissionDenied || refusalOf(t, trailer).GetHttpStatus() != http.StatusForbidden {
 			t.Fatalf("project 7's bearer stat project 8: %v", err)
 		}
 	})
 	t.Run("a key that would change the route", func(t *testing.T) {
 		artifacts := client(t, address, pki.ClientTLS(t, workerName))
-		for _, key := range []string{"../8/docs/x", "a//b", "a\\b", ""} {
+		for _, key := range []string{"../" + project8 + "/docs/x", "a//b", "a\\b", ""} {
 			_, err := artifacts.Stat(bearer(context.Background(), token7),
-				&runtimev1.ArtifactStatRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: 7, Bucket: "docs", Key: key}})
+				&runtimev1.ArtifactStatRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: project7, Bucket: "docs", Key: key}})
 			if status.Code(err) != codes.InvalidArgument {
 				t.Errorf("key %q: %v", key, err)
 			}
@@ -613,7 +619,7 @@ func TestCancellation(t *testing.T) {
 	t.Run("get", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(bearer(context.Background(), token7))
 		defer cancel()
-		stream, err := artifacts.GetObject(ctx, &runtimev1.ArtifactGetObjectRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: 7, Bucket: "docs", Key: "hang.bin"}})
+		stream, err := artifacts.GetObject(ctx, &runtimev1.ArtifactGetObjectRequestV1{Object: &runtimev1.ArtifactObjectRefV1{ProjectId: project7, Bucket: "docs", Key: "hang.bin"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -634,7 +640,7 @@ func TestCancellation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = stream.Send(&runtimev1.ArtifactPutObjectRequestV1{Frame: &runtimev1.ArtifactPutObjectRequestV1_Head{Head: &runtimev1.ArtifactPutObjectHeadV1{ProjectId: 7, Bucket: "docs", Key: "half.bin"}}})
+		_ = stream.Send(&runtimev1.ArtifactPutObjectRequestV1{Frame: &runtimev1.ArtifactPutObjectRequestV1_Head{Head: &runtimev1.ArtifactPutObjectHeadV1{ProjectId: project7, Bucket: "docs", Key: "half.bin"}}})
 		_ = stream.Send(&runtimev1.ArtifactPutObjectRequestV1{Frame: &runtimev1.ArtifactPutObjectRequestV1_Data{Data: []byte("half of it")}})
 		time.Sleep(50 * time.Millisecond)
 		cancel()
@@ -650,4 +656,21 @@ func TestCancellation(t *testing.T) {
 			t.Fatal("a cancelled upload stored an object")
 		}
 	})
+}
+
+// A project is named by its GUID and nothing else: an old number, upper case, the
+// nil GUID and an empty value are refused before any request is made.
+func TestAProjectThatIsNotAGUIDIsRefused(t *testing.T) {
+	for _, project := range []string{"7", "0", "-1", "", "abc", "00000000-0000-0000-0000-000000000000",
+		strings.ToUpper("0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10")} {
+		if path, err := bucketsPath(project); err == nil {
+			t.Errorf("bucketsPath(%q) = %q, want a refusal", project, path)
+		}
+		if path, err := objectsPath(project, "docs", "a.md"); err == nil {
+			t.Errorf("objectsPath(%q) = %q, want a refusal", project, path)
+		}
+	}
+	if path, err := bucketsPath(project7); err != nil || path != "/api/v2/artifacts/buckets/"+project7 {
+		t.Errorf("bucketsPath(GUID) = %q, %v", path, err)
+	}
 }

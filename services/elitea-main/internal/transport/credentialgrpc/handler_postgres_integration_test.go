@@ -26,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
@@ -84,37 +85,38 @@ func newCredentialDatabase(t *testing.T) *pgxpool.Pool {
 func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	pool := newCredentialDatabase(t)
 	ctx := context.Background()
-	const caller, public = int64(7), int64(1)
+	caller, public := objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1)
+	callerSchema, publicSchema := schemaOf(t, caller), schemaOf(t, public)
 	ring, err := vaultkey.New("k1", map[string][]byte{"k1": []byte("ZmDfcTF7_60GrrY167zsiPd67pEvs0aGOv2oasOM1Pg=")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(ring.Destroy)
 
-	for _, project := range []int64{caller, public} {
-		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, fmt.Sprintf("p_%d", project)); err != nil {
-			t.Fatalf("create project schema %d: %v", project, err)
+	for _, project := range []objectids.ProjectID{caller, public} {
+		if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, schemaOf(t, project)); err != nil {
+			t.Fatalf("create project schema %s: %v", project, err)
 		}
 	}
 	// The vaults, wrapped under the ring's active key.
 	writer := v2secrets.NewHandler(pool, v2secrets.WithVaultKeyRing(ring))
-	for project, secrets := range map[int64]map[string]string{
+	for project, secrets := range map[objectids.ProjectID]map[string]string{
 		caller: {"own_key": "sk-own", "own_aws": "aws-own", "own_vertex": `{"type":"service_account"}`},
 		public: {"platform_key": "sk-platform", "guard_token": "guard-plain"},
 	} {
 		for name, value := range secrets {
-			if err := writer.StoreSecret(ctx, nil, fmt.Sprint(project), name, value); err != nil {
-				t.Fatalf("store %s in project %d: %v", name, project, err)
+			if err := writer.StoreSecret(ctx, nil, project.String(), name, value); err != nil {
+				t.Fatalf("store %s in project %s: %v", name, project, err)
 			}
 		}
 	}
-	insert := func(project int64, title string, shared bool, data string) string {
+	insert := func(project objectids.ProjectID, title string, shared bool, data string) string {
 		t.Helper()
 		var id string
-		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
 			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-			VALUES ($1, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user')
-			RETURNING uuid::text`, project), project, title, data, shared).Scan(&id); err != nil {
+			VALUES ($1::uuid, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user')
+			RETURNING uuid::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
 			t.Fatalf("insert %s: %v", title, err)
 		}
 		return id
@@ -151,11 +153,11 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := NewServer(Config{Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients, PublicProjectID: objectids.ProjectIDFromInt64(public)})
+	server, err := NewServer(Config{Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients, PublicProjectID: public})
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := minter.Mint(objectids.ProjectIDFromInt64(caller), 3, time.Time{})
+	grant, _, err := minter.Mint(caller, 3, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +199,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 
 	// Main re-reads the shared flag on every call: once the row is unshared,
 	// the same reference is refused.
-	if _, err := pool.Exec(ctx, `UPDATE p_1.configuration SET shared = false WHERE uuid = $1::uuid`, shared); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE `+publicSchema+`.configuration SET shared = false WHERE uuid = $1::uuid`, shared); err != nil {
 		t.Fatal(err)
 	}
 	again, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
@@ -220,19 +222,19 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		}
 		return response.GetCredentials()[0].GetRefusal()
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.configuration
+	if _, err := pool.Exec(ctx, `INSERT INTO `+publicSchema+`.configuration
 		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES (1, 'model-elsewhere', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
-		`{"share_scope":"projects","shared_with":[8],"ai_credentials":{"elitea_title":"private-platform","private":false}}`); err != nil {
+		VALUES ($2::uuid, 'model-elsewhere', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
+		`{"share_scope":"projects","shared_with":["`+objectids.ProjectIDFromTestNumber(8).String()+`"],"ai_credentials":{"elitea_title":"private-platform","private":false}}`, public.String()); err != nil {
 		t.Fatal(err)
 	}
 	if got := resolveUnshared(); got != gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_NOT_PERMITTED {
 		t.Fatalf("linked by a model granted elsewhere = %v", got)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_1.configuration
+	if _, err := pool.Exec(ctx, `INSERT INTO `+publicSchema+`.configuration
 		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES (1, 'model-for-caller', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
-		fmt.Sprintf(`{"share_scope":"projects","shared_with":[%d],"ai_credentials":{"elitea_title":"private-platform","private":false}}`, caller)); err != nil {
+		VALUES ($2::uuid, 'model-for-caller', 'llm_model', 'llm', $1::jsonb, '{}'::jsonb, true, true, 'user')`,
+		fmt.Sprintf(`{"share_scope":"projects","shared_with":["%s"],"ai_credentials":{"elitea_title":"private-platform","private":false}}`, caller), public.String()); err != nil {
 		t.Fatal(err)
 	}
 	if got := resolveUnshared(); got != gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_UNSPECIFIED {
@@ -252,7 +254,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	type scopedGrant struct{ grant, scope string }
 	modelGrant := func(model string) scopedGrant {
 		t.Helper()
-		g, _, err := minter.Mint(objectids.ProjectIDFromInt64(caller), 3, time.Time{})
+		g, _, err := minter.Mint(caller, 3, time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,10 +278,10 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		}
 		return out
 	}
-	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
 		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($1, 'own-model', 'llm_model', 'llm', $2::jsonb, '{}'::jsonb, false, true, 'user')`, caller),
-		caller, `{"name":"gpt-own","ai_credentials":{"elitea_title":"own","private":false}}`); err != nil {
+		VALUES ($1::uuid, 'own-model', 'llm_model', 'llm', $2::jsonb, '{}'::jsonb, false, true, 'user')`, callerSchema),
+		caller.String(), `{"name":"gpt-own","ai_credentials":{"elitea_title":"own","private":false}}`); err != nil {
 		t.Fatal(err)
 	}
 	none := gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_UNSPECIFIED
@@ -306,10 +308,10 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	}
 	// A routing rule for the caller that targets openai lends every openai
 	// row of the project to a matched model.
-	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
 		(project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
-		VALUES ($1, 'bare-model', 'llm_model', 'llm', '{"name":"bare"}'::jsonb, '{}'::jsonb, false, true, 'user')`, caller),
-		caller); err != nil {
+		VALUES ($1::uuid, 'bare-model', 'llm_model', 'llm', '{"name":"bare"}'::jsonb, '{}'::jsonb, false, true, 'user')`, callerSchema),
+		caller.String()); err != nil {
 		t.Fatal(err)
 	}
 	if got := resolveAs(modelGrant("bare-model"), ref(caller, own)); got[0] != refused {
@@ -317,10 +319,20 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO gateway.governance_config (type, section, name, data, enabled)
 		VALUES ('routing_rule', 'governance', 'to-openai-it', $1::jsonb, true)`,
-		fmt.Sprintf(`{"scope":{"project_ids":[%d]},"cel":"true","targets":[{"provider":"openai","model":"gpt-4o","weight":1}]}`, caller)); err != nil {
+		fmt.Sprintf(`{"scope":{"project_ids":["%s"]},"cel":"true","targets":[{"provider":"openai","model":"gpt-4o","weight":1}]}`, caller)); err != nil {
 		t.Fatal(err)
 	}
 	if got := resolveAs(modelGrant("bare-model"), ref(caller, own)); got[0] != none {
 		t.Fatalf("bare-model grant with a routing rule to openai = %v", got)
 	}
+}
+
+// schemaOf is the schema name of a project, as the tenant migrations name it.
+func schemaOf(t *testing.T, project objectids.ProjectID) string {
+	t.Helper()
+	name, err := tenantschema.Name(project.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
 }
