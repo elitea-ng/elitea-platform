@@ -104,7 +104,11 @@ INSERT INTO centry.platform_config (section, key, value) VALUES
   ('support_assistant', 'support_agent_project_id', '2'),
   ('support_assistant', 'support_agent_id', '1'),
   ('governance', 'scope_project_ids', '[1]'),
-  ('governance', 'scope_agent_ids', '[2, 99]');
+  ('governance', 'scope_agent_ids', '[2, 99]'),
+  ('agent_publishing', 'publish_whitelist_project_ids', '[2, 99, 1]'),
+  ('skill_publishing', 'skill_publish_whitelist_project_ids', '[1]'),
+  ('skill_publishing', 'trusted_skill_publisher_project_ids', '[99]'),
+  ('support_assistant', 'support_project_id', '2');
 INSERT INTO public.pipeline_runs (execution_id, project_id, application_id, version_id, conversation_uuid, origin) VALUES
   ('run-p1', '1', 2, 2, 'c', 'Webhook'), ('run-p2', '2', 1, 1, 'c', 'Schedule'), ('run-gone', '1', 77, 77, 'c', 'Webhook');
 INSERT INTO elitea_lifecycle.release_gates (tenant_project_id, application_id, kind, candidate_version_id) VALUES (2, 1, 'change', 1);
