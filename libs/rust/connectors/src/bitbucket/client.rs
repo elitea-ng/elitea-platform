@@ -330,6 +330,24 @@ impl BitbucketRest {
         Ok(url)
     }
 
+    /// The listing of the repositories of `project`: `/2.0/repositories/{workspace}`
+    /// on Cloud, `{context}/rest/api/1.0/projects/{project}/repos` on Server.
+    pub fn repositories_url(&self, project: &str) -> Result<Url, BitbucketClientError> {
+        let mut url = self.config.base_url().clone();
+        {
+            let mut path = url
+                .path_segments_mut()
+                .map_err(|()| invalid_configuration())?;
+            path.pop_if_empty();
+            if self.cloud() {
+                path.extend(["2.0", "repositories", project]);
+            } else {
+                path.extend(["rest", "api", "1.0", "projects", project, "repos"]);
+            }
+        }
+        Ok(url)
+    }
+
     /// Server's branch-utils resource, which owns branch deletion.
     pub fn branch_utils_url(&self) -> Result<Url, BitbucketClientError> {
         let mut url = self.config.base_url().clone();
