@@ -106,8 +106,8 @@ function mock(
         projectId={'00000005-0000-4000-8001-000000000000'}
         applicationId={'00000088-0000-4000-8001-000000000000'}
         listingId="7"
-        pinnedVersionId="1"
-        initialVersionId="3"
+        pinnedVersionId="00000001-0000-4000-8001-000000000000"
+        initialVersionId="00000003-0000-4000-8001-000000000000"
       />
     </QueryClientProvider>,
   );
