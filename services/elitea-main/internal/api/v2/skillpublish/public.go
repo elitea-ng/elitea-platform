@@ -120,7 +120,7 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 		SELECT sk.id, sk.name, COALESCE(sk.description, ''), sk.owner_id, sk.created_at,
 		       COALESCE(sk.meta::text, '{}')
 		FROM %s.skills sk`, schema)+where+
-		fmt.Sprintf(` ORDER BY %s %s LIMIT $%d OFFSET $%d`, sortColumn, sortDirection, len(args)-1, len(args)),
+		fmt.Sprintf(` ORDER BY %s %s, sk.id %s LIMIT $%d OFFSET $%d`, sortColumn, sortDirection, sortDirection, len(args)-1, len(args)),
 		args...)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"total": total, "rows": []any{}})

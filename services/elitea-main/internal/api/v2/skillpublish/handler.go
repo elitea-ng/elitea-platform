@@ -166,10 +166,6 @@ func isGUID(raw string) bool {
 	return ok
 }
 
-// isPositiveInt is isGUID under its old name, until the files held for the
-// other branch (attach.go, publish.go) are converted.
-func isPositiveInt(raw string) bool { return isGUID(raw) }
-
 // metaGUID reads a lineage key that holds a GUID's canonical text, and
 // reports whether the key held one.
 func metaGUID(meta map[string]any, key string) (string, bool) {
@@ -189,6 +185,12 @@ func publicProjectID() string {
 	// No default: an unset or malformed value names no project, so the
 	// catalogue is empty.
 	return ""
+}
+
+// publicProjectTyped is publicProjectID as an id. It is false when no public
+// project is configured.
+func publicProjectTyped() (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](publicProjectID())
 }
 
 // actingUserID resolves the author id to stamp on published rows, falling back

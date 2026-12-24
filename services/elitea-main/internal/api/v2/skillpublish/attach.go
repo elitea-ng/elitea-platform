@@ -15,16 +15,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -53,11 +51,11 @@ type attachResult struct {
 // still a 200.
 func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	schema, ok := projectSchema(projectID)
-	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return
-	}
+	// A malformed project id is an unknown project: the body is checked as for
+	// any project, and no skill or version is found in it.
+	schema, projectOK := projectSchema(projectID)
+	project, projectParsed := objectids.Param[objectids.ProjectID](projectID)
+	projectOK = projectOK && projectParsed
 	ctx := r.Context()
 
 	var body attachRequest
@@ -65,7 +63,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
 		return
 	}
-	if body.PublicSkillID <= 0 || body.PublicVersionID <= 0 || (len(body.AgentVersionIDs) == 0 && !body.ForkOnly) {
+	if !body.PublicSkillID.Valid() || !body.PublicVersionID.Valid() || (len(body.AgentVersionIDs) == 0 && !body.ForkOnly) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "public_skill_id, public_version_id and agent_version_ids are required",
 		})
@@ -80,12 +78,12 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	agentVersionIDs := make([]int, 0, len(body.AgentVersionIDs))
-	seen := map[int]bool{}
+	agentVersionIDs := make([]objectids.ApplicationVersionID, 0, len(body.AgentVersionIDs))
+	seen := map[objectids.ApplicationVersionID]bool{}
 	for _, id := range body.AgentVersionIDs {
-		if id > 0 && !seen[int(id.Int64())] {
-			seen[int(id.Int64())] = true
-			agentVersionIDs = append(agentVersionIDs, int(id.Int64()))
+		if id.Valid() && !seen[id] {
+			seen[id] = true
+			agentVersionIDs = append(agentVersionIDs, id)
 		}
 	}
 	if len(agentVersionIDs) == 0 && !body.ForkOnly {
@@ -104,7 +102,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 	// before: the listings of older publishes are built on the first read.
 	listingID, listingDigest, listed := h.marketplaceVersion(ctx, body.PublicVersionID)
 	if listed {
-		if version, err := marketplace.LoadVersion(ctx, h.pool, listingID, body.PublicVersionID.Int64()); err == nil && !version.Hireable() {
+		if version, err := marketplace.LoadVersion(ctx, h.pool, listingID, objectids.ObjectID(body.PublicVersionID)); err == nil && !version.Hireable() {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error": "version_not_hireable",
 				"msg":   "This version was yanked, withdrawn or delisted. Choose another version.",
@@ -113,7 +111,14 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	localSkillID, localVersionID, ok := h.resolveOrForkLocalSkill(ctx, schema, publicQuoted, publicID, body, userID)
+	var (
+		localSkillID   objectids.SkillID
+		localVersionID objectids.SkillVersionID
+		ok             bool
+	)
+	if projectOK {
+		localSkillID, localVersionID, ok = h.resolveOrForkLocalSkill(ctx, project, schema, publicQuoted, publicID, body, userID)
+	}
 	if !ok && body.ForkOnly {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "public skill or version not found"})
 		return
@@ -121,7 +126,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		results := make([]attachResult, 0, len(agentVersionIDs))
 		for _, id := range agentVersionIDs {
-			results = append(results, attachResult{AgentVersionID: objectids.ApplicationVersionIDFromInt64(int64(id)), OK: false, HTTPStatus: http.StatusNotFound, Error: "public skill or version not found"})
+			results = append(results, attachResult{AgentVersionID: id, OK: false, HTTPStatus: http.StatusNotFound, Error: "public skill or version not found"})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"results": results})
 		return
@@ -129,10 +134,9 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 
 	if listed {
 		// The project holds the version: its snapshot stays while it does.
-		project, _ := strconv.ParseInt(projectID, 10, 64)
 		if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-			ProjectID: objectids.ProjectIDFromInt64(project), EntityKind: marketplace.KindSkill, EntityID: int64(localSkillID),
-			ListingID: listingID, VersionID: body.PublicVersionID.Int64(), Digest: listingDigest,
+			ProjectID: project, EntityKind: marketplace.KindSkill, EntityID: objectids.ObjectID(localSkillID),
+			ListingID: listingID, VersionID: objectids.ObjectID(body.PublicVersionID), Digest: listingDigest,
 			Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: int64(userID),
 		}); err != nil {
 			slog.WarnContext(ctx, "attach public skill: the marketplace record failed", "error", err)
@@ -152,11 +156,11 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 				  AND COALESCE(a.meta->>'system', '') = '')`, schema),
 			agentVersionID).Scan(&owned) // a failed check leaves owned=false → reported as not found
 		if !owned {
-			results = append(results, attachResult{AgentVersionID: objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), OK: false, HTTPStatus: http.StatusNotFound, Error: "agent not found"})
+			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusNotFound, Error: "agent not found"})
 			continue
 		}
 		if marketplace.IsInstalledVersion(ctx, h.pool, schema, agentVersionID) {
-			results = append(results, attachResult{AgentVersionID: objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), OK: false, HTTPStatus: http.StatusConflict, Error: marketplace.ReadOnlyMessage})
+			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: marketplace.ReadOnlyMessage})
 			continue
 		}
 
@@ -172,12 +176,12 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 					WHERE entity_version_id = $1 AND entity_type = $2 AND skill_id = ANY($3))`, schema),
 				agentVersionID, entityType, lineageSkillIDs).Scan(&attached) // failure leaves false; the unique constraint below still guards
 			if attached {
-				results = append(results, attachResult{AgentVersionID: objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"})
+				results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"})
 				continue
 			}
 		}
 
-		results = append(results, h.insertAttachment(ctx, schema, entityType, objectids.ApplicationVersionIDFromInt64(int64(agentVersionID)), objectids.SkillIDFromInt64(int64(localSkillID)), objectids.SkillVersionIDFromInt64(int64(localVersionID))))
+		results = append(results, h.insertAttachment(ctx, schema, entityType, agentVersionID, localSkillID, localVersionID))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "skill_id": localSkillID, "skill_version_id": localVersionID})
@@ -240,7 +244,7 @@ func (h *Handler) insertAttachment(ctx context.Context, schema, entityType strin
 // the reference. A loop that then fails leaves an unmapped local copy, which the
 // next attach of the same pair reuses — self-healing, so no cleanup path is
 // needed.
-func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuoted, publicID string, body attachRequest, userID int) (int, int, bool) {
+func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, project objectids.ProjectID, schema, publicQuoted, publicID string, body attachRequest, userID int) (objectids.SkillID, objectids.SkillVersionID, bool) {
 	var (
 		skillID   objectids.SkillID
 		versionID objectids.SkillVersionID
@@ -251,10 +255,10 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 		  AND meta->>'parent_entity_id' = $2
 		  AND meta->>'parent_version_id' = $3
 		  AND status <> 'embedded'
-		ORDER BY id LIMIT 1`, schema),
-		publicID, strconv.Itoa(int(body.PublicSkillID.Int64())), strconv.Itoa(int(body.PublicVersionID.Int64()))).Scan(&skillID, &versionID)
+		ORDER BY created_at, id LIMIT 1`, schema),
+		publicID, body.PublicSkillID.String(), body.PublicVersionID.String()).Scan(&skillID, &versionID)
 	if err == nil {
-		return int(skillID.Int64()), int(versionID.Int64()), true
+		return skillID, versionID, true
 	}
 
 	// PUBLISHED only. The public project also holds drafts — an admin's
@@ -263,64 +267,59 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 	// (skill, version) pair is enough to pull unpublished content out of the
 	// public project, which is exactly what every other read in this package
 	// filters against.
-	source, found := h.readSkillVersion(ctx, publicQuoted, strconv.Itoa(int(body.PublicSkillID.Int64())), strconv.Itoa(int(body.PublicVersionID.Int64())))
+	source, found := h.readSkillVersion(ctx, publicQuoted, body.PublicSkillID.String(), body.PublicVersionID.String())
 	if !found || source.Status != "published" {
-		return 0, 0, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
 
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return 0, 0, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	projectID, ok := tenantschema.ProjectID(schema)
-	if !ok {
-		return 0, 0, false
-	}
 	var forkedSkillID objectids.SkillID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.skills (name, description, owner_id, author_id, meta, created_at)
 		VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, schema),
-		source.SkillName, source.SkillDescription, projectID, userID).Scan(&forkedSkillID); err != nil {
-		return 0, 0, false
+		source.SkillName, source.SkillDescription, project, userID).Scan(&forkedSkillID); err != nil {
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
 
-	publicNumeric, _ := strconv.Atoi(publicID)
 	forkedVersionID, err := insertVersion(ctx, tx, schema, forkedSkillID, defaultVersionName, source.Instructions,
 		userID, "draft", map[string]any{
-			"parent_project_id": publicNumeric,
+			"parent_project_id": publicID,
 			"parent_entity_id":  body.PublicSkillID,
 			"parent_version_id": body.PublicVersionID,
 			"parent_author_id":  source.AuthorID,
 		}, source.Tags)
 	if err != nil {
-		return 0, 0, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
-	if err := setDefaultVersionIfUnset(ctx, tx, schema, forkedSkillID, objectids.SkillVersionIDFromInt64(int64(forkedVersionID))); err != nil {
-		return 0, 0, false
+	if err := setDefaultVersionIfUnset(ctx, tx, schema, forkedSkillID, forkedVersionID); err != nil {
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, 0, false
+		return objectids.SkillID{}, objectids.SkillVersionID{}, false
 	}
-	return int(forkedSkillID.Int64()), forkedVersionID, true
+	return forkedSkillID, forkedVersionID, true
 }
 
 // lineageSkillIDs lists every local skill forked from one public skill, any
 // version.
-func (h *Handler) lineageSkillIDs(ctx context.Context, schema, publicID string, publicSkillID objectids.SkillID) []int {
+func (h *Handler) lineageSkillIDs(ctx context.Context, schema, publicID string, publicSkillID objectids.SkillID) []objectids.SkillID {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT DISTINCT skill_id FROM %s.skill_versions
 		WHERE meta->>'parent_project_id' = $1 AND meta->>'parent_entity_id' = $2`, schema),
-		publicID, strconv.Itoa(int(publicSkillID.Int64())))
+		publicID, publicSkillID.String())
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
-	var ids []int
+	var ids []objectids.SkillID
 	for rows.Next() {
-		var id int
+		var id objectids.SkillID
 		if rows.Scan(&id) != nil {
 			continue
 		}
@@ -334,36 +333,32 @@ func (h *Handler) lineageSkillIDs(ctx context.Context, schema, publicID string, 
 //
 // Legacy: agents_with_skill.py.
 func (h *Handler) AgentsWithSkill(w http.ResponseWriter, r *http.Request) {
-	schema, ok := projectSchema(chi.URLParam(r, "projectID"))
-	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
-		return
-	}
-	skillID := chi.URLParam(r, "skillID")
-	if !isPositiveInt(skillID) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid skill id"})
+	// A malformed project or skill id is an unknown one: nothing uses it.
+	schema, projectOK := projectSchema(chi.URLParam(r, "projectID"))
+	publicSkillID, skillOK := objectids.Param[objectids.SkillID](chi.URLParam(r, "skillID"))
+	if !projectOK || !skillOK {
+		writeJSON(w, http.StatusOK, map[string]any{"total": 0, "rows": []any{}})
 		return
 	}
 	ctx := r.Context()
-	publicSkillID, _ := strconv.Atoi(skillID)
 
 	// Scoping by parent_project_id is required, not decorative: per-schema
 	// sequences overlap, so a bare parent_entity_id match would also count
 	// skills forked from a DIFFERENT project's skill that happens to share the
 	// id.
-	lineage := h.lineageSkillIDs(ctx, schema, publicProjectID(), objectids.SkillIDFromInt64(int64(publicSkillID)))
+	lineage := h.lineageSkillIDs(ctx, schema, publicProjectID(), publicSkillID)
 	if len(lineage) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"total": 0, "rows": []any{}})
 		return
 	}
 
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT DISTINCT a.id, a.name, av.id, COALESCE(a.meta::text, '{}')
+		SELECT DISTINCT a.id, a.name, av.id, COALESCE(a.meta::text, '{}'), a.created_at, av.created_at
 		FROM %[1]s.entity_skill_mapping m
 		JOIN %[1]s.application_versions av ON av.id = m.entity_version_id
 		JOIN %[1]s.applications a ON a.id = av.application_id
 		WHERE m.skill_id = ANY($1) AND m.entity_type = $2
-		ORDER BY a.id, av.id`, schema), lineage, entityTypeAgent)
+		ORDER BY a.created_at, a.id, av.created_at, av.id`, schema), lineage, entityTypeAgent)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"total": 0, "rows": []any{}})
 		return
@@ -377,7 +372,8 @@ func (h *Handler) AgentsWithSkill(w http.ResponseWriter, r *http.Request) {
 			entityVersionID objectids.ApplicationVersionID
 		)
 		var name, metaText string
-		if rows.Scan(&applicationID, &name, &entityVersionID, &metaText) != nil {
+		var applicationCreated, versionCreated time.Time
+		if rows.Scan(&applicationID, &name, &entityVersionID, &metaText, &applicationCreated, &versionCreated) != nil {
 			continue
 		}
 		var meta map[string]any
@@ -394,7 +390,7 @@ func (h *Handler) AgentsWithSkill(w http.ResponseWriter, r *http.Request) {
 
 // marketplaceVersion finds the listing version of a catalogue skill version.
 func (h *Handler) marketplaceVersion(ctx context.Context, publicVersionID objectids.SkillVersionID) (int64, [32]byte, bool) {
-	match, found, err := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindSkill, publicVersionID.Int64())
+	match, found, err := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindSkill, objectids.ObjectID(publicVersionID))
 	if err != nil || !found {
 		return 0, [32]byte{}, false
 	}
