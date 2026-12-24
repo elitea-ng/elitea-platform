@@ -48,7 +48,7 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 	require.NoError(t, err)
 	cleanup()
 	t.Cleanup(cleanup)
-	_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.applications (id, name, description, owner_id) VALUES ($1, 'Live', 'fixture', '00000000-0000-0000-0000-000000000001')`, schema), live)
+	_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.applications (id, name, description, owner_id, created_at) VALUES ($1, 'Live', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`, schema), live)
 	require.NoError(t, err)
 	for _, id := range all {
 		_, err = pool.Exec(ctx, fmt.Sprintf(`

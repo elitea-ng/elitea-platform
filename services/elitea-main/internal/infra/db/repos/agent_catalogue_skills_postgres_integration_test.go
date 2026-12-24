@@ -31,9 +31,9 @@ func seedCataloguePublisherSkills(t *testing.T, pool *pgxpool.Pool) {
 	// The catalogue application is the twin of the publisher's application 231.
 	db.Exec(t, fmt.Sprintf(`
 UPDATE %[1]s.applications SET name = 'twin', shared_owner_id = %[3]s, shared_id = %[4]s WHERE id = %[5]s;
-INSERT INTO %[1]s.applications (id, name, owner_id, shared_owner_id, shared_id) VALUES (%[6]s, 'gone', %[7]s, %[8]s, %[4]s);
+INSERT INTO %[1]s.applications (id, name, owner_id, shared_owner_id, shared_id, created_at) VALUES (%[6]s, 'gone', %[7]s, %[8]s, %[4]s, now() AT TIME ZONE 'UTC');
 UPDATE %[1]s.application_versions SET shared_owner_id = %[3]s, shared_id = %[9]s WHERE id = %[10]s;
-INSERT INTO %[2]s.applications (id, name, owner_id) VALUES (%[11]s, 'other agent', %[3]s);
+INSERT INTO %[2]s.applications (id, name, owner_id, created_at) VALUES (%[11]s, 'other agent', %[3]s, now() AT TIME ZONE 'UTC');
 
 INSERT INTO %[2]s.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
