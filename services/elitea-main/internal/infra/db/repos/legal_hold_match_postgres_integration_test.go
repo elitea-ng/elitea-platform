@@ -33,7 +33,7 @@ func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	// the run is not changed, so it is found by the number).
 	var holdID int64
 	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', 1) RETURNING id`).Scan(&holdID))
 	require.True(t, held("exec-hold-a"), "an old hold holds old evidence")
 	require.False(t, held("exec-hold-b"), "another agent of the project is not held")
 	project, agent := uuid.New(), uuid.New()

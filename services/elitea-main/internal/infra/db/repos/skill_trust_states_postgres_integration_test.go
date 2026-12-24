@@ -55,7 +55,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		"1104": {Foreign: true, State: "untrusted"},
 	}
 	repo := NewSkillsRepo(pool)
-	list, err := repo.List(ctx, "1", skills.ListParams{Page: 1, PageSize: 50})
+	list, err := repo.List(ctx, projectOneText, skills.ListParams{Page: 1, PageSize: 50})
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	}
 	// A read carries the same state as the row.
 	for id, expected := range want {
-		got, err := repo.Get(ctx, "1", id)
+		got, err := repo.Get(ctx, projectOneText, id)
 		if err != nil {
 			t.Fatalf("Get %s: %v", id, err)
 		}
@@ -90,7 +90,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	route := NewSkillTrustRepo(pool)
 	for id, expected := range want {
 		n, _ := strconv.ParseInt(id, 10, 64)
-		status, err := route.Get(ctx, "1", objectids.SkillIDFromTestNumber(uint64(n)))
+		status, err := route.Get(ctx, projectOneText, objectids.SkillIDFromTestNumber(uint64(n)))
 		if err != nil || status.State != expected.State {
 			t.Errorf("trust route %s: %+v err=%v, want %s", id, status, err, expected.State)
 		}

@@ -52,7 +52,7 @@ func TestClearCurrentModelDefaultRemovesAMatchingDefault(t *testing.T) {
 	if err != nil || !cleared {
 		t.Fatalf("cleared=%v err=%v", cleared, err)
 	}
-	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-7" {
+	if len(store.queryArgs) != 1 || store.queryArgs[0] != "project-"+pn(7).String() {
 		t.Fatalf("locked vault=%#v", store.queryArgs)
 	}
 	rewritten, ok := store.execArgs[1].([]byte)

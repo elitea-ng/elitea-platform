@@ -1,11 +1,9 @@
 package repos
 
-// The application list over a project schema the legacy runtime built and the
-// production upgrade path then migrated.
-//
-// Start: p_00000000000000000000000000000001 has no social_likes table (internal/infra/db/dbtest/legacyshape).
-// The database is upgraded as Main starts up: Bootstrap, shared history, tenant
-// history for project 1 (tenant migration 0164 creates the table).
+// The application list with the liked-by-me filter and the like-count sort,
+// over the converted tenant of the default project (the tenant migration 0164
+// made its social_likes table; the upgrade of a legacy-built shape is tested
+// where the upgrade is: internal/guidswitch and internal/infra/db/migrate).
 //
 // Asserts: the "liked by me" filter and the like-count sort both run, and the
 // filter returns the one application the actor liked.
@@ -15,11 +13,10 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest/legacyupgraded"
 )
 
-func TestAnUpgradedLegacyBuiltProjectListsApplicationsLikedByTheActor(t *testing.T) {
-	pool := legacyupgraded.NewPool(t)
+func TestTheConvertedProjectListsApplicationsLikedByTheActor(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewApplicationsRepo(pool)
 	ctx := testContext(t)
 	// The list joins the user table for author names; seed the author as the

@@ -32,7 +32,7 @@ RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -110,7 +110,7 @@ func TestHumanMessageRepoIdempotencyConflicts(t *testing.T) {
 
 	conversation := func(name string) string {
 		t.Helper()
-		var id int
+		var id objectids.ConversationID
 		var uuid string
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
@@ -121,7 +121,7 @@ RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 		if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": 1}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

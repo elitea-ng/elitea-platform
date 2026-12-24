@@ -138,7 +138,7 @@ VALUES ('egress-tx-1', 'elitea.security-context/egress-tx-1', 'elitea.runtime.se
 INSERT INTO elitea_runtime.input_bundles
     (input_bundle_id, immutable_version, resource_project_id, media_type,
      manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ('bundle-egress-tx', 'admission:bundle-egress-tx', 1, 'application/x-protobuf',
+VALUES ('bundle-egress-tx', 'admission:bundle-egress-tx', '00000000-0000-0000-0000-000000000001', 'application/x-protobuf',
         decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), 'actor-1')`); err != nil {
 		t.Fatal(err)
 	}

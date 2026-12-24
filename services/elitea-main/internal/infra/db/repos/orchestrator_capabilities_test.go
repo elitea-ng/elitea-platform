@@ -414,7 +414,7 @@ func (c *captureSkillQueryTx) Query(_ context.Context, sql string, args ...any) 
 func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	ctx := context.Background()
 
-	// 1. hasTrust=true, FolderRestrictions=false -> $1::text binds string "90119" (never int64).
+	// 1. hasTrust=true, FolderRestrictions=false -> $1::text binds the project GUID text (never an id type).
 	txTrustOnly := &captureSkillQueryTx{hasSkills: true, hasTrust: true}
 	if _, err := listVisibleSkillCapabilities(ctx, txTrustOnly, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(trust): %v", err)
@@ -423,8 +423,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 		t.Fatalf("expected 1 arg for trust-only query, got %d (%#v)", len(txTrustOnly.lastQueryArgs), txTrustOnly.lastQueryArgs)
 	}
 	projectArg, ok := txTrustOnly.lastQueryArgs[0].(string)
-	if !ok || projectArg != "90119" {
-		t.Fatalf("expected string project arg \"90119\" for $1::text, got %T (%#v)", txTrustOnly.lastQueryArgs[0], txTrustOnly.lastQueryArgs[0])
+	if !ok || projectArg != pn(90119).String() {
+		t.Fatalf("expected string project arg %q for $1::text, got %T (%#v)", pn(90119).String(), txTrustOnly.lastQueryArgs[0], txTrustOnly.lastQueryArgs[0])
 	}
 	if !strings.Contains(txTrustOnly.lastQuerySQL, "$1::text") {
 		t.Fatalf("expected $1::text in trust SQL, got %s", txTrustOnly.lastQuerySQL)
@@ -434,7 +434,7 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 		t.Fatalf("expected the frozen skill versions filtered out, got %s", txTrustOnly.lastQuerySQL)
 	}
 
-	// 2. hasTrust=true, FolderRestrictions=true -> $1::text ("90119") and $2 (int64 ActorID).
+	// 2. hasTrust=true, FolderRestrictions=true -> $1::text (the project GUID text) and $2 (int64 ActorID).
 	txTrustRestricted := &captureSkillQueryTx{hasSkills: true, hasTrust: true}
 	if _, err := listVisibleSkillCapabilities(ctx, txTrustRestricted, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11, FolderRestrictions: true}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(trust+restricted): %v", err)
@@ -442,8 +442,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	if len(txTrustRestricted.lastQueryArgs) != 2 {
 		t.Fatalf("expected 2 args for trust+restricted query, got %d", len(txTrustRestricted.lastQueryArgs))
 	}
-	if s, ok := txTrustRestricted.lastQueryArgs[0].(string); !ok || s != "90119" {
-		t.Fatalf("expected args[0] string \"90119\", got %T (%#v)", txTrustRestricted.lastQueryArgs[0], txTrustRestricted.lastQueryArgs[0])
+	if s, ok := txTrustRestricted.lastQueryArgs[0].(string); !ok || s != pn(90119).String() {
+		t.Fatalf("expected args[0] string %q, got %T (%#v)", pn(90119).String(), txTrustRestricted.lastQueryArgs[0], txTrustRestricted.lastQueryArgs[0])
 	}
 	if id, ok := txTrustRestricted.lastQueryArgs[1].(int64); !ok || id != 11 {
 		t.Fatalf("expected args[1] int64 11, got %T (%#v)", txTrustRestricted.lastQueryArgs[1], txTrustRestricted.lastQueryArgs[1])

@@ -26,7 +26,7 @@ import (
 func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'project ' || $1::text, 1) ON CONFLICT DO NOTHING`, projectID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ($1::uuid, 'project ' || $1::text, 1) ON CONFLICT DO NOTHING`, projectID); err != nil {
 		t.Fatalf("seed project: %v", err)
 	}
 	bundle := "bundle-" + executionID

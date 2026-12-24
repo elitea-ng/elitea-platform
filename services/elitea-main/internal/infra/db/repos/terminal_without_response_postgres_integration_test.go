@@ -289,7 +289,7 @@ WHERE id NOT IN (SELECT unnest(ARRAY[id, reply_to_id]) FROM p_000000000000000000
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group AS answer SET task_id = binding.execution_id,
 meta = COALESCE(answer.meta, '{}'::jsonb) || jsonb_build_object('execution_generation', binding.client_execution_generation)
 FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid AND binding.execution_id = $2`, other, otherRun)
-	if _, err := h.conversations.DeleteMessage(t.Context(), "1", h.response, "7"); err != nil {
+	if _, err := h.conversations.DeleteMessage(t.Context(), projectOneText, h.response, "7"); err != nil {
 		t.Fatal(err)
 	}
 	if got := desired(h.execution); got != "CANCELLED" {
@@ -300,7 +300,7 @@ FROM elitea_runtime.agent_execution_jobs AS binding WHERE answer.uuid = $1::uuid
 	}
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = clock_timestamp()
 WHERE execution_id = $1`, otherRun)
-	if _, err := h.conversations.Delete(t.Context(), "1", h.conversation); err != nil {
+	if _, err := h.conversations.Delete(t.Context(), projectOneText, h.conversation); err != nil {
 		t.Fatal(err)
 	}
 	if got := desired(otherRun); got != "RUNNING" {

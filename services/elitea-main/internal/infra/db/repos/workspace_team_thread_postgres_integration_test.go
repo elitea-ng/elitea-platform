@@ -24,13 +24,13 @@ func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID objectids.C
 	var id int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
-VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::bigint, 'name', $2::text, 'project_id', 1), '{}'::json)
-RETURNING id`, application, name).Scan(&id); err != nil {
+VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'name', $2::text, 'project_id', $3::text), '{}'::json)
+RETURNING id`, g7App(uint64(application)).String(), name, g7Project(1).String()).Scan(&id); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-VALUES ($1, $2, jsonb_build_object('version_id', $3::bigint), now() AT TIME ZONE 'UTC')`, conversationID, id, version); err != nil {
+VALUES ($1, $2, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE 'UTC')`, conversationID, id, g7Version(uint64(version)).String()); err != nil {
 		t.Fatalf("map agent: %v", err)
 	}
 	return id
@@ -43,7 +43,7 @@ func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner int64, conversation
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at,
     committed_at, commit_digest)
-VALUES (replace(gen_random_uuid()::text, '-', ''), 1, $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
+VALUES (replace(gen_random_uuid()::text, '-', ''), '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
         gen_random_uuid(), $3, 0, clock_timestamp() + interval '1 hour', clock_timestamp(), sha256('x'::bytea))`,
 		strconv.FormatInt(owner, 10), conversationUUID, target); err != nil {
 		t.Fatalf("seed local turn: %v", err)

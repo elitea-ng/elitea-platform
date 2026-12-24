@@ -97,7 +97,7 @@ VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000
 	}
 	f.storeResult = func() error {
 		score := 80.0
-		return NewMonitoringRuns(pool).RecordResults(t.Context(), "1", f.run, []agentmonitoring.TurnResult{{
+		return NewMonitoringRuns(pool).RecordResults(t.Context(), projectOneText, f.run, []agentmonitoring.TurnResult{{
 			ConversationID: f.conversationID, ConversationUUID: f.conversationUUID,
 			QuestionGroupUUID: regenCanvasQuestion, ResponseGroupUUID: regenCanvasResponse,
 			Digest: f.judged, AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Label: "User 1", Status: agentmonitoring.StatusOK,

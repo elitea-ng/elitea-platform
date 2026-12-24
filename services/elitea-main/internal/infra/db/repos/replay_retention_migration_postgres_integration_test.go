@@ -92,8 +92,8 @@ CREATE TABLE centry.project (
     create_success BOOLEAN NOT NULL,
     suspended BOOLEAN NOT NULL
 );
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
-VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', 1, TRUE, FALSE)`); err != nil {
+INSERT INTO centry.project (id, create_success, suspended)
+VALUES (1, TRUE, FALSE)`); err != nil {
 		t.Fatalf("seed minimum shared migration fixtures: %v", err)
 	}
 }

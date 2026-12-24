@@ -67,7 +67,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    6, '00000000-0000-0000-0000-000000000206', 2, 'Malformed',
+    6, '00000000-0000-0000-0000-000000000206', '00000000-0000-0000-0000-000000000002', 'Malformed',
     'project_two_llm_malformed', 'llm_model', 'llm',
     '{"name":"malformed","max_output_tokens":"private-secret"}'::jsonb,
     '{}'::jsonb, false, true, 'test'
@@ -106,23 +106,23 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (1, '00000000-0000-0000-0000-000000000201', 2, 'Alpha Max',
+    (1, '00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000002', 'Alpha Max',
      'project_two_llm_alpha_max', 'llm_model', 'llm',
      '{"name":"alpha","context_window":200000,"max_output_tokens":32000,"supports_reasoning":true,"mid_tier":true}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (2, '00000000-0000-0000-0000-000000000202', 2, 'Beta',
+    (2, '00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000002', 'Beta',
      'project_two_llm_beta', 'llm_model', 'llm',
      '{"name":"beta","max_output_tokens":8000}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (3, '00000000-0000-0000-0000-000000000203', 2, 'Alpha Newer But Smaller',
+    (3, '00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000002', 'Alpha Newer But Smaller',
      'project_two_llm_alpha_smaller', 'llm_model', 'llm',
      '{"name":"alpha","max_output_tokens":16000,"high_tier":false,"mid_tier":true}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (4, '00000000-0000-0000-0000-000000000204', 2, 'Not an LLM',
+    (4, '00000000-0000-0000-0000-000000000204', '00000000-0000-0000-0000-000000000002', 'Not an LLM',
      'project_two_embedding', 'embedding_model', 'embedding',
      '{"name":"not-an-llm"}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (5, '00000000-0000-0000-0000-000000000205', 2, 'Disabled',
+    (5, '00000000-0000-0000-0000-000000000205', '00000000-0000-0000-0000-000000000002', 'Disabled',
      'project_two_llm_disabled', 'llm_model', 'llm',
      '{"name":"disabled","max_output_tokens":64000}'::jsonb,
      '{}'::jsonb, false, false, 'test', now() AT TIME ZONE 'UTC');
@@ -131,11 +131,11 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (3, '00000000-0000-0000-0000-000000000103', 1, 'Public Shared',
+    (3, '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000001', 'Public Shared',
      'public_llm_shared', 'llm_model', 'llm',
      '{"name":"public-shared","max_output_tokens":16000}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (4, '00000000-0000-0000-0000-000000000104', 1, 'Public Private',
+    (4, '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000001', 'Public Private',
      'public_llm_private', 'llm_model', 'llm',
      '{"name":"public-private","max_output_tokens":16000}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
@@ -155,17 +155,17 @@ func TestCurrentModelCatalogProviderProtocolPostgres(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
-    (11, '00000000-0000-0000-0000-000000000111', 1, 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
+    (11, '00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000001', 'Demo proxy', 'demo-proxy', 'vllm', 'ai_credentials',
      '{"api_base":"http://proxy.internal/v1"}'::jsonb, '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC'),
-    (12, '00000000-0000-0000-0000-000000000112', 1, 'Anthropic', 'anthropic-key', 'anthropic', 'ai_credentials',
+    (12, '00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000001', 'Anthropic', 'anthropic-key', 'anthropic', 'ai_credentials',
      '{}'::jsonb, '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (13, '00000000-0000-0000-0000-000000000113', 1, 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
+    (13, '00000000-0000-0000-0000-000000000113', '00000000-0000-0000-0000-000000000001', 'Claude Haiku 5.5', 'haiku', 'llm_model', 'llm',
      '{"name":"global.anthropic.claude-haiku-5-5","ai_credentials":{"elitea_title":"demo-proxy","private":false}}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source, created_at) VALUES
-    (21, '00000000-0000-0000-0000-000000000221', 2, 'Claude', 'claude', 'llm_model', 'llm',
+    (21, '00000000-0000-0000-0000-000000000221', '00000000-0000-0000-0000-000000000002', 'Claude', 'claude', 'llm_model', 'llm',
      '{"name":"claude-native","ai_credentials":{"elitea_title":"anthropic-key","private":false}}'::jsonb,
      '{}'::jsonb, false, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatalf("seed provider credentials and models: %v", err)

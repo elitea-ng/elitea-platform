@@ -117,7 +117,7 @@ func (f *scheduledEvaluationFixture) pass(t *testing.T, step time.Duration) sche
 // scheduledRuns answers the runs of an agent, oldest first.
 func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int) []evaluation.Run {
 	t.Helper()
-	runs, err := f.runs.ListRuns(t.Context(), "1", evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(application)))), Limit: 50})
+	runs, err := f.runs.ListRuns(t.Context(), projectOneText, evaluation.RunListFilter{ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(int64(application)))), Limit: 50})
 	if err != nil {
 		t.Fatal(err)
 	}

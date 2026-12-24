@@ -282,7 +282,7 @@ CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA);`); err != ni
 		t.Fatalf("the env secret is not in the created vault")
 	}
 	var rows int
-	_ = pool.QueryRow(ctx, `SELECT count(*) FROM centry.secrets_key WHERE id = 'project-1'`).Scan(&rows)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM centry.secrets_key WHERE id = 'project-' || $1::text`, objectids.ProjectIDFromTestNumber(1).String()).Scan(&rows)
 	if rows != 1 {
 		t.Fatalf("vault key rows = %d, want the created one", rows)
 	}

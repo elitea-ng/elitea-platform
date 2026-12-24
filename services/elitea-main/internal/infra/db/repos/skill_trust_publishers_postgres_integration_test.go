@@ -39,7 +39,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 		return out
 	}
 	state := func(id int64) (listState string, routeState string, publisherTrusted bool) {
-		list, err := NewSkillsRepo(pool).List(ctx, "1", skills.ListParams{Page: 1, PageSize: 50})
+		list, err := NewSkillsRepo(pool).List(ctx, projectOneText, skills.ListParams{Page: 1, PageSize: 50})
 		if err != nil {
 			t.Fatalf("List: %v", err)
 		}
@@ -48,7 +48,7 @@ func TestATrustedPublisherMakesItsSkillsTrustedEverywhere(t *testing.T) {
 				listState = item.Trust.State
 			}
 		}
-		status, err := NewSkillTrustRepo(pool).Get(ctx, "1", objectids.SkillIDFromTestNumber(uint64(id)))
+		status, err := NewSkillTrustRepo(pool).Get(ctx, projectOneText, objectids.SkillIDFromTestNumber(uint64(id)))
 		if err != nil {
 			t.Fatalf("trust route Get: %v", err)
 		}

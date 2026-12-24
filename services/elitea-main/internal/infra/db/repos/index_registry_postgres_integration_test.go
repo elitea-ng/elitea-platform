@@ -215,7 +215,7 @@ func TestIndexRegistryListIsScopedAndNewestCreatedFirst(t *testing.T) {
 		"c": "2026-01-02T00:00:00Z",
 		"b": "2026-01-03T00:00:00Z",
 	} {
-		if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.index_registry SET created_at = $1::timestamptz WHERE name = $2 AND toolkit_id = 19 AND project_id = 1`, ts, name); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.index_registry SET created_at = $1::timestamptz WHERE name = $2 AND toolkit_id = '00000000-0000-0000-0000-000000000019' AND project_id = '00000000-0000-0000-0000-000000000001'`, ts, name); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,7 +224,7 @@ func TestIndexRegistryListIsScopedAndNewestCreatedFirst(t *testing.T) {
 		t.Fatalf("list = %+v err=%v", rows, err)
 	}
 	// Equal created_at falls back to index_id DESC.
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.index_registry SET created_at = '2026-01-01T00:00:00Z' WHERE toolkit_id = 19 AND project_id = 1`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.index_registry SET created_at = '2026-01-01T00:00:00Z' WHERE toolkit_id = '00000000-0000-0000-0000-000000000019' AND project_id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	tied, err := repo.List(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19))
@@ -302,7 +302,7 @@ func TestIndexRegistryCatalogEntriesAreListedScopedAndCapped(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.index_registry
     (project_id, toolkit_id, name, state, embedding_model, embedding_dimension, collection, created_at)
-SELECT 1, 22, 'bulk-' || lpad(n::text, 5, '0'), 'completed', 'm', 8, 'emb_m_8',
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000022'::uuid, 'bulk-' || lpad(n::text, 5, '0'), 'completed', 'm', 8, 'emb_m_8',
        timestamp '2026-01-01 00:00:00+00' + make_interval(secs => n)
 FROM generate_series(1, $1) AS n`, indexcatalog.MaxEntries+5); err != nil {
 		t.Fatal(err)
@@ -885,23 +885,23 @@ func TestIndexRegistryTableRefusesIncoherentRows(t *testing.T) {
 	_, pool := newRegistryTestRepo(t)
 	ctx := context.Background()
 	bad := map[string]string{
-		"unknown state":              `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES (1, 1, 'x', 'scheduled_reindex')`,
-		"model without dimension":    `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, embedding_model) VALUES (1, 1, 'x', 'created', 'm')`,
-		"empty name":                 `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES (1, 1, '', 'created')`,
-		"history that is not a list": `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, history) VALUES (1, 1, 'x', 'created', '{}')`,
-		"execution without its twin": `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, execution_id) VALUES (1, 1, 'x', 'created', 'e')`,
-		"zero dimension":             `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, embedding_model, embedding_dimension, collection) VALUES (1, 1, 'x', 'created', 'm', 0, 'c')`,
-		"negative count":             `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, indexed_chunks) VALUES (1, 1, 'x', 'created', -1)`,
+		"unknown state":              `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'scheduled_reindex')`,
+		"model without dimension":    `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, embedding_model) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'created', 'm')`,
+		"empty name":                 `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '', 'created')`,
+		"history that is not a list": `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, history) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'created', '{}')`,
+		"execution without its twin": `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, execution_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'created', 'e')`,
+		"zero dimension":             `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, embedding_model, embedding_dimension, collection) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'created', 'm', 0, 'c')`,
+		"negative count":             `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state, indexed_chunks) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x', 'created', -1)`,
 	}
 	for name, statement := range bad {
 		if _, err := pool.Exec(ctx, statement); err == nil {
 			t.Fatalf("%s was accepted", name)
 		}
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES (1, 1, 'dup', 'created')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'dup', 'created')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES (1, 1, 'dup', 'created')`); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_registry (project_id, toolkit_id, name, state) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'dup', 'created')`); err == nil {
 		t.Fatal("two live rows share a name")
 	}
 }

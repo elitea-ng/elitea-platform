@@ -55,7 +55,7 @@ func TestTheCatalogueStatesTheIDTheGatewayLists(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.configuration`); err != nil {
 		t.Fatal(err)
 	}
-	store := func(schema string, projectID int, rows []modelRow, shared bool) {
+	store := func(schema string, projectID objectids.ProjectID, rows []modelRow, shared bool) {
 		for index, row := range rows {
 			data := map[string]string{"name": row.Name}
 			if row.ShareScope != "" {
@@ -75,8 +75,8 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 			}
 		}
 	}
-	store("p_00000000000000000000000000000002", 2, corpus.Own, false)
-	store("p_00000000000000000000000000000001", 1, corpus.Public, true)
+	store("p_00000000000000000000000000000002", objectids.ProjectIDFromTestNumber(2), corpus.Own, false)
+	store("p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), corpus.Public, true)
 
 	repository, err := NewCurrentModelsRepository(pool)
 	if err != nil {

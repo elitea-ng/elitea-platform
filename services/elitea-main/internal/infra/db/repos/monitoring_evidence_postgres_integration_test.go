@@ -76,7 +76,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	c1, _, r1, res1 := mk(7)
 	_, _, _, other := mk(8)
 	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, r1)
-	if _, err := conversations.DeleteMessage(t.Context(), "1", responseUUID, "7"); err != nil {
+	if _, err := conversations.DeleteMessage(t.Context(), projectOneText, responseUUID, "7"); err != nil {
 		t.Fatal(err)
 	}
 	if text, erased, score := f.rationaleOf(res1); text != nil || erased == nil || score != 80 {
@@ -89,7 +89,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 
 	// Clear the chat.
 	c2, _, _, res2 := mk(9)
-	if err := conversations.DeleteMessages(t.Context(), "1", fmt.Sprint(c2)); err != nil {
+	if err := conversations.DeleteMessages(t.Context(), projectOneText, fmt.Sprint(c2)); err != nil {
 		t.Fatal(err)
 	}
 	if text, erased, _ := f.rationaleOf(res2); text != nil || erased == nil {
@@ -98,7 +98,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 
 	// Delete the conversation.
 	c3, _, _, res3 := mk(10)
-	if _, err := conversations.Delete(t.Context(), "1", fmt.Sprint(c3)); err != nil {
+	if _, err := conversations.Delete(t.Context(), projectOneText, fmt.Sprint(c3)); err != nil {
 		t.Fatal(err)
 	}
 	if text, erased, _ := f.rationaleOf(res3); text != nil || erased == nil {
@@ -384,7 +384,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
 				})
 			}
-			if err := runs.RecordResults(ctx, "1", int64(run), batch); err != nil {
+			if err := runs.RecordResults(ctx, projectOneText, int64(run), batch); err != nil {
 				return err
 			}
 		}
@@ -393,7 +393,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 	spawn("delete", func() error {
 		for i, s := range sources {
 			if i%2 == 1 {
-				if _, err := conversations.Delete(ctx, "1", fmt.Sprint(s.conversation)); err != nil {
+				if _, err := conversations.Delete(ctx, projectOneText, fmt.Sprint(s.conversation)); err != nil {
 					return err
 				}
 			}

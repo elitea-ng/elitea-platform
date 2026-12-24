@@ -362,7 +362,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at, trigger_origin, settled_at
 ) VALUES (
-    $1, 1, 'cmd-'||$1, '1', 1, 1, '4705', '4705', 'agent.execute.application.v1', 'v1', 'bundle-'||$1,
+    $1, 1, 'cmd-'||$1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '4705', '4705', 'agent.execute.application.v1', 'v1', 'bundle-'||$1,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'SUCCEEDED', 'RUNNING', now(), $2, now())`,
 			execution, origin); err != nil {
 			return err

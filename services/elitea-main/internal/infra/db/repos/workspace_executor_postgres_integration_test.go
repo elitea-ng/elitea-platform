@@ -73,7 +73,7 @@ VALUES ($1::uuid, $2, $3, '{"is_streaming_marker": true}'::jsonb, now() AT TIME 
 	if _, err := h.objects.UploadSegment(ctx, thread, executor, 2, digest, int64(len(content)), strings.NewReader("tampered bundle!!")); !errors.Is(err, workspacestore.ErrChecksumMismatch) {
 		t.Fatalf("a tampered upload = %v", err)
 	}
-	ref, _ := storage.NewObjectRef("1", storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, digest))
+	ref, _ := storage.NewObjectRef(projectOneText, storage.WorkspaceBucketName, workspacestore.ObjectKey(thread.ConversationUUID, digest))
 	if h.store.Has(ref) {
 		t.Fatalf("a tampered upload stayed stored")
 	}

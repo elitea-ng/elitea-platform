@@ -51,7 +51,7 @@ func TestPostgresServiceBackedIndexIngestAdmission(t *testing.T) {
 	assertPostgresCount(t, ctx, pool, 2, `SELECT count(*) FROM elitea_runtime.input_bundle_entries`)
 	assertPostgresCount(t, ctx, pool, 1, `SELECT count(*) FROM elitea_runtime.command_outbox WHERE stream_name = $1`, policy.StreamName)
 
-	var toolkitID int32
+	var toolkitID objectids.ToolkitID
 	var indexName, initiator, streamName, indexMetaID, indexMetaCorrelationID string
 	var clientStreamID, clientMessageID, sioEvent string
 	var indexMetaInitialized bool
@@ -96,7 +96,7 @@ GROUP BY j.generation, i.index_generation,
 		t.Fatal(err)
 	}
 	if runtimeGeneration != 1 || indexGeneration != 1 ||
-		toolkitID != 19 || indexName != "docs" || initiator != "user" || streamName != policy.StreamName ||
+		toolkitID != objectids.ToolkitIDFromTestNumber(19) || indexName != "docs" || initiator != "user" || streamName != policy.StreamName ||
 		indexMetaID != created.IndexMetaID || indexMetaCorrelationID != created.IndexMetaCorrelationID ||
 		clientStreamID != request.ClientStreamID ||
 		clientMessageID != request.ClientMessageID ||
@@ -287,7 +287,7 @@ func TestPostgresIndexIngestSameTargetAdmissionExclusion(t *testing.T) {
 	assertPostgresCount(t, ctx, pool, 1, `
 SELECT count(*)
 FROM elitea_runtime.index_ingest_jobs
-WHERE toolkit_id = 19
+WHERE toolkit_id = '00000000-0000-0000-0000-000000000019'
   AND index_name = 'shared-index'`)
 
 	if _, err := pool.Exec(ctx, `
@@ -309,7 +309,7 @@ WHERE execution_id = $1
 	assertPostgresCount(t, ctx, pool, 2, `
 SELECT count(*)
 FROM elitea_runtime.index_ingest_jobs
-WHERE toolkit_id = 19
+WHERE toolkit_id = '00000000-0000-0000-0000-000000000019'
   AND index_name = 'shared-index'`)
 }
 
@@ -394,8 +394,8 @@ FROM elitea_runtime.execution_jobs AS j
 JOIN elitea_runtime.index_ingest_jobs AS i
   ON i.execution_id = j.execution_id
  AND i.generation = j.generation
-WHERE j.resource_project_id = 1
-  AND i.toolkit_id = 19
+WHERE j.resource_project_id = '00000000-0000-0000-0000-000000000001'
+  AND i.toolkit_id = '00000000-0000-0000-0000-000000000019'
   AND i.index_name = 'concurrent-index'
   AND j.state = 'PENDING'`)
 }

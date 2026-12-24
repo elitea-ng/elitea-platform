@@ -297,7 +297,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	second := newGroup("second message")
 
 	t.Run("a full share returns every group", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", conversationID, nil)
+		name, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, nil)
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -316,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, "1", conversationID, []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []int64{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}
@@ -330,7 +330,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a conversation that no longer exists is empty, not an error", func(t *testing.T) {
-		name, messages, err := repo.SharedTranscript(ctx, "1", objectids.ConversationIDFromTestNumber(999999), nil)
+		name, messages, err := repo.SharedTranscript(ctx, projectOneText, objectids.ConversationIDFromTestNumber(999999), nil)
 		if err != nil {
 			t.Fatalf("transcript of a missing conversation: %v", err)
 		}

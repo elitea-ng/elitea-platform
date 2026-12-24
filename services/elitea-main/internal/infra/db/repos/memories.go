@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -37,6 +38,15 @@ var (
 	_ memories.Repository                           = (*MemoriesRepo)(nil)
 	_ agentexecutionapp.CurrentMemoryRecallResolver = (*MemoriesRepo)(nil)
 )
+
+// isMemoryRowID reports whether an id path parameter is the canonical number of
+// a memory entry. Memory entries keep number ids (personal_memory_entries.id is
+// a bigserial; they are not objects of a kind): a GUID, a sign or a leading zero
+// names no row, so the answer is 404 rather than a SQL error.
+func isMemoryRowID(id string) bool {
+	n, err := strconv.ParseInt(id, 10, 64)
+	return err == nil && n > 0 && strconv.FormatInt(n, 10) == id
+}
 
 const memoryColumns = `id::text, content, tags, COALESCE(source_conversation_uuid::text, ''), enabled, created_at, updated_at`
 
@@ -124,7 +134,7 @@ func (r *MemoriesRepo) Update(ctx context.Context, projectID, userID, memoryID s
 	if err != nil {
 		return memories.MemoryEntry{}, err
 	}
-	if !isNumericRowID(memoryID) {
+	if !isMemoryRowID(memoryID) {
 		return memories.MemoryEntry{}, apierr.NotFound("memory not found")
 	}
 	source := parsedMemorySourceUUID(entry.SourceConversationID)
@@ -149,7 +159,7 @@ func (r *MemoriesRepo) Delete(ctx context.Context, projectID, userID, memoryID s
 	if err != nil {
 		return err
 	}
-	if !isNumericRowID(memoryID) {
+	if !isMemoryRowID(memoryID) {
 		// Deleting a memory that never existed is the same observable
 		// outcome as deleting one that did and is now gone — DELETE's usual
 		// idempotent shape, matching DeleteMessageFeedback's own comment.

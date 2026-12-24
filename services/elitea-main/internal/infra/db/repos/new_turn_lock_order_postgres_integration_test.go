@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // A turn's admission closes the cards of an earlier answer, or writes on an
@@ -37,12 +38,12 @@ type turnFixture struct {
 func newTurnFixture(t *testing.T) *turnFixture {
 	t.Helper()
 	h := newTerminalHarness(t)
-	createCurrentAgentContinuationTables(t, h.pool)
-	h.exec(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at) VALUES (1, 'Agent', 7, (now() AT TIME ZONE 'utc'))`)
-	h.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, agent_type, created_at)
-VALUES (41, 1, 'base', 'draft', 7, gen_random_uuid(), '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`)
+	dbtest.On(h.pool).SeedAgent(t, objectids.ProjectIDFromTestNumber(1), dbtest.AgentSeed{
+		ID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+		Name: "Agent", VersionName: "base", Type: "agent", AuthorID: 7, LLMSettings: []byte(`{"model_name":"test"}`),
+	})
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
-	f.scan(&f.application, `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":1,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
+	f.scan(&f.application, `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000001","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
 meta = '{"name":"Agent"}'::json WHERE entity_name = 'application' RETURNING id`)
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
 WHERE participant_id = $1`, f.application)

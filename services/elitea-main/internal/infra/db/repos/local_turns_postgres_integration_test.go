@@ -83,7 +83,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	}
 
 	memoriesRepo := NewMemoriesRepo(pool)
-	if _, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(user, 10), memories.MemoryEntry{
+	if _, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(user, 10), memories.MemoryEntry{
 		Content: "Prefers tabs over spaces.", Enabled: true,
 	}); err != nil {
 		t.Fatalf("seed memory: %v", err)
@@ -130,7 +130,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, 1, 'Computer use', 'computer_use', 'computer_use', 'project_settings',
+VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-0000-0000-000000000001', 'Computer use', 'computer_use', 'computer_use', 'project_settings',
         '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::integer, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, 1, 'Computer use', 'comput
 	var bucket int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES (1, 'chat-attachments', 'chat-attachments', 'system') RETURNING id`).Scan(&bucket); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', 'chat-attachments', 'chat-attachments', 'system') RETURNING id`).Scan(&bucket); err != nil {
 		t.Fatal(err)
 	}
 	prefix := fixture.conversationUUID + "/computer-screenshot-" + started.ExecutionID + "-"
@@ -186,18 +186,18 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Helper()
 		verifyWith(project, userID, "77", "ai.elitea.desktop", want)
 	}
-	assertVerified("1", strconv.FormatInt(user, 10), true)
-	assertVerified("1", strconv.FormatInt(stranger, 10), false)
+	assertVerified(projectOneText, strconv.FormatInt(user, 10), true)
+	assertVerified(projectOneText, strconv.FormatInt(stranger, 10), false)
 	// Only the credential family that started the turn: not another device
 	// of the same user, not one of their PATs, not a principal without one.
-	verifyWith("1", strconv.FormatInt(user, 10), "78", "ai.elitea.desktop", false)
-	verifyWith("1", strconv.FormatInt(user, 10), "77", "", false)
-	verifyWith("1", strconv.FormatInt(user, 10), "", "", false)
+	verifyWith(projectOneText, strconv.FormatInt(user, 10), "78", "ai.elitea.desktop", false)
+	verifyWith(projectOneText, strconv.FormatInt(user, 10), "77", "", false)
+	verifyWith(projectOneText, strconv.FormatInt(user, 10), "", "", false)
 
 	// Turning local work off stops a turn already started: /llm no longer
 	// attributes it, and the commit is refused until the policy is back.
 	policy.allowed = false
-	assertVerified("1", strconv.FormatInt(user, 10), false)
+	assertVerified(projectOneText, strconv.FormatInt(user, 10), false)
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage: "Fix the failing test", AssistantMessage: "x",
@@ -205,11 +205,11 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Fatalf("commit with local work off = %v, want ErrLocalWorkDisabled", err)
 	}
 	// A verifier built without a policy never attributes a local turn.
-	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, "1", strconv.FormatInt(user, 10), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
+	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, projectOneText, strconv.FormatInt(user, 10), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
 		t.Fatalf("policy-less verifier = %v, %v; want false", got, err)
 	}
 	policy.allowed = true
-	assertVerified("1", strconv.FormatInt(user, 10), true)
+	assertVerified(projectOneText, strconv.FormatInt(user, 10), true)
 
 	// The same question from another device of the user is a conflict, not a
 	// replay of this device's turn.
@@ -227,7 +227,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 
 	// A web client's delta cursor, taken before the commit.
 	conversations := NewConversationsRepo(pool)
-	before, err := conversations.ListMessageChanges(ctx, "1", fixture.conversationUUID, "", 100)
+	before, err := conversations.ListMessageChanges(ctx, projectOneText, fixture.conversationUUID, "", 100)
 	if err != nil {
 		t.Fatalf("full sync: %v", err)
 	}
@@ -308,7 +308,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 
 	// The delta surfaces both messages to another client.
-	after, err := conversations.ListMessageChanges(ctx, "1", fixture.conversationUUID, before.NextCursor, 100)
+	after, err := conversations.ListMessageChanges(ctx, projectOneText, fixture.conversationUUID, before.NextCursor, 100)
 	if err != nil {
 		t.Fatalf("delta after commit: %v", err)
 	}
@@ -425,7 +425,7 @@ SET started_at = now() - interval '25 hours', expires_at = now() - interval '1 h
 WHERE execution_id = $1`, started.ExecutionID); err != nil {
 		t.Fatal(err)
 	}
-	live, err := NewExecutionAttributionVerifier(pool).WithLocalWorkPolicy(&localTurnPolicy{allowed: true}).VerifyExecution(ctx, "1", "4511", "78", "", started.ExecutionID)
+	live, err := NewExecutionAttributionVerifier(pool).WithLocalWorkPolicy(&localTurnPolicy{allowed: true}).VerifyExecution(ctx, projectOneText, "4511", "78", "", started.ExecutionID)
 	if err != nil || live {
 		t.Fatalf("an expired local turn verified as live (%v, %v)", live, err)
 	}
@@ -474,7 +474,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	memoriesRepo := NewMemoriesRepo(pool)
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(user, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(user, 10), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
@@ -505,7 +505,7 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 		t.Fatalf("start turn N: %v", err)
 	}
 	// Saved while turn N runs, from the web; no word in common with the input.
-	fresh, err := memoriesRepo.Create(ctx, "1", strconv.FormatInt(user, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, projectOneText, strconv.FormatInt(user, 10), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {
@@ -580,8 +580,8 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 		key, entity, meta, settings string
 	}{
 		{"user", "user", `{"id": 4511}`, `{}`},
-		{"agent", "application", `{"id": 5, "project_id": 1}`, `{"version_id": 6}`},
-		{"foreign", "application", `{"id": 5, "project_id": 2}`, `{"version_id": 6}`},
+		{"agent", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000001"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
+		{"foreign", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000002"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"dummy", "dummy", `{}`, `{}`},
 	} {
 		var id int64
@@ -623,7 +623,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	// The version is PINNED at start: switching the participant to another
 	// version mid-turn does not change what the running turn is bound to.
 	if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id": 9}'::jsonb
+UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id": "00000000-0000-0000-0000-000000000009"}'::jsonb
 WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participants["agent"]); err != nil {
 		t.Fatal(err)
 	}
