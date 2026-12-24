@@ -82,6 +82,10 @@ func TestAnElevatedMemberWriteIsProvisional(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), string(file)); err != nil {
 		t.Fatalf("apply shared 0284: %v", err)
 	}
+	// The converted catalogue holds the project of a grant as a GUID.
+	if _, err := pool.Exec(context.Background(), `ALTER TABLE elitea_auth.admin_provisional_grants ALTER COLUMN project_id TYPE uuid USING NULL::uuid`); err != nil {
+		t.Fatalf("convert the grant project to a GUID: %v", err)
+	}
 	router, _ := sessionMemberRouter(pool, ids[elevatedAdminEmail], elevatedMemberSession)
 
 	// The invite of a newcomer.

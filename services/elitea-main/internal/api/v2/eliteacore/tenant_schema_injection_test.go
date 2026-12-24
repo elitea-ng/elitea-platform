@@ -55,6 +55,12 @@ func refusalStatus(handler string) int {
 	if handler == "SearchOptions" {
 		return http.StatusBadRequest
 	}
+	// The category taxonomy is global (ADR-0068): the handler reads no schema
+	// from the path, so the id reaches no statement and the answer is the same
+	// for every id. The body checks below still apply.
+	if handler == "AgentCategories" {
+		return http.StatusOK
+	}
 	return http.StatusNotFound
 }
 

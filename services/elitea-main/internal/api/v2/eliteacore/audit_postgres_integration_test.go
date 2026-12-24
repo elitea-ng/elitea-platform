@@ -57,7 +57,7 @@ type auditSpanRow struct {
 	Timestamp  *string  `json:"timestamp"`
 	UserID     *int64   `json:"user_id"`
 	UserEmail  *string  `json:"user_email"`
-	ProjectID  *int64   `json:"project_id"`
+	ProjectID  *string  `json:"project_id"`
 	EventType  string   `json:"event_type"`
 	Action     string   `json:"action"`
 	StatusCode *int32   `json:"status_code"`
@@ -156,7 +156,7 @@ func withSeedWindow(query string) string {
 	if strings.Contains(query, "date_from=") || strings.Contains(query, "date_to=") {
 		return query
 	}
-	window := "date_from=2000-01-01&date_to=2100-01-01"
+	window := "date_from=2026-03-01&date_to=2026-04-01"
 	if query == "" {
 		return window
 	}
@@ -228,10 +228,10 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 		}
 		_, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-  (timestamp, user_id, user_email, project_id, event_type, action, http_method,
+  (timestamp, user_id, user_email, project_guid, event_type, action, http_method,
    status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
 VALUES ($1, $13, $2, $3, $4, $5, 'GET', $6, $7, $8, $9, $10, $11, $12)`,
-			baseInstant.Add(span.offset), span.userEmail, span.projectID, span.eventType,
+			baseInstant.Add(span.offset), span.userEmail, auditProject(span.projectID), span.eventType,
 			span.action, span.statusCode, span.durationMS, span.isError, tool,
 			span.traceID, span.spanID, parent, userID)
 		if err != nil {
@@ -341,7 +341,7 @@ func TestAuditTrailFiltersAreAppliedByTheServer(t *testing.T) {
 		{"single event_type", "event_type=llm", []string{"completion"}},
 		{"comma-separated event_type set", "event_type=api,tool", []string{"invoke", "list_agents"}},
 		{"errors only", "is_error=true", []string{"invoke"}},
-		{"project", "project_id=2", []string{"invoke"}},
+		{"project", "project_id=" + projectOf(2).String(), []string{"invoke"}},
 		{"user", fmt.Sprintf("user_id=%d", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
 		// No writer fills tool_name, and the search box does not name it
 		// (ADR-0058 E10.4a), so the search does not match it.
@@ -350,7 +350,7 @@ func TestAuditTrailFiltersAreAppliedByTheServer(t *testing.T) {
 		{"duration lower bound", "duration_min=800", []string{"completion", "invoke"}},
 		{"duration upper bound", "duration_max=800", []string{"list_agents"}},
 		{"trace", "trace_id=t-c", []string{"completion"}},
-		{"an unmatched filter returns nothing, not everything", "project_id=999", nil},
+		{"an unmatched filter returns nothing, not everything", "project_id=" + projectOf(999).String(), nil},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			listing := readSpans(t, router, "limit=50&"+testCase.query)
@@ -902,13 +902,13 @@ func TestHeatmapHonoursTheSameFiltersAsTheListing(t *testing.T) {
 
 	from, to := baseInstant.Add(-5*time.Minute), baseInstant.Add(5*time.Minute)
 	body := decodeOK[heatmapBody](t,
-		auditGet(t, router, heatmapURL("audit_heatmap", from, to, "event_type=api&project_id=1")),
+		auditGet(t, router, heatmapURL("audit_heatmap", from, to, "event_type=api&project_id="+projectOf(1).String())),
 		"GET audit_heatmap")
 
 	// The heatmap and the table must agree: a chart drawn over unfiltered data
 	// while the table below it is filtered is a lie about the same query.
 	if body.Metadata.TotalEvents != 1 {
-		t.Fatalf("total_events = %d under event_type=api&project_id=1, want 1", body.Metadata.TotalEvents)
+		t.Fatalf("total_events = %d under event_type=api and project 1, want 1", body.Metadata.TotalEvents)
 	}
 }
 
@@ -995,8 +995,8 @@ func TestAuditReadsDefaultToThirtyDaysAndStateTheWindow(t *testing.T) {
 		at     time.Time
 	}{{"recent", now.Add(-24 * time.Hour)}, {"old", now.Add(-40 * 24 * time.Hour)}} {
 		if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, is_error)
-VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
+INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error)
+VALUES ($1, 7, $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1004,9 +1004,9 @@ VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
 	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
 
 	for _, path := range []string{
-		"/elitea_core/audit/administration?limit=50",
-		"/elitea_core/audit_traces/administration?limit=50",
-		"/elitea_core/project_user_activity/administration?project_id=8801",
+		"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(8801).String(),
+		"/elitea_core/audit_traces/administration?limit=50&project_id=" + projectOf(8801).String(),
+		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
 	} {
 		before := time.Now().UTC()
 		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
@@ -1033,7 +1033,7 @@ VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
 	for _, path := range []string{
 		"/elitea_core/audit/administration?limit=50&date_from=" + from + "&date_to=" + to,
 		"/elitea_core/audit_traces/administration?limit=50&date_from=" + from + "&date_to=" + to,
-		"/elitea_core/project_user_activity/administration?project_id=8801&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String() + "&date_from=" + from + "&date_to=" + to,
 	} {
 		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
 		if body.DateFrom == nil || body.DateTo == nil ||
@@ -1042,7 +1042,7 @@ VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
 		}
 	}
 	// One date given: the other side stays open.
-	body := decodeOK[auditWindowBody](t, auditGet(t, router, "/elitea_core/audit/administration?date_from="+from), "one-sided")
+	body := decodeOK[auditWindowBody](t, auditGet(t, router, "/elitea_core/audit/administration?project_id="+projectOf(8801).String()+"&date_from="+from), "one-sided")
 	if body.DateTo != nil || body.Total != 2 {
 		t.Fatalf("one-sided window: date_to %v, total %d; want an open end and both rows", body.DateTo, body.Total)
 	}
@@ -1110,8 +1110,8 @@ func explainIndexes(t *testing.T, pool *pgxpool.Pool, query recordedQuery) []str
 	for _, node := range nodes {
 		// A Bitmap Index Scan node names its index but no relation (the
 		// Bitmap Heap Scan above it carries the relation), so indexes are
-		// taken by name: every audit_events index is called ix_audit_events_*.
-		if name, ok := node["Index Name"].(string); ok && strings.HasPrefix(name, "ix_audit_events_") {
+		// taken by name: every audit_events index is called ix_audit_events_* or audit_events_*_ix.
+		if name, ok := node["Index Name"].(string); ok && strings.HasPrefix(name, "ix_audit_events_") || strings.HasPrefix(name, "audit_events_") {
 			indexes = append(indexes, name)
 		}
 		if node["Relation Name"] == "audit_events" && node["Node Type"] == "Seq Scan" {
@@ -1131,12 +1131,24 @@ func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
 	if _, err := pool.Exec(ctx, string(migration)); err != nil {
 		t.Fatalf("apply 0345: %v", err)
 	}
-	// 200 000 rows over a year: 50 projects, 500 people.
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, is_error, duration_ms)
+	// 200 000 rows over a year: 50 projects, 500 people. The rows are written with
+	// the triggers off (the chain and the clock probe would hash and check each
+	// one): the test reads plans, not the chain.
+	seed, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error, duration_ms)
 SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
-       1 + g % 500, 1 + g % 50, 'api', 'seeded', false, 3
+       1 + g % 500, ('00000000-0000-0000-0000-' || lpad((1 + g % 50)::text, 12, '0'))::uuid, 'api', 'seeded', false, 3
   FROM generate_series(1, 200000) AS g`); err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `ANALYZE centry.audit_events`); err != nil {
@@ -1158,8 +1170,8 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 		path  string
 		index string
 	}{
-		{"/elitea_core/project_user_activity/administration?project_id=7", "ix_audit_events_project_ts"},
-		{"/elitea_core/audit/administration?limit=50&project_id=7", "ix_audit_events_project_ts"},
+		{"/elitea_core/project_user_activity/administration?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
+		{"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
 		{"/elitea_core/audit/administration?limit=50&user_id=42", "ix_audit_events_user_ts"},
 	} {
 		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
@@ -1208,9 +1220,9 @@ func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 		{keeper, "keeper@autotest.local", "user", gone, email},
 	} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_id, event_type, action, is_error,
+INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_guid, event_type, action, is_error,
                                  entity_type, entity_id, entity_name, trace_id)
-VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
+VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
 			now.Add(-time.Duration(i)*time.Minute), row.userID, row.userEmail, row.entityType, row.entityID,
 			row.entityName, fmt.Sprintf("%032d", i+1)); err != nil {
 			t.Fatal(err)
@@ -1222,7 +1234,7 @@ VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''
 		"/elitea_core/audit/administration?limit=50",
 		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%d", gone),
 		"/elitea_core/audit_traces/administration?limit=50",
-		"/elitea_core/project_user_activity/administration?project_id=8801",
+		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
 	}
 	if body := auditGet(t, router, paths[0]).Body.String(); !strings.Contains(body, email) {
 		t.Fatal("the fixture's target row does not show the email before the delete")
@@ -1436,4 +1448,13 @@ func TestAuditTrailLastFullPageHasNoNextCursor(t *testing.T) {
 	if len(last.Rows) != 2 || last.NextCursor != nil {
 		t.Fatalf("last page: %d rows, next_cursor %v, want 2 rows and none", len(last.Rows), last.NextCursor)
 	}
+}
+
+// auditProject is the project_guid a seeded row carries: the test GUID of the
+// project number, or NULL for the number 0 (a row of no project).
+func auditProject(number int64) any {
+	if number == 0 {
+		return nil
+	}
+	return projectOf(int(number))
 }

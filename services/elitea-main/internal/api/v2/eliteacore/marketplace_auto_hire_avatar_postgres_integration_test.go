@@ -24,8 +24,8 @@ func TestAutoHireCopiesTheListingsAvatarAsThePersonThePolicyActsFor(t *testing.T
 	ctx := context.Background()
 
 	media := newMediaStore()
-	still := putMedia(t, media, "9", color.White)
-	thinking := putMedia(t, media, "9", color.Black)
+	still := putMedia(t, media, projectOf(9).String(), color.White)
+	thinking := putMedia(t, media, projectOf(9).String(), color.Black)
 	packBytes, err := json.Marshal(avatarPack(still, thinking))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ UPDATE elitea_marketplace.listing_versions
 	// which is what the wizard's hire does with the caller.
 	readable := func(ctx context.Context, owner string) bool {
 		user, ok := auth.UserFromContext(ctx)
-		return ok && user.ID == "11" && owner == "9"
+		return ok && user.ID == "11" && owner == projectOf(9).String()
 	}
 	j.store.WithListingHirer(eliteacore.NewHandler(j.pool,
 		eliteacore.WithPublishGovernor(j.lifecycle),
@@ -76,7 +76,7 @@ UPDATE elitea_marketplace.listing_versions
 	if pack == "" {
 		t.Fatal("the automatic hire has no avatar pack")
 	}
-	if strings.Contains(pack, "/9/") || !media.has("3", fileOf(still)) || !media.has("3", fileOf(thinking)) {
+	if strings.Contains(pack, projectOf(9).String()) || !media.has(projectOf(3).String(), fileOf(still)) || !media.has(projectOf(3).String(), fileOf(thinking)) {
 		t.Fatalf("the files were not copied into project 3: %s", pack)
 	}
 }

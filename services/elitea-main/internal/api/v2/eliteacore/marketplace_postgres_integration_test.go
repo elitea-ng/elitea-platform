@@ -416,7 +416,7 @@ WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolkit).Scan(&mapped); 
 
 	// A save that repeats the stored definition is no change; a different
 	// instruction is.
-	var versionRow int64
+	var versionRow objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).Scan(&versionRow); err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +635,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now())`); err != nil {
+VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("turn the policy on: %v", err)
 	}
 	status, body = h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hire)
@@ -688,7 +688,7 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 		t.Errorf("a delisted listing is in search: %d rows", n)
 	}
 	var twins int
-	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = 2`).Scan(&twins); err != nil || twins != 0 {
+	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = $1`, projectOf(2)).Scan(&twins); err != nil || twins != 0 {
 		t.Errorf("chat twin versions after unpublish = %d (%v), want 0", twins, err)
 	}
 	var snapshots int
@@ -716,7 +716,7 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 		t.Errorf("a held snapshot was deleted")
 	}
 	// A second publish brings the listing back.
-	var draft int
+	var draft objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, agent.versionID).Scan(&draft); err != nil {
 		t.Fatal(err)
 	}
@@ -823,7 +823,7 @@ INSERT INTO p_00000000000000000000000000000002.entity_tool_mapping (entity_versi
 SELECT count(*) FROM p_00000000000000000000000000000002.entity_tool_mapping m
 JOIN p_00000000000000000000000000000002.application_versions pv ON pv.id = m.entity_version_id AND pv.application_id = $1
 JOIN p_00000000000000000000000000000002.elitea_tools t ON t.id = m.tool_id AND t.type = 'application'
-JOIN p_00000000000000000000000000000002.application_versions cv ON cv.id = (t.settings->>'application_version_id')::int
+JOIN p_00000000000000000000000000000002.application_versions cv ON cv.id = (t.settings->>'application_version_id')::uuid
 WHERE cv.status = 'embedded'`, appID).Scan(&embedded); err != nil || embedded != 1 {
 		t.Fatalf("embedded sub-agents wired under the install = %d (%v), want 1", embedded, err)
 	}
@@ -870,25 +870,29 @@ func (h *marketplaceHarness) seedSkillListing(name string, sourceEntity, twin in
 	var id int64
 	if err := h.pool.QueryRow(context.Background(), `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name, search_text, publisher_id)
-VALUES ('skill', 2, $1, $2, $3, lower($3), $4) RETURNING id`,
-		sourceEntity, twin, name, marketplacePublisher).Scan(&id); err != nil {
+VALUES ('skill', $5, $1, $2, $3, lower($3), $4) RETURNING id`,
+		objectids.SkillIDFromTestNumber(uint64(sourceEntity)), skillTwin(twin), name, marketplacePublisher, projectOf(2)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a skill listing: %v", err)
 	}
 	// A listing is browsable only with a version that is neither yanked nor withdrawn.
 	if _, err := h.pool.Exec(context.Background(), `
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
 VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name', $3::text, 'instructions', 'steps'))`,
-		id, twin, name); err != nil {
+		id, objectids.SkillVersionIDFromTestNumber(uint64(twin)), name); err != nil {
 		h.t.Fatalf("seed a skill listing version: %v", err)
 	}
 	return strconv.FormatInt(id, 10)
 }
 
-func (h *marketplaceHarness) like(entityName string, entityID, userID int) {
+// skillTwin is the id a skill listing names as its entity, and so the id a
+// like of the skill names.
+func skillTwin(n int) objectids.SkillID { return objectids.SkillIDFromTestNumber(uint64(n)) }
+
+func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID int) {
 	h.t.Helper()
 	if _, err := h.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.social_likes (entity_name, entity_id, user_id, created_at) VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC')`,
-		entityName, entityID, userID); err != nil {
+		entityName, entityID.String(), userID); err != nil {
 		h.t.Fatalf("seed a like: %v", err)
 	}
 }
@@ -902,16 +906,16 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 	h := newMarketplaceHarness(t)
 	agent := h.seedAgent(2, "Liked Agent", nil)
 	h.publish(agent, "v1", "")
-	agentTwin, _ := strconv.Atoi(rowsOf(h.search("?kind=agent"))[0]["entity_id"].(string))
+	agentTwin := mustApp(t, rowsOf(h.search("?kind=agent"))[0]["entity_id"].(string))
 
 	h.seedSkillListing("Quiet Skill", 91, 501)
 	h.seedSkillListing("Loved Skill", 92, 502)
 	// The caller (7) likes both skills; user 8 also likes the second one.
-	h.like("skill", 501, marketplacePublisher)
-	h.like("skill", 502, marketplacePublisher)
-	h.like("skill", 502, 8)
+	h.like("skill", skillTwin(501), marketplacePublisher)
+	h.like("skill", skillTwin(502), marketplacePublisher)
+	h.like("skill", skillTwin(502), 8)
 	// An agent like with the id of the first skill's twin must not count for the skill.
-	h.like("application", 501, 9)
+	h.like("application", skillTwin(501), 9)
 	// A skill like with the agent twin's id must not count for the agent.
 	h.like("skill", agentTwin, 9)
 

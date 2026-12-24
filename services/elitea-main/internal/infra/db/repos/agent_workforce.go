@@ -131,9 +131,9 @@ type WorkforceProposal struct {
 	// agent yet (ApplicationID 0, empty Stage). Payload holds what the kind
 	// carries: the hire's mode, bindings hint and listing evidence, or the
 	// report's outcome, reason code and platform-filled scorecard summary.
-	ListingID        *int64         `json:"listing_id"`
-	ListingVersionID *int64         `json:"listing_version_id"`
-	Payload          map[string]any `json:"payload"`
+	ListingID        *int64              `json:"listing_id"`
+	ListingVersionID *objectids.ObjectID `json:"listing_version_id"`
+	Payload          map[string]any      `json:"payload"`
 }
 
 const workforceProposalColumns = `

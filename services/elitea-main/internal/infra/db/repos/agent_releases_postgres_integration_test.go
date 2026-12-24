@@ -130,7 +130,7 @@ func releaseTestPoint(t *testing.T, pool *pgxpool.Pool, versionID int64) {
 	if _, err := pool.Exec(t.Context(), `
 UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = jsonb_set(entity_settings, '{version_id}', to_jsonb($1::uuid::text))
-WHERE conversation_id = '00000000-0000-0000-0000-000000000001' AND participant_id = 21`, objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 21`, objectids.ApplicationVersionIDFromTestNumber(uint64(versionID))); err != nil {
 		t.Fatal(err)
 	}
 }

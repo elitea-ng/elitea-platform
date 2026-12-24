@@ -780,6 +780,10 @@ func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, bindingSQL); err != nil {
 		t.Fatalf("apply token binding migration: %v", err)
 	}
+	// The converted catalogue holds the project of a binding as a GUID.
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_identity.token_project_binding ALTER COLUMN project_id TYPE uuid USING NULL::uuid`); err != nil {
+		t.Fatalf("convert the token binding project to a GUID: %v", err)
+	}
 	// The security audit outbox (shared 0183): a central membership write
 	// appends its admin.access.changed event there and fails closed without
 	// it (ADR-0059 R1.5, issue 2994).
@@ -793,19 +797,7 @@ func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 	// Shared 0432 lets the chains of the security audit run in the partition of
 	// a project GUID, and gives the heads their closed_to column. Only its first
 	// block is applied: the rest of the file reaches tables this harness lacks.
-	guidChainsSQL, err := fs.ReadFile(migrations.Files, "shared/0432_audit_guid_chains.sql")
-	if err != nil {
-		t.Fatalf("read the audit GUID chains migration: %v", err)
-	}
-	guidChains := string(guidChainsSQL)
-	first := strings.Index(guidChains, "DO $$")
-	last := strings.Index(guidChains[first:], "\n$$;")
-	if first < 0 || last < 0 {
-		t.Fatal("the audit GUID chains migration no longer opens with its partition block")
-	}
-	if _, err := pool.Exec(ctx, guidChains[first:first+last+len("\n$$;")]); err != nil {
-		t.Fatalf("apply the partition block of the audit GUID chains migration: %v", err)
-	}
+	applyFirstBlock(t, pool, "shared/0432_audit_guid_chains.sql")
 	return pool
 }
 
@@ -865,4 +857,50 @@ func memberUserID(t *testing.T, listing usersListBody, email string) string {
 	}
 	t.Fatalf("precondition: %s is not in the member list %+v", email, listing.Rows)
 	return ""
+}
+
+// applyFirstBlock applies the first `DO $$ ... $$;` block of a shared
+// migration: the part that gives the chain heads of a harness their closed_to
+// column and a partition check that takes a project GUID.
+func applyFirstBlock(t *testing.T, pool *pgxpool.Pool, file string) {
+	t.Helper()
+	body, err := fs.ReadFile(migrations.Files, file)
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	text := string(body)
+	first := strings.Index(text, "DO $$")
+	if first < 0 {
+		t.Fatalf("%s no longer holds a DO block", file)
+	}
+	length := strings.Index(text[first:], "\n$$;")
+	if length < 0 {
+		t.Fatalf("%s: the first DO block does not end", file)
+	}
+	if _, err := pool.Exec(context.Background(), text[first:first+length+len("\n$$;")]); err != nil {
+		t.Fatalf("apply the first block of %s: %v", file, err)
+	}
+}
+
+// applyTable applies the CREATE TABLE statement of a shared migration that
+// starts with prefix: the one table a harness needs from a file whose other
+// statements reach tables it lacks.
+func applyTable(t *testing.T, pool *pgxpool.Pool, file, prefix string) {
+	t.Helper()
+	body, err := fs.ReadFile(migrations.Files, file)
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	text := string(body)
+	first := strings.Index(text, prefix)
+	if first < 0 {
+		t.Fatalf("%s no longer creates %s", file, prefix)
+	}
+	length := strings.Index(text[first:], "\n);")
+	if length < 0 {
+		t.Fatalf("%s: the statement of %s does not end", file, prefix)
+	}
+	if _, err := pool.Exec(context.Background(), text[first:first+length+len("\n);")]); err != nil {
+		t.Fatalf("apply %s of %s: %v", prefix, file, err)
+	}
 }

@@ -36,7 +36,7 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 		// The session relay: a start, traced as shared 0301's trigger
 		// traces a row inserted without ids.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_id, event_type, action, is_error, duration_ms,
+		    (timestamp, user_id, user_email, project_guid, event_type, action, is_error, duration_ms,
 		     entity_type, entity_id, entity_name, trace_id, span_id)
 		  VALUES ($1, $2, 'ana.lopez@example.com', NULL, 'session', 'session.start', FALSE, 0,
 		     'browser_session', 1001, 'provider=oidc idp=corporate_sso',
@@ -44,24 +44,24 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 			[]any{baseInstant.Add(4 * time.Minute), live}},
 		// The relay before shared 0301: no trace id at all.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_id, event_type, action, is_error, duration_ms,
+		    (timestamp, user_id, user_email, project_guid, event_type, action, is_error, duration_ms,
 		     entity_type, entity_id, entity_name)
 		  VALUES ($1, $2, 'ana.lopez@example.com', NULL, 'session', 'session.logout', FALSE, 5412000,
 		     'browser_session', 1000, 'provider=saml idp=partner_saml')`,
 			[]any{baseInstant.Add(time.Minute), live}},
 		// The API middleware with the legal hold annotation.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_id, event_type, action, http_method, http_route,
+		    (timestamp, user_id, user_email, project_guid, event_type, action, http_method, http_route,
 		     status_code, duration_ms, is_error, entity_type, entity_id, entity_name, trace_id, span_id)
-		  VALUES ($1, $2, 'ana.lopez@example.com', 42, 'legal_hold', 'legal_hold.create', 'POST',
+		  VALUES ($1, $2, 'ana.lopez@example.com', '00000000-0000-0000-0000-000000000042', 'legal_hold', 'legal_hold.create', 'POST',
 		     '/api/v2/admin/legal_holds', 201, 18.4, FALSE, 'legal_hold', 5, 'project 42',
 		     '4bf92f3577b34da6a3ce929d0e0e4736', '00f067aa0ba902b7')`,
 			[]any{baseInstant.Add(2 * time.Minute), live}},
 		// A refused release by a person whose account is gone.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_id, event_type, action, http_method, http_route,
+		    (timestamp, user_id, user_email, project_guid, event_type, action, http_method, http_route,
 		     status_code, duration_ms, is_error, entity_type, entity_id, trace_id, span_id)
-		  VALUES ($1, $2, 'gone@example.com', 42, 'legal_hold', 'legal_hold.release', 'POST',
+		  VALUES ($1, $2, 'gone@example.com', '00000000-0000-0000-0000-000000000042', 'legal_hold', 'legal_hold.release', 'POST',
 		     '/api/v2/admin/legal_holds/{id}/release', 404, 4.2, TRUE, 'legal_hold', 9,
 		     'a1b2c3d4e5f60718293a4b5c6d7e8f90', '1a2b3c4d5e6f7081')`,
 			[]any{baseInstant.Add(3 * time.Minute), deleted}},
@@ -92,7 +92,7 @@ func TestAuditReadsAnswerTheShapeOfTheirContractExamples(t *testing.T) {
 		"listAuditTraces":         "?limit=50&" + window,
 		"getAuditSpanHeatmap":     "?date_from=" + from + "&date_to=" + to,
 		"getAuditTraceHeatmap":    "?date_from=" + from + "&date_to=" + to,
-		"listProjectUserActivity": "?project_id=42&" + window,
+		"listProjectUserActivity": "?project_id=" + projectOf(42).String() + "&" + window,
 	}
 	bodies := map[string]map[string]any{}
 	for operationID, path := range auditReadOperations {

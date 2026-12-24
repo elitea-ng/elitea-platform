@@ -246,7 +246,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', 12, $4)`, j.listingN, j.v2, hostile, 
 	if got := j.status(j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": 987654})); got != agentworkforce.OutcomeUnknownListing {
 		t.Errorf("an unknown listing = %q", got)
 	}
-	if got := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN, "version": 987654}); j.status(got) != agentworkforce.OutcomeUnknownListing {
+	if got := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN, "version": objectids.ApplicationVersionIDFromTestNumber(987654).String()}); j.status(got) != agentworkforce.OutcomeUnknownListing {
 		t.Errorf("a version the listing does not have = %v: that is not an empty feedback", got)
 	}
 	if raw, _ := json.Marshal(read); strings.Contains(string(raw), `\u003c`) {
@@ -338,9 +338,9 @@ SELECT kind, source, application_id, stage, evidence_digest, payload ->> 'mode' 
 	if status != http.StatusCreated || body["proposal_id"] != strconv.FormatInt(hire, 10) {
 		t.Fatalf("hire from the proposal = %d %v", status, body)
 	}
-	app, _ := strconv.ParseInt(body["application_id"].(string), 10, 64)
+	app := mustApp(t, body["application_id"].(string))
 	_, state, decidedBy, applied := j.proposalRow(hire)
-	if state != "approved" || decidedBy == nil || *decidedBy != 11 || fmt.Sprint(applied["application_id"]) != strconv.FormatInt(app, 10) || applied["automatic"] != false {
+	if state != "approved" || decidedBy == nil || *decidedBy != 11 || fmt.Sprint(applied["application_id"]) != app.String() || applied["automatic"] != false {
 		t.Errorf("the settled proposal = %s %v %v", state, decidedBy, applied)
 	}
 	if got := j.count(`SELECT count(*) FROM elitea_marketplace.installs WHERE project_id = '00000000-0000-0000-0000-000000000003' AND entity_id = $1 AND mode = 'install'`, app); got != 1 {

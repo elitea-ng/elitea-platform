@@ -418,7 +418,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
     INSERT INTO chat_message_group (
         uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
     , created_at) VALUES (
-        '80000000-0000-4000-8000-000000000039', 20, 1, 21, '{}'::jsonb, false
+        '80000000-0000-4000-8000-000000000039', 20, '10000000-0000-4000-8000-000000000031', 21, '{}'::jsonb, false
     , now() AT TIME ZONE 'UTC')
     RETURNING id
 ), message_item AS (
@@ -431,7 +431,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
     RETURNING id
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
-SELECT message_item.id, '{"user_id":"11","project_id":"1"}'::jsonb,
+SELECT message_item.id, '{"user_id":"11","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
        'support_assistant_context'
 FROM message_item`,
 			restore: `WITH removed_context AS (
