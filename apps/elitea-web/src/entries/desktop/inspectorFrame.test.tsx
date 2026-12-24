@@ -171,7 +171,7 @@ describe('the desktop inspector, composed', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Move Index to bottom group' }));
     await waitFor(() => expect(tabsOf(1)).toEqual(['Index']));
     expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Context']);
-    expect(within(screen.getByTestId('inspector-group-00000001-0000-4000-8001-000000000000')).getByTestId('index-panel')).toBeInTheDocument();
+    expect(within(screen.getByTestId('inspector-group-1')).getByTestId('index-panel')).toBeInTheDocument();
     expect(within(screen.getByTestId('inspector-group-0')).getByText(/No changes yet/)).toBeInTheDocument();
     expect(persisted().inspector['local']?.groups.map((group) => group.tabs)).toEqual([['changes', 'approvals'], ['index']]);
 
@@ -183,7 +183,7 @@ describe('the desktop inspector, composed', () => {
     // The keyboard way to the same menu: Shift+F10 on the chip, back to the top group; the bottom group collapses.
     fireEvent.keyDown(within(inspector()).getByRole('tab', { name: 'Index' }), { key: 'F10', shiftKey: true });
     await user.click(await screen.findByRole('menuitem', { name: 'Move Index to top group' }));
-    await waitFor(() => expect(screen.queryByTestId('inspector-tabs-00000001-0000-4000-8001-000000000000')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('inspector-tabs-1')).toBeNull());
     expect(tabsOf(0)).toEqual(['Changes', 'Approvals', 'Index', 'Context']);
     expect(screen.queryByRole('separator', { name: 'Resize inspector groups' })).toBeNull();
 

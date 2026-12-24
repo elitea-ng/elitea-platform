@@ -16,6 +16,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useNavigate, useParams } from '@tanstack/react-router';
 
+import { parseObjectId } from '@elitea/client-core/ids';
+
 import { conversationApi } from '@/entities/conversation';
 import { chatRoute } from '@/shared/lib/chatAddress';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
@@ -116,19 +118,21 @@ export function useChatAddress(personalProjectId: string | undefined): ChatAddre
   const details = conversationApi.useDetails({ projectId: projectId ?? '', id: conversationId ?? '' }, { enabled: isEnabled });
   const row = isEnabled ? details.data : undefined;
   const isLoaded = row !== undefined;
-  const isFullForm = addressedProject !== undefined;
+  // The full address is written in lower case: one that arrives in upper case is replaced by it too.
+  const canonicalChat = parseObjectId(conversationId) ?? conversationId;
+  const isFullForm = addressedProject !== undefined && canonicalChat === conversationId;
 
   useEffect(() => {
-    if (!isLoaded || projectId === undefined || conversationId === undefined || isFullForm) return;
+    if (!isLoaded || projectId === undefined || canonicalChat === undefined || isFullForm) return;
     void navigate({
-      ...chatRoute(projectId, conversationId),
+      ...chatRoute(parseObjectId(projectId) ?? projectId, canonicalChat),
       search: true,
       hash: true,
       replace: true,
       ignoreBlocker: true,
       resetScroll: false,
     });
-  }, [isLoaded, conversationId, projectId, isFullForm, navigate]);
+  }, [isLoaded, canonicalChat, projectId, isFullForm, navigate]);
 
   if (state.kind !== 'ready' || !isEnabled) return state;
   return chatState({ isLoaded, error: details.isError ? details.error : undefined });

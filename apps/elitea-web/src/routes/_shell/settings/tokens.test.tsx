@@ -73,7 +73,7 @@ beforeEach(() => {
     http.get(PROJECTS_PATH, () =>
       HttpResponse.json([
         { id: PUBLIC_PROJECT_ID, name: 'Public', status: 'active', suspended: false },
-        { id: '42', name: 'Marketing', status: 'active', suspended: false },
+        { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', status: 'active', suspended: false },
       ]),
     ),
     /*
@@ -111,7 +111,7 @@ describe('token list — project binding column', () => {
     mount();
 
     expect(await screen.findByText('bound-unknown')).toBeInTheDocument();
-    expect(screen.getByText('Project 77')).toBeInTheDocument();
+    expect(screen.getByText('Project 00000077-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 
   it('reads an unbound token as "Not bound", not as an empty cell', async () => {

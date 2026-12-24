@@ -16,7 +16,7 @@ interface Thrown {
 
 async function redirectOf(
   search: { tab?: string; agentId?: string },
-  project: string | undefined = '5',
+  project: string | undefined = '00000005-0000-4000-8001-000000000000',
 ): Promise<Thrown['options']> {
   const context = { auth: { getSelectedProjectId: () => project } };
   try {
@@ -33,7 +33,7 @@ function mockSearch(rows: readonly { id: string }[]): void {
     http.get('/api/v2/elitea_core/marketplace_listings/prompt_lib/:projectId', ({ request }) => {
       const params = new URL(request.url).searchParams;
       return HttpResponse.json({
-        rows: params.get('entity_id') === '42' && params.get('kind') === 'agent' ? rows : [],
+        rows: params.get('entity_id') === '00000042-0000-4000-8001-000000000000' && params.get('kind') === 'agent' ? rows : [],
         total: rows.length,
         facets: {},
       });

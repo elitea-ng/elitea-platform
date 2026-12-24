@@ -33,7 +33,8 @@ import { server } from '../../test/setup';
 
 const BASE = 'http://elitea.test/api/v2';
 const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
-const PROJECTS = [{ id: 1, name: 'Default Project', owner_id: 1, suspended: false, create_success: true }];
+const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
+const PROJECTS = [{ id: PROJECT_ID, name: 'Default Project', owner_id: 1, suspended: false, create_success: true }];
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -78,7 +79,7 @@ beforeEach(() => {
   // Selected in an earlier session: the store starts empty and the shell
   // hydrates it after the first render, as on a reload.
   useSelectedProjectStore.setState({ project: null });
-  writePersistedProject({ id: '1', name: 'Default Project' });
+  writePersistedProject({ id: PROJECT_ID, name: 'Default Project' });
 });
 
 afterEach(() => {

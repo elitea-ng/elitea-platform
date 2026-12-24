@@ -224,22 +224,22 @@ describe('getBasename — routes.js:129-131 parity', () => {
 
 describe('stripProjectSegment — ProjectSwitcher.jsx:52-67 parity', () => {
   it('strips the project segment and reattaches search + hash', () => {
-    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '29', '?a=1', '#h', '')).toBe('/artifacts?a=1#h');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '?a=1', '#h', '')).toBe('/artifacts?a=1#h');
   });
 
   it("does not double-prefix the basename when the path already carries it", () => {
     // "/elitea_ui/29/artifacts" -> remove "/29" -> "/elitea_ui/artifacts",
     // which already starts with the basename — comment example from
     // ProjectSwitcher.jsx:56-57, reproduced verbatim.
-    expect(stripProjectSegment('/elitea_ui/00000029-0000-4000-8001-000000000000/artifacts', '29', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
+    expect(stripProjectSegment('/elitea_ui/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
   });
 
   it('prefixes the basename when the stripped path does not already carry it', () => {
-    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '29', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000/artifacts', '00000029-0000-4000-8001-000000000000', '', '', '/elitea_ui')).toBe('/elitea_ui/artifacts');
   });
 
   it('reduces a single-segment path to the empty string (root)', () => {
-    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000', '29', '', '', '')).toBe('');
+    expect(stripProjectSegment('/00000029-0000-4000-8001-000000000000', '00000029-0000-4000-8001-000000000000', '', '', '')).toBe('');
   });
 });
 
@@ -418,7 +418,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     overrideLocation('/00000029-0000-4000-8001-000000000000/chat', '', '');
     vi.stubEnv('DEV', true);
     renderView('00000029-0000-4000-8001-000000000000');
-    await waitFor(() => expect(list.count()).toBe('00000001-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(list.count()).toBe(1));
   });
 
   it('sets the project in the store and hard-replaces when the project resolves', async () => {
@@ -428,8 +428,8 @@ describe('ProjectSwitcherView — component-level integration', () => {
 
     renderView('00000029-0000-4000-8001-000000000000');
 
-    await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/chat?x=00000001-0000-4000-8001-000000000000']));
-    expect(getProjectStore().getState().selectedProject).toEqual({ id: 29, name: 'Demo' });
+    await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/chat?x=1']));
+    expect(getProjectStore().getState().selectedProject).toEqual({ id: G29, name: 'Demo' });
   });
 
   // #2148: the reloaded app boots its selected project from storage, so a link
@@ -442,7 +442,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     renderView('00000029-0000-4000-8001-000000000000');
 
     await waitFor(() => expect(replaceCalls).toEqual(['https://app.example/toolkits/all/12']));
-    expect(readPersistedProject()).toEqual({ id: '29', name: 'Demo' });
+    expect(readPersistedProject()).toEqual({ id: '00000029-0000-4000-8001-000000000000', name: 'Demo' });
   });
 
   it('clears the query cache only when switching FROM an artifacts-shaped path', async () => {
@@ -453,7 +453,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     const queryClient = renderView('00000029-0000-4000-8001-000000000000');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
-    await waitFor(() => expect(replaceCalls.length).toBe('00000001-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(replaceCalls.length).toBe(1));
     expect(clearSpy).toHaveBeenCalledOnce();
     // The cache genuinely held the project-list query before the clear —
     // proves this is clearing real data, not an always-empty cache.
@@ -468,7 +468,7 @@ describe('ProjectSwitcherView — component-level integration', () => {
     const queryClient = renderView('00000029-0000-4000-8001-000000000000');
     const clearSpy = vi.spyOn(queryClient, 'clear');
 
-    await waitFor(() => expect(replaceCalls.length).toBe('00000001-0000-4000-8001-000000000000'));
+    await waitFor(() => expect(replaceCalls.length).toBe(1));
     expect(clearSpy).not.toHaveBeenCalled();
   });
 
@@ -542,9 +542,9 @@ describe('PROJECT_LIST_QUERY_KEY — the cache-reset special case actually holds
       </QueryClientProvider>,
     );
 
-    // The list is read under the public project's id, so the key carries it (here the build-time copy, '1').
-    const key = [...PROJECT_LIST_QUERY_KEY, '1'];
+    // The list is read under the public project's id, so the key carries it (here the build-time copy, the GUID).
+    const key = [...PROJECT_LIST_QUERY_KEY, '00000001-0000-4000-8001-000000000000'];
     await waitFor(() => expect(queryClient.getQueryData(key)).toBeDefined());
-    expect(queryClient.getQueryData(key)).toEqual([{ id: 29, name: 'Demo' }]);
+    expect(queryClient.getQueryData(key)).toEqual([{ id: G29, name: 'Demo' }]);
   });
 });
