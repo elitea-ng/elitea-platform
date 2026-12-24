@@ -246,7 +246,7 @@ func (h *Handler) sealTransactionSecrets(
 	if h.secretSealer == nil {
 		return errConfigurationSecretStoreUnavailable
 	}
-	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), mutations); err != nil {
+	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, projectID, mutations); err != nil {
 		return fmt.Errorf("%w: %w", errConfigurationSecretStoreUnavailable, err)
 	}
 	return nil

@@ -195,7 +195,7 @@ func webProviderTypes() []string {
 }
 
 func (h *Handler) publicSchemaIdentifier() string {
-	return tenantschema.QuoteIntOrInvalid(int64(h.publicProjectID))
+	return tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 }
 
 // readWebProviders reads one report per provider: the oldest shared row of each
