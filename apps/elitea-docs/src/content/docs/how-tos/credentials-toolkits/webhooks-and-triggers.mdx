@@ -172,6 +172,38 @@ What it does and does not do:
 - A repeated delivery (the same signed body) is answered and does nothing a second time. A trigger accepts at most 120 deliveries a minute on each replica; a delivery past that is answered `429` with `Retry-After`, and GitHub does not send it again by itself.
 - A delivery that names no repository and commit, or an event the trigger does not take, is answered `204`.
 
+## Inbound webhooks
+
+An inbound webhook is a named address that runs one agent version when a sender calls it. A version can hold many webhooks, for example one for the monitor and one for the build, and each has its own secret that you can rotate on its own.
+
+- **Address.** A new webhook is addressed by its GUID: `/api/v2/hooks/<id>`, and `/api/v2/hooks/<id>/github` or `/gitlab` for a provider preset. The id is part of the address and does not change when you rotate the secret or move the webhook to another version.
+- **Owner.** The owner is the person who created the webhook. A run uses the owner's authority, so the owner must hold the right to run the agent. This is checked when you create the webhook, and again on every delivery. Only the owner changes, pauses, rotates or revokes a webhook.
+- **Secret.** The secret is shown once, in the answer to create, rotate, regenerate, or the resume of a suspended webhook. It is never in a read or a list.
+- **States.** A webhook is active, paused, suspended or revoked. Delete is a revoke: the record stays, the address stops working at once, and the name is free again.
+- **Unknown addresses.** The hook route answers every unknown address in the same way. A revoked, paused or suspended webhook, a wrong secret, a wrong provider suffix and an id that never existed all get the one answer.
+
+Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate` and `:regenerate`.
+
+### Before a webhook is made
+
+The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.
+
+### Rotate with an overlap
+
+**Rotate** makes a new secret and keeps the previous one working for `overlap_hours`: 24 hours by default and 7 days at most. Update the sender inside that time. Only one rotation runs at a time. A background job ends the overlap and removes the old secret, and the read shows when the window ends in `previous_secret_valid_until`. A signed delivery made with the previous secret is accepted until the same moment.
+
+**Regenerate** replaces the secret and cuts the old one, and any previous one, at once. Use it when you think a secret was exposed. A suspended webhook is resumed with a new secret for the same reason.
+
+A GitLab signing token is made by GitLab, not by the platform. For that webhook, paste the new token as `secret` when you create, rotate or regenerate.
+
+### Move to another version
+
+**Move to version** binds the webhook to another version of the same agent. The address and the secret stay. The connections of the target version are checked first. If the target version has different tools, or different tools selected, the webhook's approval setting goes back to the platform default, which pauses and asks.
+
+### The old create route
+
+The route that made one trigger per version, `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}`, no longer makes a new trigger. It answers 409 with `webhook_legacy_create_refused` and the address of the route that creates a webhook. A trigger that already exists is still rotated and revoked there, and its address keeps working.
+
 ## Webhooks
 
 Separately from pipeline triggers, each project also has a generic outbound webhook registry — you can register a URL, a list of events, and a secret, and Elitea calls that URL when those events occur. This is a different, newer capability than pipeline triggers, keyed on the project rather than a specific pipeline, and it has no equivalent in the legacy platform.
