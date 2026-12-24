@@ -621,6 +621,7 @@ No caller reaches the LLM gateway directly: elitea-main signs the identity of ev
 | A `/llm` request carries no identity signature | `403 permission_error` "invalid identity signature" | `plane:gateway_http`, `reason:signature_missing` |
 | The signature is not of the accepted scheme, or a v1 signature arrives next to a run id it does not cover | the same 403 | `plane:gateway_http`, `reason:scheme_unsupported` |
 | The signature does not verify, or the gateway holds no identity secret | the same 403 | `plane:gateway_http`, `reason:signature_invalid` |
+| The signature verifies, and the user id of the request is not the GUID of a user | `403 permission_error` "the user id of this request cannot be read", code `user_id_unreadable` | `plane:gateway_http`, `reason:user_id_unreadable` |
 | A gRPC connection has no verified client certificate naming one workload identity | `Unauthenticated` | `plane:gateway_grpc`, `reason:peer_unverified` |
 | The verified client identity is not in `GATEWAY_GRPC_CLIENTS` | `PermissionDenied` | `plane:gateway_grpc`, `reason:peer_not_allowed` |
 
