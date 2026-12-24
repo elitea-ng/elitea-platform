@@ -3,8 +3,9 @@ package storage
 import (
 	"context"
 	"encoding/json"
-	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"testing"
+
+	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
 func TestDiscoveryMaterializerRedeemsOnlyBoundSettings(t *testing.T) {

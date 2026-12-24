@@ -91,11 +91,11 @@ RETURNING created_at`,
 			return fmt.Errorf("delegationstore: record the authorization requirement: %w", err)
 		}
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDelegationChanged, Time: now, TenantProjectID: r.TenantProjectID,
+			Type: securityaudit.TypeDelegationChanged, Time: now,
 			Action: "delegation.authorization_required", Reasons: []string{"reason." + r.Reason},
 			PrincipalRef: userRef(r.ActorUserID), DelegationRef: r.DelegationID, ExecutionID: r.ExecutionID,
 			ResourceType: "credential_authorization_requirement", ResourceID: id.String(),
-		})
+		}.InProject(uuid.UUID(r.TenantProjectID)))
 	})
 	if err != nil {
 		return Requirement{}, err
@@ -163,11 +163,11 @@ WHERE reference = $1`, reference, delegationID); err != nil {
 		r.Resolved, r.ResolvedDelegationID = true, delegationID
 		resolved = r
 		return s.audit.Append(ctx, tx, securityaudit.SecurityEvent{
-			Type: securityaudit.TypeDelegationChanged, Time: s.now().UTC(), TenantProjectID: r.TenantProjectID,
+			Type: securityaudit.TypeDelegationChanged, Time: s.now().UTC(),
 			Action: "delegation.authorization_resolved", Reasons: []string{"reason." + r.Reason},
 			PrincipalRef: userRef(actorUserID), DelegationRef: delegationID, ExecutionID: r.ExecutionID,
 			ResourceType: "credential_authorization_requirement", ResourceID: r.ID,
-		})
+		}.InProject(uuid.UUID(r.TenantProjectID)))
 	})
 	if err != nil {
 		return Requirement{}, err

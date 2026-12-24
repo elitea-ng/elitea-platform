@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -50,7 +51,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 	if json.Unmarshal(encoded, &reference) != nil || reference.ToolkitID <= 0 || reference.Revision <= 0 {
 		return nil, ErrContentRejected
 	}
-	projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
+	projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
 	if !ok {
 		return nil, ErrContentRejected
 	}

@@ -90,7 +90,7 @@ func (service *ClientApplicationVersionService) AuthorizeChildAgent(
 	}
 	nested := false
 	for _, candidate := range children {
-		if candidate[0] == request.ApplicationID && candidate[1] == request.VersionID {
+		if candidate.application == request.ApplicationID && candidate.version == request.VersionID {
 			nested = true
 			break
 		}

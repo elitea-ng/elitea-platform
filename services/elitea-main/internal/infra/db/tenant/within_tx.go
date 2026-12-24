@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -95,7 +96,7 @@ func (e *Executor) WithinTx(
 	opts pgx.TxOptions,
 	fn func(context.Context, pgx.Tx) error,
 ) (runErr error) {
-	if project.ID <= 0 {
+	if !project.ID.Valid() {
 		return fmt.Errorf("tenant: project ID must be positive")
 	}
 	if fn == nil {

@@ -450,11 +450,11 @@ func (d Delegation) aad() DelegationAAD {
 
 func (d Delegation) event(now time.Time, action, state, principal string, extra ...string) securityaudit.SecurityEvent {
 	return securityaudit.SecurityEvent{
-		Type: securityaudit.TypeDelegationChanged, Time: now, TenantProjectID: d.TenantProjectID,
+		Type: securityaudit.TypeDelegationChanged, Time: now,
 		Action: action, Reasons: append([]string{state}, extra...), PrincipalRef: principal,
 		AgentBindingID: d.AgentBindingID, DelegationRef: d.ID, ResourceType: "delegation", ResourceID: d.ID,
 		RevocationEpoch: d.RevocationEpoch,
-	}
+	}.InProject(uuid.UUID(d.TenantProjectID))
 }
 
 func userRef(userID int64) string { return "user:" + strconv.FormatInt(userID, 10) }

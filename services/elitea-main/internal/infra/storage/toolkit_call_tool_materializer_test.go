@@ -3,8 +3,9 @@ package storage
 import (
 	"context"
 	"encoding/json"
-	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"testing"
+
+	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
 func TestToolkitCallToolMaterializesSettingsAndPreservesOtherInputs(t *testing.T) {
