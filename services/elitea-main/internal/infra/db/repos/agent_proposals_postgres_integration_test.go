@@ -229,30 +229,30 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 	}
 
 	// Create: the agent must exist; the proposal links it, once.
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[1]), 4, 999999999); !errors.Is(err, ErrProposalNotFound) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, 999999999); !errors.Is(err, ErrProposalNotFound) {
 		t.Fatalf("an agent that does not exist: %v", err)
 	}
 	// Only an agent the caller just made: not one older than the proposal,
 	// not one whose first version another person wrote.
 	for _, agent := range []int64{proposalOldAgent, proposalOthersAgent} {
-		if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[1]), 4, objectids.ApplicationID(agent)); !errors.Is(err, ErrNotYourNewAgent) {
+		if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(agent)); !errors.Is(err, ErrNotYourNewAgent) {
 			t.Fatalf("linking agent %d: %v", agent, err)
 		}
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[1]), 5, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 5, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
 		t.Fatalf("another person linking person 4's new agent: %v", err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[1]), 4, objectids.ApplicationID(proposalNewAgent)); err != nil {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(proposalNewAgent)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[2]), 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[2], 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrNotYourNewAgent) {
 		t.Fatalf("one agent linked to a second proposal: %v", err)
 	}
 	created, err := store.GetProposal(ctx, objectids.ProjectID(proposalProject), ids[1])
 	if err != nil || created.Status != "created" || created.CreatedApplicationID == nil || *created.CreatedApplicationID != proposalNewAgent {
 		t.Fatalf("created: %+v %v", created, err)
 	}
-	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(ids[1]), 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrProposalDecided) {
+	if err := store.MarkProposalCreated(ctx, objectids.ProjectID(proposalProject), ids[1], 4, objectids.ApplicationID(proposalNewAgent)); !errors.Is(err, ErrProposalDecided) {
 		t.Fatalf("creating twice: %v", err)
 	}
 	seeded, err := store.SeedAgentMemory(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(proposalNewAgent), 4,
@@ -352,7 +352,7 @@ RETURNING id`, proposalPersonalSrc)
 		{proposalNewAgent, 4, 3, proposalPersonalSrc, false},
 		{999999999, 4, 3, proposalPersonalSrc, false},
 	} {
-		fork, err := store.IsForkOfBy(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(check.application), objectids.ApplicationID(check.user), objectids.ProjectID(check.sourceProject), objectids.ApplicationID(check.sourceApplication))
+		fork, err := store.IsForkOfBy(ctx, objectids.ProjectID(proposalProject), objectids.ApplicationID(check.application), int64(check.user), objectids.ProjectID(check.sourceProject), objectids.ApplicationID(check.sourceApplication))
 		if err != nil || fork != check.want {
 			t.Fatalf("IsForkOfBy%+v = %t %v", check, fork, err)
 		}

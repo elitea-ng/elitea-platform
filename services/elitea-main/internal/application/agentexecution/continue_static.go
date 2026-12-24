@@ -278,7 +278,7 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	if json.Unmarshal(original.Application, &app) != nil {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
-	frozen, err := service.freezeAdmitted(ctx, CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromInt64(int64(project)), ActorUserID: int32(actor.Int64()), VersionDetails: app["version_details"], InternalTools: original.InternalTools, ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID), Delegated: authorized.DelegatedChild}, applicationID)
+	frozen, err := service.freezeAdmitted(ctx, CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromInt64(int64(project)), ActorUserID: actor, VersionDetails: app["version_details"], InternalTools: original.InternalTools, ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID), Delegated: authorized.DelegatedChild}, applicationID)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +303,7 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	input.Application = application
 	input.Llm = llm
 	input.ToolkitGuardrails = bytes.Clone(guards)
-	if err := service.revalidateContinuationSummaryModel(ctx, project, int32(actor.Int64()), input); err != nil {
+	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, input); err != nil {
 		return nil, err
 	}
 	if err := service.attachFrozenDBActionSnapshot(

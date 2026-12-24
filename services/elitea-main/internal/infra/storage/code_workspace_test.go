@@ -436,3 +436,17 @@ func TestCodeWorkspaceFinalIntentRequiresCompletedExactSnapshot(t *testing.T) {
 		t.Fatal("changed policy authorized final intent")
 	}
 }
+
+func TestCodeWorkspaceSelectionRefusesAToolkitIDAboveTheDatabaseRange(t *testing.T) {
+	policy := DefaultCodeWorkspacePolicy()
+	for _, id := range []int64{0, -1, 1 << 31, 1<<32 + 1} {
+		selection := workspaceSelectionFixture()
+		selection.ToolkitID = objectids.ToolkitIDFromInt64(id)
+		if err := selection.Validate(policy); err == nil {
+			t.Fatalf("accepted toolkit id %d", id)
+		}
+	}
+	if err := workspaceSelectionFixture().Validate(policy); err != nil {
+		t.Fatal(err)
+	}
+}

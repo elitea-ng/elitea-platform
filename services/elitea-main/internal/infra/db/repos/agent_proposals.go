@@ -488,12 +488,12 @@ WHERE project_id = $1 AND id = $2 AND status = 'proposed'`, projectID, proposalI
 // proposal, its first version written by the caller, and linked to no other
 // proposal (ErrNotYourNewAgent otherwise). The new agent's registry row is
 // the create route's own (tier low); nothing here sets a tier.
-func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ApplicationID, userID objectids.ApplicationID, applicationID objectids.ApplicationID) error {
+func (s *AgentProposals) MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error {
 	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
-	return s.decide(ctx, projectID.Int64(), proposalID.Int64(), userID.Int64(), func(tx pgx.Tx) (pgconn.CommandTag, error) {
+	return s.decide(ctx, projectID.Int64(), proposalID, userID, func(tx pgx.Tx) (pgconn.CommandTag, error) {
 		var exists, mine bool
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT true,
@@ -623,7 +623,7 @@ RETURNING id`, schema), applicationID, string(kind), content, entry.Pinned, user
 // of the source agent: its first version written by the caller, with the
 // fork provenance (meta parent_entity_id, parent_project_id) naming the
 // source. Copy to project only writes memory into such an agent.
-func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.ApplicationID, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
+func (s *AgentProposals) IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error) {
 	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return false, err

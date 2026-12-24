@@ -884,7 +884,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		frozen, err := service.freezeAdmitted(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: int32(actorUserID.Int64()),
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
 				VersionDetails:    resolved.VersionDetails,
 				InternalTools:     resolved.InternalTools,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
@@ -983,7 +983,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		frozen, fellBack, err := service.freezeAdmittedWithFallback(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: int32(actorUserID.Int64()),
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorUserID: actorUserID,
 				VersionDetails:    snapshot,
 				ContinuationScope: ContinuationScope(request.ConversationUUID, request.ResponseMessageID),
 			},
@@ -1015,7 +1015,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	}
 
 	restoreContinuationContext(policy, input)
-	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(projectID)), int32(actorUserID.Int64()), input); err != nil {
+	if err := service.revalidateContinuationSummaryModel(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorUserID, input); err != nil {
 		return nil, nil, "", err
 	}
 	input.ThreadId = stringPointer(target.ThreadID)
@@ -1075,11 +1075,11 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	return input, turn, capabilityID, nil
 }
 
-func currentContinuationDatabaseID(value int64) (objectids.ProjectID, bool) {
+func currentContinuationDatabaseID(value int64) (int32, bool) {
 	if value <= 0 || value > math.MaxInt32 {
 		return 0, false
 	}
-	return objectids.ProjectIDFromInt64(int64(int32(value))), true
+	return int32(value), true
 }
 
 func currentRootHITLAction(action string) bool {

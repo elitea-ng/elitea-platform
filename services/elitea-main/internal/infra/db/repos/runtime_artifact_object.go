@@ -256,6 +256,7 @@ func (repository *CurrentRuntimeArtifactRepository) RuntimeBucketIsSystem(
 }
 
 var _ storage.RuntimeSystemBucketSource = (*CurrentRuntimeArtifactRepository)(nil)
+var _ storage.AttachmentListingSource = (*CurrentRuntimeArtifactRepository)(nil)
 
 // ListRuntimeArtifacts lists one bucket, from the OBJECT STORE rather than the
 // metadata table.

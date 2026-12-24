@@ -45,7 +45,7 @@ func (f *fakeStore) DismissProposal(context.Context, objectids.ProjectID, int64,
 	return f.decideErr
 }
 
-func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, _ objectids.ApplicationID, applicationID objectids.ApplicationID) error {
+func (f *fakeStore) MarkProposalCreated(_ context.Context, _ objectids.ProjectID, _, _ int64, applicationID objectids.ApplicationID) error {
 	f.created = applicationID.Int64()
 	return f.decideErr
 }
@@ -55,7 +55,7 @@ func (f *fakeStore) SeedAgentMemory(_ context.Context, projectID objectids.Proje
 	return len(entries), nil
 }
 
-func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationID, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
+func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return !f.notFork, nil
 }
 

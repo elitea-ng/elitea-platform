@@ -75,10 +75,10 @@ type Store interface {
 	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.AgentProposalFilter) ([]repos.AgentProposal, int, error)
 	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.AgentProposal, error)
 	DismissProposal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64) error
-	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID objectids.ApplicationID, applicationID objectids.ApplicationID) error
+	MarkProposalCreated(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, applicationID objectids.ApplicationID) error
 	SeedAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, entries []repos.CopiedMemory, action, resource string) (int, error)
 	MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]repos.CopiedMemory, error)
-	IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID objectids.ApplicationID, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error)
+	IsForkOfBy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, sourceProjectID objectids.ProjectID, sourceApplicationID objectids.ApplicationID) (bool, error)
 }
 
 var _ Store = (*repos.AgentProposals)(nil)
@@ -122,14 +122,14 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 	return true
 }
 
-func userID(w http.ResponseWriter, r *http.Request) (objectids.ApplicationID, bool) {
+func userID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
 	if !ok || id <= 0 {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return 0, false
 	}
-	return objectids.ApplicationIDFromInt64(id), true
+	return id, true
 }
 
 // List answers the project's proposals: open ones unless status names
@@ -214,7 +214,7 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a person who can create agents here, or the proposing agent's owner, can dismiss this proposal.", "code": "proposal_decision_forbidden"})
 		return
 	}
-	if err := h.store.DismissProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, user.Int64()); err != nil {
+	if err := h.store.DismissProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, user); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -226,7 +226,7 @@ func (h *Handler) Dismiss(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, proposal)
 }
 
-func (h *Handler) mayDecide(r *http.Request, projectID objectids.ProjectID, proposer, user objectids.ApplicationID) (bool, error) {
+func (h *Handler) mayDecide(r *http.Request, projectID objectids.ProjectID, proposer objectids.ApplicationID, user int64) (bool, error) {
 	if h.holds != nil {
 		held, err := h.holds(r, strconv.FormatInt(projectID.Int64(), 10), CreatePermission)
 		if err != nil || held {
@@ -236,7 +236,7 @@ func (h *Handler) mayDecide(r *http.Request, projectID objectids.ProjectID, prop
 	if h.owners == nil {
 		return false, nil
 	}
-	return h.owners.IsAgentOwner(r.Context(), projectID, proposer, user.Int64())
+	return h.owners.IsAgentOwner(r.Context(), projectID, proposer, user)
 }
 
 // createdBody is MarkCreated's body.
@@ -289,11 +289,11 @@ func (h *Handler) MarkCreated(w http.ResponseWriter, r *http.Request) {
 		seed := proposal.MemorySeeds[index]
 		seeds = append(seeds, repos.CopiedMemory{Kind: seed.Kind, Content: seed.Content})
 	}
-	if err := h.store.MarkProposalCreated(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(proposalID), user, body.ApplicationID); err != nil {
+	if err := h.store.MarkProposalCreated(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID, user, body.ApplicationID); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	seeded, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), body.ApplicationID, user.Int64(), seeds,
+	seeded, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), body.ApplicationID, user, seeds,
 		"agent.proposal.seeded", strconv.FormatInt(proposalID, 10))
 	if err != nil {
 		// The agent and the link stand; the seeds are a convenience the
@@ -347,7 +347,7 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("the copy must be in another project"))
 		return
 	}
-	allowed, err := h.maySourceMemory(r, body.SourceProjectID, body.SourceApplicationID, user.Int64())
+	allowed, err := h.maySourceMemory(r, body.SourceProjectID, body.SourceApplicationID, user)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -373,7 +373,7 @@ func (h *Handler) CopyMemory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	copied, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user.Int64(), entries, "agent.copied_to_project",
+	copied, err := h.store.SeedAgentMemory(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), user, entries, "agent.copied_to_project",
 		strconv.FormatInt(body.SourceProjectID.Int64(), 10)+":"+strconv.FormatInt(body.SourceApplicationID.Int64(), 10))
 	if err != nil {
 		writeError(w, r, err)

@@ -29,7 +29,7 @@ func TestCurrentContinuationDatabaseIDBoundsCurrentIntegerSchema(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := currentContinuationDatabaseID(test.value)
-			if int32(got.Int64()) != test.want || ok != test.ok {
+			if got != test.want || ok != test.ok {
 				t.Fatalf("current continuation database ID = (%d, %t), want (%d, %t)", got, ok, test.want, test.ok)
 			}
 		})

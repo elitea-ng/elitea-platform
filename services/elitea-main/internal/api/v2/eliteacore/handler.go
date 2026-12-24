@@ -1637,7 +1637,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		if convErr != nil {
 			return fmt.Errorf("sub-agent version id %q is not a number: %w", ref.VersionID, convErr)
 		}
-		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, objectids.SkillVersionIDFromInt64(int64(subVersionID)), objectids.SkillVersionIDFromInt64(int64(embeddedVerID)))
+		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, objectids.ApplicationVersionIDFromInt64(int64(subVersionID)), objectids.ApplicationVersionIDFromInt64(int64(embeddedVerID)))
 		if err != nil {
 			return fmt.Errorf("copy the skill attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
@@ -1782,7 +1782,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// keeps its digest; the Marketplace snapshot keeps its own copy of the
 	// text.
 	for _, revertedID := range revertedVersionIDs {
-		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(revertedID))); err != nil {
+		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, objectids.ApplicationVersionIDFromInt64(int64(revertedID))); err != nil {
 			slog.ErrorContext(ctx, "unpublish: thaw the skill attachments", "schema", s, "version_id", revertedID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 			return

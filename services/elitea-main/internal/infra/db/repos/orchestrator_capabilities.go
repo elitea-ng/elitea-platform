@@ -732,7 +732,7 @@ ORDER BY a.id, (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC`
 			trust = "untrusted"
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id.Int64(), VersionID: versionID, Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
+			ID: id.Int64(), VersionID: versionID.Int64(), Kind: kind, Name: name, Tags: tags, Summary: summary, Trust: trust,
 		})
 	}
 	return out, rows.Err()
@@ -824,7 +824,7 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 			return nil, err
 		}
 		out = append(out, agentexecutionapp.CapabilityEntry{
-			ID: id, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
+			ID: id, VersionID: versionID, Kind: "skill", Name: name, Tags: tags, Summary: summary, Trust: tr,
 		})
 	}
 	return out, rows.Err()
@@ -1024,7 +1024,7 @@ ORDER BY id`, schema), versionID)
 		trust = "untrusted"
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: appID, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: appID, VersionID: versionID, Kind: kind, Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 
@@ -1109,7 +1109,7 @@ SELECT COUNT(*) FROM %s.skill_trust WHERE skill_id = $1 AND revision = $2 AND re
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
 	}
 	return agentexecutionapp.DescribeCapabilityOutcome{
-		ID: skillID, VersionID: objectids.ApplicationVersionIDFromInt64(versionID), Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
+		ID: skillID, VersionID: versionID, Kind: "skill", Name: name, Trust: trust, SpecJSON: specJSON,
 	}, nil
 }
 

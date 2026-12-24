@@ -586,7 +586,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		return internal()
 	}
 	// The draft follows the live skills, not copies a publish froze (#3714).
-	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, objectids.SkillVersionIDFromInt64(draftID)); err != nil {
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, objectids.ApplicationVersionIDFromInt64(draftID)); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}

@@ -336,7 +336,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			return nil, nil, "", err
 		}
 		// Regeneration admits a new run; capture its resolved source before freeze.
-		if err = service.captureApplicationSource(ctx, request.ProjectID, objectids.ProjectIDFromInt64(request.ActorUserID), &resolved); err != nil {
+		if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &resolved); err != nil {
 			return nil, nil, "", err
 		}
 		frozen, contextSettings, err := service.freezeVersionWithContext(

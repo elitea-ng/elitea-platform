@@ -160,7 +160,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 		return nil, err
 	}
 	project, actor := int32(visit.ResourceProjectID), int32(visit.ActorID)
-	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, objectids.ToolkitIDFromInt64(int64(int32(selection.ToolkitID.Int64()))))
+	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, selection.ToolkitID)
 	if err != nil {
 		return nil, ErrCodeWorkspaceUnavailable
 	}

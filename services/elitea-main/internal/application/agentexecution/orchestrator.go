@@ -44,13 +44,15 @@ var ErrCapabilityNotFound = errors.New("capability not found")
 
 // CapabilityEntry is one actor-visible capability in Stage 1 / SearchCapabilities.
 type CapabilityEntry struct {
-	ID        int64                          `json:"id"`
-	VersionID objectids.ApplicationVersionID `json:"version_id,omitempty"`
-	Kind      string                         `json:"kind"`
-	Name      string                         `json:"name"`
-	Tags      []string                       `json:"tags,omitempty"`
-	Summary   string                         `json:"summary,omitempty"`
-	Trust     string                         `json:"trust"`
+	ID int64 `json:"id"`
+	// VersionID is an agent version for an agent or a pipeline and a skill
+	// version for a skill, so it stays a plain number (Kind says which).
+	VersionID int64    `json:"version_id,omitempty"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	Tags      []string `json:"tags,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Trust     string   `json:"trust"`
 }
 
 // CapabilityIndex is the frozen Stage 1 index attached to OrchestratorConfigV1.
@@ -268,8 +270,9 @@ type DescribeCapabilityRequest struct {
 
 // DescribeCapabilityOutcome holds bounded Stage 2 metadata.
 type DescribeCapabilityOutcome struct {
-	ID        int64
-	VersionID objectids.ApplicationVersionID
+	ID int64
+	// VersionID follows the rule of CapabilityEntry.VersionID.
+	VersionID int64
 	Kind      string
 	Name      string
 	Trust     string

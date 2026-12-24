@@ -475,7 +475,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err = currentPipelineStartBound(target.VersionDetails); err != nil {
 		return CurrentApplicationStartOutcome{}, unsupportedStartBecause("pipeline exceeds a size bound", err)
 	}
-	if err = service.captureApplicationSource(ctx, request.ProjectID, objectids.ProjectIDFromInt64(request.ActorUserID), &target); err != nil {
+	if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &target); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	frozenVersion, contextSettings, err := service.freezeVersionWithContext(

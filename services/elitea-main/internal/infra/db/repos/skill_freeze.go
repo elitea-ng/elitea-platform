@@ -79,7 +79,7 @@ type FrozenSkill struct {
 // the frozen texts in attachment order.
 //
 // schema is the quoted tenant schema of projectID.
-func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID objectids.SkillVersionID) ([]FrozenSkill, error) {
+func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID string, sourceVersionID, targetVersionID objectids.ApplicationVersionID) ([]FrozenSkill, error) {
 	type attachment struct {
 		entityType     string
 		skillID        objectids.SkillID
@@ -176,7 +176,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 // version. A skill with no live version keeps the copy. It is for a version
 // that is (again) a draft: an unpublished version, or a new version copied
 // from a published one.
-func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versionID objectids.SkillVersionID) error {
+func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versionID objectids.ApplicationVersionID) error {
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`,
 		schema+".skill_versions", schema+".entity_skill_mapping").Scan(&present); err != nil {

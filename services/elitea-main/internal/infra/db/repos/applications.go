@@ -1180,7 +1180,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 			if convErr != nil {
 				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
 			}
-			if err := ThawSkillAttachmentsTx(ctx, tx, s, objectids.SkillVersionIDFromInt64(targetID)); err != nil {
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, objectids.ApplicationVersionIDFromInt64(targetID)); err != nil {
 				return err
 			}
 		}

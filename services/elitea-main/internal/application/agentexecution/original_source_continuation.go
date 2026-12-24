@@ -57,7 +57,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 	if project > math.MaxInt32 || actor > math.MaxInt32 {
 		return nil, unsupportedStart("original source project or actor id is out of range")
 	}
-	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, objectids.ProjectIDFromInt64(int64(int32(project))), objectids.ProjectIDFromInt64(int64(int32(actor))))
+	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, objectids.ProjectIDFromInt64(int64(int32(project))), int32(actor))
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 // Rehydrate exactly the registry materialized for the original saved handles.
 // Matching uses application/version and the whole frozen handle, never a name
 // lookup. All non-application source fields remain from the raw capture.
-func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project, actor objectids.ProjectID) (json.RawMessage, error) {
+func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project objectids.ProjectID, actor int32) (json.RawMessage, error) {
 	if len(admittedTools) == 0 || len(admittedTools) > 8388608 || !validJSONArray(admittedTools) {
 		return nil, unsupportedStart("original admitted application handles are empty, oversized or not an array")
 	}
@@ -96,7 +96,7 @@ func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, pr
 		// spelling. The admitted copy already is; this keeps that true for a
 		// handle admitted before the stored-to-runtime rename existed.
 		normalizeCurrentAgentTypeField(tool)
-		frozen, ok := originalApplicationHandle(tool, objectids.ProjectIDFromInt64(int64(project)), objectids.ProjectIDFromInt64(int64(actor)))
+		frozen, ok := originalApplicationHandle(tool, project, actor)
 		if !ok {
 			return nil, unsupportedStart("original admitted application handle is not a valid frozen reference")
 		}
@@ -122,7 +122,7 @@ func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, pr
 		// spelling as the admitted copy before comparing; every other field
 		// stays strictly compared.
 		normalizeCurrentAgentTypeField(tool)
-		frozen, ok := originalApplicationHandle(tool, objectids.ProjectIDFromInt64(int64(project)), objectids.ProjectIDFromInt64(int64(actor)))
+		frozen, ok := originalApplicationHandle(tool, project, actor)
 		if !ok {
 			return nil, unsupportedStart("original source application handle is not a valid frozen reference")
 		}
@@ -159,9 +159,9 @@ func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, pr
 	return encoded, nil
 }
 
-func originalApplicationHandle(tool map[string]any, project, actor objectids.ProjectID) (map[string]any, bool) {
+func originalApplicationHandle(tool map[string]any, project objectids.ProjectID, actor int32) (map[string]any, bool) {
 	if tool["id"] == nil {
-		return freezeCurrentAdhocApplicationReference(tool, objectids.ProjectIDFromInt64(int64(project)), int32(actor.Int64()))
+		return freezeCurrentAdhocApplicationReference(tool, project, actor)
 	}
 	return freezeCurrentStoredApplicationReference(tool)
 }

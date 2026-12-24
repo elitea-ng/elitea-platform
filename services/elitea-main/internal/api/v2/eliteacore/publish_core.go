@@ -335,7 +335,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	if convErr != nil {
 		return publishOutcome{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
-	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, objectids.SkillVersionIDFromInt64(int64(sourceVersionID)), objectids.SkillVersionIDFromInt64(int64(cloneID)))
+	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, objectids.ApplicationVersionIDFromInt64(int64(sourceVersionID)), objectids.ApplicationVersionIDFromInt64(int64(cloneID)))
 	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
 		return publishOutcome{}, refusal
 	}

@@ -461,6 +461,8 @@ WHERE c.execution_id=$1 AND j.original_generation=$2 AND c.effect_id=$3 FOR SHAR
 }
 func mustCodeDigest(value string) []byte { raw, _ := hex.DecodeString(value); return raw }
 
+var _ storage.OriginalCodeBrokerEffectFactsReader = (*CodePlatformCallsRepository)(nil)
+
 // Missing registration is an error. Even a prepared observed call blocks a
 // no-effect proof; only the Supervisor can prove whole-Code output or sealing.
 func (r *CodePlatformCallsRepository) ReadOriginalCodeBrokerEffects(ctx context.Context, tx storage.CodeTransaction, execution string, generation uint64, dispatch, rawSHA, fingerprint string) (storage.CodeBrokerEffectFacts, error) {

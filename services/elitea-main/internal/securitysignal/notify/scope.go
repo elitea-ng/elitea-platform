@@ -106,18 +106,18 @@ func (c *viewCache) reset() {
 	c.mu.Unlock()
 }
 
-func (c *viewCache) holds(ctx context.Context, user, project objectids.ProjectID) bool {
+func (c *viewCache) holds(ctx context.Context, user int64, project objectids.ProjectID) bool {
 	if c == nil || c.views == nil {
 		return false
 	}
-	key := viewKey{user.Int64(), project.Int64()}
+	key := viewKey{user, project.Int64()}
 	c.mu.Lock()
 	held, ok := c.held[key]
 	c.mu.Unlock()
 	if ok {
 		return held
 	}
-	held, err := c.views.HoldsProjectView(ctx, user.Int64(), project)
+	held, err := c.views.HoldsProjectView(ctx, user, project)
 	if err != nil {
 		c.logger.ErrorContext(ctx, "security signal notification: the recipient's project view could not be resolved; not sent to them",
 			"user_id", user, "project_id", project, "err", err)
@@ -138,8 +138,8 @@ type recipientScope struct {
 
 // allows reports whether user may receive a signal of projectID (0 is the
 // platform partition).
-func (s recipientScope) allows(ctx context.Context, user objectids.ProjectID, projectID objectids.ProjectID) bool {
-	if s.central[user.Int64()] {
+func (s recipientScope) allows(ctx context.Context, user int64, projectID objectids.ProjectID) bool {
+	if s.central[user] {
 		return true
 	}
 	if projectID <= 0 {

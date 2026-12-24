@@ -47,7 +47,7 @@ func originalSourceCaptureError(err error) error {
 	return fmt.Errorf("capture the original source: %w", err)
 }
 
-func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project, actor objectids.ProjectID, target *CurrentApplicationTarget) error {
+func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project objectids.ProjectID, actor int64, target *CurrentApplicationTarget) error {
 	// Always overwrite a resolver/editable marker. Nil preserves the old input.
 	target.OriginalSource = nil
 	if service.originalSources == nil {
@@ -59,7 +59,7 @@ func (service *CurrentApplicationStartService) captureApplicationSource(ctx cont
 	if len(raw) == 0 {
 		return UnsupportedStartRefused(RefusalSourceRefused)
 	}
-	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{project, actor.Int64(), uint64(target.ApplicationID), uint64(target.ApplicationVersionID), raw})
+	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{project, actor, uint64(target.ApplicationID), uint64(target.ApplicationVersionID), raw})
 	if err != nil {
 		return originalSourceCaptureError(err)
 	}
