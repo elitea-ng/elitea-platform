@@ -185,6 +185,11 @@ func ParseNativeSandboxBundle(raw []byte, root string) (*NativeSandboxBundle, er
 			return nil, ErrContentRejected
 		}
 		files, err = nativeCargoFiles(r)
+	case "node":
+		if r.Language != "javascript" && r.Language != "typescript" {
+			return nil, ErrContentRejected
+		}
+		files, err = nativeNodeFiles(r)
 	default:
 		return nil, ErrContentRejected
 	}
@@ -294,6 +299,53 @@ func nativeCargoFiles(r nativeRecord) ([]sandboxBundleFile, error) {
 		target = "aarch64-unknown-linux-gnu"
 	}
 	if p.Revision != 1 || p.Preparation != r.Preparation || p.Declaration != r.Source || p.Profile.Execution != r.Image || p.Profile.Policy != r.Policy || p.Profile.OS != r.Platform.OS || p.Profile.Arch != r.Platform.Arch || p.Profile.Target != target || !nativeRustRevision(p.Profile.Rust) || !strings.HasPrefix(p.Profile.Preparation, "sha256:") || !sandboxDigest(strings.TrimPrefix(p.Profile.Preparation, "sha256:")) || len(p.Objects) != 2 {
+		return nil, ErrContentRejected
+	}
+	files := make([]sandboxBundleFile, 2)
+	for i, f := range p.Objects {
+		role, limit := "record", int64(8*1024*1024)
+		if i == 1 {
+			role, limit = "archive", 128*1024*1024
+		}
+		if f.Role != role || !sandboxDigest(f.SHA256) || f.Name != f.SHA256+".blob" || f.Bytes <= 0 || f.Bytes > limit {
+			return nil, ErrContentRejected
+		}
+		files[i] = sandboxBundleFile{f.Name, f.Bytes, f.SHA256}
+	}
+	if files[0].Name == files[1].Name {
+		return nil, ErrContentRejected
+	}
+	return files, nil
+}
+func nativeNodeRevision(v string) bool {
+	return strings.HasPrefix(v, "26.") && nativeRustRevision(v)
+}
+func nativeNodeFiles(r nativeRecord) ([]sandboxBundleFile, error) {
+	type profile struct {
+		Preparation string `json:"preparation_image"`
+		Execution   string `json:"execution_image"`
+		Node        string `json:"node_revision"`
+		OS          string `json:"os"`
+		Arch        string `json:"arch"`
+		Policy      string `json:"policy_revision"`
+	}
+	type object struct {
+		Role   string `json:"role"`
+		Name   string `json:"name"`
+		Bytes  int64  `json:"bytes"`
+		SHA256 string `json:"sha256"`
+	}
+	var p struct {
+		Revision    uint8    `json:"revision"`
+		Preparation string   `json:"preparation_sha256"`
+		Declaration string   `json:"declaration_sha256"`
+		Profile     profile  `json:"profile"`
+		Objects     []object `json:"objects"`
+	}
+	if strictNative(r.Payload, &p) != nil {
+		return nil, ErrContentRejected
+	}
+	if p.Revision != 1 || p.Preparation != r.Preparation || p.Declaration != r.Source || p.Profile.Execution != r.Image || p.Profile.Policy != r.Policy || p.Profile.OS != r.Platform.OS || p.Profile.Arch != r.Platform.Arch || !nativeNodeRevision(p.Profile.Node) || !strings.HasPrefix(p.Profile.Preparation, "sha256:") || !sandboxDigest(strings.TrimPrefix(p.Profile.Preparation, "sha256:")) || len(p.Objects) != 2 {
 		return nil, ErrContentRejected
 	}
 	files := make([]sandboxBundleFile, 2)

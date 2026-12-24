@@ -43,18 +43,33 @@ impl RemoteCodeRuntime {
         ),
         CodePreparationFailure,
     > {
-        self.admit_preparation_mode(invocation, profile)
+        let node_manifest = if is_native_node(invocation, profile) {
+            Some(
+                crate::sandbox::dependency_cache::extract_js_dependency_manifest(invocation.source)
+                    .map_err(|_| {
+                        elitea_faults::fault!(
+                            tracing::Level::WARN,
+                            code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+                            event = "code_node_manifest_rejected",
+                            reason = "unsupported_import_or_syntax"
+                        );
+                        CodePreparationFailure::Failed
+                    })?,
+            )
+        } else {
+            None
+        };
+        let needs_preparation =
+            requires_dependency_preparation_for(invocation, profile, node_manifest.as_deref());
+        self.admit_preparation_mode(&invocation.activation, needs_preparation)
             .await
             .map_err(|_| CodePreparationFailure::Failed)?;
-        refuse_unenforced_lock(
-            invocation.package_lock.is_some(),
-            requires_dependency_preparation(invocation, profile),
-        )?;
+        refuse_unenforced_lock(invocation.package_lock.is_some(), needs_preparation)?;
         let mut job =
             super::prepare_job(invocation, profile).map_err(|_| CodePreparationFailure::Failed)?;
-        let bundle = if requires_dependency_preparation(invocation, profile) {
+        let bundle = if needs_preparation {
             let bundle = self
-                .prepare_python_dependencies(invocation, profile)
+                .prepare_python_dependencies(invocation, profile, node_manifest.as_deref())
                 .await?;
             job = if let Some(native) = bundle.native() {
                 job.with_native_dependency_bundle(
@@ -64,7 +79,14 @@ impl RemoteCodeRuntime {
                         platform: native.record.platform.clone(),
                         preparation_sha256: native.record.preparation_sha256.clone(),
                         source_sha256: native.record.source_sha256.clone(),
-                        dependencies_toml: invocation.dependencies_toml.map(str::to_owned),
+                        dependencies_toml: (native.record.kind
+                            == crate::sandbox::native_bundle::NativeKind::Cargo)
+                            .then(|| invocation.dependencies_toml.map(str::to_owned))
+                            .flatten(),
+                        dependencies_manifest: (native.record.kind
+                            == crate::sandbox::native_bundle::NativeKind::Node)
+                            .then_some(node_manifest)
+                            .flatten(),
                     },
                 )
             } else {
@@ -80,17 +102,17 @@ impl RemoteCodeRuntime {
 
     pub(super) async fn admit_preparation_mode(
         &self,
-        invocation: &CodeInvocation<'_>,
-        profile: &CodeRuntimeProfile,
+        activation: &[u8; 32],
+        needs_preparation: bool,
     ) -> Result<(), GraphError> {
-        if !requires_dependency_preparation(invocation, profile) {
+        if !needs_preparation {
             let scope = self
                 .authority
                 .dispatch_scope()
                 .map_err(|error| failed(&error.to_string()))?;
             let recorded = self
                 .journal
-                .contains_activation(&scope, &preparation_activation(&invocation.activation))
+                .contains_activation(&scope, &preparation_activation(activation))
                 .await
                 .map_err(|error| failed(&error.to_string()))?;
             refuse_preparation_downgrade(recorded)?;
@@ -130,6 +152,7 @@ impl RemoteCodeRuntime {
         &self,
         invocation: &CodeInvocation<'_>,
         profile: &CodeRuntimeProfile,
+        node_manifest: Option<&str>,
     ) -> Result<DependencyBundle, CodePreparationFailure> {
         let config = profile
             .preparation
@@ -150,7 +173,15 @@ impl RemoteCodeRuntime {
             && crate::sandbox::preparation::is_native_python_preparation_policy(
                 &config.policy_revision,
             );
-        admit_declared_packages(&packages, invocation, is_native_python)?;
+        let is_node = node_manifest.is_some();
+        if is_node
+            && (!crate::sandbox::preparation::is_native_node_preparation_policy(
+                &config.policy_revision,
+            ) || config.native_platform.is_none())
+        {
+            return Err(CodePreparationFailure::Failed);
+        }
+        admit_declared_packages_for(&packages, invocation, is_native_python, node_manifest)?;
         let job = if is_native_python {
             let base = PreparationJob::new_skill_python(
                 invocation.source.to_owned(),
@@ -163,8 +194,18 @@ impl RemoteCodeRuntime {
                 None => base,
             }
         } else if let Some(platform) = &config.native_platform {
-            let (language, acquisition_source) =
-                native_acquisition(invocation).map_err(|_| CodePreparationFailure::Failed)?;
+            let (language, acquisition_source) = if let Some(manifest) = node_manifest {
+                (
+                    match invocation.language {
+                        CodeLanguage::JavaScript => crate::sandbox::request::Language::JavaScript,
+                        CodeLanguage::TypeScript => crate::sandbox::request::Language::TypeScript,
+                        _ => return Err(CodePreparationFailure::Failed),
+                    },
+                    manifest,
+                )
+            } else {
+                native_acquisition(invocation).map_err(|_| CodePreparationFailure::Failed)?
+            };
             PreparationJob::new_native(
                 language,
                 acquisition_source.to_owned(),
@@ -643,7 +684,11 @@ fn code_cache_identity(
         }
         CodeLanguage::JavaScript | CodeLanguage::TypeScript => (
             SandboxBundleKindV1::Native,
-            DENO_RUNTIME_KIND,
+            if crate::sandbox::preparation::is_native_node_policy(&profile.policy_revision) {
+                crate::sandbox::dependency_cache::NODE_26_RUNTIME_KIND
+            } else {
+                DENO_RUNTIME_KIND
+            },
             job_fingerprint,
         ),
         CodeLanguage::Rust => (
@@ -829,6 +874,13 @@ fn refuse_unenforced_lock(has_lock: bool, prepares: bool) -> Result<(), CodePrep
     Ok(())
 }
 
+fn is_native_node(invocation: &CodeInvocation<'_>, profile: &CodeRuntimeProfile) -> bool {
+    matches!(
+        invocation.language,
+        CodeLanguage::JavaScript | CodeLanguage::TypeScript
+    ) && crate::sandbox::preparation::is_native_node_policy(&profile.policy_revision)
+}
+
 fn requires_dependency_preparation(
     invocation: &CodeInvocation<'_>,
     profile: &CodeRuntimeProfile,
@@ -838,6 +890,18 @@ fn requires_dependency_preparation(
         CodeLanguage::Python | CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
             profile.preparation.is_some() || profile.preparation_client.is_some()
         }
+    }
+}
+
+fn requires_dependency_preparation_for(
+    invocation: &CodeInvocation<'_>,
+    profile: &CodeRuntimeProfile,
+    node_manifest: Option<&str>,
+) -> bool {
+    if let Some(manifest) = node_manifest {
+        manifest != "[]" || invocation.package_lock.is_some()
+    } else {
+        requires_dependency_preparation(invocation, profile)
     }
 }
 
@@ -985,10 +1049,59 @@ fn package_refusal(reason: &'static str, package: &str) {
 /// declares nothing for Python: the Python preparer applies the list to its
 /// discovered requirements and auto-loaded imports before it resolves any
 /// of them (#3492).
+#[cfg(test)]
 fn admit_declared_packages(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,
     is_native_python: bool,
+) -> Result<(), CodePreparationFailure> {
+    admit_declared_packages_for(policy, invocation, is_native_python, None)
+}
+
+fn declared_node_manifest(manifest: &str) -> Option<Vec<crate::sandbox::code_packages::Declared>> {
+    use crate::sandbox::code_packages::{Declared, Ecosystem};
+    let entries = crate::sandbox::request::validate_node_dependencies_manifest(manifest).ok()?;
+    let mut declared = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (ecosystem_str, rest) = entry.split_once(':')?;
+        let ecosystem = match ecosystem_str {
+            "npm" => Ecosystem::Npm,
+            "jsr" => Ecosystem::Jsr,
+            _ => return None,
+        };
+        let head = if rest.starts_with('@') {
+            let mut parts = rest.splitn(3, '/');
+            let scope = parts.next()?;
+            let pkg = parts.next()?;
+            format!("{scope}/{pkg}")
+        } else {
+            rest.split('/').next()?.to_owned()
+        };
+        let at = if head.starts_with('@') {
+            head.get(1..)
+                .and_then(|s| s.find('@'))
+                .map(|index| index + 1)
+        } else {
+            head.find('@')
+        };
+        let (name, spec) = match at {
+            Some(index) => (head[..index].to_owned(), Some(head[index + 1..].to_owned())),
+            None => (head, None),
+        };
+        declared.push(Declared {
+            ecosystem,
+            name,
+            spec,
+        });
+    }
+    Some(declared)
+}
+
+fn admit_declared_packages_for(
+    policy: &crate::sandbox::code_packages::CodePackagePolicy,
+    invocation: &CodeInvocation<'_>,
+    is_native_python: bool,
+    node_manifest: Option<&str>,
 ) -> Result<(), CodePreparationFailure> {
     use crate::sandbox::code_packages::{declared_crates, declared_javascript};
     if !policy.restricts() {
@@ -1014,9 +1127,12 @@ fn admit_declared_packages(
             .dependencies_toml
             .map_or_else(|| Some(Vec::new()), declared_crates)
             .ok_or(CodePreparationFailure::Failed)?,
-        CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
-            declared_javascript(invocation.source)
-        }
+        CodeLanguage::JavaScript | CodeLanguage::TypeScript => match node_manifest {
+            Some(manifest) => {
+                declared_node_manifest(manifest).ok_or(CodePreparationFailure::Failed)?
+            }
+            None => declared_javascript(invocation.source),
+        },
         // The preparer carries the list and refuses there (#3492).
         CodeLanguage::Python => return Ok(()),
     };
@@ -1908,6 +2024,277 @@ mod dependency_cache_step_tests {
             workspace: None,
             timeout_ms: None,
         }
+    }
+
+    fn build_node_cache_job(
+        lang: crate::sandbox::request::Language,
+        p_cfg: &crate::config::PythonPreparationConfig,
+        e_prof: &CodeRuntimeProfile,
+        pkg: &crate::sandbox::code_packages::CodePackagePolicy,
+        lock: Option<&std::collections::BTreeMap<String, String>>,
+    ) -> PreparationJob {
+        PreparationJob::new_native(
+            lang,
+            r#"["npm:lodash@4.17.21"]"#.to_owned(),
+            p_cfg.image_digest.clone(),
+            p_cfg.policy_revision.clone(),
+            p_cfg.timeout_seconds,
+            p_cfg.native_platform.clone().unwrap(),
+            e_prof.image_digest.clone(),
+            e_prof.policy_revision.clone(),
+        )
+        .unwrap()
+        .with_packages(pkg)
+        .unwrap()
+        .with_registries(pkg)
+        .unwrap()
+        .with_author_lock(lock)
+        .unwrap()
+    }
+
+    fn node_profile_for(lang: CodeLanguage, img: &str) -> CodeRuntimeProfile {
+        let mut p = profile(
+            lang,
+            crate::sandbox::preparation::NODE_NATIVE_POLICY_REVISION,
+        );
+        p.image_digest = format!("sha256:{}", img.repeat(64));
+        p
+    }
+
+    fn node_prep_for(
+        timeout: u32,
+        img: &str,
+        arch: &str,
+    ) -> crate::config::PythonPreparationConfig {
+        crate::config::PythonPreparationConfig {
+            native_platform: Some(NativePlatform {
+                os: "linux".into(),
+                arch: arch.into(),
+                abi: "gnu".into(),
+            }),
+            target: "prep.fixture:443".into(),
+            audience: "dns:prep.fixture".into(),
+            image_digest: format!("sha256:{}", img.repeat(64)),
+            policy_revision: crate::sandbox::preparation::NODE_NATIVE_PREPARATION_POLICY_REVISION
+                .into(),
+            timeout_seconds: timeout,
+        }
+    }
+
+    fn node_key_of(
+        inv: &CodeInvocation<'_>,
+        ep: &CodeRuntimeProfile,
+        pc: &crate::config::PythonPreparationConfig,
+        j: &PreparationJob,
+        pkg: &crate::sandbox::code_packages::CodePackagePolicy,
+    ) -> [u8; 32] {
+        code_cache_identity(inv, ep, pc, j, pkg, j.fingerprint().unwrap(), false).1
+    }
+
+    #[tokio::test]
+    async fn node_26_cache_key_hits_across_scripts_and_separates_boundaries() {
+        let open = crate::sandbox::code_packages::CodePackagePolicy::default();
+        let js_prof = node_profile_for(CodeLanguage::JavaScript, "d");
+        let p60 = node_prep_for(60, "a", "arm64");
+        let job_a = build_node_cache_job(
+            crate::sandbox::request::Language::JavaScript,
+            &p60,
+            &js_prof,
+            &open,
+            None,
+        );
+        let mut inv_a = py_inv("import _ from 'npm:lodash@4.17.21'; export default 1;");
+        inv_a.language = CodeLanguage::JavaScript;
+        inv_a.timeout_ms = Some(30_000);
+        let mut inv_b = py_inv("import _ from 'npm:lodash@4.17.21'; export default 2;");
+        inv_b.language = CodeLanguage::JavaScript;
+        inv_b.timeout_ms = Some(90_000);
+        let k_a = node_key_of(&inv_a, &js_prof, &p60, &job_a, &open);
+        assert_eq!(k_a, node_key_of(&inv_b, &js_prof, &p60, &job_a, &open));
+
+        // JS vs TS and Deno vs Node.
+        let ts_prof = node_profile_for(CodeLanguage::TypeScript, "d");
+        let job_ts = build_node_cache_job(
+            crate::sandbox::request::Language::TypeScript,
+            &p60,
+            &ts_prof,
+            &open,
+            None,
+        );
+        let mut inv_ts = py_inv("import _ from 'npm:lodash@4.17.21'; export default 1;");
+        inv_ts.language = CodeLanguage::TypeScript;
+        assert_ne!(k_a, node_key_of(&inv_ts, &ts_prof, &p60, &job_ts, &open));
+        let deno_prof = profile(CodeLanguage::JavaScript, "deno-native-v2");
+        let deno_prep = prep_cfg("javascript-preparation-v1");
+        assert_ne!(
+            k_a,
+            node_key_of(&inv_a, &deno_prof, &deno_prep, &job_a, &open)
+        );
+
+        // config.timeout_seconds, platform, preparer image, execution image.
+        for (p_cfg, e_prof) in [
+            (node_prep_for(90, "a", "arm64"), js_prof.clone()),
+            (node_prep_for(60, "a", "amd64"), js_prof.clone()),
+            (node_prep_for(60, "c", "arm64"), js_prof.clone()),
+            (p60.clone(), node_profile_for(CodeLanguage::JavaScript, "e")),
+        ] {
+            let j = build_node_cache_job(
+                crate::sandbox::request::Language::JavaScript,
+                &p_cfg,
+                &e_prof,
+                &open,
+                None,
+            );
+            assert_ne!(k_a, node_key_of(&inv_a, &e_prof, &p_cfg, &j, &open));
+        }
+    }
+
+    #[tokio::test]
+    async fn node_26_cache_key_separates_packages_registries_and_author_lock() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let open = crate::sandbox::code_packages::CodePackagePolicy::default();
+        let js_prof = node_profile_for(CodeLanguage::JavaScript, "d");
+        let p60 = node_prep_for(60, "a", "arm64");
+        let job_a = build_node_cache_job(
+            crate::sandbox::request::Language::JavaScript,
+            &p60,
+            &js_prof,
+            &open,
+            None,
+        );
+        let mut inv = py_inv("import _ from 'npm:lodash@4.17.21'; export default 1;");
+        inv.language = CodeLanguage::JavaScript;
+        let k_a = code_cache_identity(
+            &inv,
+            &js_prof,
+            &p60,
+            &job_a,
+            &open,
+            job_a.fingerprint().unwrap(),
+            false,
+        )
+        .1;
+
+        let allow_lodash = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Allowlist.into(),
+                allow: vec!["npm:lodash".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let mirror_npm = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                npm_registry: "https://npm.mirror.example/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let lock = std::collections::BTreeMap::from([(
+            "lodash@4.17.21".to_owned(),
+            "sha512-abc".to_owned(),
+        )]);
+        for (pkg, lock_opt) in [
+            (&allow_lodash, None),
+            (&mirror_npm, None),
+            (&open, Some(&lock)),
+        ] {
+            let j = build_node_cache_job(
+                crate::sandbox::request::Language::JavaScript,
+                &p60,
+                &js_prof,
+                pkg,
+                lock_opt,
+            );
+            inv.package_lock = lock_opt;
+            let k = code_cache_identity(
+                &inv,
+                &js_prof,
+                &p60,
+                &j,
+                pkg,
+                j.fingerprint().unwrap(),
+                false,
+            )
+            .1;
+            assert_ne!(k_a, k);
+        }
+    }
+
+    #[tokio::test]
+    async fn node_zero_dep_fast_path_skips_unless_import_or_lock_present() {
+        let js_prof = profile(
+            CodeLanguage::JavaScript,
+            crate::sandbox::preparation::NODE_NATIVE_POLICY_REVISION,
+        );
+        let mut inv = py_inv(
+            "// \"npm:evil-comment\"\nimport _ from 'npm:lodash@4.17.21'; export default 1;",
+        );
+        inv.language = CodeLanguage::JavaScript;
+        assert!(is_native_node(&inv, &js_prof));
+        assert!(!requires_dependency_preparation_for(
+            &inv,
+            &js_prof,
+            Some("[]")
+        ));
+        assert!(requires_dependency_preparation_for(
+            &inv,
+            &js_prof,
+            Some(r#"["npm:lodash@4.17.21"]"#)
+        ));
+        let policy = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
+                mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Allowlist
+                    .into(),
+                allow: vec!["npm:lodash".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            admit_declared_packages_for(&policy, &inv, false, Some(r#"["npm:lodash@4.17.21"]"#)),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages_for(&policy, &inv, false, Some(r#"["npm:left-pad@1.3.0"]"#)),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // BUG-03: semver ranges containing spaces keep the full spec intact.
+        let make_allowlist = |entries: &[&str]| {
+            crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+                &crate::protocol::elitea::runtime::v1::WorkerCodePackagesV1 {
+                    mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Allowlist
+                        .into(),
+                    allow: entries.iter().map(|entry| (*entry).to_owned()).collect(),
+                    ..Default::default()
+                },
+            ))
+            .unwrap()
+        };
+        let exact_range = make_allowlist(&["npm:@scope/pkg@>=1.0.0 <2.0.0"]);
+        let truncated_range = make_allowlist(&["npm:@scope/pkg@>=1.0.0"]);
+        let range_manifest = r#"["npm:@scope/pkg@>=1.0.0 <2.0.0/sub/file.js"]"#;
+        assert_eq!(
+            admit_declared_packages_for(&exact_range, &inv, false, Some(range_manifest)),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages_for(&truncated_range, &inv, false, Some(range_manifest)),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        let lock = std::collections::BTreeMap::from([(
+            "lodash@4.17.21".to_owned(),
+            "sha512-x".to_owned(),
+        )]);
+        inv.package_lock = Some(&lock);
+        assert!(requires_dependency_preparation_for(
+            &inv,
+            &js_prof,
+            Some("[]")
+        ));
     }
 
     #[tokio::test]

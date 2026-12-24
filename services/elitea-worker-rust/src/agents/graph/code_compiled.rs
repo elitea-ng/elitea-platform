@@ -539,6 +539,7 @@ mod cohort_tests {
                         .as_str()
                         .into(),
                     dependencies_toml: Some("[dependencies]\nitoa='1'\n".into()),
+                    dependencies_manifest: None,
                 },
             )
             .unwrap()

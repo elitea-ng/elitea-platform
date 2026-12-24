@@ -277,6 +277,7 @@ fn selected_native_profile_retains_exact_dependency_bundle_cohort() {
             .as_str()
             .into(),
         dependencies_toml: Some("[dependencies]\nitoa='1'\n".into()),
+        dependencies_manifest: None,
     };
     assert!(!selected.matches_dependency_cohort(&job()));
     assert!(

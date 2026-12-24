@@ -373,6 +373,50 @@ assert js['policy_revision'] == 'deno-native-v2'
 default_py = next(e for e in runtime(sys.argv[2]) if e['language'] == 'python')
 assert default_py['policy_revision'] == 'python-js-v1'
 assert default_py['preparation']['policy_revision'] == 'python-preparation-v1'
+default_js = next(e for e in runtime(sys.argv[2]) if e['language'] == 'javascript')
+assert default_js['policy_revision'] == 'deno-native-v2'
+assert default_js['preparation']['policy_revision'] == 'javascript-preparation-v1'
+default_ts = next(e for e in runtime(sys.argv[2]) if e['language'] == 'typescript')
+assert default_ts['policy_revision'] == 'deno-native-v2'
+assert default_ts['preparation']['policy_revision'] == 'typescript-preparation-v1'
+PY
+
+# Test 4d: Opt-in native Node.js 26 runtime emits node-native-v1 / node-preparation-v1
+# in both supervisor profiles and Worker runtime.json without affecting Python or Rust.
+helm template --api-versions cert-manager.io/v1 code "$chart" "${base[@]}" -f "$work/autopilot.yaml" --set sandboxKubernetes.code.jsRuntime=node > "$work/node-out.yaml"
+python3 - "$work/node-out.yaml" "$work/out-default.yaml" <<'PY'
+import json, sys, yaml
+def docs(path):
+    return [d for d in yaml.safe_load_all(open(path)) if d]
+def runtime(items):
+    for d in items:
+        if d['kind'] == 'ConfigMap':
+            for value in d.get('data', {}).values():
+                if 'sandbox_runtimes' in value:
+                    return json.loads(value)['sandbox_runtimes']
+    raise SystemExit('no worker runtime config')
+node_docs = docs(sys.argv[1])
+cm = next(d for d in node_docs if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'elitea-sandbox-code-profiles')
+assert json.loads(cm['data']['code-deno-native.json'])['policy_revision'] == 'node-native-v1'
+assert json.loads(cm['data']['code-javascript-preparation.json'])['policy_revision'] == 'node-preparation-v1'
+assert json.loads(cm['data']['code-typescript-preparation.json'])['policy_revision'] == 'node-preparation-v1'
+assert json.loads(cm['data']['code-deno.json'])['policy_revision'] == 'python-js-v1'
+assert json.loads(cm['data']['code-python-preparation.json'])['policy_revision'] == 'python-preparation-v1'
+assert json.loads(cm['data']['code-rust.json'])['policy_revision'] == 'rust-v1'
+rt = runtime(node_docs)
+for lang in ('javascript', 'typescript'):
+    entry = next(e for e in rt if e['language'] == lang)
+    assert entry['policy_revision'] == 'node-native-v1', entry
+    assert entry['preparation']['policy_revision'] == 'node-preparation-v1', entry
+py = next(e for e in rt if e['language'] == 'python')
+assert py['policy_revision'] == 'python-js-v1'
+assert py['preparation']['policy_revision'] == 'python-preparation-v1'
+rs = next(e for e in rt if e['language'] == 'rust')
+assert rs['policy_revision'] == 'rust-v1'
+default_cm = next(d for d in docs(sys.argv[2]) if d['kind'] == 'ConfigMap' and d['metadata']['name'] == 'elitea-sandbox-code-profiles')
+assert json.loads(default_cm['data']['code-deno-native.json'])['policy_revision'] == 'deno-native-v2'
+assert json.loads(default_cm['data']['code-javascript-preparation.json'])['policy_revision'] == 'javascript-preparation-v1'
+assert json.loads(default_cm['data']['code-typescript-preparation.json'])['policy_revision'] == 'typescript-preparation-v1'
 PY
 
 # Test 5: Fail-closed refusals.
@@ -383,6 +427,22 @@ for bad in \
   '--set sandboxKubernetes.code.pythonRuntime=cpython --set-json worker.runtime.sandboxRuntimes[0].preparation.policy_revision="python-js-v2"' \
   '--set sandboxKubernetes.code.pythonRuntime=cpython --set sandboxKubernetes.code.deno.policyRevision=python-js-v2' \
   '--set sandboxKubernetes.code.pythonRuntime=cpython --set sandboxKubernetes.code.preparation.python.policyRevision=python-js-v2' \
+  '--set sandboxKubernetes.code.jsRuntime=bun' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set sandboxKubernetes.code.denoNative.enabled=false' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set-json worker.runtime.sandboxRuntimes[1].policy_revision="deno-native-v3"' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set-json worker.runtime.sandboxRuntimes[1].preparation.policy_revision="js-prep-v2"' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set-json worker.runtime.sandboxRuntimes[2].policy_revision="deno-native-v3"' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set-json worker.runtime.sandboxRuntimes[2].preparation.policy_revision="ts-prep-v2"' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set sandboxKubernetes.code.denoNative.policyRevision=deno-native-v3' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set sandboxKubernetes.code.preparation.javascript.policyRevision=js-prep-v2' \
+  '--set sandboxKubernetes.code.jsRuntime=node --set sandboxKubernetes.code.preparation.typescript.policyRevision=ts-prep-v2' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set sandboxKubernetes.code.denoNative.policyRevision=node-native-v1' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set sandboxKubernetes.code.preparation.javascript.policyRevision=node-preparation-v1' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set sandboxKubernetes.code.preparation.typescript.policyRevision=node-preparation-v1' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set-json worker.runtime.sandboxRuntimes[1].policy_revision="node-native-v1"' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set-json worker.runtime.sandboxRuntimes[1].preparation.policy_revision="node-preparation-v1"' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set-json worker.runtime.sandboxRuntimes[2].policy_revision="node-native-v1"' \
+  '--set sandboxKubernetes.code.jsRuntime=deno --set-json worker.runtime.sandboxRuntimes[2].preparation.policy_revision="node-preparation-v1"' \
   '--set sandboxKubernetes.code.deno.image=registry.example/code:latest' \
   '--set sandboxKubernetes.code.imagePullPolicy=Always' \
   '--set sandboxKubernetes.code.databaseSslMode=disable' \

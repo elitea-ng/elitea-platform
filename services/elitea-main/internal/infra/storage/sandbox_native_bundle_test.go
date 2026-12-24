@@ -266,3 +266,179 @@ func TestNativeDenoPathAdmitsMirrorHostsOnlyWithARegistriesRecord(t *testing.T) 
 		require.False(t, nativeDenoPath(refused, true), refused)
 	}
 }
+
+func nativeNodeMap(language, arch, nodeRevision string) map[string]any {
+	prepHash := strings.Repeat("e7", 32)
+	declHash := strings.Repeat("d3", 32)
+	prepImage := "sha256:" + strings.Repeat("a", 64)
+	execImage := "sha256:" + strings.Repeat("b", 64)
+	recHash := strings.Repeat("e", 64)
+	arcHash := strings.Repeat("f", 64)
+	return map[string]any{
+		"revision":                  float64(2),
+		"kind":                      "node",
+		"language":                  language,
+		"platform":                  map[string]any{"os": "linux", "arch": arch, "abi": "gnu"},
+		"preparation_sha256":        prepHash,
+		"source_sha256":             declHash,
+		"execution_image_digest":    execImage,
+		"execution_policy_revision": "node-native-v1",
+		"payload": map[string]any{
+			"revision":           float64(1),
+			"preparation_sha256": prepHash,
+			"declaration_sha256": declHash,
+			"profile": map[string]any{
+				"preparation_image": prepImage,
+				"execution_image":   execImage,
+				"node_revision":     nodeRevision,
+				"os":                "linux",
+				"arch":              arch,
+				"policy_revision":   "node-native-v1",
+			},
+			"objects": []any{
+				map[string]any{"role": "record", "name": recHash + ".blob", "bytes": float64(1024), "sha256": recHash},
+				map[string]any{"role": "archive", "name": arcHash + ".blob", "bytes": float64(4096), "sha256": arcHash},
+			},
+		},
+	}
+}
+
+func TestNativeNodeBundleValidLanguagesRevisionsAndBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		language string
+		arch     string
+		revision string
+		recBytes float64
+		arcBytes float64
+	}{
+		{"js amd64 26.0.0", "javascript", "amd64", "26.0.0", 1, 1},
+		{"ts arm64 26.1.0", "typescript", "arm64", "26.1.0", 1024, 4096},
+		{"js amd64 max bounds", "javascript", "amd64", "26.12.34", 8 * 1024 * 1024, 128 * 1024 * 1024},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := nativeNodeMap(tc.language, tc.arch, tc.revision)
+			objects := v["payload"].(map[string]any)["objects"].([]any)
+			objects[0].(map[string]any)["bytes"] = tc.recBytes
+			objects[1].(map[string]any)["bytes"] = tc.arcBytes
+			raw := nativeRehash(t, v)
+			bundle, err := ParseNativeSandboxBundle(raw, v["digest"].(string))
+			require.NoError(t, err)
+			require.Equal(t, raw, bundle.native)
+			require.Len(t, bundle.files, 2)
+			require.Equal(t, int64(tc.recBytes), bundle.files[0].Bytes)
+			require.Equal(t, int64(tc.arcBytes), bundle.files[1].Bytes)
+			store, backend, scope, _, _ := sandboxTestStore(t)
+			ref, err := NewPlatformObjectRef(sandboxBundleBucket, scope.key+"/native-v2/"+v["digest"].(string)+"/elitea-native-bundle-v2.json")
+			require.NoError(t, err)
+			backend.objects[ref] = raw
+			opened, err := store.OpenNativeBundle(context.Background(), scope, v["digest"].(string))
+			require.NoError(t, err)
+			require.Equal(t, raw, opened.native)
+		})
+	}
+}
+
+func TestNativeNodeBundleRejectsInvalidSchemaRevisionAndObjects(t *testing.T) {
+	cases := map[string]func(map[string]any){
+		"rust language":   func(v map[string]any) { v["language"] = "rust" },
+		"python language": func(v map[string]any) { v["language"] = "python" },
+		"node 24": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "24.14.0"
+		},
+		"node 25": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "25.0.0"
+		},
+		"node 27": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "27.0.0"
+		},
+		"node 260": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "260.0.0"
+		},
+		"leading zero major": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "026.0.0"
+		},
+		"leading zero minor": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "26.01.0"
+		},
+		"prerelease": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "26.1.0-rc.1"
+		},
+		"short semver": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "26.1"
+		},
+		"empty revision": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = ""
+		},
+		"payload revision 2": func(v map[string]any) { v["payload"].(map[string]any)["revision"] = float64(2) },
+		"prep hash mismatch": func(v map[string]any) { v["payload"].(map[string]any)["preparation_sha256"] = strings.Repeat("11", 32) },
+		"decl hash mismatch": func(v map[string]any) { v["payload"].(map[string]any)["declaration_sha256"] = strings.Repeat("11", 32) },
+		"exec image mismatch": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["execution_image"] = "sha256:" + strings.Repeat("c", 64)
+		},
+		"policy mismatch": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["policy_revision"] = "deno-native-v2"
+		},
+		"profile os mismatch":   func(v map[string]any) { v["payload"].(map[string]any)["profile"].(map[string]any)["os"] = "darwin" },
+		"profile arch mismatch": func(v map[string]any) { v["payload"].(map[string]any)["profile"].(map[string]any)["arch"] = "arm64" },
+		"bad prep image prefix": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["preparation_image"] = strings.Repeat("a", 64)
+		},
+		"bad prep image digest": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["preparation_image"] = "sha256:short"
+		},
+		"unknown profile field": func(v map[string]any) {
+			v["payload"].(map[string]any)["profile"].(map[string]any)["target"] = "x86_64-unknown-linux-gnu"
+		},
+		"unknown payload field": func(v map[string]any) { v["payload"].(map[string]any)["extra"] = true },
+		"one object": func(v map[string]any) {
+			p := v["payload"].(map[string]any)
+			p["objects"] = p["objects"].([]any)[:1]
+		},
+		"three objects": func(v map[string]any) {
+			p := v["payload"].(map[string]any)
+			h := strings.Repeat("9", 64)
+			p["objects"] = append(p["objects"].([]any), map[string]any{"role": "extra", "name": h + ".blob", "bytes": float64(1), "sha256": h})
+		},
+		"swapped roles": func(v map[string]any) {
+			objs := v["payload"].(map[string]any)["objects"].([]any)
+			objs[0].(map[string]any)["role"] = "archive"
+			objs[1].(map[string]any)["role"] = "record"
+		},
+		"zero record bytes": func(v map[string]any) {
+			v["payload"].(map[string]any)["objects"].([]any)[0].(map[string]any)["bytes"] = float64(0)
+		},
+		"record too large": func(v map[string]any) {
+			v["payload"].(map[string]any)["objects"].([]any)[0].(map[string]any)["bytes"] = float64(8*1024*1024 + 1)
+		},
+		"archive too large": func(v map[string]any) {
+			v["payload"].(map[string]any)["objects"].([]any)[1].(map[string]any)["bytes"] = float64(128*1024*1024 + 1)
+		},
+		"name mismatch": func(v map[string]any) {
+			v["payload"].(map[string]any)["objects"].([]any)[0].(map[string]any)["name"] = "wrong.blob"
+		},
+		"duplicate object name": func(v map[string]any) {
+			objs := v["payload"].(map[string]any)["objects"].([]any)
+			objs[1].(map[string]any)["name"] = objs[0].(map[string]any)["name"]
+			objs[1].(map[string]any)["sha256"] = objs[0].(map[string]any)["sha256"]
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			v := nativeNodeMap("javascript", "amd64", "26.1.0")
+			mutate(v)
+			raw := nativeRehash(t, v)
+			_, err := ParseNativeSandboxBundle(raw, v["digest"].(string))
+			require.ErrorIs(t, err, ErrContentRejected)
+		})
+	}
+	t.Run("unrehashed node_revision change", func(t *testing.T) {
+		v := nativeNodeMap("javascript", "amd64", "26.0.0")
+		_ = nativeRehash(t, v)
+		v["payload"].(map[string]any)["profile"].(map[string]any)["node_revision"] = "26.1.0"
+		raw, err := sandboxJSON(v)
+		require.NoError(t, err)
+		_, err = ParseNativeSandboxBundle(raw, v["digest"].(string))
+		require.ErrorIs(t, err, ErrContentRejected)
+	})
+}

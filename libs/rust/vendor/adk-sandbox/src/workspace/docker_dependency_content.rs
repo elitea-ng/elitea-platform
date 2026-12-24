@@ -153,7 +153,7 @@ impl DockerClient {
         reader: &mut (dyn AsyncRead + Unpin + Send),
         writer: &mut (dyn AsyncWrite + Unpin + Send),
     ) -> Result<(), SandboxError> {
-        if !matches!(kind, "deno" | "cargo")
+        if !matches!(kind, "deno" | "cargo" | "node")
             || root.len() != 64
             || !root
                 .bytes()

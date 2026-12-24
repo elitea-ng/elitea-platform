@@ -357,6 +357,7 @@ mod tests {
                 preparation_sha256: native.record.preparation_sha256.clone(),
                 source_sha256: source.as_str().into(),
                 dependencies_toml: Some(declaration.into()),
+                dependencies_manifest: None,
             },
         )
         .unwrap();

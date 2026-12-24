@@ -19,6 +19,12 @@ pub struct NativeDependencies {
         deserialize_with = "dependency_digest"
     )]
     pub dependencies_toml: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "dependency_digest"
+    )]
+    pub dependencies_manifest: Option<String>,
 }
 
 #[cfg(feature = "sandbox-supervisor")]
@@ -165,14 +171,19 @@ impl PreparedJob {
             self.language,
             native.kind,
             native.dependencies_toml.as_deref(),
+            native.dependencies_manifest.as_deref(),
         ) {
-            (Language::JavaScript | Language::TypeScript, NativeKind::Deno, None) => {
+            (Language::JavaScript | Language::TypeScript, NativeKind::Deno, None, None) => {
                 self.source.as_str()
             }
-            (Language::Rust, NativeKind::Cargo, Some(v))
+            (Language::Rust, NativeKind::Cargo, Some(v), None)
                 if !v.is_empty() && v.len() <= 64 * 1024 && !v.contains('\0') =>
             {
                 v
+            }
+            (Language::JavaScript | Language::TypeScript, NativeKind::Node, None, Some(m)) => {
+                validate_node_dependencies_manifest(m)?;
+                m
             }
             _ => return Err(InvalidRequest),
         };
@@ -498,6 +509,122 @@ fn dependency_digest<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     String::deserialize(deserializer).map(Some)
+}
+
+/// Exact package specifier grammar shared with `node_bundle.mjs::packageReference`.
+#[must_use]
+pub(crate) fn is_valid_node_package_reference(value: &str) -> bool {
+    let valid_npm_ident = |s: &str| {
+        s.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+    };
+    let valid_jsr_ident = |s: &str| {
+        s.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
+    };
+    let valid_head_and_subpath = |rest: &str, valid_name: &dyn Fn(&str) -> bool| {
+        let (head, subpath) = match rest.split_once('/') {
+            Some((h, t)) => (h, Some(t)),
+            None => (rest, None),
+        };
+        let (name, version) = match head.split_once('@') {
+            Some((n, v)) => (n, Some(v)),
+            None => (head, None),
+        };
+        if !valid_name(name) {
+            return false;
+        }
+        if let Some(v) = version
+            && (v.is_empty()
+                || v == "."
+                || v.starts_with(' ')
+                || v.ends_with(' ')
+                || !v
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"*^~<>=|.+ -".contains(&b)))
+        {
+            return false;
+        }
+        subpath.is_none_or(|tail| {
+            tail.split('/').all(|seg| {
+                !seg.is_empty()
+                    && seg
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+            })
+        })
+    };
+
+    if value.is_empty()
+        || value.len() > 256
+        || !value.bytes().all(|b| (0x20..=0x7e).contains(&b))
+        || value.split('/').any(|part| part == "." || part == "..")
+    {
+        return false;
+    }
+    if let Some(rest) = value.strip_prefix("npm:") {
+        let after_scope = if let Some(scoped) = rest.strip_prefix('@') {
+            let Some((scope, tail)) = scoped.split_once('/') else {
+                return false;
+            };
+            if !valid_npm_ident(scope) {
+                return false;
+            }
+            tail
+        } else {
+            rest
+        };
+        valid_head_and_subpath(after_scope, &valid_npm_ident)
+    } else if let Some(rest) = value.strip_prefix("jsr:") {
+        let Some(scoped) = rest.strip_prefix('@') else {
+            return false;
+        };
+        let Some((scope, tail)) = scoped.split_once('/') else {
+            return false;
+        };
+        if !valid_jsr_ident(scope) {
+            return false;
+        }
+        valid_head_and_subpath(tail, &valid_jsr_ident)
+    } else {
+        false
+    }
+}
+
+/// Strictly validate a canonical Node.js 26 dependencies manifest JSON array.
+/// Matches `node_bundle.mjs::parseDependenciesManifest` and Go `codePreparedNodeManifest`.
+///
+/// # Errors
+/// Returns `InvalidRequest` on oversized, non-canonical, unsorted, duplicate,
+/// unsafe, or grammar-violating manifests.
+pub(crate) fn validate_node_dependencies_manifest(
+    manifest: &str,
+) -> Result<Vec<String>, InvalidRequest> {
+    if manifest.is_empty() || manifest.len() > 64 * 1024 || manifest.contains('\0') {
+        return Err(InvalidRequest);
+    }
+    let list: Vec<String> = serde_json::from_str(manifest).map_err(|_| InvalidRequest)?;
+    if list.len() > 128 {
+        return Err(InvalidRequest);
+    }
+    for (index, entry) in list.iter().enumerate() {
+        if !is_valid_node_package_reference(entry) {
+            return Err(InvalidRequest);
+        }
+        if index > 0 && entry <= &list[index - 1] {
+            return Err(InvalidRequest);
+        }
+    }
+    if serde_json::to_string(&list).ok().as_deref() != Some(manifest) {
+        return Err(InvalidRequest);
+    }
+    Ok(list)
 }
 
 fn skill_script_identity_field<'de, D: serde::Deserializer<'de>>(
@@ -871,6 +998,7 @@ mod native_tests {
             preparation_sha256: v["preparation_sha256"].as_str().unwrap().into(),
             source_sha256: v["source_sha256"].as_str().unwrap().into(),
             dependencies_toml: None,
+            dependencies_manifest: None,
         };
         let job = job
             .with_native_dependency_bundle(bundle.root().into(), native)
@@ -914,6 +1042,237 @@ fn platform_client_identity_field<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<super::platform_client_binding::PlatformClientBinding>, D::Error> {
     super::platform_client_binding::PlatformClientBinding::deserialize(deserializer).map(Some)
+}
+
+#[cfg(test)]
+mod node_manifest_tests {
+    use super::*;
+
+    fn node_native(manifest: &str) -> NativeDependencies {
+        NativeDependencies {
+            kind: NativeKind::Node,
+            platform: NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            preparation_sha256: "4".repeat(64),
+            source_sha256: hex(digest::digest(&digest::SHA256, manifest.as_bytes()).as_ref()),
+            dependencies_toml: None,
+            dependencies_manifest: Some(manifest.into()),
+        }
+    }
+
+    fn base_job(language: Language, policy: &str) -> PreparedJob {
+        PreparedJob::new(
+            language,
+            "return 7;".into(),
+            BTreeMap::new(),
+            format!("sha256:{}", "a".repeat(64)),
+            policy.into(),
+            10,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn node_manifest_matches_go_prepared_request_wire_bytes() {
+        let manifest = r#"["jsr:@std/path@1.0.0","npm:@scope/pkg@>=1.0.0 <2.0.0"]"#;
+        let source_sha = hex(digest::digest(&digest::SHA256, manifest.as_bytes()).as_ref());
+        let expected = format!(
+            r#"{{"revision":3,"language":"typescript","source":"return 7;","input":{{}},"image_digest":"sha256:{}","policy_revision":"node-native-v1","timeout_seconds":10,"dependency_bundle_sha256":"{}","native_dependencies":{{"kind":"node","platform":{{"os":"linux","arch":"arm64","abi":"gnu"}},"preparation_sha256":"{}","source_sha256":"{}","dependencies_manifest":{}}}}}"#,
+            "a".repeat(64),
+            "3".repeat(64),
+            "4".repeat(64),
+            source_sha,
+            serde_json::to_string(manifest).unwrap(),
+        );
+        let decoded = PreparedJob::from_transport(expected.as_bytes()).unwrap();
+        assert_eq!(decoded.to_transport().unwrap(), expected.as_bytes());
+        assert_eq!(
+            decoded
+                .native_dependencies()
+                .unwrap()
+                .dependencies_manifest
+                .as_deref(),
+            Some(manifest)
+        );
+        assert!(
+            decoded
+                .native_dependencies()
+                .unwrap()
+                .dependencies_toml
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn node_manifest_validation_accepts_valid_and_rejects_invalid_entries() {
+        let max_entry = format!("npm:{}", "a".repeat(252));
+        let max_manifest = serde_json::to_string(&vec![max_entry]).unwrap();
+        for valid in [
+            "[]",
+            r#"["npm:lodash@4.17.21"]"#,
+            r#"["jsr:@std/path@1.0.0","npm:@scope/pkg@>=1.0.0 <2.0.0"]"#,
+            r#"["npm:@scope/pkg/sub/file.js"]"#,
+            r#"["npm:pkg@1.0.0-alpha.1+build.2"]"#,
+            &max_manifest,
+        ] {
+            assert!(
+                validate_node_dependencies_manifest(valid).is_ok(),
+                "{valid}"
+            );
+        }
+
+        let many: Vec<String> = (0..129).map(|i| format!("npm:pkg-{i:03}")).collect();
+        let many_json = serde_json::to_string(&many).unwrap();
+        let too_long = serde_json::to_string(&vec![format!("npm:{}", "a".repeat(253))]).unwrap();
+        let oversized = format!(r#"["{}"]"#, "a".repeat(64 * 1024));
+        for invalid in [
+            "",
+            "null",
+            "{}",
+            r#""npm:a""#,
+            "[][]",
+            r#"["npm:a",null]"#,
+            r#"["npm:a", "npm:b"]"#,
+            " []",
+            "[]\n",
+            r#"["npm:a\/b"]"#,
+            r#"["\u006epm:a"]"#,
+            r#"["npm:b","npm:a"]"#,
+            r#"["npm:a","npm:a"]"#,
+            r#"["pypi:requests"]"#,
+            r#"["npm:"]"#,
+            r#"["jsr:"]"#,
+            r#"["jsr:unscoped"]"#,
+            r#"["jsr:@my.scope/pkg"]"#,
+            r#"["npm:.."]"#,
+            r#"["npm:."]"#,
+            r#"["npm:../evil"]"#,
+            r#"["npm:foo/../bar"]"#,
+            r#"["npm:foo/./bar"]"#,
+            r#"["npm:foo/.."]"#,
+            r#"["npm:foo\..\bar"]"#,
+            r#"["npm:foo/"]"#,
+            r#"["npm:foo//bar"]"#,
+            r#"["npm:foo@"]"#,
+            r#"["npm:pkg@ "]"#,
+            r#"["npm:pkg@   "]"#,
+            r#"["npm:pkg@."]"#,
+            r#"["npm:pkg@ 1.0.0"]"#,
+            r#"["npm:pkg@1.0.0 "]"#,
+            r#"["npm:foo@1@2"]"#,
+            "[\"npm:foo\nb\"]",
+            "[\"npm:foo\0b\"]",
+            "[\"npm:foo\x7f\"]",
+            r#"["npm:λ"]"#,
+            &too_long,
+            &many_json,
+            &oversized,
+        ] {
+            assert!(
+                validate_node_dependencies_manifest(invalid).is_err(),
+                "accepted invalid manifest: {invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_dependencies_enforce_kind_language_and_field_mutual_exclusion() {
+        let root = "3".repeat(64);
+        assert!(
+            base_job(Language::JavaScript, "node-native-v1")
+                .with_native_dependency_bundle(root.clone(), node_native("[]"))
+                .is_ok()
+        );
+        assert!(
+            base_job(Language::TypeScript, "node-native-v1")
+                .with_native_dependency_bundle(
+                    root.clone(),
+                    node_native(r#"["npm:is-number@7.0.0"]"#)
+                )
+                .is_ok()
+        );
+        // Wrong languages for Node.
+        for lang in [Language::Rust, Language::Python] {
+            assert!(
+                base_job(lang, "node-native-v1")
+                    .with_native_dependency_bundle(root.clone(), node_native("[]"))
+                    .is_err()
+            );
+        }
+        // Source digest mismatch (using script body hash instead of manifest hash).
+        let mut bad_digest = node_native("[]");
+        bad_digest.source_sha256 = hex(digest::digest(&digest::SHA256, b"return 7;").as_ref());
+        assert!(
+            base_job(Language::JavaScript, "node-native-v1")
+                .with_native_dependency_bundle(root.clone(), bad_digest)
+                .is_err()
+        );
+        // Both dependencies_toml and dependencies_manifest.
+        let mut both = node_native("[]");
+        both.dependencies_toml = Some("[dependencies]".into());
+        assert!(
+            base_job(Language::JavaScript, "node-native-v1")
+                .with_native_dependency_bundle(root.clone(), both)
+                .is_err()
+        );
+        // Node without manifest.
+        let mut missing = node_native("[]");
+        missing.dependencies_manifest = None;
+        assert!(
+            base_job(Language::JavaScript, "node-native-v1")
+                .with_native_dependency_bundle(root.clone(), missing)
+                .is_err()
+        );
+        // Deno with manifest.
+        let mut deno_with_manifest = node_native("[]");
+        deno_with_manifest.kind = NativeKind::Deno;
+        deno_with_manifest.source_sha256 =
+            hex(digest::digest(&digest::SHA256, b"return 7;").as_ref());
+        assert!(
+            base_job(Language::JavaScript, "deno-native-v2")
+                .with_native_dependency_bundle(root.clone(), deno_with_manifest)
+                .is_err()
+        );
+        // Cargo with manifest.
+        let mut cargo_with_manifest = NativeDependencies {
+            kind: NativeKind::Cargo,
+            platform: NativePlatform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            preparation_sha256: "4".repeat(64),
+            source_sha256: hex(digest::digest(&digest::SHA256, b"[dependencies]").as_ref()),
+            dependencies_toml: Some("[dependencies]".into()),
+            dependencies_manifest: Some("[]".into()),
+        };
+        assert!(
+            base_job(Language::Rust, "rust-offline-v2")
+                .with_native_dependency_bundle(root.clone(), cargo_with_manifest.clone())
+                .is_err()
+        );
+        cargo_with_manifest.dependencies_toml = None;
+        assert!(
+            base_job(Language::Rust, "rust-offline-v2")
+                .with_native_dependency_bundle(root, cargo_with_manifest)
+                .is_err()
+        );
+        // Wire rejects null dependencies_manifest and array value.
+        let ok_wire = base_job(Language::JavaScript, "node-native-v1")
+            .with_native_dependency_bundle("3".repeat(64), node_native("[]"))
+            .unwrap()
+            .to_transport()
+            .unwrap();
+        let mut null_field: serde_json::Value = serde_json::from_slice(&ok_wire).unwrap();
+        null_field["native_dependencies"]["dependencies_manifest"] = serde_json::Value::Null;
+        assert!(PreparedJob::from_transport(&serde_json::to_vec(&null_field).unwrap()).is_err());
+        let mut array_field: serde_json::Value = serde_json::from_slice(&ok_wire).unwrap();
+        array_field["native_dependencies"]["dependencies_manifest"] = serde_json::json!(["npm:a"]);
+        assert!(PreparedJob::from_transport(&serde_json::to_vec(&array_field).unwrap()).is_err());
+    }
 }
 
 #[cfg(test)]
