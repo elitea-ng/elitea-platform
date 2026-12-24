@@ -20,6 +20,7 @@
 //! `workspace-runner`'s `TOOLS` (its contract test documents the
 //! exclusion), as the other host-only toolsets are.
 
+use crate::ids::ProjectId;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -43,7 +44,7 @@ const GUARD_SUFFIX: &str = " Answer the person yourself.";
 #[derive(Clone)]
 pub struct HandFloorContext {
     pub api: Arc<PlatformApi>,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The handing turn's execution.
     pub execution_id: String,
     /// The person's message the exchange answers.
@@ -273,11 +274,15 @@ impl Tool for HandFloorTool {
 /// a failure only leaves them to Main's own sweep.
 pub fn skip_hands(
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: impl Into<Option<ProjectId>>,
     question: String,
     hand_ids: Vec<String>,
     code: &'static str,
 ) {
+    // An exchange that never queued a hand-off has no project to tell Main about.
+    let Some(project_id) = project_id.into() else {
+        return;
+    };
     if hand_ids.is_empty() {
         return;
     }

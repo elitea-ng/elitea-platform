@@ -273,6 +273,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::ids::{guid, guid_text};
 
     fn stored(grant: Option<Value>) -> ResumeRecord {
         ResumeRecord {
@@ -282,11 +283,11 @@ mod tests {
                 origin: "https://elitea.example".into(),
                 user_id: 1,
             },
-            conversation_id: json!(42),
+            conversation_id: json!(guid_text(42)),
             conversation_uuid: Some("99999999-2222-4333-8444-555555555555".into()),
-            project_id: 1,
-            application_id: 5,
-            version_id: 9,
+            project_id: guid(1),
+            application_id: guid(5),
+            version_id: guid(9),
             mode: ResumeMode::Bypass,
             chain_root_execution_id: grant.as_ref().map(|_| "root".to_owned()),
             grant,
@@ -333,7 +334,7 @@ mod tests {
         assert!(excerpt.contains("Make the login test pass"));
         assert!(excerpt.contains("Answer: The login form renders."));
         assert!(request.bypass && !request.plan_mode);
-        assert_eq!(request.conversation_id, json!(42));
+        assert_eq!(request.conversation_id, json!(guid_text(42)));
     }
 
     #[test]

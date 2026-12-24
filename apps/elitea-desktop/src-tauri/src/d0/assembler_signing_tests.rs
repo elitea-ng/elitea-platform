@@ -6,6 +6,7 @@
 //! header and the same request otherwise, and one changed byte or part kind
 //! changes the signature.
 
+use crate::ids::guid;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -179,7 +180,7 @@ fn model(
             device_id: device_id.to_owned(),
             keys,
         }),
-        project_id: 1,
+        project_id: guid(1),
         execution_id: execution_id.to_owned(),
         events: Arc::new(TurnEvents::new("t".into(), Arc::new(VecEmitter::default()))),
         quiet: true,

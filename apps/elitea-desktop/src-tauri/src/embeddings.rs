@@ -25,6 +25,7 @@
 //! for a rebuild; it waits while a turn runs, and drops the model after two
 //! idle minutes.
 
+use crate::ids::ProjectId;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -281,7 +282,7 @@ impl EmbedderSource for Embedders {
 /// The deployment's embeddings route, for one project.
 pub struct RemoteEmbedder {
     deps: RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
     model: String,
     dim: usize,
 }
@@ -389,7 +390,7 @@ async fn sleep_unless(delay: Duration, stop: &(dyn Fn() -> bool + Sync)) -> bool
 /// does not fit.
 pub async fn embed_remote(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
     model: &str,
     inputs: &[&str],
     execution_id: Option<&str>,
@@ -416,7 +417,7 @@ pub async fn embed_remote(
 /// once the retries or the longest wait are spent.
 pub async fn embed_remote_with(
     deps: &RemoteDeps,
-    (project_id, model): (i64, &str),
+    (project_id, model): (ProjectId, &str),
     inputs: &[&str],
     execution_id: Option<&str>,
     backoff: Backoff,
@@ -587,7 +588,7 @@ async fn get_json<T: serde::de::DeserializeOwned>(
     Err(remote("the deployment refused the sign-in".into()))
 }
 
-async fn model_list(deps: &RemoteDeps, project_id: i64) -> Result<ModelList, EmbedError> {
+async fn model_list(deps: &RemoteDeps, project_id: ProjectId) -> Result<ModelList, EmbedError> {
     get_json(
         deps,
         &format!("{MODELS_ROUTE}{project_id}"),
@@ -606,7 +607,7 @@ async fn model_list(deps: &RemoteDeps, project_id: i64) -> Result<ModelList, Emb
 /// caller falls back to a typed name).
 pub async fn remote_models(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> Result<Vec<RemoteModel>, EmbedError> {
     let list = model_list(deps, project_id).await?;
     let mut seen = std::collections::HashSet::new();
@@ -670,7 +671,7 @@ struct BudgetAnswer {
 /// Signed out, unreachable, refused, or an answer that does not fit.
 pub async fn project_budget(
     deps: &RemoteDeps,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> Result<ProjectBudgetLeft, EmbedError> {
     let answer: BudgetAnswer = get_json(
         deps,
@@ -849,6 +850,7 @@ fn low_power(text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::d0::api::{ApiError, Bearer};
+    use crate::ids::{guid, guid_text};
     use crate::testutil::{Res, serve};
     use serde_json::{Value, json};
 
@@ -1019,7 +1021,7 @@ mod tests {
         );
         let unbound = embedders.load(choice, &id).err().unwrap();
         assert!(unbound.to_string().contains("not bound"), "{unbound}");
-        workspaces.bind_project(&id, 42).unwrap();
+        workspaces.bind_project(&id, guid(42)).unwrap();
         let (sources, ws) = (embedders.clone(), id.clone());
         let (documents, query) = tokio::task::spawn_blocking(move || {
             let embedder = sources.load(choice, &ws).unwrap();
@@ -1035,7 +1037,8 @@ mod tests {
         let seen = server.seen();
         assert_eq!(seen.len(), 2);
         assert!(seen.iter().all(|req| req.path == EMBEDDINGS_ROUTE
-            && req.headers.get("x-project-id").map(String::as_str) == Some("42")
+            && req.headers.get("x-project-id").map(String::as_str)
+                == Some(guid_text(42).as_str())
             && req.headers.get("authorization").map(String::as_str) == Some("Bearer elnat_test")));
         assert!(
             !seen[0].headers.contains_key("x-elitea-execution-id"),
@@ -1057,14 +1060,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_project_embedding_models_are_listed_for_the_picker() {
         let server = serve(|req| {
-            if req.path.ends_with("/7?section=embedding&include_shared=true") {
+            if req.path.ends_with("/00000000-0000-0000-0000-000000000007?section=embedding&include_shared=true") {
                 Res::json(
                     200,
                     &json!({"total": 4, "items": [
-                        {"name": "text-embedding-3-small", "project_id": 7, "display_name": "Small"},
-                        {"name": "text-embedding-3-small", "project_id": 1},
-                        {"name": "bad model", "project_id": 7},
-                        {"name": "nomic-embed", "project_id": 1, "display_name": " "}
+                        {"name": "text-embedding-3-small", "project_id": guid_text(7), "display_name": "Small"},
+                        {"name": "text-embedding-3-small", "project_id": guid_text(1)},
+                        {"name": "bad model", "project_id": guid_text(7)},
+                        {"name": "nomic-embed", "project_id": guid_text(1), "display_name": " "}
                     ]}),
                 )
             } else {
@@ -1079,7 +1082,7 @@ mod tests {
             workspaces: Arc::new(WorkspaceStore::new(app.path().to_owned())),
             runtime: tokio::runtime::Handle::current(),
         };
-        let models = remote_models(&deps, 7).await.unwrap();
+        let models = remote_models(&deps, guid(7)).await.unwrap();
         assert_eq!(
             models,
             [
@@ -1104,7 +1107,7 @@ mod tests {
             Some("Bearer elnat_test")
         );
         assert!(seen[0].headers.contains_key("x-client-version"));
-        let refused = remote_models(&deps, 8).await.unwrap_err();
+        let refused = remote_models(&deps, guid(8)).await.unwrap_err();
         assert!(refused.to_string().contains("403"), "{refused}");
     }
 
@@ -1130,7 +1133,7 @@ mod tests {
         };
         let embedder = RemoteEmbedder {
             deps,
-            project_id: 1,
+            project_id: guid(1),
             model: "m".into(),
             dim: 4,
         };
@@ -1321,38 +1324,43 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_project_budget_and_the_model_price_are_read_when_the_platform_gives_them() {
-        let server = serve(|req| {
-            if req.path.contains("/project_budget/prompt_lib/7/budget") {
-                Res::json(
-                    200,
-                    &json!({"limit_source": "explicit", "enabled": true, "warning_pct": 80,
+        let server =
+            serve(|req| {
+                if req.path.contains(
+                    "/project_budget/prompt_lib/00000000-0000-0000-0000-000000000007/budget",
+                ) {
+                    Res::json(
+                        200,
+                        &json!({"limit_source": "explicit", "enabled": true, "warning_pct": 80,
                         "percent_used": 91.5, "warning_active": true, "spend_available": true,
                         "remaining": 4.25, "currency": "EUR", "can_see_amounts": true}),
-                )
-            } else if req.path.contains("/project_budget/prompt_lib/8/budget") {
-                // A member who may not see amounts: the cost fields are gone.
-                Res::json(
-                    200,
-                    &json!({"limit_source": "unlimited", "enabled": false, "warning_pct": 80,
+                    )
+                } else if req.path.contains(
+                    "/project_budget/prompt_lib/00000000-0000-0000-0000-000000000008/budget",
+                ) {
+                    // A member who may not see amounts: the cost fields are gone.
+                    Res::json(
+                        200,
+                        &json!({"limit_source": "unlimited", "enabled": false, "warning_pct": 80,
                         "percent_used": null, "warning_active": false, "spend_available": false,
                         "can_see_amounts": false}),
-                )
-            } else if req.path.starts_with(MODELS_ROUTE) {
-                Res::json(
-                    200,
-                    &json!({"items": [
+                    )
+                } else if req.path.starts_with(MODELS_ROUTE) {
+                    Res::json(
+                        200,
+                        &json!({"items": [
                         {"name": "priced", "input_cost_per_1m_tokens": 0.02, "currency": "EUR"},
                         {"name": "no-currency", "input_cost_per_1m_tokens": 0.02},
                         {"name": "unpriced"}]}),
-                )
-            } else {
-                Res::json(404, &json!({}))
-            }
-        })
-        .await;
+                    )
+                } else {
+                    Res::json(404, &json!({}))
+                }
+            })
+            .await;
         let app = tempfile::tempdir().unwrap();
         let deps = deps_for(server.origin.clone(), app.path());
-        let budget = project_budget(&deps, 7).await.unwrap();
+        let budget = project_budget(&deps, guid(7)).await.unwrap();
         assert_eq!(
             budget,
             ProjectBudgetLeft {
@@ -1363,12 +1371,12 @@ mod tests {
                 warning_active: true
             }
         );
-        let hidden = project_budget(&deps, 8).await.unwrap();
+        let hidden = project_budget(&deps, guid(8)).await.unwrap();
         assert!(hidden.unlimited && hidden.remaining.is_none() && hidden.currency.is_none());
-        assert!(project_budget(&deps, 9).await.is_err());
+        assert!(project_budget(&deps, guid(9)).await.is_err());
         // The price comes with the picker's list, in its currency (both or
         // neither).
-        let prices: Vec<_> = remote_models(&deps, 7)
+        let prices: Vec<_> = remote_models(&deps, guid(7))
             .await
             .unwrap()
             .into_iter()

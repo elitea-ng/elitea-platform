@@ -28,6 +28,7 @@
 //! without its own wait gets [`RULE_ASK_WAIT`], so the waits bound every
 //! turn of a chain; the platform's chain deadline refuses the next turn.
 
+use crate::ids::ProjectId;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -634,7 +635,7 @@ pub fn chain_ended(
 pub fn request_brief(
     goal: Arc<ChainGoal>,
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     root: String,
     request: &str,
     events: Arc<TurnEvents>,
@@ -683,7 +684,7 @@ impl GoalStep {
     pub async fn decide(
         self,
         api: &PlatformApi,
-        project_id: i64,
+        project_id: ProjectId,
         execution_id: &str,
         events: &TurnEvents,
     ) -> GoalDecision {

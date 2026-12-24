@@ -3,6 +3,7 @@
 //! schema's own examples, the framing's bounds, and whole prompt turns on
 //! the real agent host.
 
+use crate::ids::{guid, guid_text};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -249,29 +250,36 @@ fn a_failed_turn_keeps_its_code() {
 
 #[test]
 fn defaults_come_from_the_environment_and_are_checked() {
-    let env = |pairs: &'static [(&'static str, &'static str)]| {
+    let env = |pairs: Vec<(&'static str, String)>| {
         move |name: &str| {
             pairs
                 .iter()
                 .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .map(|(_, value)| value.clone())
         }
     };
     assert_eq!(
-        Defaults::from_env(env(&[
-            ("ELITEA_PROJECT_ID", "3"),
-            ("ELITEA_AGENT_ID", " 5 ")
+        Defaults::from_env(env(vec![
+            ("ELITEA_PROJECT_ID", guid_text(3)),
+            ("ELITEA_AGENT_ID", format!(" {} ", guid_text(5)))
         ])),
         Ok(Defaults {
-            project_id: Some(3),
-            application_id: Some(5),
+            project_id: Some(guid(3)),
+            application_id: Some(guid(5)),
             version_id: None
         })
     );
-    for bad in ["0", "-1", "abc", "2147483648"] {
-        let pairs: &'static [(&'static str, &'static str)] =
-            Box::leak(Box::new([("ELITEA_AGENT_VERSION_ID", bad)]));
-        assert!(Defaults::from_env(env(pairs)).is_err(), "{bad}");
+    // An old number is no id any more (ADR-0068): refused, with the variable named.
+    for bad in [
+        "3",
+        "0",
+        "-1",
+        "abc",
+        "00000000-0000-0000-0000-000000000000",
+    ] {
+        let error =
+            Defaults::from_env(env(vec![("ELITEA_AGENT_VERSION_ID", bad.to_owned())])).unwrap_err();
+        assert!(error.contains("ELITEA_AGENT_VERSION_ID"), "{bad}: {error}");
     }
 }
 
@@ -370,25 +378,25 @@ async fn platform(model: Model) -> MockServer {
         if path == "/api/v2/social/author" {
             return ok(json!({"id": 1, "name": "Me"}));
         }
-        if path.starts_with("/api/v2/configurations/models/1?") {
+        if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
             return ok(crate::d0::tests::catalogue(200_000));
         }
-        if path == "/api/v2/elitea_core/default_version/prompt_lib/1/5" {
+        if path == "/api/v2/elitea_core/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005" {
             return ok(json!({"id": 9, "name": "base"}));
         }
-        if path == "/api/v2/elitea_core/application/prompt_lib/1/5" {
+        if path == "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005" {
             return ok(json!({"id": 5, "name": "Coder", "versions": [{"id": 9, "agent_type": "openai"}]}));
         }
-        if path == "/api/v2/elitea_core/conversations/prompt_lib/1" && req.method == "POST" {
-            return ok(json!({"id": 42, "uuid": UUID, "source": "local_work"}));
+        if path == "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000001" && req.method == "POST" {
+            return ok(json!({"id": guid_text(42), "uuid": UUID, "source": "local_work"}));
         }
-        if path == format!("/api/v2/elitea_core/participants/prompt_lib/1/{UUID}") {
+        if path == format!("/api/v2/elitea_core/participants/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}") {
             return ok(json!([]));
         }
-        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/1/5/9" {
+        if path == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000009" {
             return ok(json!({
                 "schema_version": "elitea.client.resolved-application-version.v1",
-                "project_id": 1, "application_id": 5, "version_id": 9,
+                "project_id": guid_text(1), "application_id": guid_text(5), "version_id": guid_text(9),
                 "definition_sha256": "00", "withheld_secrets": [],
                 "project_context_withheld": false,
                 "version_details": {
@@ -397,19 +405,19 @@ async fn platform(model: Model) -> MockServer {
                     "tools": [{
                         "kind": "remote_toolkit", "type": "jira", "toolkit_name": "Jira",
                         "selected_tools": ["create_issue"], "all_tools": false,
-                        "toolkit_ref": {"toolkit_id": 3, "project_id": 1, "ref": TOOLKIT_REF}
+                        "toolkit_ref": {"toolkit_id": guid_text(3), "project_id": guid_text(1), "ref": TOOLKIT_REF}
                     }]
                 },
             }));
         }
-        if path.starts_with(&format!("/api/v2/elitea_core/conversation/prompt_lib/1/{UUID}")) {
-            return ok(json!({"id": 42, "message_count": 0, "uuid": UUID, "participants": [
+        if path.starts_with(&format!("/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}")) {
+            return ok(json!({"id": guid_text(42), "message_count": 0, "uuid": UUID, "participants": [
                 {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                {"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "project_id": 1},
-                 "entity_settings": {"version_id": 9}}
+                {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                 "entity_settings": {"version_id": guid_text(9)}}
             ]}));
         }
-        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/1/{UUID}") {
+        if path == format!("/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}") {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             return ok(json!({
                 "execution_id": EXECUTION, "question_id": body["question_id"],
@@ -422,11 +430,11 @@ async fn platform(model: Model) -> MockServer {
         if path == "/llm/v1/chat/completions" {
             return model(model_calls.fetch_add(1, Ordering::SeqCst));
         }
-        if path == "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/1/3" {
+        if path == "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003" {
             let body: Value = serde_json::from_str(&req.body).unwrap_or_default();
             if body.get("confirmation").is_none() {
                 return Res::json(409, &json!({
-                    "ok": false, "error": "confirmation_required", "toolkit_id": 3,
+                    "ok": false, "error": "confirmation_required", "toolkit_id": guid_text(3),
                     "message": "Creates an issue in Jira",
                     "hitl_interrupt": {"interrupt_id": "hitl_fedcba9876543210fedcba9876543210",
                         "guardrail_type": "sensitive_tool", "action_label": "Create a Jira issue",
@@ -434,10 +442,10 @@ async fn platform(model: Model) -> MockServer {
                         "available_actions": ["approve", "reject"], "tool_name": "create_issue"}
                 }));
             }
-            return ok(json!({"ok": true, "status": "ok", "toolkit_id": 3,
+            return ok(json!({"ok": true, "status": "ok", "toolkit_id": guid_text(3),
                 "tool_name": "create_issue", "result": {"key": "J-1"}}));
         }
-        if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION}") {
+        if path == format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}") {
             return ok(json!({"execution_id": EXECUTION, "created": true,
                 "conversation_uuid": UUID, "question_message_id": "q",
                 "response_message_id": "r", "memories_used": 0,
@@ -632,8 +640,8 @@ async fn acp(server: MockServer, policy: Value) -> Acp {
             )),
             router,
             defaults: Defaults {
-                project_id: Some(1),
-                application_id: Some(5),
+                project_id: Some(guid(1)),
+                application_id: Some(guid(5)),
                 version_id: None,
             },
             app_dirs,
@@ -809,13 +817,18 @@ async fn prompt_maps_events_to_session_updates() {
     let (session_id, _) = acp.session().await;
     assert_eq!(session_id, UUID);
     // The conversation was created as Local work, with the folder's name only.
-    let created = &acp.seen("/elitea_core/conversations/prompt_lib/1")[0];
+    let created =
+        &acp.seen("/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000001")[0];
     let body: Value = serde_json::from_str(&created.body).unwrap();
     assert_eq!(body["source"], "local_work");
     assert!(!created.body.contains(&*acp.folder.path().to_string_lossy()));
-    let participants: Value =
-        serde_json::from_str(&acp.seen(&format!("/participants/prompt_lib/1/{UUID}"))[0].body)
-            .unwrap();
+    let participants: Value = serde_json::from_str(
+        &acp.seen(&format!(
+            "/participants/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ))[0]
+            .body,
+    )
+    .unwrap();
     assert_eq!(participants[1]["entity_settings"]["version_id"], 9);
     assert_eq!(participants[1]["entity_meta"]["name"], "Coder");
 
@@ -848,8 +861,10 @@ async fn prompt_maps_events_to_session_updates() {
     // The turn is committed like a desktop turn, after its answer.
     acp.commits_settled().await;
     assert_eq!(
-        acp.seen(&format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"))
-            .len(),
+        acp.seen(&format!(
+            "/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ))
+        .len(),
         1
     );
 
@@ -923,7 +938,7 @@ async fn ask_becomes_request_permission_and_deny_is_final() {
     assert!(results.iter().all(|update| update["status"] == "failed"));
     assert!(!acp.folder.path().join("secret").exists());
     // The rejected call was never sent confirmed.
-    let remote = acp.seen("/remote_toolkit_call/prompt_lib/1/3");
+    let remote = acp.seen("/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003");
     assert_eq!(remote.len(), 1);
     assert!(!seen.updates_of("agent_message_chunk").is_empty());
 
@@ -936,7 +951,7 @@ async fn ask_becomes_request_permission_and_deny_is_final() {
     acp.client
         .until(id, &mut seen, &|_| Some("allow_always".to_owned()))
         .await;
-    let remote = acp.seen("/remote_toolkit_call/prompt_lib/1/3");
+    let remote = acp.seen("/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003");
     assert!(
         remote.iter().all(|req| !req.body.contains("confirmation")),
         "{remote:?}"
@@ -1046,13 +1061,18 @@ async fn cancel_commits_nothing() {
     assert_eq!(queued["result"]["stopReason"], "cancelled", "{queued}");
     // It never ran as a turn of its own.
     assert_eq!(
-        acp.seen(&format!("/local_turn/prompt_lib/1/{UUID}")).len(),
+        acp.seen(&format!(
+            "/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ))
+        .len(),
         1
     );
     acp.commits_settled().await;
     assert!(
-        acp.seen(&format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"))
-            .is_empty()
+        acp.seen(&format!(
+            "/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ))
+        .is_empty()
     );
     // The session is free for the next prompt.
     let (next, _) = acp
@@ -1149,7 +1169,10 @@ async fn a_prompt_during_a_turn_steers_it() {
     assert!(!calls[0].body.contains("Also say hello"));
     assert!(calls[1].body.contains("Also say hello in the notes"));
     assert_eq!(
-        acp.seen(&format!("/local_turn/prompt_lib/1/{UUID}")).len(),
+        acp.seen(&format!(
+            "/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ))
+        .len(),
         1
     );
     // The output after the message streamed as part of the running turn.
@@ -1199,7 +1222,10 @@ async fn a_prompt_the_turn_did_not_take_runs_as_the_next_turn() {
     );
     // Two turns: the second one's prompt is the message.
     assert_eq!(
-        acp.seen(&format!("/local_turn/prompt_lib/1/{UUID}")).len(),
+        acp.seen(&format!(
+            "/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}"
+        ))
+        .len(),
         2
     );
     let calls = acp.seen("/llm/v1/chat/completions");

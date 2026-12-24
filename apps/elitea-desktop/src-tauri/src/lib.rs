@@ -41,6 +41,7 @@ mod handoff_settings;
 mod history;
 mod hooks;
 mod hooks_commands;
+mod ids;
 mod index;
 mod keep_awake;
 mod labels;

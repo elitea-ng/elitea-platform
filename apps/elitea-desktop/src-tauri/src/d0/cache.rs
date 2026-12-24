@@ -25,6 +25,7 @@
 //! The local turn's `start` itself is never cached: the memory recall it
 //! answers is computed fresh at every turn (ADR-0029 decision 8).
 
+use crate::ids::{AgentId, ProjectId, VersionId};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -36,9 +37,9 @@ use super::context::ModelFacts;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct VersionKey {
     pub identity: String,
-    pub project_id: i64,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub project_id: ProjectId,
+    pub application_id: AgentId,
+    pub version_id: VersionId,
 }
 
 /// A conversation's answering participant, for one agent version, as one
@@ -46,10 +47,10 @@ pub struct VersionKey {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ParticipantKey {
     pub identity: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub conversation: String,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: AgentId,
+    pub version_id: VersionId,
     /// The participant the turn named (`TurnRequest::participant_id`).
     pub participant_id: Option<i64>,
 }
@@ -59,7 +60,7 @@ pub struct ParticipantKey {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct LimitsKey {
     pub identity: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub model_name: String,
 }
 
@@ -178,13 +179,14 @@ impl TurnCaches {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::guid;
 
     fn version(identity: &str) -> VersionKey {
         VersionKey {
             identity: identity.into(),
-            project_id: 1,
-            application_id: 5,
-            version_id: 9,
+            project_id: guid(1),
+            application_id: guid(5),
+            version_id: guid(9),
         }
     }
 
@@ -211,10 +213,10 @@ mod tests {
     fn participant_key(participant_id: Option<i64>) -> ParticipantKey {
         ParticipantKey {
             identity: "a".into(),
-            project_id: 1,
+            project_id: guid(1),
             conversation: "c".into(),
-            application_id: 5,
-            version_id: 9,
+            application_id: guid(5),
+            version_id: guid(9),
             participant_id,
         }
     }
@@ -222,9 +224,9 @@ mod tests {
     fn answering(id: i64) -> AnsweringParticipant {
         AnsweringParticipant {
             id,
-            application_id: 5,
+            application_id: guid(5),
             conversation_uuid: "c".into(),
-            numeric_id: None,
+            chat_id: None,
             message_count: None,
             agents: 2,
             cloud: false,

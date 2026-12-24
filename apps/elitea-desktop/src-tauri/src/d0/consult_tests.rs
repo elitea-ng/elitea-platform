@@ -8,15 +8,16 @@ use super::hand_floor_tests::{
     Thread, UUID, bodies, event_of, hand_to, handed, platform, tool_names,
 };
 use super::*;
+use crate::ids::guid_text;
 
 /// Agent 5's nested agents: the thread's Linter (application 7) and a
 /// pipeline (application 8) the desktop never runs.
 fn nested() -> Value {
     json!([
         {"kind": "application", "type": "application", "agent_type": "agent",
-         "name": "Linter", "description": "Lints.", "application_id": 7, "application_version_id": 11},
+         "name": "Linter", "description": "Lints.", "application_id": guid_text(7), "application_version_id": guid_text(11)},
         {"kind": "application", "type": "application", "agent_type": "agent",
-         "name": "Flow", "application_id": 8, "application_version_id": 12}
+         "name": "Flow", "application_id": guid_text(8), "application_version_id": guid_text(12)}
     ])
 }
 
@@ -27,7 +28,7 @@ fn ask(tool: &str, task: &str) -> Res {
 fn commit(h: &Harness) -> Value {
     bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+        &format!("/api/v2/elitea_core/local_turn_commit/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"),
     )
     .remove(0)
 }
@@ -48,7 +49,13 @@ async fn a_thread_member_answers_a_consult_locally() {
     let started = h.host.start(request(&h.workspace_id)).await.unwrap();
     until_done_of(&h, &started.turn_id).await;
 
-    assert!(seen(&h.server, "/local_child_turn/prompt_lib/1/").is_empty());
+    assert!(
+        seen(
+            &h.server,
+            "/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/"
+        )
+        .is_empty()
+    );
     let asked = event_of(&h, "consult_started", Some(&started.turn_id)).await;
     assert_eq!(
         asked.payload,
@@ -101,7 +108,9 @@ async fn a_callee_the_desktop_may_not_run_goes_to_the_cloud() {
 
     let child = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION}"),
+        &format!(
+            "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ),
     );
     assert_eq!(child.len(), 1);
     assert_eq!(
@@ -162,7 +171,9 @@ async fn a_member_consult_goes_with_the_next_hand_off() {
     until_done_of(&h, &started.turn_id).await;
     let hand = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/1/{EXECUTION}"),
+        &format!(
+            "/api/v2/elitea_core/local_turn_hand_floor/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ),
     );
     assert_eq!(hand[0]["consults"], json!([{"from": 77, "to": 99}]));
 }
@@ -225,7 +236,7 @@ async fn a_cloud_member_is_consulted_in_the_cloud() {
     });
     thread.tools = json!([
         {"kind": "application", "type": "application", "agent_type": "agent",
-         "name": "Reviewer", "application_id": 6, "application_version_id": 10}
+         "name": "Reviewer", "application_id": guid_text(6), "application_version_id": guid_text(10)}
     ]);
     let server = serve(platform(thread)).await;
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
@@ -233,7 +244,9 @@ async fn a_cloud_member_is_consulted_in_the_cloud() {
     until_done_of(&h, &started.turn_id).await;
     let child = bodies(
         &h.server,
-        &format!("/api/v2/elitea_core/local_child_turn/prompt_lib/1/{EXECUTION}"),
+        &format!(
+            "/api/v2/elitea_core/local_child_turn/prompt_lib/00000000-0000-0000-0000-000000000001/{EXECUTION}"
+        ),
     );
     assert_eq!(child.len(), 1);
     assert_eq!(child[0]["application_id"], 6);
@@ -260,7 +273,7 @@ async fn a_consult_follows_respect_agents_md(respect: bool) {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     std::fs::write(h.folder.path().join("AGENTS.md"), "Run task test.").unwrap();
     h.host
-        .set_respect_agents_md(&h.workspace_id, "42", respect)
+        .set_respect_agents_md(&h.workspace_id, CHAT, respect)
         .await
         .unwrap();
     let started = h.host.start(request(&h.workspace_id)).await.unwrap();

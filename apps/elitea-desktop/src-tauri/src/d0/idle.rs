@@ -44,6 +44,7 @@
 //!   change, the thread's deletion, the workspace's removal, a sign-out and
 //!   the app's exit.
 
+use crate::ids::AgentId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -86,7 +87,7 @@ pub struct ThreadKey {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct AgentKey {
     pub thread: ThreadKey,
-    pub application_id: i64,
+    pub application_id: AgentId,
 }
 
 /// What a turn's model leaves for its thread's idle compaction (set where

@@ -34,6 +34,7 @@
 //!   its own when its phase changes (a compaction starts or ends):
 //!   estimates, never content.
 
+use crate::ids::ProjectId;
 use std::sync::{Arc, Mutex};
 
 use adk_core::{Content, Event, EventCompaction, LlmRequest, Part};
@@ -134,7 +135,7 @@ fn input_window(limits: &ModelContextLimits) -> u32 {
 pub async fn model_facts(
     api: &PlatformApi,
     caches: &TurnCaches,
-    project_id: i64,
+    project_id: ProjectId,
     model_name: &str,
     details: &Map<String, Value>,
     in_hand: Option<&Catalogue>,
@@ -704,6 +705,7 @@ fn touches_of(name: &str, inputs: &Value, touched: &mut Vec<FileTouch>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::guid_text;
     use serde_json::json;
 
     #[test]
@@ -776,12 +778,12 @@ mod tests {
             Catalogue::from_body(
                 &json!({
                     "items": [
-                        {"name": "agent", "project_id": 1, "context_window": 200_000, "max_output_tokens": 32_000},
-                        {"name": "small", "project_id": 1, "context_window": low_window,
+                        {"name": "agent", "project_id": guid_text(1), "context_window": 200_000, "max_output_tokens": 32_000},
+                        {"name": "small", "project_id": guid_text(1), "context_window": low_window,
                          "max_output_tokens": 8_000, "openai_compatible": false},
                     ],
                     "low_tier_default_model_name": "small",
-                    "low_tier_default_model_project_id": 1,
+                    "low_tier_default_model_project_id": guid_text(1),
                 }),
                 1,
             )
@@ -809,12 +811,12 @@ mod tests {
         let capped = Catalogue::from_body(
             &json!({
                 "items": [
-                    {"name": "agent", "project_id": 1, "context_window": 200_000, "max_output_tokens": 32_000},
-                    {"name": "small", "project_id": 1, "context_window": 200_000,
+                    {"name": "agent", "project_id": guid_text(1), "context_window": 200_000, "max_output_tokens": 32_000},
+                    {"name": "small", "project_id": guid_text(1), "context_window": 200_000,
                      "max_output_tokens": 8_000, "max_input_tokens": 64_000},
                 ],
                 "low_tier_default_model_name": "small",
-                "low_tier_default_model_project_id": 1,
+                "low_tier_default_model_project_id": guid_text(1),
             }),
             1,
         );

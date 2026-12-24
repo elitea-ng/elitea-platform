@@ -19,6 +19,7 @@
 //! extraction stage 7 can replace this module with the runtime's own
 //! assembly without touching the hosts' adapters.
 
+use crate::ids::{AgentId, ProjectId, SkillId, VersionId};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -222,11 +223,11 @@ pub const FULL_AUTO_FORBIDDEN: &str = "full_auto_forbidden";
 #[derive(Clone, Debug)]
 pub struct TurnRequest {
     pub workspace_id: String,
-    pub project_id: i64,
-    /// The conversation's numeric id or UUID, as the UI holds it.
+    pub project_id: ProjectId,
+    /// The chat's GUID or its conversation UUID, as the UI holds it.
     pub conversation_id: Value,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: AgentId,
+    pub version_id: VersionId,
     pub prompt: String,
     pub plan_mode: bool,
     /// Bypass mode: every local tool call that would be asked runs without
@@ -253,7 +254,7 @@ pub struct TurnRequest {
     /// Project skills the person picked with "/" (their ids, as the UI
     /// sent them): the host reads each itself and applies it like a
     /// version skill, within the same limits.
-    pub project_skills: Vec<Value>,
+    pub project_skills: Vec<SkillId>,
     /// A custom command the person picked with "/": the host reads and
     /// expands it itself, and the expansion is what the model gets; the
     /// prompt becomes the literal `/<name> <arguments>`.
@@ -290,7 +291,7 @@ pub struct TurnRequest {
     /// session as `model` is. The UI sends the choices made since the page
     /// opened (each with every message); an agent without one runs on its
     /// kept choice, else its own model. Never applied to a cloud agent.
-    pub agent_models: BTreeMap<i64, ModelChoice>,
+    pub agent_models: BTreeMap<AgentId, ModelChoice>,
 }
 
 /// `LocalTurnStartRequest.floor_turn` (contract 1.47).
@@ -313,11 +314,11 @@ pub struct FloorTurn {
 /// an agent's detail again (#1942); a new message starts an empty one, so a
 /// default changed in the editor is always seen by the next message (#1941).
 #[derive(Clone, Debug, Default)]
-pub struct DefaultVersions(Arc<Mutex<HashMap<i64, i64>>>);
+pub struct DefaultVersions(Arc<Mutex<HashMap<AgentId, VersionId>>>);
 
 impl DefaultVersions {
     #[must_use]
-    pub fn get(&self, application_id: i64) -> Option<i64> {
+    pub fn get(&self, application_id: AgentId) -> Option<VersionId> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -325,7 +326,7 @@ impl DefaultVersions {
             .copied()
     }
 
-    pub fn keep(&self, application_id: i64, version_id: i64) {
+    pub fn keep(&self, application_id: AgentId, version_id: VersionId) {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -375,10 +376,10 @@ pub struct TurnStarted {
 /// `agent_prewarm`'s arguments: what the composer is about to send to.
 #[derive(Clone, Debug)]
 pub struct PrewarmRequest {
-    pub project_id: i64,
-    pub application_id: i64,
-    pub version_id: i64,
-    /// The conversation's numeric id or UUID, when the thread has one.
+    pub project_id: ProjectId,
+    pub application_id: AgentId,
+    pub version_id: VersionId,
+    /// The chat's GUID or its conversation UUID, when the thread has one.
     pub conversation_id: Option<Value>,
 }
 
@@ -752,10 +753,10 @@ async fn start_turn(
 async fn project_skills(
     api: &PlatformApi,
     request: &TurnRequest,
-    pinned: &[i64],
+    pinned: &[SkillId],
 ) -> Result<skills::ProjectSkills, TurnError> {
-    let picked = skills::project_ids(&request.project_skills)?;
-    let mut ids: Vec<(i64, bool)> = pinned
+    let picked = &request.project_skills;
+    let mut ids: Vec<(SkillId, bool)> = pinned
         .iter()
         .map(|id| (*id, !picked.contains(id)))
         .chain(picked.iter().map(|id| (*id, false)))
@@ -1483,21 +1484,11 @@ pub fn splice_memory(instructions: &str, recall: &str) -> String {
     }
 }
 
-/// A project id as the server takes it: 1 to `i32::MAX` (a Postgres
-/// `integer` key), so it also fits the model call's `u32`.
-fn check_project_id(project_id: i64) -> Result<u32, TurnError> {
-    if (1..=i64::from(i32::MAX)).contains(&project_id) {
-        return u32::try_from(project_id).map_err(|_| invalid_project_id());
-    }
-    Err(invalid_project_id())
-}
-
-fn invalid_project_id() -> TurnError {
-    TurnError::new(
-        "invalid_request",
-        format!("project_id must be a project's id (1 to {}).", i32::MAX),
-    )
-}
+/// What a model request's shared `model_project_id` field holds on this path. The field is a
+/// number in the shared runtime that the worker also uses (it moves with the worker's own
+/// story); the desktop's gateway call never reads it. The turn's project (a GUID) goes in the
+/// request header ([`super::model::GatewayTransport::project_id`]).
+const MODEL_PROJECT_NOT_USED: u32 = 0;
 
 fn conversation_key(value: &Value) -> Result<String, TurnError> {
     match value {
@@ -1507,10 +1498,9 @@ fn conversation_key(value: &Value) -> Result<String, TurnError> {
         {
             Ok(text.clone())
         }
-        Value::Number(number) if number.as_u64().is_some() => Ok(number.to_string()),
         _ => Err(TurnError::new(
             "invalid_request",
-            "conversation_id must be the conversation's id or UUID",
+            "conversation_id must be the conversation's id (a GUID)",
         )),
     }
 }
@@ -1711,7 +1701,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation: &str,
-        application_id: i64,
+        application_id: AgentId,
     ) -> bool {
         self.idle
             .fire_pending(&AgentKey {
@@ -1731,7 +1721,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation: &str,
-        application_id: i64,
+        application_id: AgentId,
     ) {
         self.idle.turn_started(&AgentKey {
             thread: ThreadKey {
@@ -2304,9 +2294,8 @@ impl AgentHost {
     pub fn bind_project(
         &self,
         workspace_id: &str,
-        project_id: i64,
+        project_id: ProjectId,
     ) -> Result<Workspace, TurnError> {
-        check_project_id(project_id)?;
         let _claim = WorkspaceClaim::take(
             &self.busy,
             workspace_id,
@@ -2876,7 +2865,6 @@ impl AgentHost {
     ///
     /// `invalid_request`, `local_work_disabled`, `not_signed_in`.
     pub async fn prewarm(&self, request: PrewarmRequest) -> Result<Prewarmed, TurnError> {
-        check_project_id(request.project_id)?;
         let conversation = request
             .conversation_id
             .as_ref()
@@ -2993,7 +2981,6 @@ impl AgentHost {
         tap: Arc<TurnTap>,
     ) -> Result<Prepared, TurnError> {
         let conversation = conversation_key(&request.conversation_id)?;
-        check_project_id(request.project_id)?;
         if request.prompt.trim().is_empty() {
             return Err(TurnError::new("invalid_request", "The message is empty."));
         }
@@ -5489,7 +5476,7 @@ impl AgentHost {
             }
         });
         let model_request = ModelRequest {
-            model_project_id: check_project_id(request.project_id)?,
+            model_project_id: MODEL_PROJECT_NOT_USED,
             model_name: admitted.model.model_name.clone(),
             system_instruction: instruction,
             max_tokens,
@@ -6088,7 +6075,7 @@ impl AgentHost {
     fn drop_hands(
         &self,
         question: &str,
-        project_id: i64,
+        project_id: ProjectId,
         extra: Option<String>,
         events: &TurnEvents,
     ) {
@@ -6833,7 +6820,7 @@ impl AgentHost {
         &self,
         request: &TurnRequest,
         conversation: &str,
-    ) -> Result<Vec<i64>, TurnError> {
+    ) -> Result<Vec<SkillId>, TurnError> {
         let Some(history) = self.deps.history.clone() else {
             return Ok(Vec::new());
         };
@@ -6902,17 +6889,11 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation_id: &str,
-        project_id: i64,
-        skill_id: i64,
+        project_id: ProjectId,
+        skill_id: SkillId,
     ) -> Result<PinOutcome, TurnError> {
         let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
-        check_project_id(project_id)?;
-        let id = skills::project_ids(&[Value::from(skill_id)])?
-            .first()
-            .copied()
-            .ok_or_else(|| {
-                TurnError::new("invalid_request", "A project skill's id is not valid.")
-            })?;
+        let id = skill_id;
         let history = self.deps.history.clone().ok_or_else(|| {
             TurnError::new(
                 "storage",
@@ -6942,7 +6923,7 @@ impl AgentHost {
             .filter(|pin| pin.project_id == project_id)
             .collect();
         let availability = self.pins_available(&held).await;
-        let gone: Vec<i64> = held
+        let gone: Vec<SkillId> = held
             .iter()
             .zip(&availability)
             .filter(|(_, available)| !**available)
@@ -6988,8 +6969,8 @@ impl AgentHost {
     /// left to the turn, which names it.
     async fn check_pinned_text_fits(
         &self,
-        project_id: i64,
-        skill_id: i64,
+        project_id: ProjectId,
+        skill_id: SkillId,
         new_skill: &Value,
         held: &[ThreadSkillPin],
         available: &[bool],
@@ -7000,7 +6981,7 @@ impl AgentHost {
                 .and_then(Value::as_str)
                 .map_or(0, str::len)
         };
-        let others: Vec<i64> = held
+        let others: Vec<SkillId> = held
             .iter()
             .zip(available)
             .filter(|(pin, available)| **available && pin.skill_id != skill_id)
@@ -7035,7 +7016,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation_id: &str,
-        skill_id: i64,
+        skill_id: SkillId,
     ) -> Result<bool, TurnError> {
         let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
         let Some(history) = self.deps.history.clone() else {
@@ -7618,7 +7599,7 @@ where
 struct FailedCommit {
     lane: String,
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     body: Arc<Vec<u8>>,
     events: Arc<TurnEvents>,
     entry: Arc<TurnEntry>,
@@ -8462,18 +8443,6 @@ mod tests {
     }
 
     #[test]
-    fn project_ids_are_the_servers() {
-        assert_eq!(check_project_id(1).unwrap(), 1);
-        assert_eq!(
-            check_project_id(i64::from(i32::MAX)).unwrap(),
-            2_147_483_647
-        );
-        for bad in [0, -1, i64::from(i32::MAX) + 1, i64::from(u32::MAX) + 1] {
-            assert_eq!(check_project_id(bad).unwrap_err().code, "invalid_request");
-        }
-    }
-
-    #[test]
     fn the_memory_splice_is_the_clouds() {
         assert_eq!(splice_memory("Be brief.", ""), "Be brief.");
         assert_eq!(splice_memory("", "Memory"), "Memory");
@@ -8481,9 +8450,16 @@ mod tests {
     }
 
     #[test]
-    fn conversation_ids_are_numbers_or_short_strings() {
-        assert_eq!(conversation_key(&json!(12)).unwrap(), "12");
+    fn conversation_ids_are_short_strings_and_never_numbers() {
         assert_eq!(conversation_key(&json!("6f1c")).unwrap(), "6f1c");
+        assert_eq!(
+            conversation_key(&json!(crate::ids::guid_text(12))).unwrap(),
+            crate::ids::guid_text(12)
+        );
+        assert!(
+            conversation_key(&json!(12)).is_err(),
+            "an old number is refused"
+        );
         assert!(conversation_key(&json!(-1)).is_err());
         assert!(conversation_key(&json!("")).is_err());
         assert!(conversation_key(&json!(".")).is_err());

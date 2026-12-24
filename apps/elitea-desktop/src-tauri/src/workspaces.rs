@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use elitea_local_tools::lsp::Language;
 
 use crate::error::HostError;
+use crate::ids::ProjectId;
 
 const FILE: &str = "workspaces.json";
 
@@ -25,7 +26,11 @@ pub struct Workspace {
     pub id: String,
     pub path: String,
     pub name: String,
-    pub project_id: Option<i64>,
+    /// The project the folder is bound to (a GUID). A value saved before contract 2.0 (a
+    /// number) reads as no project: the person picks the project again, and the folder, its
+    /// name and its settings stay.
+    #[serde(default, deserialize_with = "crate::ids::lenient")]
+    pub project_id: Option<ProjectId>,
     /// Computed when listed for the UI (`list`, `add`, `bind_project`): the
     /// folder is inside a git work tree. `get` leaves it `false`.
     #[serde(default)]
@@ -644,7 +649,7 @@ impl WorkspaceStore {
     /// # Errors
     ///
     /// No such workspace, or the file cannot be written.
-    pub fn bind_project(&self, id: &str, project_id: i64) -> Result<Workspace, HostError> {
+    pub fn bind_project(&self, id: &str, project_id: ProjectId) -> Result<Workspace, HostError> {
         let workspace = self.with(|| {
             let mut all = self.read()?;
             let workspace = all
@@ -688,6 +693,32 @@ fn check_private(file: &fs::File) -> Result<(), HostError> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use crate::ids::guid;
+
+    #[test]
+    fn a_workspaces_file_of_the_previous_version_opens_without_its_project() {
+        let app = tempfile::tempdir().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let old = serde_json::json!([{
+            "id": "w1",
+            "path": folder.path().to_string_lossy(),
+            "name": "kept",
+            "project_id": 42,
+        }]);
+        std::fs::write(app.path().join(FILE), old.to_string()).unwrap();
+        let store = WorkspaceStore::new(app.path().to_owned());
+        let listed = store.list().unwrap();
+        assert_eq!(listed.len(), 1, "the folder survives");
+        assert_eq!(listed[0].name, "kept");
+        assert_eq!(listed[0].project_id, None, "an old number is dropped");
+        let bound = store.bind_project("w1", guid(7)).unwrap();
+        assert_eq!(bound.project_id, Some(guid(7)));
+        let saved = std::fs::read_to_string(app.path().join(FILE)).unwrap();
+        assert!(
+            saved.contains(&guid(7).to_string()),
+            "a GUID is stored as text"
+        );
+    }
 
     #[test]
     fn a_step_limit_is_a_number_or_unlimited_in_json() {
@@ -826,16 +857,19 @@ mod tests {
         );
         // The same folder again is the same workspace.
         assert_eq!(store.add(folder.path()).unwrap().id, added.id);
-        let bound = store.bind_project(&added.id, 42).unwrap();
-        assert_eq!(bound.project_id, Some(42));
-        assert_eq!(store.get(&added.id).unwrap().unwrap().project_id, Some(42));
+        let bound = store.bind_project(&added.id, guid(42)).unwrap();
+        assert_eq!(bound.project_id, Some(guid(42)));
+        assert_eq!(
+            store.get(&added.id).unwrap().unwrap().project_id,
+            Some(guid(42))
+        );
         std::fs::create_dir_all(store.data_dir(&added.id)).unwrap();
         store.remove(&added.id).unwrap();
         assert!(store.list().unwrap().is_empty());
         assert!(!store.data_dir(&added.id).exists());
         assert!(folder.path().exists(), "the folder itself is never touched");
         assert!(store.add(&folder.path().join("missing")).is_err());
-        assert!(store.bind_project("nope", 1).is_err());
+        assert!(store.bind_project("nope", guid(1)).is_err());
     }
 
     fn touch(root: &Path, names: &[&str]) {
@@ -976,7 +1010,7 @@ mod tests {
         assert!(matches!(store.list(), Err(HostError::Storage(_))));
         assert!(store.get("abc").is_err());
         assert!(store.add(folder.path()).is_err());
-        assert!(store.bind_project("abc", 1).is_err());
+        assert!(store.bind_project("abc", guid(1)).is_err());
         assert!(store.remove("abc").is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
     }

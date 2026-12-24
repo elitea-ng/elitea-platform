@@ -18,6 +18,7 @@
 //! Every saved and deleted id goes to the turn's [`Recorder`], for the
 //! commit's `local_work` report.
 
+use crate::ids::ProjectId;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -33,7 +34,7 @@ use super::recorder::Recorder;
 /// The memories of the person in one turn's project.
 pub struct PlatformMemoryStore {
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     recall: MemoryRecall,
     writes: bool,
     recorder: Arc<Recorder>,
@@ -44,7 +45,7 @@ impl PlatformMemoryStore {
     #[must_use]
     pub fn new(
         api: Arc<PlatformApi>,
-        project_id: i64,
+        project_id: ProjectId,
         recall: MemoryRecall,
         writes: bool,
         recorder: Arc<Recorder>,

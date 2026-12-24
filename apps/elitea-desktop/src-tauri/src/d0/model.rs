@@ -28,6 +28,7 @@
 //! a family that requires it ([`ReasoningReplay`]): never on the
 //! OpenAI-compatible chat route, whose schema has no reasoning items.
 
+use crate::ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -77,7 +78,7 @@ pub struct GatewayTransport {
     pub http: reqwest::Client,
     pub credentials: Arc<dyn Credentials>,
     /// The turn's project: billing and the execution id's scope.
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub execution_id: String,
     pub events: Arc<TurnEvents>,
     /// A model bound to report nothing to the webview (no text deltas, no
@@ -297,7 +298,7 @@ impl BoundModel for GatewayBinding {
 pub struct GatewayModel {
     http: reqwest::Client,
     credentials: Arc<dyn Credentials>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: String,
     events: Arc<TurnEvents>,
     quiet: bool,

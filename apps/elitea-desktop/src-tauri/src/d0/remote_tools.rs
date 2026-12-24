@@ -29,6 +29,7 @@
 //! thread's nonce. The search and fetch run on the cloud worker; no key and
 //! no fetch happens on the device.
 
+use crate::ids::{AgentId, ObjectId, ProjectId, VersionId};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -75,10 +76,10 @@ pub const MCP_AUTHORIZATION_WAIT: Duration = Duration::from_secs(10 * 60);
 /// What every remote call of one turn shares.
 pub struct RemoteContext {
     pub api: Arc<PlatformApi>,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub execution_id: String,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: AgentId,
+    pub version_id: VersionId,
     pub prompt: Arc<dyn ApprovalChannel>,
     pub retry: RetryPolicy,
     /// How long an MCP sign-in waits ([`MCP_AUTHORIZATION_WAIT`]).
@@ -644,19 +645,16 @@ async fn authorize(
 /// saved toolkit's type, which the platform checks against the run it
 /// admitted) when it names this toolkit, else the definition's `type`; an
 /// MCP type is `mcp` or `mcp_*`, the web app's own rule. A platform server
-/// (toolkit id 0) has no page.
+/// (no toolkit id) has no page.
 fn authorize_path(
-    project_id: i64,
+    project_id: ProjectId,
     spec: &RemoteToolSpec,
     required: Option<&Value>,
 ) -> Option<String> {
-    if spec.toolkit_id <= 0 || project_id <= 0 {
-        return None;
-    }
+    let toolkit_id = spec.toolkit_id?;
     let same_toolkit = |r: &&Value| match r.get("toolkit_id") {
         None | Some(Value::Null) => true,
-        Some(Value::String(id)) => id.parse::<i64>().ok() == Some(spec.toolkit_id),
-        Some(id) => id.as_i64() == Some(spec.toolkit_id),
+        Some(id) => ObjectId::from_value(id) == Some(toolkit_id),
     };
     let toolkit_type = required
         .filter(same_toolkit)
@@ -669,10 +667,7 @@ fn authorize_path(
     } else {
         "toolkits"
     };
-    Some(format!(
-        "/app/{project_id}/{section}/all/{}",
-        spec.toolkit_id
-    ))
+    Some(format!("/app/{project_id}/{section}/all/{toolkit_id}"))
 }
 
 /// The server's address to show: http(s) only, without credentials, query

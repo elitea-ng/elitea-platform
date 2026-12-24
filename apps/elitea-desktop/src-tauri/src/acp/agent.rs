@@ -18,6 +18,7 @@
 //! answered when the turn ends, with the turn's stop reason. A prompt the
 //! turn did not take runs as the next turn of the session.
 
+use crate::ids::{AgentId, ObjectId, ProjectId, VersionId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -83,10 +84,10 @@ const MAX_CONVERSATION_NAME: usize = 80;
 /// app keeps its binding.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Defaults {
-    pub project_id: Option<i64>,
-    pub application_id: Option<i64>,
+    pub project_id: Option<ProjectId>,
+    pub application_id: Option<AgentId>,
     /// `None`: the agent's default version, asked of the platform.
-    pub version_id: Option<i64>,
+    pub version_id: Option<VersionId>,
 }
 
 impl Defaults {
@@ -94,18 +95,15 @@ impl Defaults {
     ///
     /// # Errors
     ///
-    /// A variable that is set but is not an id (1 to 2147483647).
+    /// A variable that is set but is not an id (a GUID; an old number is refused).
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
-        let id = |name: &str| -> Result<Option<i64>, String> {
+        let id = |name: &str| -> Result<Option<ObjectId>, String> {
             let Some(raw) = get(name).filter(|raw| !raw.trim().is_empty()) else {
                 return Ok(None);
             };
-            raw.trim()
-                .parse::<i64>()
-                .ok()
-                .filter(|id| (1..=i64::from(i32::MAX)).contains(id))
+            ObjectId::parse_lenient(raw.trim())
                 .map(Some)
-                .ok_or_else(|| format!("{name} must be an id (1 to 2147483647)"))
+                .ok_or_else(|| format!("{name} must be an id (a GUID)"))
         };
         Ok(Self {
             project_id: id("ELITEA_PROJECT_ID")?,
@@ -237,9 +235,9 @@ struct Session {
     /// a file link is matched against either.
     root: PathBuf,
     cwd: PathBuf,
-    project_id: i64,
-    application_id: i64,
-    version_id: i64,
+    project_id: ProjectId,
+    application_id: AgentId,
+    version_id: VersionId,
     plan: AtomicBool,
     /// A prompt runs (one at a time per session).
     running: AtomicBool,
@@ -919,14 +917,9 @@ impl Connection {
                 if !(200..300).contains(&answer.status) {
                     return Err(answer_refusal(answer.status, &answer.body));
                 }
-                answer
-                    .body
-                    .get("id")
-                    .and_then(Value::as_i64)
-                    .filter(|id| *id > 0)
-                    .ok_or_else(|| {
-                        RpcError::refused("agent_version_unknown", "The agent has no version.")
-                    })?
+                ObjectId::from_field(&answer.body, "id").ok_or_else(|| {
+                    RpcError::refused("agent_version_unknown", "The agent has no version.")
+                })?
             }
         };
         let application = api
@@ -955,7 +948,7 @@ impl Connection {
             .and_then(|versions| {
                 versions
                     .iter()
-                    .find(|v| v.get("id").and_then(Value::as_i64) == Some(version_id))
+                    .find(|v| ObjectId::from_field(v, "id") == Some(version_id))
             })
             .and_then(|version| version.get("agent_type"))
             .and_then(Value::as_str)
@@ -1649,15 +1642,15 @@ pub(super) fn plan_of(plan: Option<&Value>) -> Plan {
 struct OpenedFolder {
     workspace_id: String,
     name: String,
-    project_id: Option<i64>,
+    project_id: Option<ProjectId>,
     root: PathBuf,
     cwd: PathBuf,
 }
 
 struct Target {
-    project_id: i64,
-    application_id: i64,
-    version_id: i64,
+    project_id: ProjectId,
+    application_id: AgentId,
+    version_id: VersionId,
     application_name: String,
     agent_type: String,
 }

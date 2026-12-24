@@ -59,6 +59,7 @@
 //! on the handing turn and `turn_continued` (kind [`HANDED_KIND`]) when the
 //! receiver starts; a loop guard's stop is a `floor_stopped` with `guard`.
 
+use crate::ids::ProjectId;
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -286,7 +287,7 @@ pub struct FloorNext {
     pub name: String,
     pub cloud: bool,
     pub workspace_id: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub conversation_id: Value,
     pub conversation_uuid: String,
     pub bypass: bool,
@@ -468,13 +469,14 @@ pub fn status(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::{guid, guid_text};
 
     fn answering(agents: usize) -> super::super::api::AnsweringParticipant {
         super::super::api::AnsweringParticipant {
             id: 77,
-            application_id: 5,
+            application_id: guid(5),
             conversation_uuid: "99999999-2222-4333-8444-555555555555".into(),
-            numeric_id: Some(42),
+            chat_id: Some(guid(42)),
             message_count: None,
             agents,
             cloud: false,
@@ -485,10 +487,10 @@ mod tests {
     fn turn(unattended: Option<super::super::unattended::UnattendedTurn>) -> TurnRequest {
         TurnRequest {
             workspace_id: "w1".into(),
-            project_id: 1,
-            conversation_id: json!(42),
-            application_id: 5,
-            version_id: 9,
+            project_id: guid(1),
+            conversation_id: json!(guid_text(42)),
+            application_id: guid(5),
+            version_id: guid(9),
             prompt: "Continue".into(),
             plan_mode: false,
             bypass: false,
@@ -553,7 +555,7 @@ mod tests {
     fn a_cloud_agent_gets_the_conversation_text_under_each_authors_name() {
         let participants = vec![
             json!({"id": 70, "entity_name": "user", "entity_meta": {"id": 1}}),
-            json!({"id": 77, "entity_name": "application", "entity_meta": {"id": 5, "name": "Coder"}}),
+            json!({"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "name": "Coder"}}),
         ];
         let groups = vec![
             json!({"id": 1, "author_participant_id": 70, "message_items": [{"item_type": "text_message", "item_details": {"content": "Fix the test"}}]}),

@@ -45,6 +45,7 @@
 //! [`KEPT_SCREENSHOTS`] screenshots stay in the model's context
 //! ([`ScreenshotRetention`], decision 9).
 
+use crate::ids::ProjectId;
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
@@ -2299,7 +2300,7 @@ pub fn recorded_inputs(
 #[must_use]
 pub fn screenshot_uploader(
     api: &Arc<crate::d0::api::PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: &str,
     settings: &crate::d0::api::ComputerUseStarted,
 ) -> Option<Arc<dyn ScreenshotUploader>> {
@@ -2315,7 +2316,7 @@ pub fn screenshot_uploader(
 /// [`ScreenshotUploader`] over `uploadComputerScreenshot`.
 struct PlatformUploader {
     api: Arc<crate::d0::api::PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     execution_id: String,
 }
 

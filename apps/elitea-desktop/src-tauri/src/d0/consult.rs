@@ -28,6 +28,7 @@
 //!
 //! A thread of one agent keeps the cloud child turns of #1239 unchanged.
 
+use crate::ids::ProjectId;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -82,7 +83,7 @@ const USER_ID: &str = "consult";
 /// What a turn's consults share.
 pub struct LocalConsults {
     pub api: Arc<PlatformApi>,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The calling agent.
     pub caller: i64,
     /// The person's message.
@@ -132,7 +133,7 @@ impl LocalConsults {
     #[expect(clippy::too_many_arguments, reason = "one turn's wiring, built once")]
     pub fn new(
         api: Arc<PlatformApi>,
-        project_id: i64,
+        project_id: ProjectId,
         caller: i64,
         question_id: String,
         members: Vec<FloorAgent>,
@@ -318,7 +319,7 @@ impl LocalConsults {
                     admitted
                         .remote_tools
                         .iter()
-                        .all(|tool| tool.toolkit_id != 0)
+                        .all(|tool| tool.toolkit_id.is_some())
                 }),
             _ => None,
         };
@@ -579,11 +580,12 @@ impl<S: ProfileSwitch + ?Sized> Drop for ProfileGuard<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::guid;
 
     fn spec(toolkit_type: &str, tool: Option<&str>) -> RemoteToolSpec {
         RemoteToolSpec {
             exposed_name: format!("{toolkit_type}_x"),
-            toolkit_id: 1,
+            toolkit_id: Some(guid(1)),
             toolkit_ref: String::new(),
             toolkit_name: String::new(),
             toolkit_type: toolkit_type.to_owned(),

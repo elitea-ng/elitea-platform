@@ -6,6 +6,7 @@
 //!
 //! Nothing is downloaded until the person picks a model and confirms.
 
+use crate::ids::ProjectId;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -297,7 +298,7 @@ impl ModelHost {
     /// `embeddings_not_allowed`, `workspace_unbound`, `models_unavailable`.
     pub async fn remote_models(
         &self,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
     ) -> Result<Vec<crate::embeddings::RemoteModel>, IpcError> {
         let (true, Some(remote)) = (self.allowed().remote, self.remote.as_ref()) else {
             return Err(error(
@@ -326,7 +327,7 @@ impl ModelHost {
     /// `workspace_unbound`, `embeddings_probe_failed`.
     pub async fn resolve_choice(
         &self,
-        project_id: Option<i64>,
+        project_id: Option<ProjectId>,
         value: &str,
     ) -> Result<String, IpcError> {
         let Some(model) = value.strip_prefix(REMOTE) else {

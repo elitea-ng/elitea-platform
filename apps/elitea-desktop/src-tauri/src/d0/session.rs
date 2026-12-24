@@ -6,6 +6,7 @@
 //! The call sites are in `turn.rs`; the storage is `crate::sessions` behind
 //! the runtime's `StateStore`, so extraction stage 5 adopts it unchanged.
 
+use crate::ids::ProjectId;
 use std::sync::Arc;
 
 use adk_core::Event;
@@ -94,7 +95,7 @@ impl SessionPlan {
         store: Option<&Arc<DesktopStateStore>>,
         owner: Option<&Owner>,
         api: &PlatformApi,
-        project_id: i64,
+        project_id: ProjectId,
         policy: &LocalWorkPolicy,
         answering: &AnsweringParticipant,
         turn_tag: &str,
@@ -177,7 +178,7 @@ impl SessionPlan {
                 .server_transcript(
                     project_id,
                     &answering.conversation_uuid,
-                    answering.numeric_id,
+                    answering.chat_id,
                     SEED_MESSAGE_GROUPS,
                 )
                 .await
