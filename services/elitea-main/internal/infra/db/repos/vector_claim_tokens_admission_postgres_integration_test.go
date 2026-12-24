@@ -390,7 +390,7 @@ func TestPostgresCallToolAdmissionGivesOnlyTheResolvedMemoryToolkit(t *testing.T
 
 	request := toolRunSubmitRequest("m4-memory", `{"key":"k"}`)
 	request.Inputs.ToolkitType = "memory"
-	request.Inputs.ToolkitID = 23
+	request.Inputs.ToolkitID = objectids.ToolkitIDFromTestNumber(23)
 	request.Inputs.ToolName = "get_memory"
 	request.Inputs.Settings = json.RawMessage(`{"id":23,"type":"memory","toolkit_name":"notes","settings":{}}`)
 	memory, err := newToolRunAdmissionService(t, repository, "memory").Submit(ctx, request)

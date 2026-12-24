@@ -26,8 +26,8 @@ import (
 )
 
 // memoriesIntegrationProject is the tenant the shared template migrates
-// (postgresIntegrationTenant), so its schema is p_1.
-const memoriesIntegrationProject = "1"
+// (postgresIntegrationTenant): the default test project, as text.
+var memoriesIntegrationProject = objectids.ProjectIDFromTestNumber(1).String()
 
 func TestPostgresMemoriesRepoCRUDIsScopedToOwner(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -217,7 +217,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	ctx := context.Background()
 
 	const user = "4321"
-	const projectID int64 = 1
+	projectID := objectids.ProjectIDFromTestNumber(1)
 
 	seed := func(content string, enabled bool) {
 		t.Helper()

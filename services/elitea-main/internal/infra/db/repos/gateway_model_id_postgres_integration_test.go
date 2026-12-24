@@ -87,7 +87,7 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 		t.Fatal(err)
 	}
 	catalogue, err := service.Get(t.Context(), configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 2, PublicProjectID: 1, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(2), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, 
 	got := map[stated]bool{}
 	for _, item := range catalogue.Items {
 		row := stated{Scope: "own", Name: item.Name}
-		if item.ProjectID == 1 {
+		if item.ProjectID == objectids.ProjectIDFromTestNumber(1) {
 			row.Scope = "public"
 		}
 		if item.GatewayModelID != nil {

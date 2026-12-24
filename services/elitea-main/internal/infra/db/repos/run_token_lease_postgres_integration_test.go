@@ -50,7 +50,7 @@ func TestPostgresRunTokenLeaseFollowsTheClaim(t *testing.T) {
 	if err != nil || decision.Disposition != executionapp.ClaimAccepted {
 		t.Fatalf("claim = %+v, %v", decision, err)
 	}
-	var projectID int64
+	var projectID objectids.ProjectID
 	var actor string
 	if err := pool.QueryRow(ctx, `
 SELECT resource_project_id, actor_id FROM elitea_runtime.execution_jobs

@@ -374,7 +374,7 @@ type postgresIndexMetaRetirementResult struct {
 func newPostgresIndexMetaInitializationRaceFixture(
 	t *testing.T,
 	prefix string,
-	toolkitID int32,
+	toolkitNumber uint64,
 ) postgresIndexMetaInitializationRaceFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -413,7 +413,7 @@ func newPostgresIndexMetaInitializationRaceFixture(
 		t.Fatal(err)
 	}
 	request := postgresIndexMetaConvergenceRequest(
-		toolkitID,
+		toolkitNumber,
 		prefix,
 		"RaceDocs",
 	)
@@ -706,16 +706,16 @@ WHERE execution_id = $1 AND generation = $2`,
 }
 
 func postgresIndexMetaConvergenceRequest(
-	toolkitID int32,
+	toolkitNumber uint64,
 	idempotencyKey string,
 	indexName string,
 ) indexingapp.SubmitRequest {
 	request := postgresIndexSubmitRequest(idempotencyKey, indexName)
 	request.Identity.TenantID = request.Identity.ResourceProjectID
-	request.ToolkitID = objectids.ToolkitIDFromInt64(int64(toolkitID))
+	request.ToolkitID = objectids.ToolkitIDFromTestNumber(toolkitNumber)
 	request.Inputs.ToolkitConfiguration = json.RawMessage(fmt.Sprintf(
-		`{"id":%d,"type":"confluence","settings":{}}`,
-		toolkitID,
+		`{"id":%q,"type":"confluence","settings":{}}`,
+		request.ToolkitID.String(),
 	))
 	return request
 }

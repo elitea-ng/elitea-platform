@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,8 +24,8 @@ func TestCurrentIndexCancellationRepositoryBindsExactActiveTarget(t *testing.T) 
 		t.Fatal(err)
 	}
 	request := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
@@ -89,8 +88,8 @@ func TestCurrentIndexCancellationRepositoryPreservesIdempotentNoTransition(t *te
 	transitioned, err := repository.RequestCurrentIndexCancellation(
 		context.Background(),
 		indexingapp.CurrentIndexCancelRequest{
-			ProjectID:   7,
-			ToolkitID:   9,
+			ProjectID:   objectids.ProjectIDFromTestNumber(7),
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 			IndexName:   "documents",
 			ExecutionID: "0123456789abcdef0123456789abcdef",
 		},
@@ -104,15 +103,15 @@ func TestCurrentIndexCancellationRepositoryRejectsBeforeQuery(t *testing.T) {
 	t.Parallel()
 
 	valid := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   7,
-		ToolkitID:   9,
+		ProjectID:   objectids.ProjectIDFromTestNumber(7),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(9),
 		IndexName:   "documents",
 		ExecutionID: "0123456789abcdef0123456789abcdef",
 	}
 	for name, request := range map[string]indexingapp.CurrentIndexCancelRequest{
 		"empty":            {},
-		"project overflow": withCancelProjectID(valid, math.MaxInt32+1),
-		"toolkit overflow": withCancelToolkitID(valid, math.MaxInt32+1),
+		"project nil GUID": withCancelProjectID(valid, objectids.ProjectID{}),
+		"toolkit nil GUID": withCancelToolkitID(valid, objectids.ToolkitID{}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			database := &currentIndexCancelDB{row: scriptedRow{values: []any{true}}}
@@ -143,9 +142,9 @@ func withCancelProjectID(
 
 func withCancelToolkitID(
 	request indexingapp.CurrentIndexCancelRequest,
-	toolkitID int64,
+	toolkitID objectids.ToolkitID,
 ) indexingapp.CurrentIndexCancelRequest {
-	request.ToolkitID = objectids.ToolkitIDFromInt64(toolkitID)
+	request.ToolkitID = toolkitID
 	return request
 }
 

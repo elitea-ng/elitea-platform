@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -21,12 +22,12 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	firstProjects, err := catalog.ListProjectPage(ctx, 0, 1)
-	if err != nil || len(firstProjects) != 1 || firstProjects[0] != 1 {
+	firstProjects, err := catalog.ListProjectPage(ctx, objectids.ProjectIDFromTestNumber(0), 1)
+	if err != nil || len(firstProjects) != 1 || firstProjects[0] != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("first project page=%v error=%v", firstProjects, err)
 	}
 	secondProjects, err := catalog.ListProjectPage(ctx, firstProjects[0], 1)
-	if err != nil || len(secondProjects) != 1 || secondProjects[0] != 2 {
+	if err != nil || len(secondProjects) != 1 || secondProjects[0] != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("second project page=%v error=%v", secondProjects, err)
 	}
 	lastProjects, err := catalog.ListProjectPage(ctx, secondProjects[0], 1)
@@ -34,17 +35,17 @@ func TestCurrentIndexScheduleCatalogPostgresKeysetAndDeleteWins(t *testing.T) {
 		t.Fatalf("last project page=%v error=%v", lastProjects, err)
 	}
 
-	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), 0, 1)
+	firstToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), objectids.ToolkitIDFromTestNumber(0), 1)
 	if err != nil || len(firstToolkits) != 1 || firstToolkits[0].ToolkitID != g7Toolkit(1) ||
 		len(firstToolkits[0].Candidates) != 2 {
 		t.Fatalf("first toolkit page=%+v error=%v", firstToolkits, err)
 	}
-	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), 1, 1)
+	secondToolkits, err := catalog.ListToolkitSchedulePage(ctx, g7Project(1), objectids.ToolkitIDFromTestNumber(1), 1)
 	if err != nil || len(secondToolkits) != 1 || secondToolkits[0].ToolkitID != g7Toolkit(3) ||
 		len(secondToolkits[0].Candidates) != 1 {
 		t.Fatalf("second toolkit page=%+v error=%v", secondToolkits, err)
 	}
-	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, g7Project(2), 0, 2)
+	projectTwo, err := catalog.ListToolkitSchedulePage(ctx, g7Project(2), objectids.ToolkitIDFromTestNumber(0), 2)
 	if err != nil || len(projectTwo) != 1 ||
 		projectTwo[0].Candidates[0].ProjectID != g7Project(2) {
 		t.Fatalf("project-two page=%+v error=%v", projectTwo, err)

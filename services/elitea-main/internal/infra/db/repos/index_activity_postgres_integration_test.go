@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func TestPostgresCurrentIndexActivityPreservesOrderedStepsAndTenantIsolation(t *
 	if err != nil || !admitted.Created {
 		t.Fatalf("admit index execution: outcome=%+v err=%v", admitted, err)
 	}
-	seedCurrentActivityConversation(t, pool, 1, request.ClientStreamID, 7, int(request.ToolkitID))
+	seedCurrentActivityConversation(t, pool, 1, request.ClientStreamID, 7, request.ToolkitID)
 
 	results, err := NewIndexIngestResultsRepository(pool, IndexIngestOutputPolicy{
 		LimitsRevision:    dispatchPolicy.LimitsRevision,
@@ -183,7 +184,7 @@ WHERE message_group.uuid = $1
 	if err != nil || !admittedTwo.Created {
 		t.Fatalf("admit project-2 index execution: outcome=%+v err=%v", admittedTwo, err)
 	}
-	seedCurrentActivityConversation(t, pool, 2, requestTwo.ClientStreamID, 7, int(requestTwo.ToolkitID))
+	seedCurrentActivityConversation(t, pool, 2, requestTwo.ClientStreamID, 7, requestTwo.ToolkitID)
 	expectedTwo, err := results.ExpectedIndexIngest(t.Context(), admittedTwo.ExecutionID, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -588,7 +589,7 @@ func seedCurrentActivityConversation(
 	projectID int64,
 	conversationUUID string,
 	actorID int64,
-	toolkitID int,
+	toolkitID objectids.ToolkitID,
 ) {
 	t.Helper()
 	schema := pgx.Identifier{g7Schema(uint64(projectID))}.Sanitize()
@@ -607,7 +608,7 @@ participant AS (
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT conversation.id, participant.id, now() AT TIME ZONE 'UTC'
 FROM conversation, participant`, schema, schema, schema),
-		conversationUUID, actorID, g7Toolkit(uint64(toolkitID)).String(), g7Project(uint64(projectID)).String(),
+		conversationUUID, actorID, toolkitID.String(), g7Project(uint64(projectID)).String(),
 	); err != nil {
 		t.Fatal(err)
 	}

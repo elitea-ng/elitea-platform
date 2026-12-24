@@ -5,6 +5,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,8 +15,8 @@ import (
 func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-hold-a", 3, 32)
-	seedEgressExecution(t, pool, "exec-hold-b", 3, 33)
+	seedEgressExecution(t, pool, "exec-hold-a", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(32))
+	seedEgressExecution(t, pool, "exec-hold-b", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(33))
 	for _, run := range []string{"exec-hold-a", "exec-hold-b"} {
 		_, err := service.Report(ctx, run, 1, twoToolsAndARetrieval())
 		require.NoError(t, err)

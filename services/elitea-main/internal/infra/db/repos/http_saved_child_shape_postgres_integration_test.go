@@ -116,7 +116,7 @@ nodes:
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)
@@ -311,7 +311,7 @@ nodes:
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)
@@ -513,7 +513,7 @@ nodes:
 	var srcRef scope.SourceReference
 	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
-		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		srcRef, err = captureMainSourceReference(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), httpWorldActor, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), frozenVersion)
 		return err
 	}); err != nil {
 		t.Fatalf("capture root source definition: %v", err)

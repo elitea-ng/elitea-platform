@@ -89,7 +89,7 @@ func (f handoffContinueFixture) submit(owner int64, sha string, chain *agentapp.
 func (f handoffContinueFixture) fenceOpen(t *testing.T, handoffID string, epoch int64) bool {
 	t.Helper()
 	ctx := context.Background()
-	conversation, err := currentPGUUID(f.thread.thread.ConversationUUID)
+	conversation, err := objectids.ParseConversationID(f.thread.thread.ConversationUUID)
 	if err != nil {
 		t.Fatal(err)
 	}

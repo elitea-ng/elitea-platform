@@ -35,7 +35,7 @@ import (
 // grantedCatalogueProject is the project the grants below name. It is a third
 // project, created by this file, so the grant under test cannot be confused
 // with the project the other model tests already read.
-const grantedCatalogueProject = 3
+var grantedCatalogueProject = pn(3)
 
 // seedGrantedCatalogueModels writes one catalogue row per scope into p_1, and
 // creates the granted project's own (empty) schema.
@@ -80,24 +80,24 @@ INSERT INTO p_1.configuration (
 // production path: the two repository queries the route makes, then the
 // builder that merges them.
 func catalogueNamesFor(
-	t *testing.T, repository *CurrentModelsRepository, projectID int32,
+	t *testing.T, repository *CurrentModelsRepository, projectID objectids.ProjectID,
 ) []string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	own, err := repository.List(ctx, objectids.ProjectIDFromInt64(int64(projectID)), configurationapp.CurrentModelSectionLLM, false)
+	own, err := repository.List(ctx, projectID, configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
-		t.Fatalf("list project %d candidates: %v", projectID, err)
+		t.Fatalf("list project %s candidates: %v", projectID, err)
 	}
-	shared, err := repository.List(ctx, 1, configurationapp.CurrentModelSectionLLM, true)
+	shared, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM, true)
 	if err != nil {
 		t.Fatalf("list catalogue candidates: %v", err)
 	}
 	response := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
 		Section:           configurationapp.CurrentModelSectionLLM,
-		ProjectID:         objectids.ProjectIDFromInt64(int64(projectID)),
-		PublicProjectID:   1,
+		ProjectID:         projectID,
+		PublicProjectID:   objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:     true,
 		ProjectItems:      own,
 		PublicSharedItems: shared,
@@ -131,14 +131,14 @@ func TestCatalogueGrantDecidesWhichProjectSeesAModel(t *testing.T) {
 	}
 
 	granted := catalogueNamesFor(t, repository, grantedCatalogueProject)
-	other := catalogueNamesFor(t, repository, 2)
+	other := catalogueNamesFor(t, repository, pn(2))
 
 	// `all` and an ABSENT grant reach both. The absent case is the one every
 	// existing deployment is in, so a rule that withdrew it would empty the
 	// model picker of every project on upgrade.
 	for _, name := range []string{"grant-all", "grant-absent"} {
 		if !containsName(granted, name) {
-			t.Errorf("project %d cannot see %q: %v", grantedCatalogueProject, name, granted)
+			t.Errorf("project %s cannot see %q: %v", grantedCatalogueProject, name, granted)
 		}
 		if !containsName(other, name) {
 			t.Errorf("project 2 cannot see %q: %v", name, other)
@@ -154,7 +154,7 @@ func TestCatalogueGrantDecidesWhichProjectSeesAModel(t *testing.T) {
 	// are asserted: a filter that dropped every scoped row would satisfy the
 	// second on its own.
 	if !containsName(granted, "grant-three") {
-		t.Errorf("project %d cannot see the model it was granted: %v", grantedCatalogueProject, granted)
+		t.Errorf("project %s cannot see the model it was granted: %v", grantedCatalogueProject, granted)
 	}
 	if containsName(other, "grant-three") {
 		t.Errorf("project 2 sees a model granted to project %d only: %v", grantedCatalogueProject, other)
@@ -177,7 +177,7 @@ func TestTheCatalogueProjectKeepsItsWithdrawnModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := catalogueNamesFor(t, repository, 1)
+	names := catalogueNamesFor(t, repository, pn(1))
 	for _, name := range []string{"grant-none", "grant-three", "grant-all", "grant-absent"} {
 		if !containsName(names, name) {
 			t.Errorf("the catalogue project cannot see its own model %q: %v", name, names)
@@ -212,7 +212,7 @@ INSERT INTO p_2.configuration (
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names := catalogueNamesFor(t, repository, 2); !containsName(names, "own-scoped") {
+	if names := catalogueNamesFor(t, repository, pn(2)); !containsName(names, "own-scoped") {
 		t.Errorf("a project's own row was filtered by a catalogue grant: %v", names)
 	}
 }

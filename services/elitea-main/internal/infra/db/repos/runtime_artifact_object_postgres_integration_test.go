@@ -165,7 +165,7 @@ func (*runtimeArtifactTestStore) Capabilities() storage.Capabilities {
 // the project and the actor from what THIS returns, never from the request,
 // which is the property every case below depends on.
 type runtimeArtifactAuthorizer struct {
-	projectID int64
+	projectID objectids.ProjectID
 	actorID   string
 	err       error
 }
@@ -177,7 +177,7 @@ func (authorizer runtimeArtifactAuthorizer) AuthorizeAgentRuntimeContext(
 		return storage.RuntimeContextAuthorization{}, authorizer.err
 	}
 	return storage.RuntimeContextAuthorization{
-		ResourceProjectID: objectids.ProjectIDFromTestNumber(uint64(authorizer.projectID)),
+		ResourceProjectID: authorizer.projectID,
 		ActorID:           authorizer.actorID,
 		Initiator:         "user",
 		ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
@@ -192,9 +192,9 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 
+	project := pn(90411)
+	otherProject := pn(90412)
 	const (
-		project      = int64(90411)
-		otherProject = int64(90412)
 		actor        = int64(4711)
 		blockedActor = int64(4712)
 		adminActor   = int64(4713)

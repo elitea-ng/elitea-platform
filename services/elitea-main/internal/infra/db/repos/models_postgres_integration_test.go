@@ -23,7 +23,7 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	projectItems, err := repository.List(ctx, 2, configurationapp.CurrentModelSectionLLM, false)
+	projectItems, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(2), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("list project LLM candidates: %v", err)
 	}
@@ -36,24 +36,24 @@ func TestCurrentModelsRepositoryPostgresParity(t *testing.T) {
 		t.Fatalf("mid-tier fallback was not mapped: %#v", projectItems[2])
 	}
 
-	publicItems, err := repository.List(ctx, 1, configurationapp.CurrentModelSectionLLM, true)
+	publicItems, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(1), configurationapp.CurrentModelSectionLLM, true)
 	if err != nil {
 		t.Fatalf("list public shared LLM candidates: %v", err)
 	}
-	if len(publicItems) != 1 || publicItems[0].Name != "public-shared" || publicItems[0].ProjectID != 1 || !publicItems[0].Shared {
+	if len(publicItems) != 1 || publicItems[0].Name != "public-shared" || publicItems[0].ProjectID != objectids.ProjectIDFromTestNumber(1) || !publicItems[0].Shared {
 		t.Fatalf("public shared candidates=%#v", publicItems)
 	}
 
 	response := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
 		Section:           configurationapp.CurrentModelSectionLLM,
-		ProjectID:         2,
-		PublicProjectID:   1,
+		ProjectID:         objectids.ProjectIDFromTestNumber(2),
+		PublicProjectID:   objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:     true,
 		ProjectItems:      projectItems,
 		PublicSharedItems: publicItems,
 	})
 	if response.Total != 3 || response.DefaultModelName == nil || *response.DefaultModelName != "alpha" ||
-		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != 2 {
+		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("combined catalog=%#v", response)
 	}
 	for _, item := range response.Items {
@@ -82,7 +82,7 @@ INSERT INTO p_2.configuration (
 	// project. The compatibility write path stores `data` with no
 	// registry-schema check. The model picker was empty for every member until someone
 	// repaired the row.
-	afterMalformed, err := repository.List(ctx, 2, configurationapp.CurrentModelSectionLLM, false)
+	afterMalformed, err := repository.List(ctx, objectids.ProjectIDFromTestNumber(2), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("one malformed row removed the whole catalogue: %v", err)
 	}
@@ -179,7 +179,7 @@ INSERT INTO p_2.configuration (
 		t.Fatal(err)
 	}
 	response, err := service.Get(ctx, configurationapp.CurrentModelCatalogQuery{
-		Section: configurationapp.CurrentModelSectionLLM, ProjectID: 2, PublicProjectID: 1, IncludeShared: true,
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: objectids.ProjectIDFromTestNumber(2), PublicProjectID: objectids.ProjectIDFromTestNumber(1), IncludeShared: true,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -24,8 +25,8 @@ func TestCurrentSDKValidationCandidateStagesNullConfigurationWithActualBundle(t 
 	if err := repository.StageCurrentSDKValidationCandidate(context.Background(), candidate); err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != int64(candidate.ProjectID) || len(tenant.rowCalls) != 1 {
-		t.Fatalf("project=%d row calls=%d", projects.projectID, len(tenant.rowCalls))
+	if projects.projectID != candidate.ProjectID || len(tenant.rowCalls) != 1 {
+		t.Fatalf("project=%s row calls=%d", projects.projectID, len(tenant.rowCalls))
 	}
 	call := tenant.rowCalls[0]
 	if !strings.Contains(call.sql, "revision_id, configuration_id") || !strings.Contains(call.sql, "$1, NULL") {
@@ -88,8 +89,8 @@ func TestCurrentSDKValidationCandidateObservationRequiresProjectionAndCommittedS
 			if status != test.status {
 				t.Fatalf("status = %s, want %s", status, test.status)
 			}
-			if projects.projectID != int64(execution.Candidate.ProjectID) || len(tenant.rowCalls) != 1 {
-				t.Fatalf("project=%d row calls=%d", projects.projectID, len(tenant.rowCalls))
+			if projects.projectID != execution.Candidate.ProjectID || len(tenant.rowCalls) != 1 {
+				t.Fatalf("project=%s row calls=%d", projects.projectID, len(tenant.rowCalls))
 			}
 			call := tenant.rowCalls[0]
 			for _, fragment := range []string{
@@ -126,7 +127,7 @@ func TestCurrentSDKValidationCandidateJanitorDeletesOnlyBoundOldTerminalRowsAndA
 
 	result, err := repository.CleanupStaleCurrentSDKValidationCandidates(
 		context.Background(),
-		configurationapp.CurrentSDKValidationCleanupRequest{ProjectID: 7, OlderThan: cutoff, Limit: 3},
+		configurationapp.CurrentSDKValidationCleanupRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), OlderThan: cutoff, Limit: 3},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -134,8 +135,8 @@ func TestCurrentSDKValidationCandidateJanitorDeletesOnlyBoundOldTerminalRowsAndA
 	if result.TerminalDeleted != 2 || result.UnreferencedObserved != 1 {
 		t.Fatalf("result = %+v", result)
 	}
-	if projects.projectID != 7 || len(tenant.rowCalls) != 2 {
-		t.Fatalf("project=%d row calls=%d", projects.projectID, len(tenant.rowCalls))
+	if projects.projectID != objectids.ProjectIDFromTestNumber(7) || len(tenant.rowCalls) != 2 {
+		t.Fatalf("project=%s row calls=%d", projects.projectID, len(tenant.rowCalls))
 	}
 
 	cleanup := tenant.rowCalls[0]
@@ -184,7 +185,7 @@ func TestCurrentSDKValidationCandidateJanitorRejectsUnboundedRequest(t *testing.
 	_, err = repository.CleanupStaleCurrentSDKValidationCandidates(
 		context.Background(),
 		configurationapp.CurrentSDKValidationCleanupRequest{
-			ProjectID: 7,
+			ProjectID: objectids.ProjectIDFromTestNumber(7),
 			OlderThan: time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
 			Limit:     configurationapp.MaxCurrentSDKValidationCleanupBatch + 1,
 		},
@@ -251,8 +252,8 @@ func TestCurrentSDKValidationCandidateCleanupOnlyRemovesDetachedTerminalCandidat
 	if err := repository.CleanupCurrentSDKValidationCandidate(context.Background(), candidate); err != nil {
 		t.Fatal(err)
 	}
-	if len(tenant.execCalls) != 1 || projects.projectID != int64(candidate.ProjectID) {
-		t.Fatalf("exec calls=%d project=%d", len(tenant.execCalls), projects.projectID)
+	if len(tenant.execCalls) != 1 || projects.projectID != candidate.ProjectID {
+		t.Fatalf("exec calls=%d project=%s", len(tenant.execCalls), projects.projectID)
 	}
 	call := tenant.execCalls[0]
 	for _, fragment := range []string{
@@ -276,7 +277,7 @@ func TestCurrentSDKValidationCandidateCleanupOnlyRemovesDetachedTerminalCandidat
 
 func currentSDKValidationCandidateFixture() configurationapp.CurrentSDKValidationCandidate {
 	return configurationapp.CurrentSDKValidationCandidate{
-		ProjectID:             7,
+		ProjectID:             objectids.ProjectIDFromTestNumber(7),
 		RevisionID:            "candidate-revision",
 		ConfigurationType:     "github",
 		SettingsEntryID:       "settings",

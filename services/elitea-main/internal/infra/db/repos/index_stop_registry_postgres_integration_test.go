@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -43,7 +44,7 @@ func admitStoppableRun(
 		admittedAt = time.Now().UTC()
 	}
 	if err := registry.InitializeRegistryRun(context.Background(), indexingapp.RegistryInitialRun{
-		ProjectID: 1, ToolkitID: 19, IndexName: name,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: name,
 		MetaID: outcome.IndexMetaID, ExecutionID: outcome.ExecutionID,
 		CorrelationID: outcome.IndexMetaCorrelationID,
 		Generation:    outcome.Generation, IndexGeneration: outcome.IndexGeneration,
@@ -82,7 +83,7 @@ func submitIndexRun(t *testing.T, jobs *IndexIngestJobsRepository, executionID, 
 }
 
 func stopRequest(executionID, name string) indexingapp.CurrentIndexCancelRequest {
-	return indexingapp.CurrentIndexCancelRequest{ProjectID: 1, ToolkitID: 19, IndexName: name, ExecutionID: executionID}
+	return indexingapp.CurrentIndexCancelRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: name, ExecutionID: executionID}
 }
 
 // assertListedState checks the row as the index list reads it, and the stored
@@ -185,10 +186,10 @@ func TestIndexStopEndsTheRegistryRow(t *testing.T) {
 
 			// The worker settles later: its cancelled terminal effect and any
 			// late result find the row at rest and change nothing.
-			terminal := indexingapp.RegistryTerminal{ProjectID: 1, CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
+			terminal := indexingapp.RegistryTerminal{ProjectID: objectids.ProjectIDFromTestNumber(1), CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
 				MetaID: run.outcome.IndexMetaID, ExecutionID: run.executionID,
 				Generation: run.outcome.Generation, IndexGeneration: run.outcome.IndexGeneration,
-				IndexName: run.name, ToolkitID: 19,
+				IndexName: run.name, ToolkitID: objectids.ToolkitIDFromTestNumber(19),
 				State: indexingapp.CurrentIndexMetaCancelled, OccurredAt: time.Now().UTC(),
 			}}
 			if err := registry.ApplyRegistryTerminal(ctx, terminal); err != nil {

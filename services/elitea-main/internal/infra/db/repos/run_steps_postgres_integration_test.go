@@ -132,7 +132,7 @@ func asReplica(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) 
 	}
 }
 
-func verifyRun(t *testing.T, store *RunSteps, projectID int64, runID string) *runevidence.Break {
+func verifyRun(t *testing.T, store *RunSteps, projectID objectids.ProjectID, runID string) *runevidence.Break {
 	t.Helper()
 	ctx := context.Background()
 	head, err := store.Head(ctx, projectID, runID)
@@ -149,7 +149,7 @@ func verifyRun(t *testing.T, store *RunSteps, projectID int64, runID string) *ru
 func TestRunStepsPersistChainAndVerify(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-1", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-1", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 
 	n, err := service.Report(ctx, "exec-rs-1", 1, twoToolsAndARetrieval())
 	if err != nil || n != 3 {
@@ -192,7 +192,7 @@ func TestRunStepsPersistChainAndVerify(t *testing.T) {
 	if records[2].Retrieval == nil || !bytes.Contains(records[2].Retrieval, []byte(`"d2"`)) {
 		t.Fatalf("retrieval = %s", records[2].Retrieval)
 	}
-	if b := verifyRun(t, store, 3, "exec-rs-1"); b != nil {
+	if b := verifyRun(t, store, pn(3), "exec-rs-1"); b != nil {
 		t.Fatalf("a fresh run does not verify: %+v", b)
 	}
 
@@ -207,7 +207,7 @@ func TestRunStepsPersistChainAndVerify(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.run_steps WHERE run_id = 'exec-rs-1'`).Scan(&rows); err != nil || rows != 4 {
 		t.Fatalf("rows after retry: %d %v", rows, err)
 	}
-	if b := verifyRun(t, store, 3, "exec-rs-1"); b != nil {
+	if b := verifyRun(t, store, pn(3), "exec-rs-1"); b != nil {
 		t.Fatalf("the run does not verify after a retry: %+v", b)
 	}
 
@@ -250,14 +250,14 @@ SELECT event_type, partition_key, event->'data'->>'chain_head', (event->'data'->
 
 	// A tamperer who bypasses the trigger is named by the verifier.
 	asReplica(t, pool, `UPDATE elitea_runtime.run_steps SET name = 'rewritten' WHERE run_id = 'exec-rs-1' AND seq = 2`)
-	if b := verifyRun(t, store, 3, "exec-rs-1"); b == nil || b.Seq != 2 {
+	if b := verifyRun(t, store, pn(3), "exec-rs-1"); b == nil || b.Seq != 2 {
 		t.Fatalf("tampered seq 2: %+v", b)
 	}
 }
 
 func TestRunStepsRefuseAStaleGeneration(t *testing.T) {
 	pool, _, service, _ := setUpRunSteps(t)
-	seedEgressExecution(t, pool, "exec-rs-stale", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-stale", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(context.Background(), "exec-rs-stale", 2, twoToolsAndARetrieval()); err == nil {
 		t.Fatal("a report for a generation the kernel does not hold was stored")
 	}
@@ -266,8 +266,8 @@ func TestRunStepsRefuseAStaleGeneration(t *testing.T) {
 func TestRunStepsRetentionRespectsLegalHolds(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-old", 3, 31)
-	seedEgressExecution(t, pool, "exec-rs-held", 3, 32)
+	seedEgressExecution(t, pool, "exec-rs-old", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
+	seedEgressExecution(t, pool, "exec-rs-held", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(32))
 	for _, run := range []string{"exec-rs-old", "exec-rs-held"} {
 		if _, err := service.Report(ctx, run, 1, twoToolsAndARetrieval()); err != nil {
 			t.Fatal(err)
@@ -313,7 +313,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 		t.Fatalf("a held run's content was expired: %+v", held)
 	}
 	// Expired content leaves a chain that still verifies.
-	if b := verifyRun(t, store, 3, "exec-rs-old"); b != nil {
+	if b := verifyRun(t, store, pn(3), "exec-rs-old"); b != nil {
 		t.Fatalf("expired content broke the chain: %+v", b)
 	}
 
@@ -329,7 +329,7 @@ UPDATE elitea_runtime.retention_policy SET max_age_days = $2 WHERE scope = 'plat
 	if _, err := store.Head(ctx, objectids.ProjectIDFromTestNumber(3), "exec-rs-old"); err != ErrRunNotFound {
 		t.Fatalf("the expired run survived: %v", err)
 	}
-	if b := verifyRun(t, store, 3, "exec-rs-held"); b != nil {
+	if b := verifyRun(t, store, pn(3), "exec-rs-held"); b != nil {
 		t.Fatalf("the held run does not verify: %+v", b)
 	}
 }
@@ -338,7 +338,7 @@ func TestConversationDeleteExpiresItsStepContent(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
 	const conversation = "0192f0c1-7b6e-7c3a-8f00-00000000c0c0"
-	seedEgressExecution(t, pool, "exec-rs-conv", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-conv", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $1 WHERE execution_id = 'exec-rs-conv'`, conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +371,7 @@ func TestConversationDeleteExpiresItsStepContent(t *testing.T) {
 func TestRunStepsVerifyReadsOneSnapshot(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-live", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-live", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-live", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +407,7 @@ func TestRunStepsAnchorPendingJudgesTheLatestGeneration(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
 	for _, run := range []string{"exec-rs-quarantined", "exec-rs-superseded", "exec-rs-running"} {
-		seedEgressExecution(t, pool, run, 3, 31)
+		seedEgressExecution(t, pool, run, objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 		if _, err := service.Report(ctx, run, 1, twoToolsAndARetrieval()); err != nil {
 			t.Fatal(err)
 		}
@@ -445,8 +445,8 @@ SELECT execution_id, 2, command_id || '-2', tenant_id, resource_project_id,
 func TestRunStepsAnchorRoutineAnchorsRequestedRuns(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-settled", 3, 31)
-	seedEgressExecution(t, pool, "exec-rs-unmarked", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-settled", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
+	seedEgressExecution(t, pool, "exec-rs-unmarked", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	for _, run := range []string{"exec-rs-settled", "exec-rs-unmarked"} {
 		if _, err := service.Report(ctx, run, 1, twoToolsAndARetrieval()); err != nil {
 			t.Fatal(err)
@@ -485,7 +485,7 @@ func TestRunStepsAnchorRoutineAnchorsRequestedRuns(t *testing.T) {
 func TestRunStepsRecordRetentionIgnoresStaleExportCursors(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-exported", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-exported", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-exported", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +539,7 @@ SELECT 'run_steps', k.id, 0, 0 FROM k`, sink); err != nil {
 func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-deleted-sink", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-deleted-sink", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-deleted-sink", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
@@ -576,7 +576,7 @@ func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) 
 func TestRunStepsContentRetentionDeletesOrphans(t *testing.T) {
 	pool, store, service, content := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-orphan", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-orphan", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-orphan", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
@@ -643,7 +643,7 @@ func TestRunStepsContentRetentionDeletesOrphans(t *testing.T) {
 func TestRunStepsExpiryGraceReleasesARunAndRecordsTheLoss(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-grace", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-grace", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-grace", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}

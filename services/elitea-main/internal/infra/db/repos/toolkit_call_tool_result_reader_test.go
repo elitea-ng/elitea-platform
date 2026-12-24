@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -24,7 +25,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := toolkitcalltoolapp.ResultRequest{ProjectID: 1, ActorUserID: 7, ToolkitID: 19, ExecutionID: admitted.Outcome.ExecutionID}
+	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
 	recovered, err := repo.FindToolkitCallToolExecution(ctx, "1/1/7", input.IdempotencyKey)
 	if err != nil || recovered != request.ExecutionID {
 		t.Fatalf("request lookup: execution=%s err=%v", recovered, err)
@@ -60,11 +61,11 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 			changed := request
 			switch field {
 			case "project":
-				changed.ProjectID = 2
+				changed.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			case "actor":
 				changed.ActorUserID = 8
 			case "toolkit":
-				changed.ToolkitID = 20
+				changed.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 			case "execution":
 				changed.ExecutionID = "missing"
 			}

@@ -2,6 +2,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -55,17 +56,17 @@ func TestCurrentModelsRepositoryCredentialTypesFirstTitleWins(t *testing.T) {
 	}}
 	projects := &currentModelProjectStore{}
 	repository := newCurrentModelsRepositoryForTest(t, projects, queries)
-	types, err := repository.CredentialTypes(context.Background(), 1, true)
+	types, err := repository.CredentialTypes(context.Background(), objectids.ProjectIDFromTestNumber(1), true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := map[string]string{"proxy": "open_ai", "claude": "anthropic"}; !reflect.DeepEqual(types, want) {
 		t.Fatalf("types = %v, want %v", types, want)
 	}
-	if !reflect.DeepEqual(projects.projectIDs, []int64{1}) || !reflect.DeepEqual(queries.credCalls, []bool{true}) {
+	if !reflect.DeepEqual(projects.projectIDs, []objectids.ProjectID{pn(1)}) || !reflect.DeepEqual(queries.credCalls, []bool{true}) {
 		t.Fatalf("project tx = %v, shared-only reads = %v", projects.projectIDs, queries.credCalls)
 	}
-	if _, err := repository.CredentialTypes(context.Background(), 0, false); err == nil {
+	if _, err := repository.CredentialTypes(context.Background(), objectids.ProjectIDFromTestNumber(0), false); err == nil {
 		t.Fatal("a non-positive project id was accepted")
 	}
 }

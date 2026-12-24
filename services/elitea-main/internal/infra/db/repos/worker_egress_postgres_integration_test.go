@@ -22,8 +22,8 @@ import (
 
 // seedEgressExecution writes the kernel rows of one execution: an input
 // bundle and its execution job, plus an agent job naming applicationID when
-// it is positive.
-func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID, applicationID int64) {
+// it is not the zero id.
+func seedEgressExecution(t *testing.T, pool *pgxpool.Pool, executionID string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES ($1) ON CONFLICT DO NOTHING`, projectID); err != nil {
@@ -45,13 +45,13 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $1, 1, 'cmd-'||$1, '1', $2, $2, 'actor-1', 'actor-1',
+    $1, 1, 'cmd-'||$1, $2::uuid::text, $2, $2, 'actor-1', 'actor-1',
     'agent.execute.application.v1', 'v1', $3,
     decode(repeat('61', 32), 'hex'), 'scope-'||$1, 'key-'||$1, 'RUNNING', 'RUNNING'
 )`, executionID, projectID, bundle); err != nil {
 		t.Fatalf("seed execution job: %v", err)
 	}
-	if applicationID <= 0 {
+	if applicationID.IsZero() {
 		return
 	}
 	if _, err := pool.Exec(ctx, `
@@ -131,7 +131,7 @@ FROM elitea_runtime.egress_run_summaries WHERE execution_id = 'exec-w'`).Scan(&w
 // The project of a report is the kernel's, by execution and generation.
 func TestExecutionProjectReadsTheKernel(t *testing.T) {
 	store := newEgressSummaries(t)
-	seedEgressExecution(t, store.pool, "exec-p", 9, 0)
+	seedEgressExecution(t, store.pool, "exec-p", objectids.ProjectIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(0))
 	project, err := store.ExecutionProject(context.Background(), "exec-p", 1)
 	if err != nil || project != objectids.ProjectIDFromTestNumber(9) {
 		t.Fatalf("project=%d err=%v", project, err)
@@ -147,10 +147,10 @@ func TestWorkerEgressHostsAggregates(t *testing.T) {
 	store := newEgressSummaries(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
-	seedEgressExecution(t, store.pool, "exec-a1", 3, 77)
-	seedEgressExecution(t, store.pool, "exec-a2", 3, 77)
-	seedEgressExecution(t, store.pool, "exec-chat", 3, 0)
-	seedEgressExecution(t, store.pool, "exec-p4", 4, 0)
+	seedEgressExecution(t, store.pool, "exec-a1", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77))
+	seedEgressExecution(t, store.pool, "exec-a2", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(77))
+	seedEgressExecution(t, store.pool, "exec-chat", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(0))
+	seedEgressExecution(t, store.pool, "exec-p4", objectids.ProjectIDFromTestNumber(4), objectids.ApplicationIDFromTestNumber(0))
 	github := func(n int64) app.HostReached {
 		return app.HostReached{Host: "api.github.com", Port: 443, Connections: n}
 	}
@@ -299,7 +299,7 @@ VALUES (gen_random_uuid(), 1, 'Worker egress', 'worker_egress', 'worker_egress',
 		t.Fatalf("row: %v %v", entries, err)
 	}
 
-	seedEgressExecution(t, pool, "exec-in", 1, 0)
+	seedEgressExecution(t, pool, "exec-in", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationIDFromTestNumber(0))
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.input_bundle_entries (
     input_bundle_id, entry_id, entry_version, semantic_role, media_type,

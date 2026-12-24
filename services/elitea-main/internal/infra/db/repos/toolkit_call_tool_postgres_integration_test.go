@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -64,7 +65,7 @@ func toolRunSubmitRequest(idempotencyKey, arguments string) toolkitcalltoolapp.S
 		IdempotencyKey: idempotencyKey,
 		Inputs: toolkitcalltoolapp.AuthoritativeInputs{
 			ToolkitType: "github",
-			ToolkitID:   19,
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 			ToolName:    "list_issues",
 			Settings: json.RawMessage(
 				`{"id":19,"type":"github","toolkit_name":"gh","settings":{"token":"secret-ref://toolkit/19"}}`),

@@ -66,10 +66,10 @@ func TestEmbedCallsTheProjectsDefaultModelAndOrdersTheVectors(t *testing.T) {
 	if got.Model != "embed-small" || len(got.Vectors) != 2 || got.Vectors[0][0] != 1 || got.Vectors[1][1] != 1 {
 		t.Fatalf("embedding %+v", got)
 	}
-	if gateway.request.Model != "embed-small" || len(gateway.request.Input) != 2 || gateway.project != "7" {
+	if gateway.request.Model != "embed-small" || len(gateway.request.Input) != 2 || gateway.project != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("request %+v project %q", gateway.request, gateway.project)
 	}
-	if catalog.query.ProjectID != 7 || catalog.query.PublicProjectID != 1 || catalog.query.Section != configurationapp.CurrentModelSectionEmbedding {
+	if catalog.query.ProjectID != objectids.ProjectIDFromTestNumber(7) || catalog.query.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || catalog.query.Section != configurationapp.CurrentModelSectionEmbedding {
 		t.Fatalf("catalogue query %+v", catalog.query)
 	}
 	// The model is cached: a second call does not read the catalogue again.

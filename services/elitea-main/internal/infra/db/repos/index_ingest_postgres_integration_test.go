@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -479,7 +480,7 @@ func postgresIndexSubmitRequest(idempotencyKey, indexName string) indexingapp.Su
 		ClientStreamID:  "stream-" + idempotencyKey,
 		ClientMessageID: "message-" + idempotencyKey,
 		SIOEvent:        indexingapp.CurrentIndexSIOEvent,
-		ToolkitID:       19,
+		ToolkitID:       objectids.ToolkitIDFromTestNumber(19),
 		Initiator:       executiondomain.IndexIngestInitiatorUser,
 		Inputs: indexingapp.AuthoritativeInputs{
 			ToolkitConfiguration: json.RawMessage(`{"id":19,"type":"confluence","settings":{"token":"secret-ref://toolkit/19"}}`),

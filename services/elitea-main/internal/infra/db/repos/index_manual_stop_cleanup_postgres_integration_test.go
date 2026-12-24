@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -64,8 +65,8 @@ func TestPostgresServiceBackedCurrentIndexManualStopCleanupIntent(t *testing.T) 
 		t.Fatal(err)
 	}
 	request := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   1,
-		ToolkitID:   19,
+		ProjectID:   objectids.ProjectIDFromTestNumber(1),
+		ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 		IndexName:   "Docs",
 		ExecutionID: manual.ExecutionID,
 	}
@@ -232,8 +233,8 @@ WHERE execution_id = $1
 	transitioned, err = cancellations.RequestCurrentIndexCancellation(
 		ctx,
 		indexingapp.CurrentIndexCancelRequest{
-			ProjectID:   1,
-			ToolkitID:   19,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 			IndexName:   "BeforeInit",
 			ExecutionID: beforeInit.ExecutionID,
 		},
@@ -280,8 +281,8 @@ WHERE j.execution_id = $1
 	transitioned, err = cancellations.RequestCurrentIndexCancellation(
 		ctx,
 		indexingapp.CurrentIndexCancelRequest{
-			ProjectID:   1,
-			ToolkitID:   19,
+			ProjectID:   objectids.ProjectIDFromTestNumber(1),
+			ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 			IndexName:   "StaleDocs",
 			ExecutionID: stale.ExecutionID,
 		},

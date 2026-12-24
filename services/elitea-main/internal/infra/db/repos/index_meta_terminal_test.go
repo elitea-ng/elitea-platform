@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -37,8 +38,8 @@ func TestCurrentIndexMetaTerminalBindingUsesFrozenAdmissionEvidence(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.ResourceProjectID != 7 || binding.ActorUserID != 13 ||
-		binding.ToolkitID != 19 || binding.IndexName != "Docs" ||
+	if binding.ResourceProjectID != objectids.ProjectIDFromTestNumber(7) || binding.ActorUserID != 13 ||
+		binding.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || binding.IndexName != "Docs" ||
 		binding.MetaID != "meta-1" || binding.ExecutionID != "execution-1" ||
 		binding.Generation != 3 || binding.IndexGeneration != 8 ||
 		string(binding.ToolkitConfiguration) != string(frozen) {

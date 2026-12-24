@@ -89,7 +89,7 @@ func newHTTPServiceWorld(t *testing.T) *httpServiceWorld {
 	t.Cleanup(w.remote.Close)
 	origin, _ := url.Parse(w.remote.URL)
 	w.exec(`UPDATE elitea_runtime.http_action_rules SET origin=$1 WHERE id=$2`, "https://"+origin.Host, w.ruleID)
-	snapshot, err := app.FreezeSnapshot(31, 41, httpServicePipeline)
+	snapshot, err := app.FreezeSnapshot(objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), httpServicePipeline)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func newHTTPServiceWorld(t *testing.T) *httpServiceWorld {
 	application, _ := json.Marshal(map[string]any{"id": 31, "version_id": 41, "version_details": map[string]any{"instructions": httpServicePipeline, "http_action_snapshot": snapshot}})
 	payload, _ := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("root-thread"), Application: application, ToolkitGuardrails: []byte(`{}`)})
 	w.exec(`UPDATE elitea_runtime.input_bundle_entries SET content_bytes=$1, content_size=$2 WHERE input_bundle_id=$3`, payload, len(payload), "bundle-"+httpWorldExecution)
-	w.thread = app.RootGraphThread("1", 1, 1, "root-thread")
+	w.thread = app.RootGraphThread("1", objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(1), "root-thread")
 
 	guard, err := egress.NewHTTPActionGuard("127.0.0.1")
 	if err != nil {
@@ -171,7 +171,7 @@ func TestHTTPActionRouteWorkerReplacementGetsStoredReceiptPostgres(t *testing.T)
 		t.Fatalf("remote saw %v calls=%d", auth, w.remoteCalls.Load())
 	}
 	w.exec(`UPDATE elitea_runtime.execution_claims SET released_at=clock_timestamp(), release_reason='takeover' WHERE claim_id=$1`, httpWorldClaim)
-	w.access(httpWorldExecution, 1, httpWorldClaim2, 2, 0x12)
+	w.access(httpWorldExecution, objectids.ProjectIDFromTestNumber(1), httpWorldClaim2, 2, 0x12)
 	// The released claim is refused before any work.
 	if _, err := w.post(httpWorldClaim, 0x11, body); grpcstatus.Code(err) != codes.PermissionDenied {
 		t.Fatalf("released claim answered %v", err)

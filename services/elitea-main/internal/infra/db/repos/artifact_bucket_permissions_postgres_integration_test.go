@@ -51,11 +51,11 @@ CREATE TABLE IF NOT EXISTS public.auth_core__user (
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
     id SERIAL PRIMARY KEY,
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
-    project_id INTEGER NOT NULL,
+    project_id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     role_id INTEGER NOT NULL
 )`); err != nil {
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
 }
 
 // seedProjectAdmin makes userID an `admin` of projectID.
-func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID, userID int64) {
+func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
 	t.Helper()
 	var roleID int64
 	if err := pool.QueryRow(t.Context(), `
@@ -252,7 +252,7 @@ func TestArtifactBucketPermissions_IsProjectAdminReadsTheProjectRole(t *testing.
 		t.Fatal("a member with no role reported as a project admin")
 	}
 
-	seedProjectAdmin(t, pool, 1, 7)
+	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(1), 7)
 	if isAdmin, err = repo.IsProjectAdmin(t.Context(), objectids.ProjectIDFromTestNumber(1), 7); err != nil {
 		t.Fatalf("IsProjectAdmin: %v", err)
 	} else if !isAdmin {

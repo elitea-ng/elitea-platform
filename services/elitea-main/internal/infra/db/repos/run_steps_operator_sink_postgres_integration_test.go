@@ -61,7 +61,7 @@ func bootOperatorSinks(t *testing.T, pool interface {
 func TestRunStepsRetentionStopsWaitingForARemovedOperatorSink(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-removed-operator-sink", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-removed-operator-sink", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-removed-operator-sink", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ SELECT 'run_steps', id, 0, 0 FROM elitea_runtime.audit_export_sinks WHERE name =
 func TestRunStepsRetentionWaitsForAnAdministratorSink(t *testing.T) {
 	pool, store, service, _ := setUpRunSteps(t)
 	ctx := context.Background()
-	seedEgressExecution(t, pool, "exec-rs-admin-sink", 3, 31)
+	seedEgressExecution(t, pool, "exec-rs-admin-sink", objectids.ProjectIDFromTestNumber(3), objectids.ApplicationIDFromTestNumber(31))
 	if _, err := service.Report(ctx, "exec-rs-admin-sink", 1, twoToolsAndARetrieval()); err != nil {
 		t.Fatal(err)
 	}

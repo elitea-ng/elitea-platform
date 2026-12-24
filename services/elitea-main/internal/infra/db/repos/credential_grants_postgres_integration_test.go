@@ -193,7 +193,7 @@ CREATE SCHEMA IF NOT EXISTS p_7;
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000007.applications (id INTEGER PRIMARY KEY);
 INSERT INTO p_00000000000000000000000000000007.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
-	seedProjectAdmin(t, pool, 7, 41)
+	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(7), 41)
 
 	access := NewCredentialGrantEntityAccess(pool)
 	for _, tc := range []struct {

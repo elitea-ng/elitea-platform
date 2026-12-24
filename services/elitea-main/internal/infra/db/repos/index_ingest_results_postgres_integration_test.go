@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestPostgresServiceBackedIndexIngestOutput(t *testing.T) {
 		ModelName:              "text-embedding-3-small",
 		ResolvedModelGroup:     "1_text-embedding-3-small",
 		Route:                  "public",
-		ConfigurationProjectID: 1,
+		ConfigurationProjectID: objectids.ProjectIDFromTestNumber(1),
 		ConfigurationUUID:      "00000000-0000-0000-0000-000000000111",
 		ConfigurationDigest:    runtimedomain.SHA256([]byte("configuration:output")),
 	}

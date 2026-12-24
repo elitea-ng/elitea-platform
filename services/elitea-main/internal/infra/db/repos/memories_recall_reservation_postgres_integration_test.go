@@ -28,7 +28,7 @@ func TestPostgresMemoriesRepoRecallReservesNewestMemoryAfterPreviousTurn(t *test
 
 	const user = "4331"
 	const otherUser = "4332"
-	const projectID int64 = 1
+	projectID := objectids.ProjectIDFromTestNumber(1)
 	userID := mustParseInt64(t, user)
 
 	seedAt := func(owner, content string, minutesAgo int) string {

@@ -26,7 +26,7 @@ import (
 
 func registryRun(n int, name string) indexingapp.RegistryInitialRun {
 	return indexingapp.RegistryInitialRun{
-		ProjectID: 1, ToolkitID: 19, IndexName: name,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(19), IndexName: name,
 		MetaID: fmt.Sprintf("%s-meta-%d", name, n), ExecutionID: fmt.Sprintf("%s-exec-%d", name, n),
 		CorrelationID: fmt.Sprintf("%s-corr-%d", name, n),
 		Generation:    uint64(n), IndexGeneration: uint64(n),
@@ -114,7 +114,7 @@ func newRegistryTestRepo(t *testing.T) (*IndexRegistryRepository, *pgxpool.Pool)
 
 func mustFind(t *testing.T, repo *IndexRegistryRepository, name string) indexregistryapp.Row {
 	t.Helper()
-	row, found, err := repo.FindByName(context.Background(), 1, 19, name)
+	row, found, err := repo.FindByName(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), name)
 	if err != nil || !found {
 		t.Fatalf("find %q: found=%v err=%v", name, found, err)
 	}
@@ -142,7 +142,7 @@ func TestIndexRegistryInitializeCreatesRetriesAndStartsNextRun(t *testing.T) {
 		t.Fatalf("retry changed the row: %+v", again)
 	}
 
-	if _, err := repo.ApplyResult(ctx, 1, registryResult(1, "docs", registrySummary(8, "m"))); err != nil {
+	if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "docs", registrySummary(8, "m"))); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.InitializeRegistryRun(ctx, registryRun(2, "docs")); err != nil {
@@ -204,7 +204,7 @@ func TestIndexRegistryListIsScopedAndNewestCreatedFirst(t *testing.T) {
 		}
 	}
 	other := registryRun(1, "elsewhere")
-	other.ToolkitID = 20
+	other.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 	if err := repo.InitializeRegistryRun(ctx, other); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestIndexRegistryListIsScopedAndNewestCreatedFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := repo.List(ctx, 1, 19)
+	rows, err := repo.List(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || len(rows) != 3 || rows[0].Name != "b" || rows[1].Name != "c" || rows[2].Name != "a" {
 		t.Fatalf("list = %+v err=%v", rows, err)
 	}
@@ -227,11 +227,11 @@ func TestIndexRegistryListIsScopedAndNewestCreatedFirst(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.index_registry SET created_at = '2026-01-01T00:00:00Z' WHERE toolkit_id = 19 AND project_id = 1`); err != nil {
 		t.Fatal(err)
 	}
-	tied, err := repo.List(ctx, 1, 19)
+	tied, err := repo.List(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || len(tied) != 3 || tied[0].IndexID <= tied[1].IndexID || tied[1].IndexID <= tied[2].IndexID {
 		t.Fatalf("tied list = %+v err=%v", tied, err)
 	}
-	empty, err := repo.List(ctx, 2, 19)
+	empty, err := repo.List(ctx, objectids.ProjectIDFromTestNumber(2), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatalf("another project's list = %#v err=%v", empty, err)
 	}
@@ -250,34 +250,34 @@ func TestIndexRegistryCatalogEntriesAreListedScopedAndCapped(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"b", "a"} {
-		if _, err := repo.ApplyResult(ctx, 1, registryResult(1, name, registrySummary(8, "text-embedding-3-small"))); err != nil {
+		if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, name, registrySummary(8, "text-embedding-3-small"))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	other := registryRun(1, "elsewhere")
-	other.ToolkitID = 20
+	other.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 	if err := repo.InitializeRegistryRun(ctx, other); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.ApplyResult(ctx, 1, registryResult(1, "elsewhere", registrySummary(8, "text-embedding-3-small"))); err != nil {
+	if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "elsewhere", registrySummary(8, "text-embedding-3-small"))); err != nil {
 		t.Fatal(err)
 	}
 	// A deleted row is not an index.
 	if err := repo.InitializeRegistryRun(ctx, registryRun(1, "gone")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.ApplyResult(ctx, 1, registryResult(1, "gone", registrySummary(8, "text-embedding-3-small"))); err != nil {
+	if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "gone", registrySummary(8, "text-embedding-3-small"))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, mustFind(t, repo, "gone").IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), mustFind(t, repo, "gone").IndexID); err != nil {
 		t.Fatal(err)
 	}
 
-	rows, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{19, 21})
+	rows, err := repo.CatalogEntries(ctx, objectids.ProjectIDFromTestNumber(1), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(19), objectids.ToolkitIDFromTestNumber(21)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 3 || rows[0].Name != "b" || rows[1].Name != "a" || rows[0].ToolkitID != 19 ||
+	if len(rows) != 3 || rows[0].Name != "b" || rows[1].Name != "a" || rows[0].ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		rows[0].Model != "text-embedding-3-small" || rows[0].Dimension != 8 || rows[0].IndexID == "" {
 		t.Fatalf("catalog rows = %+v", rows)
 	}
@@ -286,14 +286,14 @@ func TestIndexRegistryCatalogEntriesAreListedScopedAndCapped(t *testing.T) {
 	if never := rows[2]; never.Name != "never-ran" || never.Stamped() || never.State == "" || never.IndexID == "" {
 		t.Fatalf("the never-run row = %+v", never)
 	}
-	both, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{20, 19})
-	if err != nil || len(both) != 4 || both[0].ToolkitID != 19 || both[3].ToolkitID != 20 || both[3].Name != "elsewhere" {
+	both, err := repo.CatalogEntries(ctx, objectids.ProjectIDFromTestNumber(1), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(20), objectids.ToolkitIDFromTestNumber(19)})
+	if err != nil || len(both) != 4 || both[0].ToolkitID != objectids.ToolkitIDFromTestNumber(19) || both[3].ToolkitID != objectids.ToolkitIDFromTestNumber(20) || both[3].Name != "elsewhere" {
 		t.Fatalf("two toolkits = %+v err=%v", both, err)
 	}
-	if none, err := repo.CatalogEntries(ctx, 2, []objectids.ToolkitID{19}); err != nil || none == nil || len(none) != 0 {
+	if none, err := repo.CatalogEntries(ctx, objectids.ProjectIDFromTestNumber(2), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(19)}); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("another project's catalog = %#v err=%v", none, err)
 	}
-	if none, err := repo.CatalogEntries(ctx, 1, nil); err != nil || none == nil || len(none) != 0 {
+	if none, err := repo.CatalogEntries(ctx, objectids.ProjectIDFromTestNumber(1), nil); err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("no toolkits = %#v err=%v", none, err)
 	}
 
@@ -307,13 +307,13 @@ SELECT 1, 22, 'bulk-' || lpad(n::text, 5, '0'), 'completed', 'm', 8, 'emb_m_8',
 FROM generate_series(1, $1) AS n`, indexcatalog.MaxEntries+5); err != nil {
 		t.Fatal(err)
 	}
-	capped, err := repo.CatalogEntries(ctx, 1, []objectids.ToolkitID{22, 19})
+	capped, err := repo.CatalogEntries(ctx, objectids.ProjectIDFromTestNumber(1), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(22), objectids.ToolkitIDFromTestNumber(19)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var bulk, others int
 	for _, row := range capped {
-		if row.ToolkitID == 22 {
+		if row.ToolkitID == objectids.ToolkitIDFromTestNumber(22) {
 			bulk++
 		} else {
 			others++
@@ -331,7 +331,7 @@ func TestIndexRegistryResultStampsOnceAndFailsAChangedDimension(t *testing.T) {
 	if err := repo.InitializeRegistryRun(ctx, registryRun(1, "docs")); err != nil {
 		t.Fatal(err)
 	}
-	outcome, err := repo.ApplyResult(ctx, 1, registryResult(1, "docs", registrySummary(1536, "Text-Embedding-3-Small")))
+	outcome, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "docs", registrySummary(1536, "Text-Embedding-3-Small")))
 	if err != nil || !outcome.Applied || outcome.Overridden {
 		t.Fatalf("first result: %+v err=%v", outcome, err)
 	}
@@ -345,7 +345,7 @@ func TestIndexRegistryResultStampsOnceAndFailsAChangedDimension(t *testing.T) {
 	if err := repo.InitializeRegistryRun(ctx, registryRun(2, "docs")); err != nil {
 		t.Fatal(err)
 	}
-	outcome, err = repo.ApplyResult(ctx, 1, registryResult(2, "docs", registrySummary(768, "Text-Embedding-3-Small")))
+	outcome, err = repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(2, "docs", registrySummary(768, "Text-Embedding-3-Small")))
 	if err != nil || !outcome.Applied || !outcome.Overridden || outcome.Recorded.Status != outputapp.IndexIngestStatusError {
 		t.Fatalf("changed dimension: %+v err=%v", outcome, err)
 	}
@@ -359,7 +359,7 @@ func TestIndexRegistryResultStampsOnceAndFailsAChangedDimension(t *testing.T) {
 	}
 
 	// A result for a run the registry never held writes nothing.
-	none, err := repo.ApplyResult(ctx, 1, registryResult(9, "ghost", registrySummary(8, "m")))
+	none, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(9, "ghost", registrySummary(8, "m")))
 	if err != nil || none.Applied {
 		t.Fatalf("result with no row: %+v err=%v", none, err)
 	}
@@ -369,9 +369,9 @@ func TestIndexRegistryTerminalEffects(t *testing.T) {
 	repo, _ := newRegistryTestRepo(t)
 	ctx := context.Background()
 	terminal := func(n int, name string, state indexingapp.CurrentIndexMetaTerminalState, msg string) indexingapp.RegistryTerminal {
-		return indexingapp.RegistryTerminal{ProjectID: 1, CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
+		return indexingapp.RegistryTerminal{ProjectID: objectids.ProjectIDFromTestNumber(1), CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
 			MetaID: fmt.Sprintf("%s-meta-%d", name, n), ExecutionID: fmt.Sprintf("%s-exec-%d", name, n),
-			Generation: uint64(n), IndexGeneration: uint64(n), IndexName: name, ToolkitID: 19,
+			Generation: uint64(n), IndexGeneration: uint64(n), IndexName: name, ToolkitID: objectids.ToolkitIDFromTestNumber(19),
 			State: state, OccurredAt: time.Now().UTC(), SafeError: msg,
 		}}
 	}
@@ -399,8 +399,8 @@ func TestIndexRegistryTerminalEffects(t *testing.T) {
 	if cancelled.State != indexregistryapp.StateCancelled || cancelled.TaskID != nil {
 		t.Fatalf("cancelled row = %+v", cancelled)
 	}
-	stop := indexingapp.RegistryManualStop{ProjectID: 1, CurrentManualStopCleanup: indexingapp.CurrentManualStopCleanup{
-		MetaID: "c-meta-1", ExecutionID: "c-exec-1", Generation: 1, IndexGeneration: 1, IndexName: "c", ToolkitID: 19,
+	stop := indexingapp.RegistryManualStop{ProjectID: objectids.ProjectIDFromTestNumber(1), CurrentManualStopCleanup: indexingapp.CurrentManualStopCleanup{
+		MetaID: "c-meta-1", ExecutionID: "c-exec-1", Generation: 1, IndexGeneration: 1, IndexName: "c", ToolkitID: objectids.ToolkitIDFromTestNumber(19),
 	}}
 	if id, err := repo.VerifyRegistryManualStop(ctx, stop); err != nil || id != cancelled.IndexID {
 		t.Fatalf("verify manual stop = %q err=%v", id, err)
@@ -415,8 +415,8 @@ func TestIndexRegistryTerminalEffects(t *testing.T) {
 	if err := repo.ApplyRegistryTerminal(ctx, terminal(1, "never", indexingapp.CurrentIndexMetaFailed, "x")); err != nil {
 		t.Fatalf("a terminal effect with no registry row = %v, want a no-op", err)
 	}
-	ghostStop := indexingapp.RegistryManualStop{ProjectID: 1, CurrentManualStopCleanup: indexingapp.CurrentManualStopCleanup{
-		MetaID: "never-meta-1", ExecutionID: "never-exec-1", Generation: 1, IndexGeneration: 1, IndexName: "never", ToolkitID: 19,
+	ghostStop := indexingapp.RegistryManualStop{ProjectID: objectids.ProjectIDFromTestNumber(1), CurrentManualStopCleanup: indexingapp.CurrentManualStopCleanup{
+		MetaID: "never-meta-1", ExecutionID: "never-exec-1", Generation: 1, IndexGeneration: 1, IndexName: "never", ToolkitID: objectids.ToolkitIDFromTestNumber(19),
 	}}
 	if id, err := repo.VerifyRegistryManualStop(ctx, ghostStop); err != nil || id != "" {
 		t.Fatalf("a manual stop with no registry row = %q, %v; want a no-op", id, err)
@@ -425,7 +425,7 @@ func TestIndexRegistryTerminalEffects(t *testing.T) {
 		!strings.Contains(got, "never-exec-1") {
 		t.Fatalf("the two no-ops must each log at info level: %s", got)
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, cancelled.IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), cancelled.IndexID); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.ApplyRegistryTerminal(ctx, terminal(1, "c", indexingapp.CurrentIndexMetaCancelled, "")); !errors.Is(err, indexingapp.ErrCurrentIndexMetaSuperseded) {
@@ -440,7 +440,7 @@ func TestIndexRegistrySaveConfigurationTouchesNothingElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := mustFind(t, repo, "docs")
-	if err := repo.SaveConfiguration(ctx, 1, 19, "docs", []byte(`{"index_name":"docs","progress_step":99,"x":null}`)); err != nil {
+	if err := repo.SaveConfiguration(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), "docs", []byte(`{"index_name":"docs","progress_step":99,"x":null}`)); err != nil {
 		t.Fatal(err)
 	}
 	after := mustFind(t, repo, "docs")
@@ -451,7 +451,7 @@ func TestIndexRegistrySaveConfigurationTouchesNothingElse(t *testing.T) {
 	if value, present := after.IndexConf["x"]; !present || value != nil {
 		t.Fatalf("null was not kept: %v", after.IndexConf)
 	}
-	if err := repo.SaveConfiguration(ctx, 1, 19, "ghost", []byte(`{}`)); !errors.Is(err, indexregistryapp.ErrNotFound) {
+	if err := repo.SaveConfiguration(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), "ghost", []byte(`{}`)); !errors.Is(err, indexregistryapp.ErrNotFound) {
 		t.Fatalf("save for an unknown index = %v", err)
 	}
 	_ = pool
@@ -469,19 +469,19 @@ func TestIndexRegistryDeleteTombstonesFreesTheNameAndPurges(t *testing.T) {
 		t.Fatal("a run whose job does not exist cannot be active")
 	}
 
-	if _, err := repo.MarkDeleted(ctx, 1, 19, "00000000-0000-4000-8000-000000000000"); !errors.Is(err, indexregistryapp.ErrNotFound) {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), "00000000-0000-4000-8000-000000000000"); !errors.Is(err, indexregistryapp.ErrNotFound) {
 		t.Fatalf("delete of an unknown id = %v", err)
 	}
-	if _, err := repo.MarkDeleted(ctx, 2, 19, row.IndexID); !errors.Is(err, indexregistryapp.ErrNotFound) {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(2), objectids.ToolkitIDFromTestNumber(19), row.IndexID); !errors.Is(err, indexregistryapp.ErrNotFound) {
 		t.Fatalf("delete from another project = %v", err)
 	}
 	if err := repo.UpsertDocuments(ctx, row.IndexID, []indexregistryapp.DocumentVersion{{Key: "a.md", Version: "v1", ChunkCount: 3}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, row.IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), row.IndexID); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, _ := repo.FindByName(ctx, 1, 19, "docs"); found {
+	if _, found, _ := repo.FindByName(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), "docs"); found {
 		t.Fatal("a tombstoned index is still found")
 	}
 	tombstones, err := repo.ListTombstones(ctx, 10)
@@ -534,10 +534,10 @@ func TestIndexRegistryRunLivenessComesFromTheExecutionJob(t *testing.T) {
 	if row.RunStatus() != indexregistryapp.RunLive || !row.Active() || row.Dead() || row.ObservedAt.IsZero() {
 		t.Fatalf("a RUNNING job with a 48h-old updated_at must be an active run: %+v", row)
 	}
-	if listed, _ := repo.List(ctx, 1, 19); len(listed) != 1 || !listed[0].Active() {
+	if listed, _ := repo.List(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19)); len(listed) != 1 || !listed[0].Active() {
 		t.Fatalf("the list does not read liveness: %+v", listed)
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, row.IndexID); !errors.Is(err, indexregistryapp.ErrActiveRun) {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), row.IndexID); !errors.Is(err, indexregistryapp.ErrActiveRun) {
 		t.Fatalf("delete of a healthy long run = %v, want ErrActiveRun", err)
 	}
 	if err := repo.InitializeRegistryRun(ctx, registryRun(2, "long")); !errors.Is(err, indexingapp.ErrCurrentIndexMetaConflict) {
@@ -557,7 +557,7 @@ func TestIndexRegistryRunLivenessComesFromTheExecutionJob(t *testing.T) {
 	if settling.RunStatus() != indexregistryapp.RunSettling || !settling.Active() {
 		t.Fatalf("a success not yet applied must be settling: %s", settling.RunStatus())
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, settling.IndexID); !errors.Is(err, indexregistryapp.ErrActiveRun) {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), settling.IndexID); !errors.Is(err, indexregistryapp.ErrActiveRun) {
 		t.Fatalf("delete during settling = %v, want ErrActiveRun", err)
 	}
 	// ... until the grace runs out.
@@ -599,9 +599,9 @@ func TestIndexRegistryRunLivenessComesFromTheExecutionJob(t *testing.T) {
 	}
 	// The queued cancel effect of the stopped run lands now: it names the older
 	// index generation and is refused as superseded, changing nothing.
-	err = repo.ApplyRegistryTerminal(ctx, indexingapp.RegistryTerminal{ProjectID: 1, CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
+	err = repo.ApplyRegistryTerminal(ctx, indexingapp.RegistryTerminal{ProjectID: objectids.ProjectIDFromTestNumber(1), CurrentTerminalIndexMeta: indexingapp.CurrentTerminalIndexMeta{
 		MetaID: next.History[len(next.History)-2]["index_meta_id"].(string), ExecutionID: execution,
-		Generation: 1, IndexGeneration: 1, IndexName: "long", ToolkitID: 19,
+		Generation: 1, IndexGeneration: 1, IndexName: "long", ToolkitID: objectids.ToolkitIDFromTestNumber(19),
 		State: indexingapp.CurrentIndexMetaCancelled, OccurredAt: time.Now().UTC(),
 	}})
 	if !errors.Is(err, indexingapp.ErrCurrentIndexMetaSuperseded) {
@@ -614,7 +614,7 @@ func TestIndexRegistryRunLivenessComesFromTheExecutionJob(t *testing.T) {
 
 	// ... and a run whose job FAILED leaves its index deletable.
 	setJobState(t, pool, second, "FAILED")
-	if _, err := repo.MarkDeleted(ctx, 1, 19, next.IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), next.IndexID); err != nil {
 		t.Fatalf("delete of a run whose job is terminal: %v", err)
 	}
 }
@@ -641,11 +641,11 @@ func TestIndexRegistryReadsCarryDocumentTotals(t *testing.T) {
 	summary := registrySummary(8, "m")
 	summary.IndexedDocuments, summary.FailedChunks, summary.SkippedJSON = 0, 0, `{"unchanged":2}`
 	summary.TotalsPresent, summary.TotalDocuments, summary.TotalChunks = true, 2, 7
-	if _, err := repo.ApplyResult(ctx, 1, registryResult(1, "docs", summary)); err != nil {
+	if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "docs", summary)); err != nil {
 		t.Fatal(err)
 	}
 	found := mustFind(t, repo, "docs")
-	listed, err := repo.List(ctx, 1, 19)
+	listed, err := repo.List(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("list = %+v err=%v", listed, err)
 	}
@@ -671,7 +671,7 @@ func TestIndexRegistryTombstoneClaimLeaseAndBackoff(t *testing.T) {
 			t.Fatal(err)
 		}
 		row := mustFind(t, repo, name)
-		if _, err := repo.MarkDeleted(ctx, 1, 19, row.IndexID); err != nil {
+		if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), row.IndexID); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, row.IndexID)
@@ -752,7 +752,7 @@ func TestIndexRegistrySweeperRetriesWithBackoffThenPurges(t *testing.T) {
 	if err := repo.UpsertDocuments(ctx, row.IndexID, []indexregistryapp.DocumentVersion{{Key: "a.md", Version: "v1", ChunkCount: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.MarkDeleted(ctx, 1, 19, row.IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), row.IndexID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -802,7 +802,7 @@ func TestIndexRegistrySweeperWithTheDeferredDeleterLeavesTombstonesAlone(t *test
 		t.Fatal(err)
 	}
 	row := mustFind(t, repo, "gone")
-	if _, err := repo.MarkDeleted(ctx, 1, 19, row.IndexID); err != nil {
+	if _, err := repo.MarkDeleted(ctx, objectids.ProjectIDFromTestNumber(1), objectids.ToolkitIDFromTestNumber(19), row.IndexID); err != nil {
 		t.Fatal(err)
 	}
 	sweeper, err := indexregistryapp.NewTombstoneSweeper(repo, indexingapp.DeferredIndexVectorDeleter{}, func(error) { t.Fatal("nothing to report") }, 10)

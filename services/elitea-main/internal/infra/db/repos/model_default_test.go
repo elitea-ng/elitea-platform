@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -23,7 +24,7 @@ func TestCurrentSecretVaultRepositorySetsBothModelDefaultsAtomically(t *testing.
 	}
 
 	if err := repository.SetCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultSelection{
-		ProjectID: 7, Name: "embed-current", TargetProjectID: 2, Section: "embedding",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Name: "embed-current", TargetProjectID: objectids.ProjectIDFromTestNumber(2), Section: "embedding",
 	}); err != nil {
 		t.Fatal(err)
 	}

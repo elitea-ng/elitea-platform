@@ -57,7 +57,7 @@ func TestScorecardHitDecisionPerOutcome(t *testing.T) {
 	ctx := context.Background()
 	const app int64 = 991721
 	seedWorkforceAgent(t, pool, app, "medium", `{}`)
-	seedEgressExecution(t, pool, "exec-hit-2487", wfProject, app)
+	seedEgressExecution(t, pool, "exec-hit-2487", wfProject, wfApp(app))
 	want := map[string]int{
 		guardrailoutcome.Pass: 0, guardrailoutcome.Flagged: 1, guardrailoutcome.Warned: 1,
 		guardrailoutcome.Masked: 1, guardrailoutcome.Blocked: 1, guardrailoutcome.ErrorOpen: 0,

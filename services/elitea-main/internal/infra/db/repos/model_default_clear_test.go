@@ -15,7 +15,7 @@ import (
 
 // vaultWithModelDefault returns the encrypted test vault with an LLM default
 // naming name in targetProjectID, written through SetCurrentModelDefault.
-func vaultWithModelDefault(t *testing.T, name string, targetProjectID int64) []byte {
+func vaultWithModelDefault(t *testing.T, name string, targetProjectID objectids.ProjectID) []byte {
 	t.Helper()
 	store := &currentVaultSharedStore{
 		key: []byte(currentVaultProjectKey), vault: []byte(currentVaultToken),
@@ -26,7 +26,7 @@ func vaultWithModelDefault(t *testing.T, name string, targetProjectID int64) []b
 		t.Fatal(err)
 	}
 	if err := repository.SetCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultSelection{
-		ProjectID: 7, Name: name, TargetProjectID: objectids.ProjectIDFromInt64(targetProjectID), Section: "llm",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Name: name, TargetProjectID: targetProjectID, Section: "llm",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func vaultWithModelDefault(t *testing.T, name string, targetProjectID int64) []b
 
 func TestClearCurrentModelDefaultRemovesAMatchingDefault(t *testing.T) {
 	store := &currentVaultSharedStore{
-		key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", 1),
+		key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", pn(1)),
 		updateTag: pgconn.NewCommandTag("UPDATE 1"),
 	}
 	repository, err := newCurrentSecretVaultRepository(store, nil)
@@ -47,7 +47,7 @@ func TestClearCurrentModelDefaultRemovesAMatchingDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	cleared, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: 7, Section: "llm", Match: &configurationapp.CurrentModelDefault{Name: "gpt-all", ProjectID: "1"},
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm", Match: &configurationapp.CurrentModelDefault{Name: "gpt-all", ProjectID: "1"},
 	})
 	if err != nil || !cleared {
 		t.Fatalf("cleared=%v err=%v", cleared, err)
@@ -79,7 +79,7 @@ func TestClearCurrentModelDefaultKeepsADifferentChoice(t *testing.T) {
 		{Name: "gpt-all", ProjectID: "7"},
 	} {
 		store := &currentVaultSharedStore{
-			key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", 1),
+			key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", pn(1)),
 			updateTag: pgconn.NewCommandTag("UPDATE 1"),
 		}
 		repository, err := newCurrentSecretVaultRepository(store, nil)
@@ -87,7 +87,7 @@ func TestClearCurrentModelDefaultKeepsADifferentChoice(t *testing.T) {
 			t.Fatal(err)
 		}
 		cleared, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-			ProjectID: 7, Section: "llm", Match: &match,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm", Match: &match,
 		})
 		if err != nil || cleared || store.execSQL != "" {
 			t.Fatalf("match %+v: cleared=%v err=%v update=%q", match, cleared, err, store.execSQL)
@@ -97,7 +97,7 @@ func TestClearCurrentModelDefaultKeepsADifferentChoice(t *testing.T) {
 
 func TestClearCurrentModelDefaultWithoutMatchClearsTheAdminVault(t *testing.T) {
 	store := &currentVaultSharedStore{
-		key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", 1),
+		key: []byte(currentVaultProjectKey), vault: vaultWithModelDefault(t, "gpt-all", pn(1)),
 		updateTag: pgconn.NewCommandTag("UPDATE 1"),
 	}
 	repository, err := newCurrentSecretVaultRepository(store, nil)
@@ -120,7 +120,7 @@ func TestClearCurrentModelDefaultTreatsAnEmptyOrAbsentVaultAsNothingToClear(t *t
 		t.Fatal(err)
 	}
 	cleared, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: 7, Section: "llm",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm",
 	})
 	if err != nil || cleared || store.execSQL != "" {
 		t.Fatalf("empty vault: cleared=%v err=%v update=%q", cleared, err, store.execSQL)
@@ -132,7 +132,7 @@ func TestClearCurrentModelDefaultTreatsAnEmptyOrAbsentVaultAsNothingToClear(t *t
 		t.Fatal(err)
 	}
 	cleared, err = repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: 7, Section: "llm",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm",
 	})
 	if err != nil || cleared {
 		t.Fatalf("absent vault: cleared=%v err=%v", cleared, err)
@@ -145,8 +145,8 @@ func TestClearCurrentModelDefaultRefusesAnInvalidRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, request := range []configurationapp.CurrentModelDefaultClear{
-		{ProjectID: 0, Section: "llm"},
-		{ProjectID: 7},
+		{ProjectID: objectids.ProjectIDFromTestNumber(0), Section: "llm"},
+		{ProjectID: objectids.ProjectIDFromTestNumber(7)},
 	} {
 		if _, err := repository.ClearCurrentModelDefault(context.Background(), request); !errors.Is(err, ErrInvalidCurrentVaultMutation) {
 			t.Fatalf("request %+v err=%v", request, err)
@@ -157,7 +157,7 @@ func TestClearCurrentModelDefaultRefusesAnInvalidRequest(t *testing.T) {
 // vaultWithHiddenModelDefault returns the encrypted test vault with an LLM
 // default in the HIDDEN collection only: a legacy vault the public read
 // (storage.LoadPlatformModelDefault) still falls back to.
-func vaultWithHiddenModelDefault(t *testing.T, name string, targetProjectID int64) []byte {
+func vaultWithHiddenModelDefault(t *testing.T, name string, targetProjectID objectids.ProjectID) []byte {
 	t.Helper()
 	store := &currentVaultSharedStore{
 		key: []byte(currentVaultProjectKey), vault: []byte(currentVaultToken),
@@ -167,9 +167,9 @@ func vaultWithHiddenModelDefault(t *testing.T, name string, targetProjectID int6
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repository.MutateProject(context.Background(), 1, []centrysecrets.Mutation{
+	if err := repository.MutateProject(context.Background(), objectids.ProjectIDFromTestNumber(1), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "default_llm_model_name", Value: name},
-		{Collection: centrysecrets.HiddenSecrets, Name: "default_llm_model_project_id", IntegerValue: &targetProjectID},
+		{Collection: centrysecrets.HiddenSecrets, Name: "default_llm_model_project_id", Value: targetProjectID.String()},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func vaultWithHiddenModelDefault(t *testing.T, name string, targetProjectID int6
 func TestClearCurrentModelDefaultRemovesAHiddenProjectDefault(t *testing.T) {
 	for _, match := range []*configurationapp.CurrentModelDefault{nil, {Name: "gpt-all", ProjectID: "1"}} {
 		store := &currentVaultSharedStore{
-			key: []byte(currentVaultProjectKey), vault: vaultWithHiddenModelDefault(t, "gpt-all", 1),
+			key: []byte(currentVaultProjectKey), vault: vaultWithHiddenModelDefault(t, "gpt-all", pn(1)),
 			updateTag: pgconn.NewCommandTag("UPDATE 1"),
 		}
 		repository, err := newCurrentSecretVaultRepository(store, nil)
@@ -191,7 +191,7 @@ func TestClearCurrentModelDefaultRemovesAHiddenProjectDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 		cleared, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-			ProjectID: 1, Section: "llm", Match: match,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Match: match,
 		})
 		if err != nil || !cleared {
 			t.Fatalf("match %v: cleared=%v err=%v; the platform read would still show the hidden default", match, cleared, err)
@@ -216,7 +216,7 @@ func TestClearCurrentModelDefaultRemovesAHiddenProjectDefault(t *testing.T) {
 func TestClearCurrentModelDefaultReadsTheAdminVaultRegularOnly(t *testing.T) {
 	// No reader takes a hidden admin default, so a clear leaves it alone.
 	store := &currentVaultSharedStore{
-		key: []byte(currentVaultProjectKey), vault: vaultWithHiddenModelDefault(t, "gpt-all", 1),
+		key: []byte(currentVaultProjectKey), vault: vaultWithHiddenModelDefault(t, "gpt-all", pn(1)),
 		updateTag: pgconn.NewCommandTag("UPDATE 1"),
 	}
 	repository, err := newCurrentSecretVaultRepository(store, nil)
@@ -237,12 +237,12 @@ func TestClearCurrentModelDefaultTakesATierKeyAndRefusesAnyOtherKey(t *testing.T
 		t.Fatal(err)
 	}
 	if _, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: 7, Section: "llm_low_tier",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "llm_low_tier",
 	}); err != nil {
 		t.Fatalf("tier key refused: %v", err)
 	}
 	if _, err := repository.ClearCurrentModelDefault(context.Background(), configurationapp.CurrentModelDefaultClear{
-		ProjectID: 7, Section: "openai_api_key",
+		ProjectID: objectids.ProjectIDFromTestNumber(7), Section: "openai_api_key",
 	}); !errors.Is(err, ErrInvalidCurrentVaultMutation) {
 		t.Fatalf("a non-default key was accepted: %v", err)
 	}

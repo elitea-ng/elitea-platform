@@ -45,22 +45,22 @@ INSERT INTO p_1.configuration (
 		want  bool
 	}{
 		{name: "a same-name sibling survives, disabled or not",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "llm", Name: "gpt-4o", SharedOnly: true, ExcludeID: 21},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "gpt-4o", SharedOnly: true, ExcludeID: 21},
 			want:  true},
 		{name: "the row itself is left out",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "llm", Name: "scratch", ExcludeID: 23},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch", ExcludeID: 23},
 			want:  false},
 		{name: "a non-shared row is no shared survivor",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "llm", Name: "scratch", SharedOnly: true},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch", SharedOnly: true},
 			want:  false},
 		{name: "a non-shared row serves its own project",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "llm", Name: "scratch"},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch"},
 			want:  true},
 		{name: "another section does not serve the name",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "embedding", Name: "gpt-4o"},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "embedding", Name: "gpt-4o"},
 			want:  false},
 		{name: "a vector storage row is named by its title",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: 1, Section: "vectorstorage", Name: "pgvector"},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "vectorstorage", Name: "pgvector"},
 			want:  true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,19 +72,19 @@ INSERT INTO p_1.configuration (
 	}
 
 	// Projects 1 and 4 are active; 2 is incomplete and 3 is suspended.
-	first, err := repository.ListActiveProjectIDsAfter(ctx, 0, 1)
-	if err != nil || !reflect.DeepEqual(first, []objectids.ProjectID{1}) {
+	first, err := repository.ListActiveProjectIDsAfter(ctx, objectids.ProjectIDFromTestNumber(0), 1)
+	if err != nil || !reflect.DeepEqual(first, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}) {
 		t.Fatalf("first page = %v err=%v", first, err)
 	}
-	second, err := repository.ListActiveProjectIDsAfter(ctx, 1, 1)
-	if err != nil || !reflect.DeepEqual(second, []objectids.ProjectID{4}) {
+	second, err := repository.ListActiveProjectIDsAfter(ctx, objectids.ProjectIDFromTestNumber(1), 1)
+	if err != nil || !reflect.DeepEqual(second, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(4)}) {
 		t.Fatalf("second page = %v err=%v", second, err)
 	}
-	last, err := repository.ListActiveProjectIDsAfter(ctx, 4, 1)
+	last, err := repository.ListActiveProjectIDsAfter(ctx, objectids.ProjectIDFromTestNumber(4), 1)
 	if err != nil || len(last) != 0 {
 		t.Fatalf("last page = %v err=%v", last, err)
 	}
-	if _, err := repository.ListActiveProjectIDsAfter(ctx, 0, configurationapp.PlatformModelDefaultProjectPage+1); err == nil {
+	if _, err := repository.ListActiveProjectIDsAfter(ctx, objectids.ProjectIDFromTestNumber(0), configurationapp.PlatformModelDefaultProjectPage+1); err == nil {
 		t.Fatal("a page above the bound was read")
 	}
 }
