@@ -2156,7 +2156,11 @@ mod tests {
                   "progress": progress, "heartbeat_at": "2026-12-16T10:05:00.000000"},
             "6": {"toolkit_id": "6", "toolkit_name": "docs", "status": "completed"}
         }});
-        let key = GraphKey::new(7, 70).expect("key");
+        let key = GraphKey::new(
+            ProjectId::from_test_number(7),
+            ToolkitId::from_test_number(70),
+        )
+        .expect("key");
         let result = ingestion_status_result(
             key,
             &document,
