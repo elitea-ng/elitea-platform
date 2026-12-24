@@ -285,8 +285,8 @@ VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb)`, 
 	}
 	var (
 		wideState, narrowedState, definition, pins string
-		releaseVersion, releaseSource            objectids.ApplicationVersionID
-		publishedBy                              int64
+		releaseVersion, releaseSource              objectids.ApplicationVersionID
+		publishedBy                                int64
 	)
 	_ = pool.QueryRow(ctx, `SELECT state FROM elitea_lifecycle.application_releases WHERE id = $1`, wide).Scan(&wideState)
 	if err := pool.QueryRow(ctx, `
