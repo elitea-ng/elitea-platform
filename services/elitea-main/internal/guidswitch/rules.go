@@ -89,6 +89,24 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		Key: `credential_id`,
 	}
 
+	// The agents and teams that a rule of the gateway names have a number in one
+	// project, and the entry names that project: it lists exactly one project in
+	// `scope` (the governance CRUD refuses an agent list otherwise), or, in a row
+	// written by hand, at the top of the data. The project is read before the
+	// lists of projects are converted, so the order of the paths does not matter.
+	governanceProject := ScopeVia{
+		Name:  "governance_scope_project",
+		Table: "gateway.governance_config",
+		Snapshot: `SELECT id::text, COALESCE(
+    CASE WHEN jsonb_typeof(data #> '{scope,project_ids}') = 'array' AND jsonb_array_length(data #> '{scope,project_ids}') = 1
+              AND data #>> '{scope,project_ids,0}' ~ '^[0-9]{1,18}$' THEN (data #>> '{scope,project_ids,0}')::bigint END,
+    CASE WHEN jsonb_typeof(data -> 'project_ids') = 'array' AND jsonb_array_length(data -> 'project_ids') = 1
+              AND data #>> '{project_ids,0}' ~ '^[0-9]{1,18}$' THEN (data #>> '{project_ids,0}')::bigint END)
+  FROM gateway.governance_config
+ WHERE data ?| ARRAY['scope', 'project_ids']`,
+		Key: `id::text`,
+	}
+
 	// What an entity kind of a pin, a like, a folder item or a change set means.
 	object := func(column string) string {
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
@@ -118,6 +136,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared public.pipeline_runs.version_id":                           pipelineRun,
 			"shared elitea_identity.credential_last_use.credential_id":         grantUse,
 			"shared elitea_identity.credential_review_state.credential_id":     grantUse,
+			"shared gateway.governance_config.data $.agent_ids[*]":             governanceProject,
+			"shared gateway.governance_config.data $.scope.agent_ids[*]":       governanceProject,
+			"shared gateway.governance_config.data $.scope.team_ids[*]":        governanceProject,
+			"shared gateway.governance_config.data $.team_ids[*]":              governanceProject,
 			"shared centry.platform_config.value $ (key = scope_agent_ids)":    platform("platform_scope_project", "scope_project_ids"),
 			"shared centry.platform_config.value $ (key = support_agent_id)":   platform("platform_support_project", "support_agent_project_id"),
 		},
