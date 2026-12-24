@@ -23,17 +23,17 @@ import (
 )
 
 type publishedAgentVersionBody struct {
-	VersionID   int     `json:"version_id"`
+	VersionID   string  `json:"version_id"`
 	VersionName string  `json:"version_name"`
 	PublishedAt *string `json:"published_at"`
 	PublishedBy any     `json:"published_by"`
 }
 
 type publishedAgentBody struct {
-	PublicAgentID          int                         `json:"public_agent_id"`
+	PublicAgentID          string                      `json:"public_agent_id"`
 	Name                   string                      `json:"name"`
 	Description            string                      `json:"description"`
-	AuthorProjectID        *int                        `json:"author_project_id"`
+	AuthorProjectID        *string                     `json:"author_project_id"`
 	PublishedVersions      []publishedAgentVersionBody `json:"published_versions"`
 	TotalPublishedVersions int                         `json:"total_published_versions"`
 	Adoption               struct {
@@ -80,43 +80,47 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 	pool := newPublishedAgentsPool(t)
 	ctx := context.Background()
 
-	for _, statement := range []string{
-		// The public project's catalogue.
-		// The naive created_at/updated_at columns are named with the UTC wall
-		// clock: their DEFAULT now() is the session clock, which the naive-clock
-		// probe refuses.
-		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, shared_owner_id, meta, created_at, updated_at)
-		SELECT id, name, description, owner_id, shared_owner_id, meta::jsonb,
-		       now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
-		FROM (VALUES
-			(1, 'Adopted Agent', 'two published versions', 1, 7, '{"adoption":{"conversation_count":12,"project_count":3}}'),
-			(2, 'Quiet Agent',   'published, unmeasured', 1, 8, '{}'),
-			(3, 'Draft Agent',   'never published',       1, 9, '{}')
-		) AS seed (id, name, description, owner_id, shared_owner_id, meta)`,
-		`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, meta, created_at)
-		SELECT application_id, name, status, author_id, meta::jsonb, now() AT TIME ZONE 'UTC'
-		FROM (VALUES
-			(1, 'v1', 'published', 1, '{"published_by": 42}'),
-			(1, 'v2', 'published', 1, '{}'),
-			(1, 'wip', 'draft',    1, '{}'),
-			(2, 'v1', 'published', 1, '{}'),
-			(3, 'wip', 'draft',    1, '{}')
-		) AS seed (application_id, name, status, author_id, meta)`,
-		// Another project's schema, holding a published agent of its own. The
-		// listing reads the PUBLIC project; a handler that walked every `p_%`
-		// schema — which the dead code this endpoint replaces did — would
-		// include it.
-		`SELECT create_tenant_schema('p_00000000000000000000000000000002')`,
-		`INSERT INTO p_00000000000000000000000000000002.applications (id, name, description, owner_id, created_at, updated_at) VALUES
-			(1, 'Tenant Agent', 'not in the public catalogue', '00000000-0000-0000-0000-000000000001',
-			 now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, created_at) VALUES
-			(1, 'v1', 'published', 1, now() AT TIME ZONE 'UTC')`,
+	db := dbtest.On(pool)
+	app := func(n uint64) objectids.ApplicationID { return objectids.ApplicationIDFromTestNumber(n) }
+	version := func(n uint64) objectids.ApplicationVersionID { return objectids.ApplicationVersionIDFromTestNumber(n) }
+	// The public project's catalogue: agent 1 has two published versions and a
+	// draft, agent 2 one published version, agent 3 a draft only.
+	for _, agent := range []struct {
+		id          uint64
+		name, about string
+		status      string
+	}{
+		{1, "Adopted Agent", "two published versions", "published"},
+		{2, "Quiet Agent", "published, unmeasured", "published"},
+		{3, "Draft Agent", "never published", "draft"},
 	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatalf("seed %q: %v", statement, err)
+		db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			ID: app(agent.id), VersionID: version(agent.id * 10), Name: agent.name, Description: agent.about,
+			VersionName: map[string]string{"published": "v1", "draft": "wip"}[agent.status], Status: agent.status})
+	}
+	for _, statement := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE p_00000000000000000000000000000001.applications SET shared_owner_id = $2,
+			meta = '{"adoption":{"conversation_count":12,"project_count":3}}'::jsonb WHERE id = $1`, []any{app(1), objectids.ProjectIDFromTestNumber(7)}},
+		{`UPDATE p_00000000000000000000000000000001.applications SET shared_owner_id = $2 WHERE id = $1`, []any{app(2), objectids.ProjectIDFromTestNumber(8)}},
+		{`UPDATE p_00000000000000000000000000000001.applications SET shared_owner_id = $2 WHERE id = $1`, []any{app(3), objectids.ProjectIDFromTestNumber(9)}},
+		{`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"published_by": 42}'::jsonb WHERE id = $1`, []any{version(10)}},
+		{`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, created_at)
+			VALUES ($1, 'v2', 'published', 1, now() AT TIME ZONE 'UTC'), ($1, 'wip', 'draft', 1, now() AT TIME ZONE 'UTC')`, []any{app(1)}},
+	} {
+		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
+			t.Fatalf("seed %q: %v", statement.sql, err)
 		}
 	}
+	// Another project, holding a published agent of its own. The listing reads
+	// the PUBLIC project; a handler that walked every tenant schema, which the
+	// dead code this endpoint replaces did, would include it.
+	other := objectids.ProjectIDFromTestNumber(2)
+	db.CreateProject(t, other, "other")
+	db.SeedAgent(t, other, dbtest.AgentSeed{ID: app(1), VersionID: version(1), Name: "Tenant Agent",
+		Description: "not in the public catalogue", VersionName: "v1", Status: "published"})
 
 	router := chi.NewRouter()
 	router.Get("/elitea_core/admin_published_agents/administration",
@@ -152,7 +156,7 @@ func TestPublishedAgentsListsOnlyPublishedAgentsInThePublicProject(t *testing.T)
 			t.Fatal("a draft version is reported as published")
 		}
 	}
-	if adopted.AuthorProjectID == nil || *adopted.AuthorProjectID != 7 {
+	if adopted.AuthorProjectID == nil || *adopted.AuthorProjectID != objectids.ProjectIDFromTestNumber(7).String() {
 		t.Fatalf("author_project_id = %v, want 7", adopted.AuthorProjectID)
 	}
 }

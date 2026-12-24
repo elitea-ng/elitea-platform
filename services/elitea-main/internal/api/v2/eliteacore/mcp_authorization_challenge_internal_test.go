@@ -148,7 +148,7 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 		{"another user", &auth.User{UserID: "12"}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"another project's toolkit", sessionUser, challengeProject(8), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"unknown toolkit", sessionUser, challengeProject(7), challengeToolkit(20), http.StatusNotFound, "toolkit_not_found"},
-		{"malformed toolkit id", sessionUser, challengeProject(7), "x", http.StatusBadRequest, "invalid_toolkit_id"},
+		{"malformed toolkit id", sessionUser, challengeProject(7), "x", http.StatusNotFound, "toolkit_not_found"},
 		{"malformed project id", sessionUser, "x", challengeToolkit(19), http.StatusBadRequest, "invalid_project_id"},
 	}
 	var refusals = map[string]string{}

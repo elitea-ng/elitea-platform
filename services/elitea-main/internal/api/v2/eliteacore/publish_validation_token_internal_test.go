@@ -137,7 +137,7 @@ func TestPublishValidationTokensFollowTheRegistry(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte("shared-application-key-of-32-bytes!!"))
 	mac.Write([]byte(publishValidationLabel))
 	old := token[:publishLegacyTokenLen-publishTokenSignatureChars] +
-		publishValidationSignature(mac.Sum(nil), "42", token[:publishTokenExpiryChars], testContentHash)
+		publishValidationSignature(mac.Sum(nil), objectids.ApplicationVersionIDFromTestNumber(42).String(), token[:publishTokenExpiryChars], testContentHash)
 	if old != token {
 		t.Fatalf("the fallback kid's token differs from the previous release's: %q != %q", token, old)
 	}

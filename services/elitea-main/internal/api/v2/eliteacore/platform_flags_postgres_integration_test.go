@@ -280,10 +280,10 @@ func seedPublishableVersion(t *testing.T, pool *pgxpool.Pool, projectID int, ver
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.applications (id int PRIMARY KEY, name text)`, schema),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.application_versions (
 			id int PRIMARY KEY, application_id int, name text, status text, agent_type text)`, schema),
-		fmt.Sprintf(`INSERT INTO %q.applications (id, name) VALUES (1, 'agent')
+		fmt.Sprintf(`INSERT INTO %q.applications (id, name, created_at) VALUES (1, 'agent', now() AT TIME ZONE 'UTC')
 			ON CONFLICT (id) DO NOTHING`, schema),
-		fmt.Sprintf(`INSERT INTO %q.application_versions (id, application_id, name, status, agent_type)
-			VALUES (%d, 1, 'base', 'draft', 'agent') ON CONFLICT (id) DO NOTHING`, schema, versionID),
+		fmt.Sprintf(`INSERT INTO %q.application_versions (id, application_id, name, status, agent_type, created_at)
+			VALUES (%d, 1, 'base', 'draft', 'agent', now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, schema, versionID),
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement); err != nil {

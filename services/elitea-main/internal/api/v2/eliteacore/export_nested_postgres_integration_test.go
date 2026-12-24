@@ -43,12 +43,12 @@ func nestedQueryInt(t *testing.T, pool *pgxpool.Pool, statement string, args ...
 func nestedSeedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) (int, int) {
 	t.Helper()
 	appID := nestedQueryInt(t, pool, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id`, name)
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, name)
 	versionID := nestedQueryInt(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
-VALUES ($1, 'base', 'draft', $2, $3, '', '{"model_name": "gpt-4o"}'::jsonb, '[]'::jsonb, $4, '{}'::jsonb, '{}'::jsonb)
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
+VALUES ($1, 'base', 'draft', $2, $3, '', '{"model_name": "gpt-4o"}'::jsonb, '[]'::jsonb, $4, '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, appID, agentType, instructions, importLinkPrincipal)
 	return appID, versionID
 }
@@ -169,8 +169,8 @@ func TestPinnedExportOfACycleKeepsTheRootAtTheNamedVersion(t *testing.T) {
 	otherVersion := nestedQueryInt(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
-VALUES ($1, 'v2', 'draft', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
+VALUES ($1, 'v2', 'draft', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, seed.agentID, importLinkPrincipal)
 	nestedAttach(t, pool, seed.pipelineVersionID, seed.agentID, otherVersion, "QA porter")
 
@@ -201,8 +201,8 @@ func TestForkDocumentNamesTheSubAgentOfTheForkedVersionOnly(t *testing.T) {
 	published := nestedQueryInt(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
-	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
-VALUES ($1, 'v1', 'published', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings, created_at)
+VALUES ($1, 'v1', 'published', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 RETURNING id`, seed.agentID, importLinkPrincipal)
 	copyID, copyVersionID := nestedSeedApplication(t, pool, "QA porter pipe", "pipeline", "entry_point: start\nnodes: []\n")
 	nestedAttach(t, pool, published, copyID, copyVersionID, "QA porter pipe")

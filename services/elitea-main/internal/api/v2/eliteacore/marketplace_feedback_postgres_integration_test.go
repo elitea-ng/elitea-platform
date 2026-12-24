@@ -149,16 +149,16 @@ func (f *feedbackFixture) workforceManager(project int, name string, manager boo
 	f.t.Helper()
 	ctx := context.Background()
 	var id objectids.ApplicationID
-	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.applications (name, description, owner_id)
-VALUES ($1, 'a seeded agent', $2) RETURNING id`, schemaOf(project)), name, projectOf(project)).Scan(&id); err != nil {
+	if err := f.pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.applications (name, description, owner_id, created_at)
+VALUES ($1, 'a seeded agent', $2, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(project)), name, projectOf(project)).Scan(&id); err != nil {
 		f.t.Fatalf("seed the agent: %v", err)
 	}
 	meta := `{}`
 	if manager {
 		meta = `{"capabilities":{"can_review_agents":true}}`
 	}
-	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, meta)
-VALUES ($1, 'v1', 'published', 1, $2::jsonb)`, schemaOf(project)), id, meta); err != nil {
+	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, meta, created_at)
+VALUES ($1, 'v1', 'published', 1, $2::jsonb, now() AT TIME ZONE 'UTC')`, schemaOf(project)), id, meta); err != nil {
 		f.t.Fatalf("seed the agent version: %v", err)
 	}
 	return id

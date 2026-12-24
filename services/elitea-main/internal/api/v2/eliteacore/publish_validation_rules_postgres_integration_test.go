@@ -50,13 +50,13 @@ func seedPubValAgent(t *testing.T, pool *pgxpool.Pool, name, description string)
 
 	var fixture pubValFixture
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, description).Scan(&fixture.appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'base', 'draft', 1, $2, 'openai') RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, 'base', 'draft', 1, $2, 'openai', now() AT TIME ZONE 'UTC') RETURNING id`,
 		fixture.appID, pubValRulesInstructions).Scan(&fixture.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}

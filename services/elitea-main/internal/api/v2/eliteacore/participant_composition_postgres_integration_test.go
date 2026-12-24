@@ -29,9 +29,9 @@ func seedComposedVersion(t *testing.T, pool *pgxpool.Pool, name string) composed
 	t.Helper()
 	var saved composedVersion
 	if err := pool.QueryRow(context.Background(), `
-WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id)
-INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
-SELECT id, 'latest', 'draft', 1, 'work', 'agent' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
+WITH app AS (INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+SELECT id, 'latest', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC' FROM app RETURNING application_id, id`, name).Scan(&saved.app, &saved.version); err != nil {
 		t.Fatalf("seed %s: %v", name, err)
 	}
 	return saved
@@ -124,8 +124,8 @@ func TestSwitchingAParticipantToAVersionThatClosesACycleIsRefused(t *testing.T) 
 	// version: running it closes a cycle. (Reaching ANOTHER version of the same
 	// agent is not a cycle: cycles are per version.)
 	var cyclic composedVersion
-	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
-		VALUES ($1, 'v2', 'draft', 1, 'work', 'agent') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+		VALUES ($1, 'v2', 'draft', 1, 'work', 'agent', now() AT TIME ZONE 'UTC') RETURNING application_id, id`, child.app).Scan(&cyclic.app, &cyclic.version); err != nil {
 		t.Fatal(err)
 	}
 	helper := seedComposedVersion(t, pool, "Helper")

@@ -188,8 +188,8 @@ func TestApplicationRelationDetachKeepsThePublishedClone(t *testing.T) {
 	// SAME tool_id (handler.go, the entity_tool_mapping copy in Publish).
 	var publishedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'v-one', 'published', 1, 'delegate', 'agent') RETURNING id`, fixture.parentAppID).
+INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, 'v-one', 'published', 1, 'delegate', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, fixture.parentAppID).
 		Scan(&publishedVersionID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestApplicationRelationSeesAndClearsTheLegacyTable(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE p_00000000000000000000000000000001.application_tools (
     id SERIAL PRIMARY KEY,
-    application_version_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
+    application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP,
     type VARCHAR NOT NULL,
@@ -256,8 +256,8 @@ CREATE TABLE p_00000000000000000000000000000001.application_tools (
 		t.Fatalf("create the legacy application_tools table: %v", err)
 	}
 	legacySettings, err := json.Marshal(map[string]any{
-		"application_id": fmt.Sprintf("%d", fixture.childAppID),
-		"version_id":     fmt.Sprintf("%d", fixture.childVersionID),
+		"application_id": fixture.childAppID.String(),
+		"version_id":     fixture.childVersionID.String(),
 	})
 	if err != nil {
 		t.Fatalf("marshal legacy settings: %v", err)
@@ -296,36 +296,48 @@ VALUES ($1, 'relation child', 'application', $2)`, fixture.parentVersionID, lega
 	}
 }
 
-// TestApplicationRelationAttachAcceptsNumericStringIDs pins the legacy body
-// form. The contract and the legacy runtime accept "42" as well as 42 for both
-// ids; the typed *int64 body refused the string form with 400.
-func TestApplicationRelationAttachAcceptsNumericStringIDs(t *testing.T) {
+// TestApplicationRelationAttachTakesGUIDTextIDs pins the body form: both ids
+// are GUID strings (the contract says format: uuid). A number, in either JSON
+// form, is a malformed body (400) and writes nothing.
+func TestApplicationRelationAttachTakesGUIDTextIDs(t *testing.T) {
 	pool := newPublishCopyPool(t)
 	fixture := seedRelationFixture(t, pool)
 	router := relationRouter(eliteacore.NewHandler(pool))
 
+	for _, malformed := range []map[string]any{
+		{"application_id": "42", "version_id": fixture.parentVersionID.String(), "has_relation": true},
+		{"application_id": fixture.parentAppID.String(), "version_id": 42, "has_relation": true},
+	} {
+		if recorder := relationDo(t, router, fixture, malformed); recorder.Code != http.StatusBadRequest {
+			t.Fatalf("attach with %v status = %d, want 400; body = %s", malformed, recorder.Code, recorder.Body.String())
+		}
+	}
+	if mappings, _ := countRelationRows(t, pool, fixture.parentVersionID); mappings != 0 {
+		t.Fatalf("mappings after the refused attaches = %d, want 0", mappings)
+	}
+
 	attach := map[string]any{
-		"application_id": fmt.Sprintf("%d", fixture.parentAppID),
-		"version_id":     fmt.Sprintf("%d", fixture.parentVersionID),
+		"application_id": fixture.parentAppID.String(),
+		"version_id":     fixture.parentVersionID.String(),
 		"has_relation":   true,
 	}
 	if recorder := relationDo(t, router, fixture, attach); recorder.Code != http.StatusCreated {
-		t.Fatalf("string-id attach status = %d, want 201; body = %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("attach status = %d, want 201; body = %s", recorder.Code, recorder.Body.String())
 	}
 	if mappings, _ := countRelationRows(t, pool, fixture.parentVersionID); mappings != 1 {
-		t.Fatalf("mappings after string-id attach = %d, want 1", mappings)
+		t.Fatalf("mappings after attach = %d, want 1", mappings)
 	}
 
 	detach := map[string]any{
-		"application_id": fmt.Sprintf("%d", fixture.parentAppID),
-		"version_id":     fmt.Sprintf("%d", fixture.parentVersionID),
+		"application_id": fixture.parentAppID.String(),
+		"version_id":     fixture.parentVersionID.String(),
 		"has_relation":   false,
 	}
 	if recorder := relationDo(t, router, fixture, detach); recorder.Code >= 300 {
-		t.Fatalf("string-id detach status = %d; body = %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("detach status = %d; body = %s", recorder.Code, recorder.Body.String())
 	}
 	if mappings, _ := countRelationRows(t, pool, fixture.parentVersionID); mappings != 0 {
-		t.Fatalf("mappings after string-id detach = %d, want 0", mappings)
+		t.Fatalf("mappings after detach = %d, want 0", mappings)
 	}
 }
 

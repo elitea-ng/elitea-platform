@@ -317,13 +317,13 @@ func seedCatalogMirrorFixture(t *testing.T, pool *pgxpool.Pool, projectID int, n
 	schema := schemaOf(projectID)
 	fixture := catalogMirrorFixture{projectID: projectID}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, 'seeded for the catalogue mirror', $2) RETURNING id`, schema),
+INSERT INTO %s.applications (name, description, owner_id, created_at) VALUES ($1, 'seeded for the catalogue mirror', $2, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, projectOf(projectID)).Scan(&fixture.appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent') RETURNING id`, schema), fixture.appID).
+INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
+VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, schema), fixture.appID).
 		Scan(&fixture.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
