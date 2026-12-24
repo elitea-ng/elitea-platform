@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -132,7 +133,7 @@ func gatedRouter(pool *pgxpool.Pool, resolver auth.PermissionResolver) http.Hand
 
 func call(t *testing.T, router http.Handler, method string, project int, body string) (int, map[string]any) {
 	t.Helper()
-	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%d", project), bytes.NewBufferString(body))
+	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%s", objectids.V4FromTestNumber[objectids.ProjectID](uint64(project))), bytes.NewBufferString(body))
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
