@@ -84,18 +84,26 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // renaming the package. Every Go package of the repository is either here or
 // holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
 // is not here, under services/elitea-main (the cmd and internal directories):
-// cmd/elitea-migrate, adminaccess, api/adminsurface, api/v2/deepwiki,
-// application/agentexecution, application/configurations, application/indexing,
-// application/indexregistry, application/toolkitcalltool, audit, auditexport,
-// domain/delegationgrant, domain/executionchildscope, infra/db/repos,
-// infra/storage, marketplace, mcpoauth, providerhost/chathistory,
-// providerhost/material and runtimecomposition. The int32 ids of the
-// configuration family (configurations, indexregistry, indexing) block the
-// packages that implement or call those ports (infra/db/repos, infra/storage,
-// api/v2/deepwiki, api/adminsurface). Some fields hold the id of an object by
-// the kind beside it (a version of an agent, a pipeline or a skill; the caller of
-// a delegation edge). A package joins when its last plain id is typed.
+// cmd/elitea-migrate, adminaccess, application/agentexecution,
+// application/toolkitcalltool, audit, auditexport, domain/delegationgrant,
+// domain/executionchildscope, marketplace, mcpoauth, providerhost/chathistory,
+// providerhost/material and runtimecomposition. Some fields hold the id of an
+// object by the kind beside it (a version of an agent, a pipeline or a skill;
+// the caller of a delegation edge). A package joins when its last plain id is
+// typed. The configuration family (configurations, indexregistry, indexing) and
+// the packages that implement or call its ports (infra/db/repos, infra/storage,
+// api/v2/deepwiki, api/adminsurface) are closed: the id of a configuration is
+// not one of the objects that move to GUIDs (ADR-0068, "Configurations and
+// credentials stay"), so it stays an int32, and its name is not an object name
+// of this check.
 export const CLOSED = [
+  'services/elitea-main/internal/application/configurations',
+  'services/elitea-main/internal/application/indexregistry',
+  'services/elitea-main/internal/application/indexing',
+  'services/elitea-main/internal/infra/db/repos',
+  'services/elitea-main/internal/infra/storage',
+  'services/elitea-main/internal/api/v2/deepwiki',
+  'services/elitea-main/internal/api/adminsurface',
   'services/elitea-main/internal/transport/credentialgrpc',
   'services/elitea-main/internal/transport/internaltoolgrpc',
   'services/elitea-main/internal/api/v2/mcp',
@@ -667,6 +675,7 @@ export const CLOSED_RUST = [
 const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
 const MCP = 'services/elitea-main/internal/api/v2/mcp';
 const API = 'services/elitea-main/internal/api/v2';
+const REPOS = 'services/elitea-main/internal/infra/db/repos';
 export const EXCEPTIONS = [
   { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
   { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
@@ -679,6 +688,11 @@ export const EXCEPTIONS = [
   { file: `${API}/admin/identity_trust.go`, name: 'entityID', reason: 'the id is the one of the audit row, which names an identity provider or a SCIM client by its EntityType' },
   { file: `${API}/adminaccess/reviews.go`, name: 'EntityID', reason: 'the id is the one of an audit row, which names its object by the EntityType beside it' },
   { file: `${API}/entityfolders/handler.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
+  { file: `${REPOS}/entity_folders.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
+  { file: `${REPOS}/agent_workforce.go`, name: 'ListingVersionID', reason: 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)' },
+  { file: `${REPOS}/code_source_saved_child.go`, name: 'ApplicationID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
+  { file: `${REPOS}/code_source_saved_child.go`, name: 'VersionID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
+  { file: `${REPOS}/execution_source_definitions.go`, name: 'VersionID', reason: 'the id is read from the application JSON and compared with the uint64 id of the scope library wire message (SourceReference)' },
   { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
 ];
 
