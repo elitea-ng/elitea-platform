@@ -24,3 +24,16 @@ LIMIT 1
 -- the tenant schema of that project: p_ and the 32 digits of its GUID
 SELECT 'p_' || replace(:'default_project', '-', '') AS default_schema
 \gset
+
+-- the tenant schema of a seeded project, for the places that cannot read a psql
+-- variable (the body of a DO block): pg_temp.e2e_schema(90200)
+CREATE OR REPLACE FUNCTION pg_temp.e2e_schema(n bigint) RETURNS text
+    LANGUAGE sql IMMUTABLE STRICT AS
+$$ SELECT 'p_' || replace(pg_temp.e2e_guid(n)::text, '-', '') $$;
+
+-- and as psql variables, for the statements that name the schema (`:"schema_90200".elitea_tools`)
+SELECT pg_temp.e2e_schema(99)    AS schema_99,
+       pg_temp.e2e_schema(90200) AS schema_90200,
+       pg_temp.e2e_schema(90300) AS schema_90300,
+       pg_temp.e2e_schema(90500) AS schema_90500
+\gset

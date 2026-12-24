@@ -35,6 +35,20 @@ REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 . "$(dirname "$0")/lib/compose-detect.sh"
 # shellcheck source=lib/stack-backend.sh
 . "$(dirname "$0")/lib/stack-backend.sh"
+# test_guid, test_schema, test_default_project_query: the ids that the seed
+# gives to what it creates (ADR-0068). The same formula is in
+# lib/e2e-seed-prelude.sql (SQL) and lib/test-guids.mjs (the tests).
+# shellcheck source=../../../deploy/scripts/lib/test-guids.sh
+. "${REPO_ROOT}/deploy/scripts/lib/test-guids.sh"
+# What every block of seed SQL starts with: pg_temp.e2e_guid(n) and the psql
+# variables default_project, default_schema and schema_<n>.
+SEED_PRELUDE="$(cd "$(dirname "$0")" && pwd)/lib/e2e-seed-prelude.sql"
+
+# seed_psql <stack_psql arguments>: stack_psql with the prelude in front of the
+# SQL that arrives on the standard input.
+seed_psql() {
+  { cat "$SEED_PRELUDE"; cat; } | stack_psql "$@"
+}
 # Standalone file: self-contained, no port conflicts with the centry dev stack.
 # In CI set E2E_PORT=8080 (free on ubuntu-latest); locally defaults to 8082.
 # -p elitea-e2e: explicit project name avoids clashing with the deploy- project.
@@ -118,49 +132,23 @@ case "$CMD" in
     # green-looking seed followed by an unreadable failure. Absent, the journey
     # says which command to run.
     rm -f "$(cd "$(dirname "$0")/.." && pwd)/.playwright-state/audit-fixture.json"
+    # The same for the project the tests work in (rig.json, written below).
+    RIG_DIR="${E2E_STATE_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.playwright-state}"
+    rm -f "${RIG_DIR}/rig.json"
 
-    # ── 0. Bootstrap DB schema if running on a fresh postgres ────────────────
-    # elitea-main uses SKIP_MIGRATIONS=1 in dev (migrations assume a
-    # legacy-runtime DB is already present). For the standalone E2E stack we
-    # first apply 001_initial.sql (creates centry + p_1 tenant schema from
-    # scratch), then run elitea-migrate to bring the shared history tables up to
-    # date.
-    INIT_SQL="${REPO_ROOT}/services/elitea-main/internal/infra/db/migrations/001_initial.sql"
-    if [ -f "$INIT_SQL" ]; then
-      # Detect the postgres container early (needed here before the full lookup below).
-      PG_EARLY=$(stack_container postgres)
-      if [ -n "$PG_EARLY" ]; then
-        echo "  → Applying 001_initial.sql (centry schema bootstrap)…"
-        stack_psql "$PG_EARLY" -U elitea -d elitea < "$INIT_SQL" >/dev/null 2>&1 || true
-      fi
-    fi
-    # ── elitea-migrate, in TWO passes ────────────────────────────────────────
+    # ── 0. The database: migrations and the conversion to GUIDs ───────────────
+    # `elitea-migrate upgrade` is the migrate job of every platform (ADR-0068,
+    # Amendment 2). On an empty database it applies the legacy-era schema and
+    # every migration and then converts in place, so a fresh install ends with
+    # GUIDs for projects, chats, agents, versions, toolkits and skills, and a
+    # tenant schema p_<32 hex digits> for each project. On a database that is
+    # converted already it runs the ordinary migrations. It replaces what this
+    # step did before: apply 001_initial.sql with psql, then the shared history.
+    # The seed SQL below is written for that shape.
     #
-    # This one applies the SHARED history only. The TENANT history (the
-    # migrations/tenant/ chain, 0120-…) needs `-all-tenants`, and that flag
-    # cannot be passed HERE — it runs after the seed SQL, below. Why:
-    #
-    #   `-all-tenants` PREFLIGHTS. migrate.TenantProjects enumerates every
-    #   `create_success` project and validateTenantProjects REFUSES THE WHOLE
-    #   RUN if any of them lacks a `p_<id>` schema. The admin fixtures
-    #   90001-90003 are INSERTED by the seed SQL below, and their schemas are
-    #   created by its `DO $schemas$` loop at the end. At this point in the
-    #   seed those projects therefore either do not exist yet (first run) or
-    #   exist without schemas (they were inserted by a previous seed and this
-    #   one has not reached the loop) — and in the second case the flag refuses
-    #   and no tenant migration runs for ANY project, project 1 included.
-    #
-    # So: shared here, tenant after the loop that provisions the schemas the
-    # preflight demands. This ordering is the same one deploy/scripts/
-    # standalone-stack.sh uses — it runs `elitea-migrate -all-tenants` AFTER
-    # calling this very script's `seed`, and for the same stated reason.
-    #
-    # This pass is still load-bearing where it stands, and is not merely the
-    # first half of the second one: migrate.Bootstrap applies 001_initial.sql
-    # to an empty database, and the psql apply above swallows every error with
-    # `|| true`, so this is what guarantees the seed SQL has a schema to write
-    # into at all. It also has to stay a SEPARATE invocation because the seed
-    # SQL between the two passes writes rows the tenant pass then depends on.
+    # The installation creates one project itself, "Default Project", with a
+    # random GUID. The seed finds it by its name (the prelude reads it into the
+    # psql variable default_project) and writes it to rig.json for the tests.
     MAIN_CONTAINER=$(stack_container elitea-main "${E2E_PROJECT}.*elitea-main")
     # Absence used to be silent (`if [ -n "$MAIN_CONTAINER" ]`), which is the
     # same failure the postgres lookup below refuses to accept: a seed that
@@ -203,8 +191,22 @@ case "$CMD" in
       fi
     }
 
-    echo "  → Running elitea-migrate (shared history)…"
-    run_elitea_migrate "shared history"
+    echo "  → Running elitea-migrate upgrade (migrations and GUIDs; a fresh install is converted in place)…"
+    # The admin DSN makes the small state database of the upgrade; the owner
+    # role of this stack is a superuser. Nothing is stopped and no socket is
+    # needed: the run is a fresh install, or the ordinary migrations.
+    E2E_ADMIN_DATABASE_URL="postgres://elitea:elitea@postgres:5432/postgres?sslmode=disable"
+    upgrade_out=""
+    upgrade_status=0
+    upgrade_out=$(stack_exec_main_env "$MAIN_CONTAINER" \
+      "DATABASE_URL=${E2E_OWNER_DATABASE_URL}" "ELITEA_APP_ROLE=elitea_app" \
+      "ELITEA_UPGRADE_ADMIN_DATABASE_URL=${E2E_ADMIN_DATABASE_URL}" \
+      -- /elitea-migrate upgrade 2>&1) || upgrade_status=$?
+    if [ "$upgrade_status" -ne 0 ]; then
+      echo "ERROR: elitea-migrate upgrade failed (exit ${upgrade_status})." >&2
+      printf '%s\n' "$upgrade_out" >&2
+      exit 1
+    fi
 
     # Resolve postgres container name.
     # Project name is `${E2E_PROJECT}` so the container is <project>-postgres-1.
@@ -294,7 +296,8 @@ case "$CMD" in
     # `configuration.artifacts.artifacts.*: command not found` three times and
     # silently rewrote the comments in the SQL it then executed. Nothing in this
     # body is meant to expand: there is not a single `$` in it.
-    cat > "$SEED_TMP" <<'ENDSQL'
+    cat "$SEED_PRELUDE" > "$SEED_TMP"
+    cat >> "$SEED_TMP" <<'ENDSQL'
 -- E2E seed (issue #60): member + admin personas.
 -- Idempotent via ON CONFLICT DO NOTHING.
 
@@ -710,7 +713,7 @@ WHERE entity_id LIKE 'e2e_app_request_probe%'
 
 INSERT INTO centry.moderation_state
     (user_id, project_id, issue_type, entity_id, description, status)
-SELECT u.id, 1, p.label, p.entity, 'E2E probe: please enable this catalogue entry.', 'pending'
+SELECT u.id, :'default_project'::uuid, p.label, p.entity, 'E2E probe: please enable this catalogue entry.', 'pending'
 FROM auth_core__user u
 CROSS JOIN (VALUES
     ('E2E Probe chromium', 'e2e_app_request_probe_chromium'),
@@ -809,7 +812,7 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 -- ListCurrentUserProjects JOINs on auth_core__project_user_role so users
 -- see "No projects" until they have at least one row here.
 INSERT INTO auth_core__project_role (project_id, name)
-VALUES (1, 'admin'), (1, 'editor'), (1, 'viewer')
+VALUES (:'default_project'::uuid, 'admin'), (:'default_project'::uuid, 'editor'), (:'default_project'::uuid, 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Grant a comprehensive permission set to all three project roles.
@@ -823,7 +826,7 @@ ON CONFLICT (project_id, name) DO NOTHING;
 --   configuration.*                → credentials/secrets/users/settings nav
 --   configurations.configuration.* → model-configuration page
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, r.id, p.permission
+SELECT :'default_project'::uuid, r.id, p.permission
 FROM auth_core__project_role r
 CROSS JOIN (VALUES
     ('projects.projects.project.view'),
@@ -1031,34 +1034,34 @@ CROSS JOIN (VALUES
     ('models.promptlib_shared.search'),
     ('models.promptlib_shared.tags.list')
 ) AS p(permission)
-WHERE r.project_id = 1
+WHERE r.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- ADR-0050 decision 1b (#1608): editing, deleting and approving an agent's
 -- memory, which shared/0229 grants to the default-mode ADMIN only. Like
 -- the settings write below, project 1's admin role only.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, r.id, p.permission
+SELECT :'default_project'::uuid, r.id, p.permission
 FROM auth_core__project_role r
 CROSS JOIN (VALUES
     ('models.applications.memory.update'),
     ('models.applications.memory.delete'),
     ('models.applications.memory.approve')
 ) AS p(permission)
-WHERE r.project_id = 1 AND r.name = 'admin'
+WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT DO NOTHING;
 
 -- ADR-0050 decision 8 (issue 1620): saving, editing and deleting a team,
 -- which shared/0233 grants to the default-mode admin and editor.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, r.id, p.permission
+SELECT :'default_project'::uuid, r.id, p.permission
 FROM auth_core__project_role r
 CROSS JOIN (VALUES
     ('models.teams.create'),
     ('models.teams.update'),
     ('models.teams.delete')
 ) AS p(permission)
-WHERE r.project_id = 1 AND r.name IN ('admin', 'editor')
+WHERE r.project_id = :'default_project'::uuid AND r.name IN ('admin', 'editor')
 ON CONFLICT DO NOTHING;
 
 -- #6789: the project settings writes (name, icon) are gated on
@@ -1068,9 +1071,9 @@ ON CONFLICT DO NOTHING;
 -- 1's admin role only, the same split 0136 makes. The editor and viewer stay
 -- without it. Project 99 copies project 1's rows below, so it inherits this.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, r.id, 'models.project_settings.edit'
+SELECT :'default_project'::uuid, r.id, 'models.project_settings.edit'
 FROM auth_core__project_role r
-WHERE r.project_id = 1 AND r.name = 'admin'
+WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- ADR-0058 E5.11 (#2413): Settings › Security reads the selected project's
@@ -1082,31 +1085,31 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 -- given it. Without it the settings drawer has no Security row, a direct link
 -- redirects to General, and the project route answers 403.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 1, r.id, 'security.signals.project.view'
+SELECT :'default_project'::uuid, r.id, 'security.signals.project.view'
 FROM auth_core__project_role r
-WHERE r.project_id = 1 AND r.name = 'admin'
+WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- Assign e2e-admin as project admin, e2e-member as project editor.
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, u.id, r.id
+SELECT :'default_project'::uuid, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 1 AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = :'default_project'::uuid AND r.name = 'admin'
 WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, u.id, r.id
+SELECT :'default_project'::uuid, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 1 AND r.name = 'editor'
+JOIN auth_core__project_role r ON r.project_id = :'default_project'::uuid AND r.name = 'editor'
 WHERE u.email = 'e2e-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 -- Assign e2e-viewer as project VIEWER (issue #940 D4/D6).
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 1, u.id, r.id
+SELECT :'default_project'::uuid, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 1 AND r.name = 'viewer'
+JOIN auth_core__project_role r ON r.project_id = :'default_project'::uuid AND r.name = 'viewer'
 WHERE u.email = 'e2e-viewer@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1133,8 +1136,8 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- product does not implement, on purpose, and the journey documents the
 -- delta instead of re-widening the restriction here.
 DELETE FROM auth_core__project_role_permission
-WHERE project_id = 1
-  AND role_id = (SELECT id FROM auth_core__project_role WHERE project_id = 1 AND name = 'viewer')
+WHERE project_id = :'default_project'::uuid
+  AND role_id = (SELECT id FROM auth_core__project_role WHERE project_id = :'default_project'::uuid AND name = 'viewer')
   AND permission IN ('models.project_context.edit', 'configuration.secrets.secret.create');
 
 -- ── project 99 — the PUBLIC project (issue #940 D5) ──────────────────────
@@ -1181,15 +1184,15 @@ WHERE project_id = 1
 -- GUID, so the checks that read the version bits accept it). The GUID of a
 -- project is its `uuid` column until the conversion to GUIDs makes it the id
 -- (ADR-0068), so the seed sets that column, and sets it again on a second run.
-INSERT INTO centry.project (id, uuid, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 99, '00000000-0000-4000-8000-000000000099'::uuid, 'e2e-public', u.id, '{}', true, false
+INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
+SELECT pg_temp.e2e_guid(99), 'e2e-public', u.id, '{}', true, false
 FROM auth_core__user u
 WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (id) DO UPDATE
-    SET uuid = EXCLUDED.uuid, name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
+    SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (99, 'admin'), (99, 'editor'), (99, 'viewer')
+    (pg_temp.e2e_guid(99), 'admin'), (pg_temp.e2e_guid(99), 'editor'), (pg_temp.e2e_guid(99), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Copied from project 1's CURRENT overrides — i.e. AFTER the viewer-revoke
@@ -1197,34 +1200,34 @@ ON CONFLICT (project_id, name) DO NOTHING;
 -- subset drifts, and copying after the revoke means project 99's viewer role
 -- is exactly as restricted as project 1's.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 99, target.id, source.permission
+SELECT pg_temp.e2e_guid(99), target.id, source.permission
 FROM auth_core__project_role_permission source
 JOIN auth_core__project_role origin
-  ON origin.id = source.role_id AND origin.project_id = 1
+  ON origin.id = source.role_id AND origin.project_id = :'default_project'::uuid
 JOIN auth_core__project_role target
-  ON target.project_id = 99 AND target.name = origin.name
-WHERE source.project_id = 1
+  ON target.project_id = pg_temp.e2e_guid(99) AND target.name = origin.name
+WHERE source.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- All three personas get a role here, so any of them can switch to it.
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 99, u.id, r.id
+SELECT pg_temp.e2e_guid(99), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 99 AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(99) AND r.name = 'admin'
 WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 99, u.id, r.id
+SELECT pg_temp.e2e_guid(99), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 99 AND r.name = 'editor'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(99) AND r.name = 'editor'
 WHERE u.email = 'e2e-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 99, u.id, r.id
+SELECT pg_temp.e2e_guid(99), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 99 AND r.name = 'viewer'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(99) AND r.name = 'viewer'
 WHERE u.email = 'e2e-viewer@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1232,10 +1235,10 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- it and for the same measured reason (`CurrentModelCatalogReader` 500s on
 -- ABSENT rows, not on empty ones).
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-99', data FROM centry.secrets_key WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(99)::text, data FROM centry.secrets_key WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-99', data FROM centry.secrets_data WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(99)::text, data FROM centry.secrets_data WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 
 -- A dedicated chat-driver persona and its personal project (#290).
@@ -1300,14 +1303,14 @@ VALUES ('e2e-chat@autotest.local', 'E2E Chat Driver')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 90100 + u.id, 'project_user_' || u.id, u.id, '{}', true, false
+SELECT pg_temp.e2e_guid(90100 + u.id), 'project_user_' || u.id, u.id, '{}', true, false
 FROM auth_core__user u
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name)
-SELECT 90100 + u.id, 'admin'
+SELECT pg_temp.e2e_guid(90100 + u.id), 'admin'
 FROM auth_core__user u
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, name) DO NOTHING;
@@ -1315,7 +1318,7 @@ ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT r.project_id, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90100 + u.id AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1346,7 +1349,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT r.project_id, r.id, p.permission
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90100 + u.id AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
 CROSS JOIN (VALUES
     ('projects.projects.project.view'),
     ('models.chat.conversations.list'),
@@ -1550,10 +1553,10 @@ ON CONFLICT (user_id) DO NOTHING;
 -- /configurations/configurations/{id}?section=models lists. The key is empty:
 -- nothing calls this mock, and a seeded row must hold no plain-text key
 -- (issue 3720).
-INSERT INTO p_1.configuration
+INSERT INTO :"default_schema".configuration
     (project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (1, 'e2e-mock-model', 'azure_open_ai', 'models',
+    (:'default_project'::uuid, 'e2e-mock-model', 'azure_open_ai', 'models',
      '{"api_key":"","api_base":"http://localhost/mock","api_version":"2024-02-01","model":"gpt-4o"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE SET section = EXCLUDED.section, updated_at = NOW();
@@ -1572,10 +1575,10 @@ ON CONFLICT (elitea_title) DO UPDATE SET section = EXCLUDED.section, updated_at 
 -- `models` (the credentials list), and `llm`/`llm_model` (the catalogue the
 -- picker and GET /llm/v1/models read). deploy/scripts/standalone-stack.sh seeds
 -- all three for the same reason.
-INSERT INTO p_1.configuration
+INSERT INTO :"default_schema".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (1, 'e2e-mock-model-llm', 'E2E-MOCK-MODEL', 'llm_model', 'llm',
+    (:'default_project'::uuid, 'e2e-mock-model-llm', 'E2E-MOCK-MODEL', 'llm_model', 'llm',
      '{"name":"E2E-MOCK-MODEL"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE
@@ -1645,12 +1648,12 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- `admin` vault, which the page does not list.
 INSERT INTO centry.secrets_key (id, data) VALUES
     ('admin', '\x6f4b47696f36536c7071656f71617172724b32757237437873724f3074626133754c6d36753779397672383d'::bytea),
-    ('project-1', '\x45424553457851564668635947526f62484230654879416849694d6b4a53596e4b436b714b7977744c69383d'::bytea)
+    ('project-' || :'default_project', '\x45424553457851564668635947526f62484230654879416849694d6b4a53596e4b436b714b7977744c69383d'::bytea)
 ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data;
 
 INSERT INTO centry.secrets_data (id, data) VALUES
     ('admin', '\x674141414141426f6d544b4141414543417751464267634943516f4c4441304f44795765516b54395f515053716d754d506d585f5855576e6d566257494b58314e4d596146712d62386d6f67337145556e76336642595252484135475a666278576974436943364e764b37616c4d4f365346505558364277714c4672714546357146314b424a384d35723667426843363361625648764c32344a6d75705a434e49546c4c53674635725357726e4f333169386b4d506f4e686a4839704444333146784374726c645f4779635f6132713356735446756562786a614b313831664152715065535f5a553034776578617a74426b7a4458427977456f306e4b367a7449625f527851654c655353327a4971594c6e435a6a494b794743786e645267694968436c776874493132424f73487059774942653755527444515a772d307671617a4538706e4c4e7a45464f4c37384d527459717454392d352d37596b6a6b4864673d3d'::bytea),
-    ('project-1', '\x674141414141426f6d544b4141414543417751464267634943516f4c4441304f447738384e6179597230503157334c364279534e5257346647764e5f6778596831726f472d386d646b77547a5155666a42735a785366694a62304f35726a4b2d455a707971362d5436704c7252674a4c6851395935376753595546446955383237486a36634473756a4b2d78'::bytea)
+    ('project-' || :'default_project', '\x674141414141426f6d544b4141414543417751464267634943516f4c4441304f447738384e6179597230503157334c364279534e5257346647764e5f6778596831726f472d386d646b77547a5155666a42735a785366694a62304f35726a4b2d455a707971362d5436704c7252674a4c6851395935376753595546446955383237486a36634473756a4b2d78'::bytea)
 ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data;
 
 -- The same EMPTY vault for every personal project this seed creates.
@@ -1671,14 +1674,14 @@ ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data;
 INSERT INTO centry.secrets_key (id, data)
 SELECT 'project-' || p.id::text, source.data
 FROM centry.project p
-CROSS JOIN (SELECT data FROM centry.secrets_key WHERE id = 'project-1') AS source
+CROSS JOIN (SELECT data FROM centry.secrets_key WHERE id = 'project-' || :'default_project') AS source
 WHERE p.name LIKE 'project\_user\_%'
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO centry.secrets_data (id, data)
 SELECT 'project-' || p.id::text, source.data
 FROM centry.project p
-CROSS JOIN (SELECT data FROM centry.secrets_data WHERE id = 'project-1') AS source
+CROSS JOIN (SELECT data FROM centry.secrets_data WHERE id = 'project-' || :'default_project') AS source
 WHERE p.name LIKE 'project\_user\_%'
 ON CONFLICT (id) DO NOTHING;
 
@@ -1705,22 +1708,22 @@ INSERT INTO auth_core__user (id, email, name, suspended) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (90001, 'e2e-team-active',    90001, '{}', true, false),
-    (90002, 'e2e-team-suspended', 90001, '{}', true, true),
-    (90003, 'project_user_90001', 90001, '{}', true, false)
+    (pg_temp.e2e_guid(90001), 'e2e-team-active',    90001, '{}', true, false),
+    (pg_temp.e2e_guid(90002), 'e2e-team-suspended', 90001, '{}', true, true),
+    (pg_temp.e2e_guid(90003), 'project_user_90001', 90001, '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90001, 'admin'), (90001, 'editor'), (90001, 'viewer')
+    (pg_temp.e2e_guid(90001), 'admin'), (pg_temp.e2e_guid(90001), 'editor'), (pg_temp.e2e_guid(90001), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Two admins on e2e-team-active. Both must appear in ONE row's Admins cell; a
 -- join-based lookup would instead emit the project twice.
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 90001, u.id, r.id
+SELECT pg_temp.e2e_guid(90001), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90001 AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90001) AND r.name = 'admin'
 WHERE u.email IN ('e2e-project-admin@autotest.local', 'e2e-admin@autotest.local')
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1737,11 +1740,11 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- persona and project (#290). Here only the project is dedicated; the member
 -- persona is granted editor on it and the journey selects it.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-VALUES (90200, 'e2e-deepwiki', 1, '{}', true, false)
+VALUES (pg_temp.e2e_guid(90200), 'e2e-deepwiki', 1, '{}', true, false)
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90200, 'admin'), (90200, 'editor'), (90200, 'viewer')
+    (pg_temp.e2e_guid(90200), 'admin'), (pg_temp.e2e_guid(90200), 'editor'), (pg_temp.e2e_guid(90200), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- The permissions this project's journey needs, copied from what project 1's
@@ -1749,19 +1752,19 @@ ON CONFLICT (project_id, name) DO NOTHING;
 -- from the real role the moment a permission is added, and the journey would
 -- fail on a permission nobody thought about.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 90200, target.id, source.permission
+SELECT pg_temp.e2e_guid(90200), target.id, source.permission
 FROM auth_core__project_role_permission source
 JOIN auth_core__project_role origin
-  ON origin.id = source.role_id AND origin.project_id = 1
+  ON origin.id = source.role_id AND origin.project_id = :'default_project'::uuid
 JOIN auth_core__project_role target
-  ON target.project_id = 90200 AND target.name = origin.name
-WHERE source.project_id = 1
+  ON target.project_id = pg_temp.e2e_guid(90200) AND target.name = origin.name
+WHERE source.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 90200, u.id, r.id
+SELECT pg_temp.e2e_guid(90200), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90200 AND r.name = 'editor'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90200) AND r.name = 'editor'
 WHERE u.email = 'e2e-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1786,14 +1789,14 @@ INSERT INTO auth_core__user (id, email, name, suspended) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (90401, 'e2e-bulkinvite-chromium', 90401, '{}', true, false),
-    (90402, 'e2e-bulkinvite-webkit',   90401, '{}', true, false)
+    (pg_temp.e2e_guid(90401), 'e2e-bulkinvite-chromium', 90401, '{}', true, false),
+    (pg_temp.e2e_guid(90402), 'e2e-bulkinvite-webkit',   90401, '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90401, 'admin'), (90401, 'editor'), (90401, 'viewer'),
-    (90402, 'admin'), (90402, 'editor'), (90402, 'viewer')
+    (pg_temp.e2e_guid(90401), 'admin'), (pg_temp.e2e_guid(90401), 'editor'), (pg_temp.e2e_guid(90401), 'viewer'),
+    (pg_temp.e2e_guid(90402), 'admin'), (pg_temp.e2e_guid(90402), 'editor'), (pg_temp.e2e_guid(90402), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- ── the budget-warning journey's own project (issue 312) ─────────────────────
@@ -1812,14 +1815,14 @@ ON CONFLICT (project_id, name) DO NOTHING;
 -- resolves the period from the clock, and a fixed date would make this fixture
 -- work in the month it was authored and silently stop warning in the next one.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (90411, 'e2e-budget-chromium', 90401, '{}', true, false),
-    (90412, 'e2e-budget-webkit',   90401, '{}', true, false)
+    (pg_temp.e2e_guid(90411), 'e2e-budget-chromium', 90401, '{}', true, false),
+    (pg_temp.e2e_guid(90412), 'e2e-budget-webkit',   90401, '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90411, 'admin'), (90411, 'editor'), (90411, 'viewer'),
-    (90412, 'admin'), (90412, 'editor'), (90412, 'viewer')
+    (pg_temp.e2e_guid(90411), 'admin'), (pg_temp.e2e_guid(90411), 'editor'), (pg_temp.e2e_guid(90411), 'viewer'),
+    (pg_temp.e2e_guid(90412), 'admin'), (pg_temp.e2e_guid(90412), 'editor'), (pg_temp.e2e_guid(90412), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Project 1's permission matrix, copied for the same reason 90200 copies it: a
@@ -1829,10 +1832,10 @@ INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT target.project_id, target.id, source.permission
 FROM auth_core__project_role_permission source
 JOIN auth_core__project_role origin
-  ON origin.id = source.role_id AND origin.project_id = 1
+  ON origin.id = source.role_id AND origin.project_id = :'default_project'::uuid
 JOIN auth_core__project_role target
-  ON target.project_id IN (90411, 90412) AND target.name = origin.name
-WHERE source.project_id = 1
+  ON target.project_id IN (pg_temp.e2e_guid(90411), pg_temp.e2e_guid(90412)) AND target.name = origin.name
+WHERE source.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The admin persona is an ADMIN of both, so the project switcher lists them and
@@ -1840,16 +1843,16 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT r.project_id, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id IN (90411, 90412) AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id IN (pg_temp.e2e_guid(90411), pg_temp.e2e_guid(90412)) AND r.name = 'admin'
 WHERE u.email = 'e2e-admin@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
 INSERT INTO gateway.llm_budget_accumulators
     (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
 VALUES
-    (90411, 'project', '90411', date_trunc('month', now()),
+    (pg_temp.e2e_guid(90411), 'project', pg_temp.e2e_guid(90411)::text, date_trunc('month', now()),
      date_trunc('month', now()) + interval '1 month', 9.00),
-    (90412, 'project', '90412', date_trunc('month', now()),
+    (pg_temp.e2e_guid(90412), 'project', pg_temp.e2e_guid(90412)::text, date_trunc('month', now()),
      date_trunc('month', now()) + interval '1 month', 9.00)
 ON CONFLICT (scope, scope_id, period_start) DO UPDATE
     SET accumulated_cost = EXCLUDED.accumulated_cost,
@@ -1870,29 +1873,29 @@ ON CONFLICT (scope, scope_id, period_start) DO UPDATE
 -- loop runs, or `p_90300` is never created and the tenant migration pass that
 -- follows refuses the WHOLE stack on its preflight.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-VALUES (90300, 'e2e-inventory', 1, '{}', true, false)
+VALUES (pg_temp.e2e_guid(90300), 'e2e-inventory', 1, '{}', true, false)
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90300, 'admin'), (90300, 'editor'), (90300, 'viewer')
+    (pg_temp.e2e_guid(90300), 'admin'), (pg_temp.e2e_guid(90300), 'editor'), (pg_temp.e2e_guid(90300), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Copied from project 1's overrides, not restated — 90200's block above says
 -- why: a hand-written subset drifts the moment a permission is added.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 90300, target.id, source.permission
+SELECT pg_temp.e2e_guid(90300), target.id, source.permission
 FROM auth_core__project_role_permission source
 JOIN auth_core__project_role origin
-  ON origin.id = source.role_id AND origin.project_id = 1
+  ON origin.id = source.role_id AND origin.project_id = :'default_project'::uuid
 JOIN auth_core__project_role target
-  ON target.project_id = 90300 AND target.name = origin.name
-WHERE source.project_id = 1
+  ON target.project_id = pg_temp.e2e_guid(90300) AND target.name = origin.name
+WHERE source.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 90300, u.id, r.id
+SELECT pg_temp.e2e_guid(90300), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90300 AND r.name = 'editor'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90300) AND r.name = 'editor'
 WHERE u.email = 'e2e-member@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1929,14 +1932,14 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- membership here or every request from those journeys is refused before the
 -- publish route is reached.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 90500, 'e2e-publish-author', u.id, '{}', true, false
+SELECT pg_temp.e2e_guid(90500), 'e2e-publish-author', u.id, '{}', true, false
 FROM auth_core__user u
 WHERE u.email = 'e2e-member@autotest.local'
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
-    (90500, 'admin'), (90500, 'editor'), (90500, 'viewer')
+    (pg_temp.e2e_guid(90500), 'admin'), (pg_temp.e2e_guid(90500), 'editor'), (pg_temp.e2e_guid(90500), 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 
 -- Copied from project 1's overrides rather than restated, for the reason
@@ -1946,19 +1949,19 @@ ON CONFLICT (project_id, name) DO NOTHING;
 -- (`models.applications.publish.post`, `.unpublish.post`, `.version.*`,
 -- `.applications.*`), and the catalogue reads resolve more.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
-SELECT 90500, target.id, source.permission
+SELECT pg_temp.e2e_guid(90500), target.id, source.permission
 FROM auth_core__project_role_permission source
 JOIN auth_core__project_role origin
-  ON origin.id = source.role_id AND origin.project_id = 1
+  ON origin.id = source.role_id AND origin.project_id = :'default_project'::uuid
 JOIN auth_core__project_role target
-  ON target.project_id = 90500 AND target.name = origin.name
-WHERE source.project_id = 1
+  ON target.project_id = pg_temp.e2e_guid(90500) AND target.name = origin.name
+WHERE source.project_id = :'default_project'::uuid
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
-SELECT 90500, u.id, r.id
+SELECT pg_temp.e2e_guid(90500), u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = 90500 AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90500) AND r.name = 'admin'
 WHERE u.email IN ('e2e-member@autotest.local', 'e2e-admin@autotest.local')
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1968,10 +1971,10 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- project without them answers 500 to `GET /configurations/models/{project}` —
 -- the read that tells a journey which model it may name.
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-90500', data FROM centry.secrets_key WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90500)::text, data FROM centry.secrets_key WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-90500', data FROM centry.secrets_data WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90500)::text, data FROM centry.secrets_data WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 
 -- Tenant schemas for every project this seed created.
@@ -2018,7 +2021,7 @@ BEGIN
         -- NOT enough: the tenant migration history expands tables the baseline
         -- is expected to have already created, so an empty schema fails on
         -- `relation "configuration" does not exist`.
-        PERFORM create_tenant_schema('p_' || target.id::text);
+        PERFORM create_tenant_schema('p_' || replace(target.id::text, '-', ''));
     END LOOP;
 END
 $schemas$;
@@ -2067,7 +2070,7 @@ $schemas$;
 -- no trace id is the separate block below.
 DELETE FROM centry.audit_events WHERE trace_id IN ('e2e-trace-alpha', 'e2e-trace-beta');
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, project_id, event_type, action, http_method,
+    (timestamp, user_id, user_email, project_guid, event_type, action, http_method,
      status_code, duration_ms, is_error, trace_id, span_id, parent_span_id)
 SELECT base.ts + seeded.offset_minutes, actor.user_id, actor.user_email, proj.project_id, seeded.event_type,
        seeded.action, seeded.http_method, seeded.status_code, seeded.duration_ms,
@@ -2087,7 +2090,7 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT id AS user_id, email AS user_email FROM auth_core__user WHERE email = 'e2e-admin@autotest.local'
 ) AS actor
-CROSS JOIN LATERAL (SELECT 1 AS project_id) AS proj;
+CROSS JOIN LATERAL (SELECT :'default_project'::uuid AS project_id) AS proj;
 
 -- One row an agent made (ADR-0064 section 5): outside the '/e2e' token, so the
 -- four-row counts of journey 29 stay as they are.
@@ -2196,10 +2199,8 @@ WHERE u.email = 'e2e-member@autotest.local'
 -- allocates 90501+ and cannot collide. `pg_get_serial_sequence` answers NULL
 -- if the column is ever redefined without one, and `setval` is strict, so this
 -- degrades to a no-op rather than an error.
-SELECT setval(
-    pg_get_serial_sequence('centry.project', 'id'),
-    GREATEST((SELECT max(id) FROM centry.project), 1)
-);
+
+
 ENDSQL
 
     # ON_ERROR_STOP=1: without it psql reports a failed statement on stderr and
@@ -2220,6 +2221,19 @@ ENDSQL
       -U elitea -d elitea < "$SEED_TMP"
     rm -f "$SEED_TMP"
     echo "  ✓ DB rows seeded (calendar-day fixtures anchored in ${E2E_TZ})."
+
+    # The project the installation created. Its GUID is random on every fresh
+    # install, so the seed reads it by name and hands it to the tests in
+    # rig.json (`readRigFile` in lib/test-guids.mjs; fixtures/project.ts reads it).
+    DEFAULT_PROJECT=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "$(test_default_project_query)" | tr -d '[:space:]')
+    if [ -z "$DEFAULT_PROJECT" ]; then
+      echo "ERROR: the database has no project named '${TEST_DEFAULT_PROJECT_NAME}'." >&2
+      echo "  A fresh install creates it (elitea-migrate upgrade); the personas work in it." >&2
+      exit 1
+    fi
+    mkdir -p "$RIG_DIR"
+    printf '{"defaultProjectId":"%s"}\n' "$DEFAULT_PROJECT" > "${RIG_DIR}/rig.json"
+    echo "  ✓ the personas' project is ${DEFAULT_PROJECT} (written to ${RIG_DIR}/rig.json)"
     # The vault key rows above are written in the clear; this stack runs with
     # a generated SECRETS_MASTER_KEY (#2958), so wrap them now. It runs again
     # before the restart below, for the rows the later blocks copy.
@@ -2359,16 +2373,16 @@ SELECT (SELECT count(*) FROM pg_class WHERE relowner = r.oid)
       SELECT COUNT(*)
       FROM auth_core__project_user_role pur
       JOIN auth_core__user u ON u.id = pur.user_id
-      WHERE pur.project_id = 1
+      WHERE pur.project_id = '${DEFAULT_PROJECT}'
         AND u.email IN ('e2e-admin@autotest.local','e2e-member@autotest.local');")
     PERMS=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "
-      SELECT COUNT(*) FROM auth_core__project_role_permission WHERE project_id = 1;")
+      SELECT COUNT(*) FROM auth_core__project_role_permission WHERE project_id = '${DEFAULT_PROJECT}';")
 
     if [ "${GRANTS:-0}" -lt 2 ] || [ "${PERMS:-0}" -lt 1 ]; then
       echo "ERROR: seed did not grant both personas a project role." >&2
       echo "  project_user_role rows for the two personas: ${GRANTS:-0} (want 2)" >&2
-      echo "  project_role_permission rows for project 1:  ${PERMS:-0} (want >0)" >&2
-      echo "  Without these, /auth/permissions/prompt_lib/1 returns [] and every" >&2
+      echo "  project_role_permission rows for the project: ${PERMS:-0} (want >0)" >&2
+      echo "  Without these, /auth/permissions/prompt_lib/<project> returns [] and every" >&2
       echo "  create button in the app is permanently disabled." >&2
       exit 1
     fi
@@ -2515,7 +2529,7 @@ e2e-project-administrator@autotest.local=project_administrator/administration'
     fi
 
     SEEDED_PROJECTS=$(stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc "
-      SELECT COUNT(*) FROM centry.project WHERE id IN (90001, 90002, 90003);")
+      SELECT COUNT(*) FROM centry.project WHERE id IN ('$(test_guid 90001)', '$(test_guid 90002)', '$(test_guid 90003)');")
     if [ "${SEEDED_PROJECTS:-0}" -lt 3 ]; then
       echo "ERROR: seed did not create the three admin-projects fixture rows (got ${SEEDED_PROJECTS:-0})." >&2
       echo "  Journey 31 asserts the team/personal split and the suspended status against them;" >&2
@@ -2643,13 +2657,13 @@ ENDFIXTURE
 -- src/widgets/deepwiki/api/wikiChatApi.ts reads it and puts it in
 -- `llm_settings.max_tokens`, so seeding it changes the request every DeepWiki
 -- journey sends. Seed it in a test that asserts that request, not here.
-INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90200".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9001,
+    pg_temp.e2e_guid(9001),
     'E2E Wiki',
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki journeys',
-    90200,
+    pg_temp.e2e_guid(90200),
     1,
     '{"repository": "acme/e2e-service", "branch": "main",
       "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
@@ -2662,13 +2676,13 @@ ON CONFLICT (id) DO UPDATE
 -- generates for it (acme--e2e-generated--main) never touches the seeded
 -- read-only wiki above that DWIKI-001–003 and the quick-fix/edit journeys
 -- read — spec files run in any order and in parallel.
-INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90200".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9002,
+    pg_temp.e2e_guid(9002),
     'E2E Generated Wiki',
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki generation journeys',
-    90200,
+    pg_temp.e2e_guid(90200),
     1,
     '{"repository": "acme/e2e-generated", "branch": "main",
       "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
@@ -2681,13 +2695,13 @@ ON CONFLICT (id) DO UPDATE
 -- acme--e2e-compare--main itself (a comparison needs two, and the read-only
 -- wiki above must keep exactly one), saves its settings through the form and
 -- puts them back, and deletes what it wrote.
-INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90200".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9003,
+    pg_temp.e2e_guid(9003),
     'E2E Compare Wiki',
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki reader-tools journey',
-    90200,
+    pg_temp.e2e_guid(90200),
     1,
     '{"repository": "acme/e2e-compare", "branch": "main",
       "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
@@ -2711,7 +2725,7 @@ JOIN (VALUES
     ('admin',  'models.applications.deepwiki.generate'),
     ('editor', 'models.applications.deepwiki.generate')
 ) AS grant_row(role_name, permission) ON grant_row.role_name = r.name
-WHERE r.project_id IN (1, 90200)
+WHERE r.project_id IN (:'default_project'::uuid, pg_temp.e2e_guid(90200))
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The repository toolkit `code_toolkit` names. THE FACADE REQUIRES IT: every
@@ -2723,10 +2737,10 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 -- The token is a literal, not a {{secret.NAME}} reference: the unsecreter
 -- leaves plain values as they are, and the fixture runner never clones, so
 -- nothing ever presents it to GitHub.
-INSERT INTO p_90200.configuration
+INSERT INTO :"schema_90200".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9010, 90200, 'e2e-github', 'github', 'toolkits',
+    (9010, pg_temp.e2e_guid(90200), 'e2e-github', 'github', 'toolkits',
      '{"base_url":"https://api.github.com","access_token":"e2e-not-a-real-token"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -2737,10 +2751,10 @@ ON CONFLICT (id) DO UPDATE
 -- model>)" and then this catalogue, and a choice goes out as `llm_model`,
 -- which elitea-main checks against the same catalogue before it answers with
 -- it. INV-012's row for project 90300 below is the same thing for Inventory.
-INSERT INTO p_90200.configuration
+INSERT INTO :"schema_90200".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (90200, 'e2e-deepwiki-model-llm', 'E2E-DEEPWIKI-MODEL', 'llm_model', 'llm',
+    (pg_temp.e2e_guid(90200), 'e2e-deepwiki-model-llm', 'E2E-DEEPWIKI-MODEL', 'llm_model', 'llm',
      '{"name":"E2E-DEEPWIKI-MODEL"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE
@@ -2753,10 +2767,10 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- project 1's, which served these two rows; project 1 keeps them (the personal
 -- token button and the model picker stand on them) and 99 gets the same two.
 -- Copied rather than restated, so a change to project 1's rows reaches both.
-INSERT INTO p_99.configuration
+INSERT INTO :"schema_99".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
-SELECT 99, elitea_title, label, type, section, data, meta, shared, status_ok, source, NOW(), NOW()
-FROM p_1.configuration
+SELECT pg_temp.e2e_guid(99), elitea_title, label, type, section, data, meta, shared, status_ok, source, NOW(), NOW()
+FROM :"default_schema".configuration
 WHERE elitea_title IN ('e2e-mock-model', 'e2e-mock-model-llm')
 ON CONFLICT (elitea_title) DO UPDATE
     SET data = EXCLUDED.data, section = EXCLUDED.section, type = EXCLUDED.type,
@@ -2769,10 +2783,10 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- resolve ("vault that will not open" → ErrCredentialsUnavailable → 503),
 -- which on screen is a Generate button that always fails.
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-90200', data FROM centry.secrets_key WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90200)::text, data FROM centry.secrets_key WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-90200', data FROM centry.secrets_data WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90200)::text, data FROM centry.secrets_data WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 
 -- The bucket the wiki objects live in. The artifacts surface refuses every
@@ -2780,7 +2794,7 @@ ON CONFLICT (id) DO NOTHING;
 -- would be invisible without it — a listing that answers 404 and reads on
 -- screen as "you have no wikis".
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
-VALUES (90200, 'wiki-artifacts', 'Wiki artifacts', 'local')
+VALUES (pg_temp.e2e_guid(90200), 'wiki-artifacts', 'Wiki artifacts', 'local')
 ON CONFLICT (project_id, name) WHERE deleted_at IS NULL DO NOTHING;
 DEEPWIKI_SQL
 
@@ -2888,7 +2902,7 @@ WIKI_PAGE
     # host with PROBE_SRC=WIKI_TMP (native).
     stack_probe rustfs/rc:latest "${WIKI_TMP}" "
         rc alias set rustfs ${STACK_S3_ENDPOINT} elitea elitea-dev-secret >/dev/null &&
-        rc cp --recursive \"\$PROBE_SRC/${WIKI_ID}\" rustfs/elitea-artifacts/p/90200/b/wiki-artifacts/o/${WIKI_ID}/ >/dev/null
+        rc cp --recursive \"\$PROBE_SRC/${WIKI_ID}\" rustfs/elitea-artifacts/p/$(test_guid 90200)/b/wiki-artifacts/o/${WIKI_ID}/ >/dev/null
       " || {
         echo "ERROR: could not write the seeded wiki objects into rustfs." >&2
         echo "  The DeepWiki journey would then find an empty bucket, which is" >&2
@@ -2902,21 +2916,21 @@ WIKI_PAGE
     #
     # Not "rc reported success": a copy into the wrong prefix succeeds and
     # leaves the browser empty. This lists the exact prefix elitea-main derives
-    # for (project 1, bucket wiki-artifacts) and requires the manifest in it.
+    # for (the DeepWiki project, bucket wiki-artifacts) and requires the manifest in it.
     WIKI_OBJECTS=$(stack_probe rustfs/rc:latest "" "
         rc alias set rustfs ${STACK_S3_ENDPOINT} elitea elitea-dev-secret >/dev/null &&
-        rc ls --recursive rustfs/elitea-artifacts/p/90200/b/wiki-artifacts/o/ 2>/dev/null
+        rc ls --recursive rustfs/elitea-artifacts/p/$(test_guid 90200)/b/wiki-artifacts/o/ 2>/dev/null
       " || true)
     case "$WIKI_OBJECTS" in
       *wiki_manifest_1.json*) ;;
       *)
         echo "ERROR: the seeded wiki manifest is not under the prefix elitea-main reads." >&2
-        echo "  Expected p/90200/b/wiki-artifacts/o/${WIKI_ID}/wiki_manifest_1.json" >&2
+        echo "  Expected p/$(test_guid 90200)/b/wiki-artifacts/o/${WIKI_ID}/wiki_manifest_1.json" >&2
         echo "  rc listed: ${WIKI_OBJECTS:-<nothing>}" >&2
         exit 1
         ;;
     esac
-    echo "  ✓ DeepWiki project 90200, toolkit 9001 and wiki ${WIKI_ID} seeded"
+    echo "  ✓ DeepWiki project $(test_guid 90200), toolkit $(test_guid 9001) and wiki ${WIKI_ID} seeded"
 
     # ── Inventory: two toolkits and one source (INV-001..010) ────────────────
     #
@@ -2949,13 +2963,13 @@ WIKI_PAGE
 -- only add an entry to the chooser that owns no graph.
 --
 -- `owner_id` AND `author_id`, both NOT NULL: see the DeepWiki block's note.
-INSERT INTO p_90300.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90300".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9101,
+    pg_temp.e2e_guid(9101),
     'E2E Inventory',
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the Inventory browsing journeys',
-    90300,
+    pg_temp.e2e_guid(90300),
     1,
     '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini",
       "sources": [9110], "source_configs": {"9110": {"branch": "main"}}}'::jsonb
@@ -2967,13 +2981,13 @@ ON CONFLICT (id) DO UPDATE
 -- an ingestion lands can never overwrite anything a browsing journey reads —
 -- spec files run in any order and in parallel, the same rule 9002 follows for
 -- DeepWiki.
-INSERT INTO p_90300.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90300".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9102,
+    pg_temp.e2e_guid(9102),
     'E2E Inventory Mutable',
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the Inventory ingestion journey',
-    90300,
+    pg_temp.e2e_guid(90300),
     1,
     '{"bucket": "inventory-graph-mutable", "llm_model": "gpt-4o-mini",
       "sources": [9110], "source_configs": {"9110": {"branch": "main"}}}'::jsonb
@@ -2987,13 +3001,13 @@ ON CONFLICT (id) DO UPDATE
 -- (#4008, #4015). The fixture runner answers read_file and search_code from
 -- its canned files whatever the sources, so it names none. 90300's chooser
 -- count (INV-001) is untouched: this row is another project's.
-INSERT INTO p_90200.elitea_tools (id, name, type, description, owner_id, author_id, settings)
+INSERT INTO :"schema_90200".elitea_tools (id, name, type, description, owner_id, author_id, settings)
 VALUES (
-    9120,
+    pg_temp.e2e_guid(9120),
     'E2E Inventory For Agents',
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki agent journey (DWIKI-024)',
-    90200,
+    pg_temp.e2e_guid(90200),
     1,
     '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini", "sources": []}'::jsonb
 )
@@ -3016,7 +3030,7 @@ JOIN (VALUES
     ('admin',  'models.applications.inventory.invoke'),
     ('editor', 'models.applications.inventory.invoke')
 ) AS grant_row(role_name, permission) ON grant_row.role_name = r.name
-WHERE r.project_id IN (1, 90200, 90300)
+WHERE r.project_id IN (:'default_project'::uuid, pg_temp.e2e_guid(90200), pg_temp.e2e_guid(90300))
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
 -- The source toolkit both Inventory toolkits name in `sources`. THE FACADE
@@ -3034,10 +3048,10 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 -- The token is a literal rather than a {{secret.NAME}} reference, for the
 -- reason the DeepWiki row gives: the unsecreter leaves plain values alone, and
 -- the fixture runner never clones, so nothing presents it to GitHub.
-INSERT INTO p_90300.configuration
+INSERT INTO :"schema_90300".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9110, 90300, 'e2e-inventory-source', 'github', 'toolkits',
+    (9110, pg_temp.e2e_guid(90300), 'e2e-inventory-source', 'github', 'toolkits',
      '{"base_url":"https://api.github.com","access_token":"e2e-not-a-real-token"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -3049,10 +3063,10 @@ ON CONFLICT (id) DO UPDATE
 -- against the same catalogue. Without a row here the picker offers only the
 -- default and the journey has nothing to choose. The project-1 pair above
 -- states why `llm` is a different section from the `models` credential.
-INSERT INTO p_90300.configuration
+INSERT INTO :"schema_90300".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (90300, 'e2e-inventory-model-llm', 'E2E-INVENTORY-MODEL', 'llm_model', 'llm',
+    (pg_temp.e2e_guid(90300), 'e2e-inventory-model-llm', 'E2E-INVENTORY-MODEL', 'llm_model', 'llm',
      '{"name":"E2E-INVENTORY-MODEL"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE
@@ -3065,10 +3079,10 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- whole resolve (ErrCredentialsUnavailable → 503), which on screen is a "Run
 -- ingestion" button that always fails.
 INSERT INTO centry.secrets_key (id, data)
-SELECT 'project-90300', data FROM centry.secrets_key WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90300)::text, data FROM centry.secrets_key WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO centry.secrets_data (id, data)
-SELECT 'project-90300', data FROM centry.secrets_data WHERE id = 'project-1'
+SELECT 'project-' || pg_temp.e2e_guid(90300)::text, data FROM centry.secrets_data WHERE id = 'project-' || :'default_project'
 ON CONFLICT (id) DO NOTHING;
 
 -- One bucket per toolkit. `requireBucket` refuses every object route for a
@@ -3077,8 +3091,8 @@ ON CONFLICT (id) DO NOTHING;
 -- reports a transport error.
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES
-    (90300, 'inventory-graph', 'Inventory graph', 'local'),
-    (90300, 'inventory-graph-mutable', 'Inventory graph (mutable)', 'local')
+    (pg_temp.e2e_guid(90300), 'inventory-graph', 'Inventory graph', 'local'),
+    (pg_temp.e2e_guid(90300), 'inventory-graph-mutable', 'Inventory graph (mutable)', 'local')
 ON CONFLICT (project_id, name) WHERE deleted_at IS NULL DO NOTHING;
 
 -- ── postcondition, in SQL, because every one of these is silent on screen ──
@@ -3096,18 +3110,20 @@ DECLARE
     sources INTEGER;
     vaults INTEGER;
 BEGIN
-    SELECT count(*) INTO toolkits
-      FROM p_90300.elitea_tools WHERE id IN (9101, 9102) AND type = 'inventory';
+    EXECUTE format('SELECT count(*) FROM %I.elitea_tools WHERE id IN ($1, $2) AND type = ''inventory''',
+                   pg_temp.e2e_schema(90300))
+      INTO toolkits USING pg_temp.e2e_guid(9101), pg_temp.e2e_guid(9102);
     SELECT count(*) INTO grants
       FROM auth_core__project_role_permission
-     WHERE project_id = 90300 AND permission LIKE 'models.applications.inventory.%';
+     WHERE project_id = pg_temp.e2e_guid(90300) AND permission LIKE 'models.applications.inventory.%';
     SELECT count(*) INTO buckets
       FROM elitea_storage.buckets
-     WHERE project_id = 90300 AND name IN ('inventory-graph', 'inventory-graph-mutable');
-    SELECT count(*) INTO sources
-      FROM p_90300.configuration WHERE id = 9110 AND type = 'github';
+     WHERE project_id = pg_temp.e2e_guid(90300) AND name IN ('inventory-graph', 'inventory-graph-mutable');
+    EXECUTE format('SELECT count(*) FROM %I.configuration WHERE id = 9110 AND type = ''github''',
+                   pg_temp.e2e_schema(90300))
+      INTO sources;
     SELECT count(*) INTO vaults
-      FROM centry.secrets_key WHERE id = 'project-90300';
+      FROM centry.secrets_key WHERE id = 'project-' || pg_temp.e2e_guid(90300)::text;
 
     IF toolkits <> 2 OR grants < 5 OR buckets <> 2 OR sources <> 1 OR vaults <> 1 THEN
         RAISE EXCEPTION
@@ -3118,7 +3134,7 @@ END
 $inventory$;
 INVENTORY_SQL
 
-    echo "  ✓ Inventory project 90300, toolkits 9101/9102 and source 9110 seeded"
+    echo "  ✓ Inventory project $(test_guid 90300), toolkits $(test_guid 9101) and $(test_guid 9102) and source 9110 seeded"
     echo "    (no graph objects: the fixture runner answers every read from its canned graph)"
 
     # ── the publish journeys' project-private model (project 90500) ─────────
@@ -3143,17 +3159,17 @@ INVENTORY_SQL
     # private in the sense the catalogue means: `internal/infra/db/repos/
     # models.go` serves a project its OWN rows plus the public project's SHARED
     # rows, so this model is visible in 90500 and in no other project.
-    echo "  → Seeding the project-private model in project 90500…"
+    echo "  → Seeding the project-private model in project $(test_guid 90500)…"
 
     stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -v ON_ERROR_STOP=1 >/dev/null <<'PUBLISH_SQL'
 -- The MODEL CATALOGUE row, `section = 'llm'` — the section the picker and
 -- `GET /configurations/models/{project}` read, and a different section from
 -- the `models` credential row. The project-1 pair above states why the three
 -- sections must not be conflated.
-INSERT INTO p_90500.configuration
+INSERT INTO :"schema_90500".configuration
     (project_id, elitea_title, label, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (90500, 'e2e-private-model-llm', 'E2E-PRIVATE-MODEL', 'llm_model', 'llm',
+    (pg_temp.e2e_guid(90500), 'e2e-private-model-llm', 'E2E-PRIVATE-MODEL', 'llm_model', 'llm',
      '{"name":"E2E-PRIVATE-MODEL"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (elitea_title) DO UPDATE
@@ -3178,19 +3194,20 @@ BEGIN
     SELECT count(*) INTO memberships
       FROM auth_core__project_user_role pur
       JOIN auth_core__user u ON u.id = pur.user_id
-     WHERE pur.project_id = 90500
+     WHERE pur.project_id = pg_temp.e2e_guid(90500)
        AND u.email IN ('e2e-member@autotest.local', 'e2e-admin@autotest.local');
     SELECT count(*) INTO grants
       FROM auth_core__project_role_permission
-     WHERE project_id = 90500
+     WHERE project_id = pg_temp.e2e_guid(90500)
        AND permission IN ('models.applications.publish.post',
                           'models.applications.unpublish.post',
                           'models.applications.applications.create');
-    SELECT count(*) INTO private_models
-      FROM p_90500.configuration
-     WHERE elitea_title = 'e2e-private-model-llm' AND section = 'llm' AND shared = false;
+    EXECUTE format('SELECT count(*) FROM %I.configuration '
+                   'WHERE elitea_title = ''e2e-private-model-llm'' AND section = ''llm'' AND shared = false',
+                   pg_temp.e2e_schema(90500))
+      INTO private_models;
     SELECT count(*) INTO vaults
-      FROM centry.secrets_key WHERE id = 'project-90500';
+      FROM centry.secrets_key WHERE id = 'project-' || pg_temp.e2e_guid(90500)::text;
 
     IF memberships <> 2 OR grants < 3 OR private_models <> 1 OR vaults <> 1 THEN
         RAISE EXCEPTION
@@ -3201,7 +3218,7 @@ END
 $publish$;
 PUBLISH_SQL
 
-    echo "  ✓ Publish author project 90500 and its non-shared model seeded"
+    echo "  ✓ Publish author project $(test_guid 90500) and its non-shared model seeded"
 
     # ── the one thing this seed cannot write, and the restart that writes it ──
     #
@@ -3243,13 +3260,13 @@ PUBLISH_SQL
     # Read through a function because it is read once before and once per poll.
     project_one_vault_digest() {
       stack_psql "$POSTGRES_CONTAINER" -U elitea -d elitea -tAc \
-        "SELECT md5(data) FROM centry.secrets_data WHERE id = 'project-1';" 2>/dev/null \
+        "SELECT md5(data) FROM centry.secrets_data WHERE id = 'project-${DEFAULT_PROJECT}';" 2>/dev/null \
         | tr -d '[:space:]'
     }
 
     VAULT_BEFORE=$(project_one_vault_digest || true)
     if [ -z "$VAULT_BEFORE" ]; then
-      echo "ERROR: project 1 has no vault row in centry.secrets_data." >&2
+      echo "ERROR: the default project has no vault row in centry.secrets_data." >&2
       echo "  The seed writes that pair itself (the 'centry secret vaults' block above)," >&2
       echo "  so its absence means the seed SQL did not reach that statement." >&2
       exit 1
@@ -3268,12 +3285,12 @@ PUBLISH_SQL
     VAULT_AFTER="$VAULT_BEFORE"
     while [ "$VAULT_AFTER" = "$VAULT_BEFORE" ]; do
       if [ "$(date +%s)" -ge "$SECRET_DEADLINE" ]; then
-        echo "ERROR: project 1's vault still holds no secrets_header_value after the restart." >&2
+        echo "ERROR: the default project's vault still holds no secrets_header_value after the restart." >&2
         echo "  elitea-main writes it in BackfillProjectSecretsHeaderValues" >&2
         echo "  (services/elitea-main/internal/api/v2/secrets/secrets_header_value.go)," >&2
         echo "  which runs before its listeners bind. Read that container's log for the" >&2
         echo "  'skipped' count: a vault it cannot open is reported there and nowhere else." >&2
-        echo "  Without the value, every expanded version-details read for project 1 is" >&2
+        echo "  Without the value, every expanded version-details read for the default project is" >&2
         echo "  refused 403 and Settings > Secrets shows an empty table." >&2
         exit 1
       fi
@@ -3281,7 +3298,7 @@ PUBLISH_SQL
       VAULT_AFTER=$(project_one_vault_digest || true)
       [ -n "$VAULT_AFTER" ] || VAULT_AFTER="$VAULT_BEFORE"
     done
-    echo "  ✓ project 1 carries a secrets_header_value (written by the boot backfill)"
+    echo "  ✓ the default project carries a secrets_header_value (written by the boot backfill)"
 
     # And it has to be SERVING again before the browser arrives. The same probe
     # the compose healthcheck runs, so "healthy" means here what it means there.
