@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use super::compiler::PipelineDefinition;
 use super::pipeline_pg_test_support::{
-    CHECKPOINT_MIGRATION, SESSION, activate, continuation, create_session, history, run,
+    SESSION, activate, continuation, create_session, history, run,
 };
 use crate::state::postgres_session_tests::{IsolatedPostgres, install_schema};
 use elitea_agent_runtime::graph::node_settings::node_error_support_ref;
@@ -101,10 +101,6 @@ async fn postgres_node_settings_survive_process_replacement() {
     for scenario in ["after", "before", "once"] {
         let db = IsolatedPostgres::create(&url).await;
         install_schema(&db.pool).await;
-        sqlx::raw_sql(CHECKPOINT_MIGRATION)
-            .execute(&db.pool)
-            .await
-            .expect("apply checkpoint migration");
         for phase in ["write", "read"] {
             let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
                 .args(["--exact", CHILD_TEST, "--nocapture", "--test-threads=1"])

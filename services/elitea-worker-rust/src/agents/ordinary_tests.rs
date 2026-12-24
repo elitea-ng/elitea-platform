@@ -5336,9 +5336,12 @@ async fn an_attached_pipeline_leaves_the_agent_children_beside_it_bound() {
     names.sort_unstable();
     assert_eq!(
         names,
+        // Sorted: the pipeline's key (application 32, version 42) sorts before
+        // the sub-agent's (31, 41), which the old `_31_v_41` names did the
+        // other way round.
         vec![
-            "elitea_agent_b8da75fd4ad41254fab02070".to_owned(),
-            "elitea_agent_2fff8df93d84de7cd81251b2".to_owned()
+            "elitea_agent_2fff8df93d84de7cd81251b2".to_owned(),
+            "elitea_agent_b8da75fd4ad41254fab02070".to_owned()
         ],
         "both the sub-agent and the pipeline must reach the model: {}",
         body["tools"]

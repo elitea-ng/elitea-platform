@@ -62,6 +62,58 @@ pub fn guid(id: u128) -> String {
     ProjectId::from_test_number(id).to_string()
 }
 
+/// Stands in for the upgrade (`elitea-migrate upgrade`), which converts the
+/// tables of a database that still holds project numbers in place: every
+/// `project_id` of the wiki tables and of the build space becomes the GUID of
+/// test project `n` ([`guid`]), the rows stay, and a check or key on the column
+/// is put back for the new type.
+pub async fn convert_numbers_to_guids(pool: &PgPool) {
+    sqlx::raw_sql(
+        r"
+DO $$
+DECLARE item record;
+BEGIN
+    CREATE TEMPORARY TABLE sim_columns ON COMMIT DROP AS
+    SELECT ns.nspname AS schema_name, cls.relname AS table_name
+    FROM pg_attribute att
+    JOIN pg_class cls ON cls.oid = att.attrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE cls.relkind = 'r' AND ns.nspname IN ('public', 'deepwiki_build')
+      AND att.attname = 'project_id' AND att.attnum > 0 AND NOT att.attisdropped
+      AND att.atttypid <> 'uuid'::regtype;
+    CREATE TEMPORARY TABLE sim_constraints ON COMMIT DROP AS
+    SELECT ns.nspname AS schema_name, cls.relname AS table_name, con.conname AS name,
+           con.contype AS kind,
+           regexp_replace(pg_get_constraintdef(con.oid), '(\mproject_id) > 0',
+                          '\1 <> ''00000000-0000-0000-0000-000000000000''::uuid', 'g') AS definition
+    FROM pg_constraint con
+    JOIN pg_class cls ON cls.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE con.contype IN ('c', 'f')
+      AND (ns.nspname, cls.relname) IN (SELECT schema_name, table_name FROM sim_columns)
+      AND pg_get_constraintdef(con.oid) ~ 'project_id';
+    FOR item IN SELECT * FROM sim_constraints LOOP
+        EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I',
+                       item.schema_name, item.table_name, item.name);
+    END LOOP;
+    FOR item IN SELECT * FROM sim_columns LOOP
+        EXECUTE format(
+            'ALTER TABLE %I.%I ALTER COLUMN project_id TYPE uuid USING (%L || lpad(project_id::text, 12, %L))::uuid',
+            item.schema_name, item.table_name, '00000000-0000-0000-0000-', '0');
+    END LOOP;
+    FOR item IN SELECT * FROM sim_constraints ORDER BY kind DESC LOOP
+        EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I %s',
+                       item.schema_name, item.table_name, item.name, item.definition);
+    END LOOP;
+END
+$$;
+",
+    )
+    .execute(pool)
+    .await
+    .expect("convert the project numbers to GUIDs");
+}
+
 /// `wiki_id` of the default test project ([`PROJECT`]).
 pub fn key(wiki_id: &str) -> WikiKey {
     WikiKey::new(project(PROJECT), wiki_id)

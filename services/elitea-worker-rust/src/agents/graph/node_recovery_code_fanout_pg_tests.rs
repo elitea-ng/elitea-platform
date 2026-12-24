@@ -32,10 +32,6 @@ fn map_yaml(concurrency: usize, platform_client: bool) -> String {
 
 async fn install(h: &Harness) {
     crate::state::postgres_session_tests::install_schema(&h.pool).await;
-    sqlx::raw_sql(crate::agents::graph::pipeline_pg_test_support::CHECKPOINT_MIGRATION)
-        .execute(&h.pool)
-        .await
-        .unwrap();
 }
 
 /// One claim's fenced writer family on `thread`, and the runtimes the

@@ -57,6 +57,7 @@ async fn database(with_phase_clocks: bool) -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     if with_phase_clocks {
         migrate_current_phase_schema(&database.pool).await;
     }

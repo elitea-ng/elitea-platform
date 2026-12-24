@@ -72,6 +72,7 @@ async fn database() -> IsolatedPostgres {
             .await
             .unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     database
 }
 

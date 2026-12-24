@@ -97,6 +97,8 @@ async fn a_malformed_call_is_answered_locally() {
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {}}),
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "suspend", "rationale": "why", "narrowing": {"remove_lead": true}}),
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {"remove_toolkit_ids": [-1]}}),
+        // A toolkit's old number is not a toolkit id any more.
+        json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {"remove_toolkit_ids": [3]}}),
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {"remove_capabilities": ["admin"]}}),
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {"memory_review": "yes"}}),
         json!({"application_id": "00000000-0000-0000-0000-000000000009", "stage": "demote", "rationale": "why", "narrowing": {"grant": true}}),
@@ -130,7 +132,7 @@ async fn a_valid_demotion_sends_the_exact_narrowing_and_returns_mains_answer() {
                 "application_id": "00000000-0000-0000-0000-000000000009",
                 "stage": "demote",
                 "rationale": " Failed 40% of runs this month. ",
-                "narrowing": {"remove_toolkit_ids": [3], "remove_lead": true, "remove_capabilities": ["can_propose_agents"]}
+                "narrowing": {"remove_toolkit_ids": ["00000000-0000-0000-0000-000000000003"], "remove_lead": true, "remove_capabilities": ["can_propose_agents"]}
             }),
         )
         .await
@@ -147,7 +149,7 @@ async fn a_valid_demotion_sends_the_exact_narrowing_and_returns_mains_answer() {
             "stage": "demote",
             "rationale": "Failed 40% of runs this month.",
             "narrowing": {
-                "remove_toolkit_ids": [3],
+                "remove_toolkit_ids": ["00000000-0000-0000-0000-000000000003"],
                 "remove_capabilities": ["can_propose_agents"],
                 "remove_lead": true
             }

@@ -1161,7 +1161,7 @@ async fn b4_pause_guard_stops_root_llm_runner_with_typed_error_and_zero_followup
     );
 
     let first_turn_tool_call = concat!(
-        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_pause_1\",\"type\":\"function\",\"function\":{\"name\":\"launch_capability\",\"arguments\":\"{\\\"kind\\\":\\\"pipeline\\\",\\\"id\\\":202,\\\"task\\\":\\\"pause step\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_pause_1\",\"type\":\"function\",\"function\":{\"name\":\"launch_capability\",\"arguments\":\"{\\\"kind\\\":\\\"pipeline\\\",\\\"id\\\":\\\"00000000-0000-0000-0000-000000000202\\\",\\\"task\\\":\\\"pause step\\\"}\"}}]},\"finish_reason\":null}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: [DONE]\n\n"
     );

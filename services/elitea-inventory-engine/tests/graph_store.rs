@@ -926,6 +926,10 @@ async fn scalar_bool(pool: &PgPool, sql: &'static str) -> bool {
     sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
 }
 
+async fn scalar_i64(pool: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(pool).await.expect(sql)
+}
+
 async fn has_vector_extension(pool: &PgPool) -> bool {
     scalar_bool(
         pool,
@@ -1044,7 +1048,7 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     assert_eq!(has_vector_extension(&pool).await, real);
     assert!(has_column(&pool, "entities", "embedding_vector").await);
     // A graph written by the released engine: rows only, no generation. Its
-    // ids are numbers, which no GUID can be made from.
+    // ids are numbers.
     sqlx::raw_sql(
         r#"INSERT INTO inventory_graph.graphs (project_id, application_id, metadata)
            VALUES (1, 5, '{"embeddings_model": "text-embed-x"}');
@@ -1057,17 +1061,26 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     .await
     .expect("a released graph");
 
+    // 0008-0013 apply. 0014 stops on the number-keyed rows and deletes
+    // nothing: only the upgrade, which has the map from a project number and
+    // a toolkit number to their GUIDs, can convert them.
+    let refused = store::migrate(&pool).await;
+    assert!(
+        matches!(&refused, Err(StoreError::Database(error))
+            if error.to_string().contains("holds rows whose project or toolkit is a number")),
+        "{refused:?}"
+    );
     assert_eq!(
-        store::migrate(&pool).await.expect("the new chain"),
-        [
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned(),
-            "0013".to_owned(),
-            "0014".to_owned()
-        ]
+        scalar_i64(&pool, "SELECT count(*) FROM inventory_graph.entities").await,
+        2,
+        "the refused migration kept the graph"
+    );
+    convert_numbers_to_guids(&pool).await;
+    assert_eq!(
+        store::migrate(&pool)
+            .await
+            .expect("0014 on the converted tables"),
+        ["0014".to_owned()]
     );
     assert!(!has_column(&pool, "entities", "embedding_vector").await);
     assert!(!has_vector_extension(&pool).await, "nothing else used it");
@@ -1075,8 +1088,8 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
         store::migrate(&pool).await.expect("again"),
         Vec::<String>::new()
     );
-    // 0014 turned the id columns into uuid and dropped the rows, which are
-    // rebuilt from the sources.
+    // 0014 turned the id columns into uuid and deleted nothing: the graph and
+    // its entities come through, under the GUIDs of their project and toolkit.
     assert!(
         scalar_bool(
             &pool,
@@ -1089,12 +1102,69 @@ async fn a_database_on_the_released_chain_upgrades_and_backfills() {
     assert!(
         scalar_bool(
             &pool,
-            "SELECT NOT EXISTS (SELECT 1 FROM inventory_graph.graphs)
-                AND NOT EXISTS (SELECT 1 FROM inventory_graph.entities)"
+            "SELECT EXISTS (SELECT 1 FROM inventory_graph.graphs
+                             WHERE project_id = '00000000-0000-0000-0000-000000000001'
+                               AND application_id = '00000000-0000-0000-0000-000000000005')"
         )
         .await,
-        "the number-keyed rows are gone"
+        "the graph keeps its content under its GUIDs"
     );
+    assert_eq!(
+        scalar_i64(&pool, "SELECT count(*) FROM inventory_graph.entities").await,
+        2,
+        "the entities are kept"
+    );
+}
+
+/// Stands in for the upgrade (`elitea-migrate upgrade`), which converts the
+/// tables of a database that still holds numbers in place: every `project_id`
+/// and `application_id` of the graph tables becomes the GUID of test number
+/// `n` (as `ProjectId::from_test_number`), the rows stay, and a check or key on
+/// the column is put back for the new type.
+async fn convert_numbers_to_guids(pool: &PgPool) {
+    sqlx::raw_sql(
+        r"
+DO $$
+DECLARE item record;
+BEGIN
+    CREATE TEMPORARY TABLE sim_columns ON COMMIT DROP AS
+    SELECT cls.relname AS table_name, att.attname AS column_name
+    FROM pg_attribute att
+    JOIN pg_class cls ON cls.oid = att.attrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE cls.relkind = 'r' AND ns.nspname = 'inventory_graph'
+      AND att.attname IN ('project_id', 'application_id')
+      AND att.attnum > 0 AND NOT att.attisdropped AND att.atttypid <> 'uuid'::regtype;
+    CREATE TEMPORARY TABLE sim_constraints ON COMMIT DROP AS
+    SELECT cls.relname AS table_name, con.conname AS name, con.contype AS kind,
+           regexp_replace(pg_get_constraintdef(con.oid), '(\m(?:project|application)_id) > 0',
+                          '\1 <> ''00000000-0000-0000-0000-000000000000''::uuid', 'g') AS definition
+    FROM pg_constraint con
+    JOIN pg_class cls ON cls.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+    WHERE ns.nspname = 'inventory_graph' AND con.contype IN ('c', 'f')
+      AND cls.relname IN (SELECT table_name FROM sim_columns)
+      AND pg_get_constraintdef(con.oid) ~ '(project|application)_id';
+    FOR item IN SELECT * FROM sim_constraints LOOP
+        EXECUTE format('ALTER TABLE inventory_graph.%I DROP CONSTRAINT %I',
+                       item.table_name, item.name);
+    END LOOP;
+    FOR item IN SELECT * FROM sim_columns LOOP
+        EXECUTE format(
+            'ALTER TABLE inventory_graph.%I ALTER COLUMN %I TYPE uuid USING (%L || lpad(%I::text, 12, %L))::uuid',
+            item.table_name, item.column_name, '00000000-0000-0000-0000-', item.column_name, '0');
+    END LOOP;
+    FOR item IN SELECT * FROM sim_constraints ORDER BY kind DESC LOOP
+        EXECUTE format('ALTER TABLE inventory_graph.%I ADD CONSTRAINT %I %s',
+                       item.table_name, item.name, item.definition);
+    END LOOP;
+END
+$$;
+",
+    )
+    .execute(pool)
+    .await
+    .expect("convert the numbers to GUIDs");
 }
 
 /// `(toolkit_id, commit_sha, indexed_branch, indexed_at)` of one source row.

@@ -764,7 +764,7 @@ async fn nested_memory_toolkit_materializes_when_lent_and_withholds_when_absent(
     assert_eq!(res, json!("stored"));
     assert_eq!(
         *host.calls.lock().expect("calls"),
-        vec!["51:notes".to_owned()]
+        vec!["00000000-0000-0000-0000-000000000051:notes".to_owned()]
     );
 
     // Without a vector token, the nested memory toolkit is withheld cleanly.

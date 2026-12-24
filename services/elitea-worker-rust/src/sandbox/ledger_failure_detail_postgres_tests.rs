@@ -52,6 +52,7 @@ async fn database(with_column: bool) -> IsolatedPostgres {
     for source in migrations {
         sqlx::raw_sql(source).execute(&database.pool).await.unwrap();
     }
+    crate::test_agentstate::install_session_state(&database.pool).await;
     database
 }
 
