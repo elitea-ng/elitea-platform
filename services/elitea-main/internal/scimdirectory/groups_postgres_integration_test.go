@@ -28,10 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 /* ── the grant ─────────────────────────────────────────────────────────── */
@@ -602,83 +599,14 @@ func ledgerRows(t *testing.T, pool *pgxpool.Pool) int {
 
 /* ── database bootstrap ────────────────────────────────────────────────── */
 
+// newGroupPool is the converted catalogue (project ids are GUIDs) with the three
+// SCIM migrations applied a second time: a partly applied deployment does that on
+// its next release, so each must be a no-op the second time.
 func newGroupPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-
+	pool := dbtest.New(t).Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	require.NoError(t, err)
-	require.NoError(t, adminPool.Ping(ctx))
-
-	databaseName := fmt.Sprintf("elitea_scim_groups_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The tables this package reads and writes, in the shape
-	// internal/infra/db/migrations/001_initial.sql creates them. They are
-	// restated rather than read from that file because it is a thousand
-	// statements of unrelated schema; a drift in these columns fails every test
-	// here rather than passing quietly.
-	_, err = pool.Exec(ctx, `
-		CREATE SCHEMA centry;
-		CREATE TABLE auth_core__user (
-			id SERIAL PRIMARY KEY,
-			email TEXT UNIQUE,
-			name TEXT,
-			last_login TIMESTAMP,
-			suspended BOOLEAN NOT NULL DEFAULT false
-		);
-		CREATE TABLE auth_core__project_role (
-			id SERIAL PRIMARY KEY,
-			project_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			UNIQUE (project_id, name)
-		);
-		CREATE TABLE auth_core__project_user_role (
-			id SERIAL PRIMARY KEY,
-			project_id INTEGER NOT NULL,
-			user_id INTEGER NOT NULL REFERENCES auth_core__user(id) ON DELETE CASCADE,
-			role_id INTEGER NOT NULL REFERENCES auth_core__project_role(id) ON DELETE CASCADE,
-			UNIQUE (project_id, user_id, role_id)
-		);
-		CREATE TABLE centry.project (
-			id SERIAL PRIMARY KEY,
-			name VARCHAR(256) NOT NULL,
-			owner_id INTEGER NOT NULL,
-			keycloak_groups JSON NOT NULL,
-			create_success BOOLEAN NOT NULL DEFAULT false,
-			suspended BOOLEAN NOT NULL DEFAULT false
-		)`)
-	require.NoError(t, err)
-
 	for _, file := range []string{
 		"../../migrations/shared/0096_scim_provisioning.sql",
 		"../../migrations/shared/0098_scim_group_bindings.sql",
@@ -687,13 +615,8 @@ func newGroupPool(t *testing.T) *pgxpool.Pool {
 		migration, err := os.ReadFile(file)
 		require.NoError(t, err, "the migration file must be readable: this test proves IT, not a copy of it")
 		_, err = pool.Exec(ctx, string(migration))
-		require.NoError(t, err)
-		// Applying it twice must be a no-op, which is what a partially applied
-		// deployment does on its next release.
-		_, err = pool.Exec(ctx, string(migration))
 		require.NoError(t, err, "%s must be idempotent", file)
 	}
-
 	return pool
 }
 
@@ -1016,36 +939,7 @@ func TestMovingABindingOffAnAdministrationRoleTakesTheRole(t *testing.T) {
 
 func newAdminCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
-	if databaseURL == "" {
-		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL integration test")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminPool, err := pgxpool.New(ctx, databaseURL)
-	require.NoError(t, err)
-	name := fmt.Sprintf("elitea_scim_admin_roles_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{name}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-	config, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	config.ConnConfig.Database = name
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-	require.NoError(t, db.RunMigrations(ctx, pool))
-	require.NoError(t, migrate.New(pool, migrations.Files).ApplyShared(ctx))
-	return pool
+	return dbtest.New(t).Pool
 }
 
 func seedCorpusUser(t *testing.T, pool *pgxpool.Pool, email string) int {

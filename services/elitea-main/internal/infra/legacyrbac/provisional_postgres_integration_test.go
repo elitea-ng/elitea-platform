@@ -62,7 +62,7 @@ func TestAProvisionalMembershipResolvesOnlyWhileItsElevationIsActive(t *testing.
 	f := newElevationFixture(t)
 	elevation := f.elevate(t)
 	grantee := seedElevationPerson(t, f.pool)
-	var project int64
+	var project objectids.ProjectID
 	if err := f.pool.QueryRow(t.Context(),
 		`INSERT INTO centry.project (name, owner_id) VALUES ('provisional-fixture', 1) RETURNING id`).Scan(&project); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 	}
 	caller := adminaccess.Caller{UserID: f.holder, Elevated: true,
 		Elevations: []auth.ElevationGrant{{ID: elevation.ID.String(), Level: elevation.Level, Path: elevation.Path}}}
-	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, objectids.ProjectIDFromTestNumber(uint64(project)), grantee, []int{role},
+	if err := adminaccess.GiveProvisionalMembership(t.Context(), f.pool, caller, project, grantee, []int{role},
 		elevationTestStart.Add(time.Minute)); err != nil {
 		t.Fatalf("give: %v", err)
 	}
@@ -89,7 +89,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 	want := []string{provisionalTestPermission}
 	resolve := func() ([]string, []string) {
 		t.Helper()
-		one, err := f.resolver.ResolvePermissions(t.Context(), principal, auth.PermissionModeDefault, strconv.FormatInt(project, 10))
+		one, err := f.resolver.ResolvePermissions(t.Context(), principal, auth.PermissionModeDefault, project.String())
 		if err != nil {
 			t.Fatalf("resolve the project: %v", err)
 		}

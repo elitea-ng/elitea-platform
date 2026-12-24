@@ -68,7 +68,7 @@ func TestPostgresResolverInternalOBOResolvesProjectAndEmptyAdmin(t *testing.T) {
 	}
 
 	resolver := &PostgresResolver{store: &oboProjectStore{}}
-	res, err := resolver.ResolvePermissions(context.Background(), principal, auth.PermissionModeDefault, "7")
+	res, err := resolver.ResolvePermissions(context.Background(), principal, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007")
 	if err != nil {
 		t.Fatalf("ResolvePermissions(default) for internal_obo failed: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestPostgresResolverInternalOBOResolvesProjectAndEmptyAdmin(t *testing.T) {
 	}
 
 	suspended := &PostgresResolver{store: &oboProjectStore{suspended: true}}
-	if _, err := suspended.ResolvePermissions(context.Background(), principal, auth.PermissionModeDefault, "7"); !errors.Is(err, ErrPermissionDenied) {
+	if _, err := suspended.ResolvePermissions(context.Background(), principal, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007"); !errors.Is(err, ErrPermissionDenied) {
 		t.Fatalf("expected ErrPermissionDenied for suspended internal_obo user, got %v", err)
 	}
 }
