@@ -34,7 +34,7 @@ func TestPostgresListParticipantsMarksADeletedToolkit(t *testing.T) {
 	if marked() {
 		t.Fatal("a toolkit that exists is marked as deleted")
 	}
-	exec(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 51`)
+	exec(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`)
 	if !marked() {
 		t.Fatal("a deleted toolkit is not marked")
 	}

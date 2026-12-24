@@ -91,7 +91,7 @@ func (h *idleHarness) settledAnswer(responseID string, participant int64) string
 SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 'agent.execution_request'
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
 	h.exec(`UPDATE elitea_runtime.agent_execution_jobs
-SET client_stream_id = $2, client_execution_generation = $3, participant_id = $4, addressed_to = '{}', application_id = 7
+SET client_stream_id = $2, client_execution_generation = $3, participant_id = $4, addressed_to = '{}', application_id = '00000000-0000-0000-0000-000000000007'
 WHERE execution_id = $1`, executionID, h.conversation, generation, participant)
 	h.exec(`UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = clock_timestamp()
 WHERE execution_id = $1`, executionID)

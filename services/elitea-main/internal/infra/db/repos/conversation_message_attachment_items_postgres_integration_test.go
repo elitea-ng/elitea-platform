@@ -36,7 +36,7 @@ func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversati
 
 	if err := repo.pool.QueryRow(ctx, `
 WITH conversation AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
     VALUES (gen_random_uuid(), 'attachment transcript', 7, 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), participant AS (

@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -182,16 +183,10 @@ func TestCredentialGrantChangeRollsBackWhenItsAuditAppendFails(t *testing.T) {
 func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(t.Context(), `
-CREATE TABLE IF NOT EXISTS public.auth_core__role (id SERIAL PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__user_role (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
-CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE IF NOT EXISTS centry.project (id INTEGER PRIMARY KEY, suspended BOOLEAN NOT NULL DEFAULT false);
-INSERT INTO centry.project (id) VALUES (7) ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test');
-CREATE SCHEMA IF NOT EXISTS p_7;
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000007.applications (id INTEGER PRIMARY KEY);
-INSERT INTO p_00000000000000000000000000000007.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
+	db := dbtest.On(pool)
+	db.CreateProject(t, objectids.ProjectIDFromTestNumber(7), "grants")
+	db.SeedAgent(t, objectids.ProjectIDFromTestNumber(7), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(3)})
+	_, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test') ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
 	seedProjectAdmin(t, pool, objectids.ProjectIDFromTestNumber(7), 41)
 

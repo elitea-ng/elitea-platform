@@ -102,7 +102,7 @@ VALUES (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb);`); err != nil {
 func TestPostgresCurrentApplicationTurnSkipsADeletedToolkitParticipant(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
-	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 51`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -168,7 +168,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 		LLMSettings:         []byte(`{}`),
 		TriggerOrigin:       executiondomain.TriggerOriginManual,
 	}
-	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 51`); err != nil {
+	if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := toolkitTurnResolver(t, pool).ResolveCurrentAdhoc(t.Context(), request); err != nil {

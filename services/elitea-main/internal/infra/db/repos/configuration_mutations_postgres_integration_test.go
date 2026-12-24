@@ -171,7 +171,7 @@ func assertCurrentLifecycleEvent(t *testing.T, pool *pgxpool.Pool, configuration
 	if err := pool.QueryRow(ctx, `
 SELECT revision, sanitized_snapshot, snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = 1 AND configuration_uuid = $1`, configurationUUID).Scan(&storedRevision, &snapshot, &digest); err != nil {
+WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configuration_uuid = $1`, configurationUUID).Scan(&storedRevision, &snapshot, &digest); err != nil {
 		t.Fatalf("read lifecycle event: %v", err)
 	}
 	if storedRevision != revision || bytes.Contains(snapshot, []byte(forbiddenSecret)) {
@@ -281,7 +281,7 @@ func concurrentCurrentConfigurationUpdates(
 	rows, err := pool.Query(ctx, `
 SELECT revision
 FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = 1
+WHERE resource_project_id = '00000000-0000-0000-0000-000000000001'
   AND configuration_uuid = '00000000-0000-0000-0000-000000000001'
 ORDER BY revision`)
 	if err != nil {

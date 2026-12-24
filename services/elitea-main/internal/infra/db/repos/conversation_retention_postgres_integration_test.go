@@ -213,9 +213,7 @@ func TestProjectOverrideOutsideBoundsIsRefused(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	store := NewRetentionPolicyRepo(pool)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES (1) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(1))
 	if _, err := store.SetPlatformPolicy(ctx, retention.Policy{
 		Class: retention.ClassConversation, MinAgeDays: 30, MaxAgeDays: ptrInt(365), AllowProjectOverride: true,
 	}, 1, nil); err != nil {

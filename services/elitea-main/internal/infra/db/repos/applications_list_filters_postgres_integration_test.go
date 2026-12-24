@@ -100,7 +100,7 @@ VALUES ($1, $2, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::timestampt
 		t.Errorf("the list row carries the origin as %v", markers)
 	}
 	// A yanked newest version is not an update.
-	if _, err := pool.Exec(ctx, `UPDATE elitea_marketplace.listing_versions SET state = 'yanked' WHERE version_id = 102`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_marketplace.listing_versions SET state = 'yanked' WHERE version_id = '00000000-0000-0000-0000-000000000102'`); err != nil {
 		t.Fatal(err)
 	}
 	if n := list(applications.ListRequest{}).Facets.UpdateAvailable; n != 0 {

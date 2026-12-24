@@ -69,7 +69,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		}
 		return id
 	}
-	conversation := one(`INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, is_private, meta, created_at)
+	conversation := one(`INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, is_private, meta, created_at)
 		VALUES (gen_random_uuid(), $1, 42, $2, $3, $4::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, turn.source, turn.private, turn.conversationMeta)
 	participant := func(entity, meta string) int {

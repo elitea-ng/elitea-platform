@@ -40,7 +40,7 @@ func beginFencedAdmission(ctx context.Context, pool *pgxpool.Pool, executionID s
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ($1, '1', 'application/x-protobuf', 1, sha256('m'::bytea), 1, '\x00'::bytea, 'test')`, bundleID); err != nil {
+) VALUES ($1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid, sha256('m'::bytea), 1, '\x00'::bytea, 'test')`, bundleID); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, fmt.Errorf("insert bundle: %w", err)
 	}
@@ -50,7 +50,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, 'cmd-' || $1, '1', 1, 1, '42', 'user:42', 'index.ingest.v1',
+) VALUES ($1, 1, 'cmd-' || $1, '1', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '42', 'user:42', 'index.ingest.v1',
     '1', $2, sha256('r'::bytea), 'scope', 'key-' || $1, 'PENDING', 'RUNNING', now())`, executionID, bundleID); err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, fmt.Errorf("insert job: %w", err)

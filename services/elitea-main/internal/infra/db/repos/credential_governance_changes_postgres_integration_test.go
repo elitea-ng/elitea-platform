@@ -318,7 +318,7 @@ func TestPostgresWouldDenyAggregateWritesOneEventPerGroupPerDay(t *testing.T) {
 		t.Fatalf("list: %+v %v", page, err)
 	}
 	var occurrences int64
-	if err := pool.QueryRow(ctx, `SELECT occurrences FROM elitea_runtime.credential_would_deny WHERE toolkit_id = 11`).Scan(&occurrences); err != nil || occurrences != 5 {
+	if err := pool.QueryRow(ctx, `SELECT occurrences FROM elitea_runtime.credential_would_deny WHERE toolkit_id = '00000000-0000-0000-0000-000000000011'`).Scan(&occurrences); err != nil || occurrences != 5 {
 		t.Fatalf("occurrences: %d %v", occurrences, err)
 	}
 	since, err := store.CountSince(ctx, now.Add(-time.Hour))

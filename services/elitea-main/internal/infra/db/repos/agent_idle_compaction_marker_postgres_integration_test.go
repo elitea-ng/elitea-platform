@@ -59,7 +59,7 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.agent_idle_compactions WHERE idle_execution_id = $1`, idle).Scan(&rows))
 	require.Zero(t, rows, "the idle row CASCADE-deletes with the source's job")
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 	require.EqualValues(t, 0, summary.ActiveUsers, "an idle run is still no person's activity")

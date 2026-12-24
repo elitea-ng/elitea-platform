@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"reflect"
 	"testing"
 	"time"
@@ -346,36 +347,17 @@ func prepareCurrentConfigurationsProjectTwo(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 -- centry.social_pins is created by newMigratedPostgresIntegrationPool:
 -- shared/0064 took ownership of it, so declaring it again here is a duplicate
 -- relation. The transcribed shape was identical, which is why this only broke
 -- once the shared history reached 0064.
-INSERT INTO centry.project (id) VALUES (2);
-CREATE SCHEMA p_00000000000000000000000000000002;
-CREATE TABLE p_00000000000000000000000000000002.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
-    label VARCHAR,
-    elitea_title VARCHAR NOT NULL UNIQUE,
-    type VARCHAR NOT NULL,
-    section VARCHAR NOT NULL,
-    data JSONB NOT NULL,
-    meta JSONB NOT NULL,
-    shared BOOLEAN NOT NULL,
-    status_ok BOOLEAN NOT NULL,
-    status_logs TEXT,
-    source VARCHAR NOT NULL,
-    author_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
 INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, status_logs, source, author_id
 , created_at) VALUES (
-    2, '00000000-0000-0000-0000-000000000102', 1, 'Public shared GitHub',
+    2, '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
     'public_shared_github', 'github', 'credentials', '{}'::jsonb,
     '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', 1
 , now() AT TIME ZONE 'UTC');

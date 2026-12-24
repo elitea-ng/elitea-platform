@@ -51,7 +51,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	appRepo := NewApplicationsRepo(pool)
 	ctx := editorLifecycleContext(t.Context(), "1")
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
-		ProjectID: "1", Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(1),
+		ProjectID: "00000000-0000-0000-0000-000000000001", Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(1),
 		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: 1, AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
 	})
 	if err != nil {
@@ -142,7 +142,7 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 	input.UserInput = []byte(`"fixture request"`)
 	input.ExecutionGeneration = proto.String(question)
 	return agentapp.SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "1", ProjectionProjectID: "1", ActorID: "1"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: "1", ResourceProjectID: "00000000-0000-0000-0000-000000000001", ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "1"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
 		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(appID)), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(versionID)), QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
@@ -179,7 +179,7 @@ func (f editorLifecycleFixture) persistTerminal(t *testing.T, request agentapp.S
 	if paused {
 		terminal = currentAgentTerminal{HITLPause: &currentAgentHITLPause{ThreadID: request.ClientStreamID, Interrupt: []byte(`{"interrupt_id":"original-decision"}`), Interrupts: []byte(`[{"interrupt_id":"original-decision"}]`), InvokedSkills: []byte(`[]`)}}
 	}
-	expected := outputapp.ExpectedAgentExecution{ClientStreamID: request.ClientStreamID, ClientMessageID: request.ClientMessageID, ExecutionID: outcome.ExecutionID, ProjectionProjectID: "1", Generation: 1, ClientExecutionGeneration: request.CurrentTurn.QuestionID}
+	expected := outputapp.ExpectedAgentExecution{ClientStreamID: request.ClientStreamID, ClientMessageID: request.ClientMessageID, ExecutionID: outcome.ExecutionID, ProjectionProjectID: "00000000-0000-0000-0000-000000000001", Generation: 1, ClientExecutionGeneration: request.CurrentTurn.QuestionID}
 	if err := projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error { return persistCurrentAgentTerminal(t.Context(), tx, expected, terminal) }); err != nil {
 		t.Fatal(err)
 	}

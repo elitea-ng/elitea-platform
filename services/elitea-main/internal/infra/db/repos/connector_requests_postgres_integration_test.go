@@ -316,7 +316,7 @@ func TestConnectorCatalogue_ApprovalWritesGrantsAndEgressAtomically(t *testing.T
 		t.Fatalf("policy row: %v", err)
 	}
 	if err := pool.QueryRow(t.Context(), `
-SELECT availability FROM centry.toolkit_type_project_grant WHERE toolkit_type = 'jira' AND project_id = 1`).Scan(&grant); err != nil {
+SELECT availability FROM centry.toolkit_type_project_grant WHERE toolkit_type = 'jira' AND project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&grant); err != nil {
 		t.Fatalf("grant row: %v", err)
 	}
 	if policy != "enabled" || grant != "enabled" {
@@ -624,7 +624,7 @@ ON CONFLICT (toolkit_type) DO UPDATE SET availability = 'restricted'`); err != n
 	}
 	var grants int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM centry.toolkit_type_project_grant WHERE toolkit_type = 'mcp' AND project_id = 1 AND availability = 'enabled'`).Scan(&grants); err != nil {
+SELECT count(*) FROM centry.toolkit_type_project_grant WHERE toolkit_type = 'mcp' AND project_id = '00000000-0000-0000-0000-000000000001' AND availability = 'enabled'`).Scan(&grants); err != nil {
 		t.Fatal(err)
 	}
 	if grants != 1 {

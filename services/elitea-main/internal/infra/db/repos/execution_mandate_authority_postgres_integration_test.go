@@ -301,7 +301,7 @@ VALUES (931, 932, '0 * * * *', true, 'scheduled', 41);`); err != nil {
 		t.Fatal(err)
 	}
 	var attached *string
-	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = 932`).Scan(&attached); err != nil ||
+	if err := pool.QueryRow(ctx, `SELECT mandate_id FROM p_00000000000000000000000000000001.pipeline_schedules WHERE version_id = '00000000-0000-0000-0000-000000000932'`).Scan(&attached); err != nil ||
 		attached == nil || *attached != unattendedAutonomous {
 		t.Fatalf("mandate_id = %v err=%v", attached, err)
 	}

@@ -39,7 +39,7 @@ func costAttributionRouter(pool *pgxpool.Pool, now time.Time) chi.Router {
 
 func costAttributionEstimate(t *testing.T, router chi.Router, now time.Time) map[string]any {
 	t.Helper()
-	target := fmt.Sprintf("/analytics_costs/prompt_lib/%d?date_from=%s&date_to=%s",
+	target := fmt.Sprintf("/analytics_costs/prompt_lib/%s?date_from=%s&date_to=%s",
 		agentAnalyticsProject,
 		now.Add(-time.Hour).Format(time.RFC3339), now.Add(time.Hour).Format(time.RFC3339))
 	recorder := httptest.NewRecorder()

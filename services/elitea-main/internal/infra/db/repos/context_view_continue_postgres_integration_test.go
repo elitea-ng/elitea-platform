@@ -57,7 +57,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := projectRootApprovalPause(t.Context(), pgxExecutor{queryer: tx}, outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: pausedExecution, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: pausedExecution, ClientMessageID: responseID,
 		ClientStreamID: conversationRaw,
 	}, json.RawMessage(rootLedgerPauses), false); err != nil {
 		t.Fatal(err)

@@ -278,10 +278,10 @@ func TestDBActionRulesRepoPostgres_ConcurrentBurstNeverExceedsTheLimit(t *testin
 		t.Fatalf("unexpected errors: %v", other[0])
 	}
 	var stored, audited int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = 1`).Scan(&stored); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = 1`).Scan(&audited); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&audited); err != nil {
 		t.Fatal(err)
 	}
 	if created != dbaction.MaxRulesPerProject || limited != burst-dbaction.MaxRulesPerProject ||

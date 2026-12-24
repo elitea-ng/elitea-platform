@@ -306,7 +306,7 @@ WHERE execution_id = 'execution-steer-ended'`); err != nil {
 
 	pipeline := seedSteeringTurn(t, pool, "04", "execution-steer-pipeline", "RUNNING")
 	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type = 'pipeline' WHERE id = 41`)
+		_, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type = 'pipeline' WHERE id = '00000000-0000-0000-0000-000000000041'`)
 		return err
 	})
 	if err != nil {

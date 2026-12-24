@@ -34,7 +34,7 @@ func edgeCaller(t *testing.T, pool *pgxpool.Pool, id objectids.ApplicationID, ve
 		sql  string
 		args []any
 	}{
-		{tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ($1::uuid, 'caller ' || $1::text, 1) ON CONFLICT (id) DO NOTHING`), []any{id}},
+		{tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ($1::uuid, 'caller ' || $1::text, '00000000-0000-0000-0000-000000000001') ON CONFLICT (id) DO NOTHING`), []any{id}},
 		{tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($2, $1, 'base', 'draft', 12, '{}'::jsonb, $3, '[]'::json, '', $4,

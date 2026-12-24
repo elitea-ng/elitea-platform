@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"testing"
 	"time"
 
@@ -23,21 +24,18 @@ func TestCurrentEmbeddingBindingResolvesFromTenantPostgres(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_00000000000000000000000000000002.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING ALL);
 INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    3, '00000000-0000-0000-0000-000000000107', 1, 'Embedding', 'embedding_current',
+    3, '00000000-0000-0000-0000-000000000107', '00000000-0000-0000-0000-000000000001', 'Embedding', 'embedding_current',
     'embedding_model', 'embedding',
     '{"name":"text-embedding-current","ai_credentials":{"elitea_title":"credential-current","private":true}}'::jsonb,
     '{}'::jsonb, true, true, 'user'
 , now() AT TIME ZONE 'UTC'), (
-    4, '00000000-0000-0000-0000-000000000108', 1, 'Private embedding', 'embedding_private',
+    4, '00000000-0000-0000-0000-000000000108', '00000000-0000-0000-0000-000000000001', 'Private embedding', 'embedding_private',
     'embedding_model', 'embedding',
     '{"name":"private-embedding","ai_credentials":{"elitea_title":"credential-private","private":true}}'::jsonb,
     '{}'::jsonb, false, true, 'user'
@@ -74,6 +72,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 	}
 
 	// A project-local row of the same name must win over the shared one.
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
@@ -98,6 +97,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
 
 	// Two mutable rows sharing one model name stay an ambiguous catalog, not a
 	// silent pick of the first: the LIMIT 2 sentinel must reach the caller.
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
@@ -122,17 +122,14 @@ func TestPostgresServiceBackedCurrentModelCatalogBoundsBeforeJSONProjection(t *t
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, create_success, suspended)
-VALUES (2, TRUE, FALSE);
-CREATE SCHEMA p_2;
-CREATE TABLE p_00000000000000000000000000000002.configuration (LIKE p_00000000000000000000000000000001.configuration INCLUDING ALL);
 INSERT INTO p_00000000000000000000000000000002.configuration (
     uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at)
 SELECT gen_random_uuid(),
-       2,
+       '00000000-0000-0000-0000-000000000002'::uuid,
        'Embedding ' || value,
        'embedding_' || value,
        'embedding_model',
@@ -168,7 +165,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
     shared, status_ok, source
 , created_at)
 SELECT gen_random_uuid(),
-       2,
+       '00000000-0000-0000-0000-000000000002'::uuid,
        'Embedding ' || value,
        'embedding_' || value,
        'embedding_model',

@@ -58,7 +58,7 @@ func seedExportTranscript(t *testing.T, pool *pgxpool.Pool, name string, count i
 	ctx := context.Background()
 
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), $1, 7, 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, uuid::text`, name).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)

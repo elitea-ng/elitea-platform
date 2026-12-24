@@ -104,11 +104,11 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial 
 	digest := sha256.Sum256(input)
 	bundle := "bundle-" + execution
 	w.exec(`INSERT INTO elitea_runtime.input_bundles (input_bundle_id, immutable_version, media_type, resource_project_id, manifest_digest, manifest_size, manifest_bytes, created_by)
-VALUES ($1, '1', 'application/x-protobuf', $2::int, sha256('m'::bytea), 1, 'm'::bytea, 'tests')`, bundle, project)
+VALUES ($1, '1', 'application/x-protobuf', $2::uuid, sha256('m'::bytea), 1, 'm'::bytea, 'tests')`, bundle, project)
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/vnd.elitea.agent-execution-input.v1+protobuf', $2, $3, 'inline://request', 'internal', 'worker', $4)`, bundle, digest[:], len(input), input)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at)
-VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::int, $2::int, $3, 'user:'||$3, 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'real-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, fmt.Sprint(realPathActor), bundle)
+VALUES ($1, 1, 'command-'||$1, ($2::uuid)::text, $2::uuid, $2::uuid, $3, 'user:'||$3, 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'real-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp())`, execution, project, fmt.Sprint(realPathActor), bundle)
 	w.admit(execution)
 	claim := w.access(execution, project, claimID, 1, fence)
 

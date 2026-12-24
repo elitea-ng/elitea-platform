@@ -59,7 +59,7 @@ func TestPostgresApplicationVersionDetailsCarryTheAuthoredVariables(t *testing.T
 	if _, err := tx.Exec(t.Context(), `
 UPDATE application_versions
    SET meta = '{"step_limit": 25, "variables": [{"name": "topic", "value": "release notes"}, {"name": "blank", "value": ""}]}'::jsonb
- WHERE id = 41;`); err != nil {
+ WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -133,7 +133,7 @@ UPDATE application_versions
 	} {
 		if _, err := tx.Exec(
 			t.Context(),
-			`UPDATE application_versions SET meta = $1::jsonb WHERE id = 41;`,
+			`UPDATE application_versions SET meta = $1::jsonb WHERE id = '00000000-0000-0000-0000-000000000041';`,
 			meta,
 		); err != nil {
 			t.Fatal(err)
@@ -189,7 +189,7 @@ INSERT INTO application_variables (application_version_id, name, value, created_
 	if _, err := tx.Exec(t.Context(), `
 UPDATE application_versions
    SET meta = '{"variables": [{"name": "topic", "value": "a stale mirror"}]}'::jsonb
- WHERE id = 41;`); err != nil {
+ WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
 	contested, err := queries.ResolveCurrentApplicationVersionDetails(

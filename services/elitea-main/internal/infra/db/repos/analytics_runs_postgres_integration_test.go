@@ -356,7 +356,7 @@ func TestScheduledRunIsExcludedFromActiveUsersAndAdopters(t *testing.T) {
 	// An API run is a person acting through a client, so user 9 counts.
 	plantRunCall(t, pool, 1, 9, "exec-mcp", now, "gpt-4o", 200, 1, 1)
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 
@@ -416,7 +416,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000
 	plantRunCall(t, pool, 1, 7, "", now, "gpt-4o", 200, 1, 1)
 	plantRunCall(t, pool, 1, 8, "exec-cron-adoption", now, "gpt-4o", 200, 1, 1)
 
-	summary, err := repo.GetUsageSummary(ctx, analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)})
+	summary, err := repo.GetUsageSummary(ctx, analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)})
 	require.NoError(t, err)
 	require.NotNil(t, summary.ActiveMembers)
 	require.NotNil(t, summary.TotalProjectUsers)

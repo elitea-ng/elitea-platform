@@ -124,7 +124,7 @@ VALUES (1, 7, 9, 'v1', $1, '{}'::jsonb) RETURNING id`, bytes.Repeat([]byte{5}, 3
 func TestIdleCompactionSkipsASourceOfAnotherVersion(t *testing.T) {
 	h := newIdleHarness(t)
 	other := h.settledAnswer(h.newResponse(), h.agent)
-	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET application_id = 8 WHERE execution_id = $1`, other)
+	h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET application_id = '00000000-0000-0000-0000-000000000008' WHERE execution_id = $1`, other)
 	require.True(t, h.arm(other))
 	h.makeDue(other)
 	created, err := h.admitter.Sweep(t.Context())
@@ -164,7 +164,7 @@ VALUES (1, gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, '
 	plantRunCall(t, pool, 1, 7, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", now, "gpt-4o", 200, 10, 10)
 	plantRunCall(t, pool, 1, 8, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now, "gpt-4o", 200, 100, 100)
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 	require.EqualValues(t, 2, summary.TotalRuns, "the call total counts the idle run's call")

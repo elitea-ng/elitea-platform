@@ -24,6 +24,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 )
@@ -46,7 +47,7 @@ type interruptHarness struct {
 	pool           *pgxpool.Pool
 	repo           *ExecutionInterruptRepository
 	executions     map[string]string
-	conversationID int64
+	conversationID objectids.ConversationID
 	responses      []string
 	sequence       int
 }
@@ -85,36 +86,27 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
     id serial PRIMARY KEY, project_id integer NOT NULL,
     role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
-	h.exec(`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE)`)
+	dbtest.On(h.pool).CreateProject(h.t, objectids.ProjectIDFromTestNumber(2), "second")
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
  (7, 'owner@example.com', 'Owner', false), (8, 'asker@example.com', 'Asker', false),
  (9, 'outsider@example.com', 'Outsider', false), (10, 'foreigner@example.com', 'Foreigner', false),
  (11, 'suspended@example.com', 'Suspended', true)
  ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`)
-	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, 1, 'm2_chat'), (9102, 2, 'm2_chat')`)
+	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, '00000000-0000-0000-0000-000000000001', 'm2_chat'), (9102, '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
 	h.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 SELECT role.project_id, role.id, permission.name
 FROM public.auth_core__project_role role
 CROSS JOIN (VALUES ('models.chat.messages.create'), ('models.applications.task.get')) AS permission(name)
 WHERE role.id IN (9101, 9102)`)
 	h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
- (1, 7, 9101), (1, 8, 9101), (1, 9, 9101), (1, 11, 9101), (2, 10, 9102), (2, 7, 9102)`)
+ ('00000000-0000-0000-0000-000000000001', 7, 9101), ('00000000-0000-0000-0000-000000000001', 8, 9101), ('00000000-0000-0000-0000-000000000001', 9, 9101), ('00000000-0000-0000-0000-000000000001', 11, 9101), ('00000000-0000-0000-0000-000000000002', 10, 9102), ('00000000-0000-0000-0000-000000000002', 7, 9102)`)
 	// Project 2 has a tenant schema with no conversations, so a project-1
 	// response cannot be reached through it.
-	h.exec(`CREATE SCHEMA p_2`)
-	for _, table := range []string{"chat_conversations", "chat_participants", "chat_participant_mapping", "chat_message_group"} {
-		h.exec(fmt.Sprintf(`CREATE TABLE p_2.%[1]s (LIKE p_1.%[1]s INCLUDING ALL)`, table))
-	}
 }
 
-func (h *interruptHarness) seedConversation() int64 {
+func (h *interruptHarness) seedConversation() objectids.ConversationID {
 	h.t.Helper()
-	var conversationID int64
-	if err := h.pool.QueryRow(h.t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'interrupts', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
-		h.t.Fatal(err)
-	}
+	conversationID := dbtest.On(h.pool).SeedChat(h.t, objectids.ProjectIDFromTestNumber(1), dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: 7})
 	for _, user := range []int64{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
@@ -125,8 +117,8 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	h.exec(`
 WITH participant AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'application', '{"id": 1}'::jsonb) RETURNING id)
-INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID)
+  VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $2::text)) RETURNING id)
+INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, objectids.ApplicationIDFromTestNumber(1).String())
 	return conversationID
 }
 
@@ -172,7 +164,7 @@ func (h *interruptHarness) seedExecution(executionID string) {
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by, created_at
-) VALUES ($1, '1', 'application/x-protobuf', 1, decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp())
+) VALUES ($1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid, decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp())
 ON CONFLICT (input_bundle_id) DO NOTHING`, "bundle-"+executionID)
 	h.exec(`
 INSERT INTO elitea_runtime.input_bundle_entries (
@@ -188,7 +180,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '1', 1, 1, '8', 'user:8', 'agent.execute.application.v1',
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '8', 'user:8', 'agent.execute.application.v1',
     '1', $3, decode(repeat('ef', 32), 'hex'), 'execution-interrupts', $4, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, "bundle-"+executionID, "idempotency-"+executionID)
 }
@@ -679,7 +671,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
 	refused("removed member", selector(objectids.ProjectIDFromTestNumber(1), interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 7`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND user_id = 7`)
 	refused("revoked role", selector(objectids.ProjectIDFromTestNumber(1), interruptOwner))
 	if got := h.row(response, key); got.state != "PENDING" || got.revision != 1 {
 		t.Fatalf("row changed by a refused caller: %+v", got)
@@ -993,7 +985,7 @@ FROM elitea_runtime.execution_claims c WHERE c.claim_id = $1`,
 		}
 	}
 	// The original actor losing the decision permission stops delivery.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = 1 AND user_id = 8`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND user_id = 8`)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrStaleFence) {
 		t.Errorf("revoked actor fetch: %v", err)
 	}
@@ -1403,7 +1395,7 @@ func TestRaiseRefusesAnExecutionNotBoundToTheResponse(t *testing.T) {
 	if _, err := h.repo.Raise(t.Context(), input); !errors.Is(err, domain.ErrInvalidRaise) {
 		t.Fatalf("execution of another response: %v", err)
 	}
-	h.exec(`UPDATE elitea_runtime.execution_jobs SET resource_project_id = 2, projection_project_id = 2, tenant_id = '2' WHERE execution_id = $1`, h.executions[mine])
+	h.exec(`UPDATE elitea_runtime.execution_jobs SET resource_project_id = '00000000-0000-0000-0000-000000000002', projection_project_id = 2, tenant_id = '2' WHERE execution_id = $1`, h.executions[mine])
 	if _, err := h.repo.Raise(t.Context(), h.raiseInput(mine, raw)); !errors.Is(err, domain.ErrInvalidRaise) {
 		t.Fatalf("execution of another project: %v", err)
 	}

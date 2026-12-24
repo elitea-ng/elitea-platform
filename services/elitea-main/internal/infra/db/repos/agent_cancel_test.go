@@ -77,7 +77,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				// The turn's conversation, then the legal hold probe (#1507): no
 				// hold table, so the stop is not kept for a hold; then no ledger
 				// row: the stop still asks.
-				scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{{values: []any{int64(9)}}, {values: []any{false}}, {err: pgx.ErrNoRows}}},
+				scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{{values: []any{objectids.ConversationIDFromTestNumber(9)}}, {values: []any{false}}, {err: pgx.ErrNoRows}}},
 				cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
 					ResponseMessageGroupID: 51,
 					QuestionMessageGroupID: &questionID,
@@ -258,7 +258,7 @@ func TestCurrentAgentCancelKeepsTheTurnWhenTheHoldLookupFails(t *testing.T) {
 		// The turn's conversation, then a failed legal hold probe, then no
 		// interrupt ledger row.
 		scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{
-			{values: []any{int64(9)}}, {err: errors.New("simulated hold lookup failure")}, {err: pgx.ErrNoRows},
+			{values: []any{objectids.ConversationIDFromTestNumber(9)}}, {err: errors.New("simulated hold lookup failure")}, {err: pgx.ErrNoRows},
 		}},
 		cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
 			ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,

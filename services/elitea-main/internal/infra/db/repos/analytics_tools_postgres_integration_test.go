@@ -25,7 +25,7 @@ import (
 func toolAnalyticsWindow() analytics.QueryParams {
 	now := time.Now().UTC()
 	return analytics.QueryParams{
-		ProjectID: "1",
+		ProjectID: "00000000-0000-0000-0000-000000000001",
 		From:      now.Add(-24 * time.Hour),
 		To:        now.Add(24 * time.Hour),
 		Period:    "custom",

@@ -494,7 +494,7 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 	}
 	executor := pgxExecutor{queryer: tx}
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: executionID, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: executionID, ClientMessageID: responseID,
 		ClientStreamID: h.conversationUUID(),
 	}
 	outcome, err := projectRootApprovalPause(h.t.Context(), executor, expected, json.RawMessage(rootLedgerPauses), false)
@@ -678,7 +678,7 @@ func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testin
 		"file two issues", pausedExecution)
 	responseID := responsePG.String()
 	if _, err := projectRootApprovalPause(t.Context(), pgxExecutor{queryer: tx}, outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: pausedExecution, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: pausedExecution, ClientMessageID: responseID,
 		ClientStreamID: conversationRaw,
 	}, json.RawMessage(rootLedgerPauses), false); err != nil {
 		t.Fatal(err)

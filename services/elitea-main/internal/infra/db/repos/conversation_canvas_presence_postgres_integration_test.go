@@ -39,7 +39,7 @@ func seedCanvasItem(t *testing.T, pool *pgxpool.Pool, schemaName, canvasName str
 	var conversationID, participantID, groupID, itemID int
 	var itemUUID string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_conversations (uuid, name, is_private, author_id)
+INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id)
 VALUES (gen_random_uuid(), $1, TRUE, 1) RETURNING id`, canvasName).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation into %s: %v", schemaName, err)
 	}
@@ -78,7 +78,7 @@ func seedTextItem(t *testing.T, pool *pgxpool.Pool, schemaName string) int {
 
 	var conversationID, participantID, groupID, itemID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_conversations (uuid, name, is_private, author_id)
+INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id)
 VALUES (gen_random_uuid(), 'text only', TRUE, 1) RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}

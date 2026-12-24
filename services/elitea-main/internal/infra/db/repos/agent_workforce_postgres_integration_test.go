@@ -24,6 +24,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -75,8 +76,7 @@ func wfExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 func seedWorkforceAgent(t *testing.T, pool *pgxpool.Pool, id int64, tier, meta string) (published, draft int64) {
 	t.Helper()
 	published, draft = id*10+1, id*10+2
-	wfExec(t, pool, `INSERT INTO centry.project (id) VALUES ('00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`)
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000004') ON CONFLICT (id) DO NOTHING`,
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') ON CONFLICT (id) DO NOTHING`,
 		wfApp(id), fmt.Sprintf("Agent %d", id))
 	wfExec(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
@@ -451,13 +451,9 @@ VALUES ('00000000-0000-0000-0000-000009917101', $1, $2, 'agent', '[]'::jsonb), (
 WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = $1`, wfApp(app))
 
 	// The older version has a catalogue twin in public project 2.
-	t.Setenv("ELITEA_AI_PROJECT_ID", "2")
-	wfExec(t, pool, `INSERT INTO centry.project (id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', TRUE, FALSE) ON CONFLICT DO NOTHING`)
-	wfExec(t, pool, `CREATE SCHEMA IF NOT EXISTS p_00000000000000000000000000000002;
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000002.applications (LIKE p_00000000000000000000000000000001.applications INCLUDING ALL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000002.application_versions (LIKE p_00000000000000000000000000000001.application_versions INCLUDING ALL);
-ALTER TABLE p_00000000000000000000000000000002.application_versions ADD COLUMN IF NOT EXISTS shared_owner_id uuid, ADD COLUMN IF NOT EXISTS shared_id uuid`)
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000087', 'Agent twin', '00000000-0000-0000-0000-000000000004')`)
+	t.Setenv("ELITEA_AI_PROJECT_ID", "00000000-0000-0000-0000-000000000002")
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "public")
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000087', 'Agent twin', '00000000-0000-0000-0000-000000000002')`)
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.application_versions (id, application_id, name, status, author_id, shared_owner_id, shared_id, instructions, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-000000000087', 'v1', 'published', 4, '00000000-0000-0000-0000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent',
@@ -598,14 +594,9 @@ func TestWorkforceRetireRefusesRunsAndReinstatementRestoresTheAgent(t *testing.T
 	_, parentDraft := seedWorkforceAgent(t, pool, parent, "medium", `{}`)
 	// The public project is 2 here, and the published version has a
 	// catalogue twin there: retirement removes it, reinstatement restores it.
-	t.Setenv("ELITEA_AI_PROJECT_ID", "2")
-	wfExec(t, pool, `INSERT INTO centry.project (id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', TRUE, FALSE) ON CONFLICT DO NOTHING`)
-	wfExec(t, pool, `CREATE SCHEMA IF NOT EXISTS p_00000000000000000000000000000002;
-CREATE TABLE p_00000000000000000000000000000002.applications (LIKE p_00000000000000000000000000000001.applications INCLUDING ALL);
-CREATE TABLE p_00000000000000000000000000000002.application_versions (LIKE p_00000000000000000000000000000001.application_versions INCLUDING ALL);
-ALTER TABLE p_00000000000000000000000000000002.applications ADD COLUMN IF NOT EXISTS shared_owner_id uuid, ADD COLUMN IF NOT EXISTS shared_id uuid;
-ALTER TABLE p_00000000000000000000000000000002.application_versions ADD COLUMN IF NOT EXISTS shared_owner_id uuid, ADD COLUMN IF NOT EXISTS shared_id uuid`)
-	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id, shared_owner_id, shared_id) VALUES ('00000000-0000-0000-0000-000000000077', 'Agent twin', '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', $1)`, wfApp(app))
+	t.Setenv("ELITEA_AI_PROJECT_ID", "00000000-0000-0000-0000-000000000002")
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "public")
+	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id, shared_owner_id, shared_id) VALUES ('00000000-0000-0000-0000-000000000077', 'Agent twin', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', $1)`, wfApp(app))
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.application_versions (id, application_id, name, status, author_id, shared_owner_id, shared_id, instructions, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ('00000000-0000-0000-0000-000000000078', '00000000-0000-0000-0000-000000000077', 'v1', 'published', 4, '00000000-0000-0000-0000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, wfVer(published))

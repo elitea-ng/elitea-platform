@@ -32,7 +32,7 @@ INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by, created_at
 ) VALUES (
-    $1, '1', 'application/x-protobuf', 1,
+    $1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid,
     decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp()
 ) ON CONFLICT (input_bundle_id) DO NOTHING`, inputBundleID); err != nil {
 		t.Fatal(err)
@@ -56,8 +56,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
 ) VALUES (
-    $1, 1, $2, '1', 1,
-    1, $3, 'user:' || $3, $4,
+    $1, 1, $2, '1', '00000000-0000-0000-0000-000000000001'::uuid,
+    '00000000-0000-0000-0000-000000000001'::uuid, $3, 'user:' || $3, $4,
     '1', $5, decode(repeat('ef', 32), 'hex'), 'execution-observer',
     $6, 'RUNNING', 'RUNNING', clock_timestamp()
 )`, executionID, "command-"+executionID, actorID, executiondomain.AgentApplicationCapability, inputBundleID, "idempotency-"+executionID); err != nil {

@@ -17,7 +17,7 @@ func TestBrowserSecondsSinceSumsTheProjectsLedgerRows(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	for _, table := range []string{"gateway.llm_usage_events", "gateway.llm_request_logs"} {
-		if _, err := pool.Exec(ctx, `DELETE FROM `+table+` WHERE project_id IN (41, 42)`); err != nil {
+		if _, err := pool.Exec(ctx, `DELETE FROM `+table+` WHERE project_id IN ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000042')`); err != nil {
 			t.Fatal(err)
 		}
 	}

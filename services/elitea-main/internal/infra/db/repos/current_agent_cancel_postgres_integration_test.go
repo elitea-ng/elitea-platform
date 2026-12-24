@@ -265,7 +265,7 @@ INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by, created_at
 ) VALUES (
-	$1, '1', 'application/x-protobuf', 1,
+	$1, '1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid,
     decode(repeat('ab', 32), 'hex'), 2, '{}'::bytea, 'tests', clock_timestamp()
 )
 	ON CONFLICT (input_bundle_id) DO NOTHING`, inputBundleID); err != nil {
@@ -291,8 +291,8 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at, settled_at
 ) VALUES (
-	$1, 1, $2, '1', 1,
-	1, '11', 'user:11', $3,
+	$1, 1, $2, '1', '00000000-0000-0000-0000-000000000001'::uuid,
+	'00000000-0000-0000-0000-000000000001'::uuid, '11', 'user:11', $3,
 	'1', $4, decode(repeat('ef', 32), 'hex'), 'current-agent-stop',
 	$5, $6, $7, clock_timestamp(),
 	CASE WHEN $6 IN ('SUCCEEDED', 'FAILED', 'CANCELLED') THEN clock_timestamp() ELSE NULL END

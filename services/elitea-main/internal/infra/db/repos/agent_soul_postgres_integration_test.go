@@ -84,7 +84,7 @@ func TestAgentSoul_ChangesTheReleaseDigestAndClearingRestoresIt(t *testing.T) {
 	var revisions int
 	if err := pool.QueryRow(t.Context(), `
 SELECT count(*) FROM elitea_lifecycle.version_revisions
-WHERE tenant_project_id = 1 AND application_version_id = 41 AND kind = 'save'`).Scan(&revisions); err != nil {
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_version_id = 41 AND kind = 'save'`).Scan(&revisions); err != nil {
 		t.Fatal(err)
 	}
 	if revisions != 3 {

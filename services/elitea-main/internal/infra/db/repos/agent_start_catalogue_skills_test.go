@@ -16,7 +16,7 @@ func TestCatalogueRunCarriesTheSkillsOfThePublishersClone(t *testing.T) {
 	e.version.ApplicationVersionDetailsJson = `{"id":41,"application_id":"00000000-0000-0000-0000-000000000031","agent_type":"agent","status":"published","instructions":"Catalogue twin","meta":{},"tools":[],"skills":[{"skill_id":"00000000-0000-0000-0000-000000000001","name":"stale","instructions":"x"}]}`
 	scriptRootComposition(e, 1)
 	// The origin the publish wrote on the twin: project 9, clone 77 of application 5.
-	e.rowResults = append(e.rowResults, scriptedRow{values: []any{int64(9), int64(77), int64(5)}})
+	e.rowResults = append(e.rowResults, scriptedRow{values: []any{objectids.ProjectIDFromTestNumber(9), objectids.ApplicationVersionIDFromTestNumber(77), objectids.ApplicationIDFromTestNumber(5)}})
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{true}})
 	e.rowResults = append(e.rowResults, scriptedRow{values: []any{[]byte(`[{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"house-rule","instructions":"Say TOKEN-A","published_with_agent":true}]`)}})
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}

@@ -72,7 +72,7 @@ func conversationPinRows(t *testing.T, pool *pgxpool.Pool, id int64) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.social_pins
-		WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1`, id).Scan(&n); err != nil {
+		WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1`, id).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

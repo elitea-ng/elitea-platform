@@ -145,7 +145,7 @@ func seedJiraInProjects(t *testing.T, store *ConnectorRequests, projects ...int6
 		schema := g7Schema(uint64(id))
 		if id != 1 {
 			if _, err := store.pool.Exec(t.Context(), fmt.Sprintf(`
-INSERT INTO centry.project (id, create_success, suspended) VALUES ('%[2]s'::uuid, TRUE, FALSE) ON CONFLICT DO NOTHING;
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('%[2]s'::uuid, 'project ' || ('%[2]s'::uuid)::text, 1, TRUE, FALSE) ON CONFLICT DO NOTHING;
 CREATE SCHEMA IF NOT EXISTS %[1]s;
 CREATE TABLE IF NOT EXISTS %[1]s.elitea_tools (LIKE p_00000000000000000000000000000001.elitea_tools INCLUDING DEFAULTS)`, schema, g7Project(uint64(id)))); err != nil {
 				t.Fatal(err)

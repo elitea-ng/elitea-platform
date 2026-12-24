@@ -44,7 +44,7 @@ func newPinFixture(t *testing.T) pinFixture {
 	var id int
 	var uuid string
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`).Scan(&id, &uuid); err != nil {
 		t.Fatalf("seed a conversation: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestUnpinningAndTheCascades(t *testing.T) {
 	// A pin of another conversation cannot be removed through this one.
 	var other string
 	if err := f.pool.QueryRow(context.Background(), `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&other); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURN
 		t.Fatalf("unpin twice: error = %v", err)
 	}
 	// Deleting the skill takes its pin; deleting the conversation takes the rest.
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skills WHERE id = 931`); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.skills WHERE id = '00000000-0000-0000-0000-000000000931'`); err != nil {
 		t.Fatal(err)
 	}
 	var rows int

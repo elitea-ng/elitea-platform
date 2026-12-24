@@ -87,7 +87,7 @@ func newHeartbeatHarness(t *testing.T, block map[string]any, personal bool) *hea
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = $1::jsonb WHERE id = 41`), string(meta)); err != nil {
+	if _, err := pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = $1::jsonb WHERE id = '00000000-0000-0000-0000-000000000041'`), string(meta)); err != nil {
 		t.Fatal(err)
 	}
 	releases, _ := newReleaseTestStores(t, pool)
@@ -95,7 +95,7 @@ func newHeartbeatHarness(t *testing.T, block map[string]any, personal bool) *hea
 	// The heartbeat reads the goals of the RELEASED version.
 	if _, err := pool.Exec(t.Context(), tq(`
 UPDATE p_00000000000000000000000000000001.application_versions
-SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jsonb WHERE id = 42`)); err != nil {
+SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000042'`)); err != nil {
 		t.Fatal(err)
 	}
 	name := "team"
@@ -174,7 +174,7 @@ func (h *heartbeatHarness) rows() []heartbeatRow {
 	h.t.Helper()
 	result, err := h.pool.Query(h.t.Context(), `
 SELECT outcome, reason_code, reason, execution_id, conversation_uuid::text, paused_until
-FROM elitea_runtime.agent_heartbeats WHERE project_id = 1 AND application_id = 31 ORDER BY id`)
+FROM elitea_runtime.agent_heartbeats WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031' ORDER BY id`)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ ORDER BY message.id`))
 
 func (h *heartbeatHarness) attachMandate() {
 	h.mandates.PutBinding("binding-1", objectids.ProjectIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(42))
-	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = 31`))
+	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET mandate_id = '7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f' WHERE application_id = '00000000-0000-0000-0000-000000000031'`))
 	h.mandates.PutMandate("7d1f6a52-0c55-4d5e-9a3e-6f0b1c2d3e4f", objectids.ProjectIDFromTestNumber(1), mandate.KindDelegatedBackground, "binding-1", 11)
 }
 
@@ -329,8 +329,8 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 	}
 	if n := h.count(`
 SELECT count(*) FROM elitea_runtime.unattended_run_policies
-WHERE project_id = 1 AND conversation_uuid = $1::uuid AND trigger_origin = 'schedule'
-  AND on_approval_required = 'notify_and_wait' AND owner_user_id = 11 AND version_id = 42`, *row.conversation); n != 1 {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid AND trigger_origin = 'schedule'
+  AND on_approval_required = 'notify_and_wait' AND owner_user_id = 11 AND version_id = '00000000-0000-0000-0000-000000000042'`, *row.conversation); n != 1 {
 		t.Fatalf("notify_and_wait policy rows = %d", n)
 	}
 }
@@ -497,7 +497,7 @@ func TestAgentHeartbeat_TeamProjectNeedsAReviewedMediumTier(t *testing.T) {
 	}
 	var releaseID int64
 	if err := h.pool.QueryRow(t.Context(), `
-SELECT release_id FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = 1 AND application_id = 31`).Scan(&releaseID); err != nil {
+SELECT release_id FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`).Scan(&releaseID); err != nil {
 		t.Fatal(err)
 	}
 	h.exec(`
@@ -575,7 +575,7 @@ func TestAgentHeartbeat_ClaimLetsOnePassWake(t *testing.T) {
 func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, meta, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, meta, created_at)
 VALUES (gen_random_uuid(), 'home', 11, 'agent_heartbeat', '{"heartbeat_application_id":"31"}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'

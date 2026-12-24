@@ -32,9 +32,7 @@ func TestTenantBoundariesRejectMissingLegacySchema(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES (2)`); err != nil {
-		t.Fatal(err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(2))
 
 	runner := migrate.New(pool, platformmigrations.Files)
 	if err := runner.ApplyTenant(ctx, g7Project(2)); err == nil || !strings.Contains(err.Error(), "tenant schema p_00000000000000000000000000000002 does not exist") {
@@ -890,7 +888,7 @@ func seedPostgresOutboxOrderingFixtures(t *testing.T, pool *pgxpool.Pool, base t
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ('bundle-outbox-order', 'v1', 'application/x-protobuf', 1,
+) VALUES ('bundle-outbox-order', 'v1', 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid,
           $1, $2, $3, 'postgres-outbox-order-test')`,
 		digest[:], int64(len(manifest)), manifest)
 
@@ -922,7 +920,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     settings_entry_id, state, desired_state
 ) VALUES (
     $1, $2, $3, 'tenant-postgres',
-    1, 1, 'actor-postgres-test', 'principal-postgres-test',
+    '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, 'actor-postgres-test', 'principal-postgres-test',
     $4, 'v1', 'bundle-outbox-order',
     $5, 'postgres-outbox-order', $3,
     CASE WHEN $4 = 'configuration.validate.v1' THEN $6::text END,
@@ -1104,8 +1102,8 @@ func postgresValidationFrame(t *testing.T, suffix string) outputapp.Configuratio
 	frame := outputapp.ConfigurationValidationFrame{
 		StreamID:            executionID + ":1",
 		TenantID:            "tenant-postgres",
-		ResourceProjectID:   "1",
-		ProjectionProjectID: "1",
+		ResourceProjectID:   "00000000-0000-0000-0000-000000000001",
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001",
 		WorkloadSessionID:   "session-postgres-" + suffix,
 		ProducerID:          "producer-postgres-" + suffix,
 		EventID:             commandID + ":1",
@@ -1231,7 +1229,7 @@ func seedPostgresValidationExecution(t *testing.T, pool *pgxpool.Pool, frame out
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, media_type, resource_project_id,
     manifest_digest, manifest_size, manifest_bytes, created_by
-) VALUES ($1, $2, 'application/x-protobuf', 1, $3, $4, $5, $6)`,
+) VALUES ($1, $2, 'application/x-protobuf', '00000000-0000-0000-0000-000000000001'::uuid, $3, $4, $5, $6)`,
 		binding.InputBundleID,
 		binding.SettingsEntryVersion,
 		binding.InputBundleDigest[:],
@@ -1284,7 +1282,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     catalog_digest, schema_id, schema_revision, schema_digest,
     settings_entry_id, state, desired_state
 ) VALUES (
-    $1, $2, $3, $4, 1, 1, $5, $6,
+    $1, $2, $3, $4, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, $5, $6,
     'configuration.validate.v1', 'v1', $7, $8, $9, $10,
     $11, $12, $13, $14, $15, $16, $17, $18, 'CLAIMED', $19
 )`,

@@ -21,7 +21,7 @@ func TestAgentMediaReferencesReadEveryPlaceAURLIsKept(t *testing.T) {
 
 	pack := `{"schema":"elitea.avatar_pack/v1","slots":{"still":{"url":"` + url(1, file("a")) + `","media_type":"image/png"}}}`
 	icon := `{"icon_meta":{"url":"` + url(7, file("b")) + `"}}`
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Avatar Agent', 'fixture', 11)`), na(61)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001')`), na(61)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`

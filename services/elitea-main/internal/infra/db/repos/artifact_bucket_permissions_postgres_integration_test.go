@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
 	}
 }
 
+// seedBareProject writes the project row alone, with no tenant schema: what a
+// test needs when another table points at the project.
+func seedBareProject(t testing.TB, pool *pgxpool.Pool, id objectids.ProjectID) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
+VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, id); err != nil {
+		t.Fatalf("seed project %s: %v", id, err)
+	}
+}
+
 // seedProjectAdmin makes userID an `admin` of projectID.
 func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
 	t.Helper()

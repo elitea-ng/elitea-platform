@@ -126,7 +126,7 @@ func seedArchiveChats(t *testing.T, pool *pgxpool.Pool) (repo *ConversationsRepo
 	repo = NewConversationsRepo(pool)
 	numericID, conversationUUID, _ := seedConversationWithParticipant(t, repo, "hello")
 	private, _ = strconv.ParseInt(numericID, 10, 64)
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, is_private, source, created_at)
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
 		VALUES (gen_random_uuid(), 'team notes', 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&public); err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	// The pin is untouched by the archive.
 	var pinned int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.social_pins
-		WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1`, public).Scan(&pinned); err != nil {
+		WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1`, public).Scan(&pinned); err != nil {
 		t.Fatal(err)
 	}
 	if pinned != 1 {
@@ -467,7 +467,7 @@ func TestConversationArchiveFullSyncNarrowsEveryPage(t *testing.T) {
 	var all []int64
 	for i := 0; i < 7; i++ {
 		var id int64
-		if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, is_private, source, created_at)
+		if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
 			VALUES (gen_random_uuid(), $1, 8, false, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id`, "c"+strconv.Itoa(i)).Scan(&id); err != nil {
 			t.Fatal(err)
 		}

@@ -369,8 +369,8 @@ SELECT 1, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`); err 
 			// synthetic name is the Rust corpus's refusal fixture.
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', '["not_a_platform_tool"]'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 		{
 			// The non-array shape, held against the SELECTED application's own
@@ -381,8 +381,8 @@ WHERE id = 41`,
 			name: "application internal tools scalar",
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', '"planner"'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 		{
 			// #3535: a toolkit participant is admitted (above), also when its
@@ -487,7 +487,7 @@ func TestPostgresCurrentPipelineTurnAdmitsDirectAndAdhocEntryModes(t *testing.T)
 UPDATE application_versions
 SET agent_type = 'pipeline',
     instructions = 'nodes:\n  - id: draft\n    type: llm\n  - id: approve\n    type: hitl\nedges:\n  - from: draft\n    to: approve'
-WHERE id = 41;
+WHERE id = '00000000-0000-0000-0000-000000000041';
 UPDATE chat_participants
 SET meta = jsonb_set(meta::jsonb, '{agent_type}', '"pipeline"'::jsonb)::json
 WHERE id = 30`); err != nil {
@@ -1024,8 +1024,8 @@ WHERE id = 30`,
 			// now, so the refusal fixture must sit outside the catalogue.
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', '["not_a_platform_tool"]'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 		// The next three fixtures are not more names to refuse: they are the
 		// three NON-ARRAY shapes `meta.internal_tools` can hold. Each one has
@@ -1042,22 +1042,22 @@ WHERE id = 41`,
 			name: "child internal tools scalar string",
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', '"planner"'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 		{
 			name: "child internal tools json null",
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', 'null'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 		{
 			name: "child internal tools object",
 			apply: `UPDATE application_versions
 SET meta = jsonb_set(meta, '{internal_tools}', '{"planner": true}'::jsonb)
-WHERE id = 41`,
-			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = 41`,
+WHERE id = '00000000-0000-0000-0000-000000000041'`,
+			restore: `UPDATE application_versions SET meta = meta - 'internal_tools' WHERE id = '00000000-0000-0000-0000-000000000041'`,
 		},
 	}
 

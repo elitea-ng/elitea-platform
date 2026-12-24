@@ -76,8 +76,8 @@ func TestCredentialReferenceStagingIsIdempotentAndActivationIsTwoPerson(t *testi
 	other := stageRefTest(t, store, "configuration:22222222-2222-4222-8222-222222222222:pgvault")
 	require.Equal(t, first.Record.TargetBindingID, other.Record.TargetBindingID, "one target per canonical identity")
 	var references, targets int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.credential_references WHERE tenant_project_id = 7`).Scan(&references))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings WHERE tenant_project_id = 7`).Scan(&targets))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.credential_references WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&references))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&targets))
 	require.Equal(t, 2, references)
 	require.Equal(t, 1, targets)
 
@@ -446,7 +446,7 @@ func TestCredentialReferenceConcurrentStagingSharesOneTarget(t *testing.T) {
 		}
 		var targets int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings
-WHERE tenant_project_id = 7 AND target_identity = $1`, identity).Scan(&targets))
+WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007' AND target_identity = $1`, identity).Scan(&targets))
 		require.Equal(t, 1, targets)
 	}
 }

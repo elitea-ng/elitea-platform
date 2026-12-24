@@ -189,9 +189,7 @@ func TestApprovalLedgerPurgesReleasedRowsOfDeletedProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	deleted, live := objectids.ProjectIDFromTestNumber(7701), objectids.ProjectIDFromTestNumber(7702)
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id) VALUES ($1)`, live); err != nil {
-		t.Fatal(err)
-	}
+	seedBareProject(t, pool, live)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jsonb), ($2, '{}'::jsonb)`, deleted, live); err != nil {
 		t.Fatal(err)

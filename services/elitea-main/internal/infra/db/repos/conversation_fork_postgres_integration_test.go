@@ -336,7 +336,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	// Not copied: the pin and the archive.
 	var pinned, archived bool
 	if err := f.pool.QueryRow(ctx, `SELECT
-		EXISTS (SELECT 1 FROM centry.social_pins WHERE entity = 'conversation' AND project_id = 1 AND entity_id = $1),
+		EXISTS (SELECT 1 FROM centry.social_pins WHERE entity = 'conversation' AND project_id = '00000000-0000-0000-0000-000000000001' AND entity_id = $1),
 		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1)`, forkID).Scan(&pinned, &archived); err != nil {
 		t.Fatal(err)
 	}

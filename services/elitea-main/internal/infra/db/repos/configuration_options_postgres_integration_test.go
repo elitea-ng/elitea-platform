@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"reflect"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 )
 
 func TestCurrentConfigurationOptionCandidatesPostgresParity(t *testing.T) {
-	pool := newPostgresIntegrationPool(t)
+	pool := newMigratedPostgresIntegrationPool(t)
 	prepareCurrentConfigurationOptionCandidates(t, pool)
 
 	repository, err := NewCurrentConfigurationsRepository(pool)
@@ -137,67 +138,24 @@ func prepareCurrentConfigurationOptionCandidates(t *testing.T, pool *pgxpool.Poo
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(2), "second")
 	if _, err := pool.Exec(ctx, `
-CREATE SCHEMA centry;
-CREATE TABLE centry.project (id INTEGER PRIMARY KEY);
-INSERT INTO centry.project (id) VALUES (1), (2);
-
-CREATE SCHEMA p_1;
-CREATE TABLE p_00000000000000000000000000000001.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
-    label VARCHAR,
-    elitea_title VARCHAR NOT NULL UNIQUE,
-    type VARCHAR NOT NULL,
-    section VARCHAR NOT NULL,
-    data JSONB NOT NULL,
-    meta JSONB NOT NULL,
-    shared BOOLEAN NOT NULL,
-    status_ok BOOLEAN NOT NULL,
-    status_logs TEXT,
-    source VARCHAR NOT NULL,
-    author_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
-
-CREATE SCHEMA p_2;
-CREATE TABLE p_00000000000000000000000000000002.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
-    project_id INTEGER NOT NULL,
-    label VARCHAR,
-    elitea_title VARCHAR NOT NULL UNIQUE,
-    type VARCHAR NOT NULL,
-    section VARCHAR NOT NULL,
-    data JSONB NOT NULL,
-    meta JSONB NOT NULL,
-    shared BOOLEAN NOT NULL,
-    status_ok BOOLEAN NOT NULL,
-    status_logs TEXT,
-    source VARCHAR NOT NULL,
-    author_id INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP
-);
-
 INSERT INTO p_00000000000000000000000000000002.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
     (
-        9, '00000000-0000-0000-0000-000000000209', 2, 'Project GitHub',
+        9, '00000000-0000-0000-0000-000000000209', '00000000-0000-0000-0000-000000000002', 'Project GitHub',
         'project_github', 'github', 'credentials', '{}'::jsonb, '{}'::jsonb,
         false, true, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
-        5, '00000000-0000-0000-0000-000000000205', 2, 'Project Confluence',
+        5, '00000000-0000-0000-0000-000000000205', '00000000-0000-0000-0000-000000000002', 'Project Confluence',
         'project_confluence', 'confluence', 'credentials', '{}'::jsonb, '{}'::jsonb,
         false, true, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
-        3, '00000000-0000-0000-0000-000000000203', 2, NULL,
+        3, '00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000002', NULL,
         'project_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
         true, true, 'user'
     , now() AT TIME ZONE 'UTC');
@@ -207,27 +165,27 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
     shared, status_ok, source
 , created_at) VALUES
     (
-        1, '00000000-0000-0000-0000-000000000001', 1, 'Integration fixture',
+        1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Integration fixture',
         'integration_fixture', 'openapi', 'credentials', '{}'::jsonb, '{}'::jsonb,
         false, false, 'user'
     , now() AT TIME ZONE 'UTC'),
     (
-        2, '00000000-0000-0000-0000-000000000102', 1, 'Public shared GitHub',
+        2, '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
         'public_shared_github', 'github', 'credentials', '{}'::jsonb, '{}'::jsonb,
         true, true, 'system'
     , now() AT TIME ZONE 'UTC'),
     (
-        8, '00000000-0000-0000-0000-000000000108', 1, 'Public shared OpenAI',
+        8, '00000000-0000-0000-0000-000000000108', '00000000-0000-0000-0000-000000000001', 'Public shared OpenAI',
         'public_shared_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
         true, true, 'system'
     , now() AT TIME ZONE 'UTC'),
     (
-        6, '00000000-0000-0000-0000-000000000106', 1, 'Public Confluence',
+        6, '00000000-0000-0000-0000-000000000106', '00000000-0000-0000-0000-000000000001', 'Public Confluence',
         'public_confluence', 'confluence', 'credentials', '{}'::jsonb, '{}'::jsonb,
         true, true, 'system'
     , now() AT TIME ZONE 'UTC'),
     (
-        4, '00000000-0000-0000-0000-000000000104', 1, 'Public private OpenAI',
+        4, '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000001', 'Public private OpenAI',
         'public_private_openai', 'openai', 'llm', '{}'::jsonb, '{}'::jsonb,
         false, true, 'system'
     , now() AT TIME ZONE 'UTC');`); err != nil {

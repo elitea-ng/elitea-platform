@@ -22,10 +22,7 @@ func newSuspensionRepo(t *testing.T) (*ExecutionSuspensionRepository, *pgxpool.P
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(t.Context(),
-		`INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`); err != nil {
-		t.Fatalf("seed project 2: %v", err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(2))
 	return repo, pool
 }
 

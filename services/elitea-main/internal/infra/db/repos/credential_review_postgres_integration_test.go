@@ -52,7 +52,7 @@ INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
 -- inventory must not return either.
 UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = settings || '{"api_key":"{{secret.aha_token}}"}'::jsonb
-WHERE id = 51;`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000051';`); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbtest.ApplyPATSecretHash(t.Context(), pool); err != nil {
@@ -344,9 +344,9 @@ func TestPermissionTrimming_ReportFromStepsAndAuditedRemoval(t *testing.T) {
 	seedCredentialReviewFixture(t, pool)
 	// The agent selects both tools of the toolkit.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"selected_tools":["list_products","list_features"]}'::jsonb WHERE id = 51;
+UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = settings || '{"selected_tools":["list_products","list_features"]}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000051';
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET selected_tools = '["list_products","list_features"]'::jsonb
-WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
+WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';`); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -377,7 +377,7 @@ WHERE entity_version_id = 41 AND tool_id = 51;`); err != nil {
 	}
 	var selected string
 	if err := pool.QueryRow(t.Context(), `
-SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = 41 AND tool_id = 51`).Scan(&selected); err != nil {
+SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051'`).Scan(&selected); err != nil {
 		t.Fatal(err)
 	}
 	if selected != `["list_products"]` {
@@ -409,14 +409,14 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 		t.Fatalf("removing the last tool = %v", err)
 	}
 	// A published version is refused by the shared relation guard.
-	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = 41`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = '00000000-0000-0000-0000-000000000041'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
 		Key: "41/51", ActorID: 11}); err == nil {
 		t.Fatal("a published version's toolkit was removed")
 	}
-	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = 41`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = '00000000-0000-0000-0000-000000000041'`); err != nil {
 		t.Fatal(err)
 	}
 	// The toolkit's list_products ran two days ago: it is not a candidate,
@@ -435,7 +435,7 @@ VALUES (1, 31, 'tool', '41/51/list_products', now() - interval '60 days', now())
 		t.Fatal(err)
 	}
 	var mappings int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = 41`).Scan(&mappings); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = '00000000-0000-0000-0000-000000000041'`).Scan(&mappings); err != nil {
 		t.Fatal(err)
 	}
 	if mappings != 0 {
@@ -499,7 +499,7 @@ VALUES (52, 31, 41, 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 	// Once it has been attached for the window: one new notification,
 	// naming only the new candidate.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '31 days') AT TIME ZONE 'UTC' WHERE tool_id = 52`); err != nil {
+UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '31 days') AT TIME ZONE 'UTC' WHERE tool_id = '00000000-0000-0000-0000-000000000052'`); err != nil {
 		t.Fatal(err)
 	}
 	third, err := trimming.TrimmingPass(t.Context())
@@ -531,7 +531,7 @@ func TestPermissionTrimming_GrantsYoungerThanTheWindowAreNotCandidates(t *testin
 	// The selection was edited yesterday; a project egress entry exists.
 	if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
-WHERE entity_version_id = 41 AND tool_id = 51;
+WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'worker_egress', 'project',
         '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {

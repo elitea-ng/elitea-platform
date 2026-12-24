@@ -38,13 +38,12 @@ func seedAgentReleaseFixture(t *testing.T, pool *pgxpool.Pool) {
 	seedCurrentAgentContinuationSchema(t, pool)
 	if _, err := pool.Exec(t.Context(), `
 ALTER TABLE p_00000000000000000000000000000001.applications
-    ADD COLUMN updated_at TIMESTAMP,
     ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb;
 UPDATE p_00000000000000000000000000000001.elitea_tools
 SET settings = '{"selected_tools":["list_products","list_features"],"aha_configuration":{"elitea_title":"team-aha","private":false},"personal":{"elitea_title":"mine","private":true}}'::jsonb
 WHERE id = '00000000-0000-0000-0000-000000000051';
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb);
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '00000000-0000-0000-0000-000000000001', 'Aha', 'team-aha', 'aha', 'credentials',
         '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
@@ -67,14 +66,14 @@ FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`, obj
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-SELECT tool_id, entity_id, $2, entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
+SELECT tool_id, entity_id, $2, entity_type, selected_tools, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_tool_mapping
 WHERE entity_version_id = $1 ORDER BY id`, objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id)
-SELECT $2, entity_type, skill_id, skill_version_id FROM p_00000000000000000000000000000001.entity_skill_mapping
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.entity_skill_mapping
 WHERE entity_version_id = $1 ORDER BY id`, objectids.ApplicationVersionIDFromTestNumber(uint64(sourceID)), objectids.ApplicationVersionIDFromTestNumber(uint64(cloneID))); err != nil {
 		t.Fatal(err)
 	}

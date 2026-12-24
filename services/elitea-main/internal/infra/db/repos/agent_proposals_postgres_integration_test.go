@@ -80,7 +80,7 @@ func seedProposalApplications(t *testing.T, pool *pgxpool.Pool) {
 		{proposalOthersAgent, "now()", 5, `{}`},
 	} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, owner_id, created_at)
-VALUES ($1, $2, '00000000-0000-0000-0000-000000000004', %s AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, agent.created),
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', %s AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`, agent.created),
 			agent.id, fmt.Sprintf("Agent %s", agent.id)); err != nil {
 			t.Fatalf("seed application %s: %v", agent.id, err)
 		}

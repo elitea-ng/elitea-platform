@@ -819,7 +819,7 @@ func TestEvalRunEndToEndScoresADatasetAndServesTheScorecard(t *testing.T) {
 	llm := &scriptedLLM{agentAnswer: "Go is a programming language.", judgeAnswer: `{"score": 5, "reason": "correct"}`}
 	orchestrator := evaluation.NewOrchestrator(
 		fixture.repo, evaluation.NewAIJudge(llm), llm, quietTestLogger())
-	orchestrator.Execute(context.Background(), evaluation.RunRef{ProjectID: "1", RunID: run.ID})
+	orchestrator.Execute(context.Background(), evaluation.RunRef{ProjectID: "00000000-0000-0000-0000-000000000001", RunID: run.ID})
 
 	// One agent call per case, one judge call per (case, dimension).
 	if llm.agentCalls != 2 || llm.judgeCalls != 2 {
@@ -878,7 +878,7 @@ func TestEvalRunEndToEndKeepsAJudgeFailureToItsOwnCase(t *testing.T) {
 	llm := &scriptedLLM{agentAnswer: "an answer", judgeAnswer: "I would say about four out of five."}
 	orchestrator := evaluation.NewOrchestrator(
 		fixture.repo, evaluation.NewAIJudge(llm), llm, quietTestLogger())
-	orchestrator.Execute(context.Background(), evaluation.RunRef{ProjectID: "1", RunID: run.ID})
+	orchestrator.Execute(context.Background(), evaluation.RunRef{ProjectID: "00000000-0000-0000-0000-000000000001", RunID: run.ID})
 
 	finished := fixture.readRun(t, run.ID)
 	if finished.Status != evaluation.RunStatusFinished {

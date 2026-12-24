@@ -32,7 +32,7 @@ func workerEgressLifecycleEvents(t *testing.T, pool *pgxpool.Pool) []egressLifec
 SELECT o.revision, o.operation, o.actor_id, o.sanitized_snapshot::text, o.snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox AS o
 JOIN p_00000000000000000000000000000001.configuration AS c ON c.uuid::text = o.configuration_uuid::text
-WHERE o.resource_project_id = 1 AND c.type = 'worker_egress'
+WHERE o.resource_project_id = '00000000-0000-0000-0000-000000000001' AND c.type = 'worker_egress'
 ORDER BY o.revision`)
 	if err != nil {
 		t.Fatal(err)

@@ -40,7 +40,7 @@ func (h *interruptHarness) pauseStaticResponse(responseID string) rootPauseOutco
 	}
 	executor := pgxExecutor{queryer: tx}
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: executionID, ClientMessageID: responseID,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: executionID, ClientMessageID: responseID,
 		ClientStreamID: h.conversationUUID(),
 	}
 	outcome, err := projectStaticApprovalPause(h.t.Context(), executor, expected, &message)

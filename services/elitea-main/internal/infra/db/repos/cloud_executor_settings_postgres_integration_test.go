@@ -203,7 +203,7 @@ WHERE type = 'cloud_executor'`).Scan(&rows, &title, &rowUUID, &source); err != n
 	events := func() (count int, maxRevision int64, operations []string) {
 		t.Helper()
 		result, err := pool.Query(ctx, `SELECT revision, operation, actor_id FROM elitea_runtime.configuration_lifecycle_outbox
-WHERE resource_project_id = 1 AND configuration_uuid = $1::uuid ORDER BY revision`, rowUUID)
+WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configuration_uuid = $1::uuid ORDER BY revision`, rowUUID)
 		if err != nil {
 			t.Fatal(err)
 		}

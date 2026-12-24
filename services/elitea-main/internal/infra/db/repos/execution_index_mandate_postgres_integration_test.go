@@ -97,7 +97,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	}
 	if decoded.GetMandateId() != indexMandateID || decoded.GetAgentBindingId() != indexMandateBinding ||
 		decoded.GetSubjectPrincipalRef() != "" || decoded.GetApplicationId() != objectids.ApplicationIDFromTestNumber(3).String() || decoded.GetApplicationVersionId() != objectids.ApplicationVersionIDFromTestNumber(4).String() {
-		t.Fatalf("index context: mandate=%q binding=%q subject=%q application=%d version=%d",
+		t.Fatalf("index context: mandate=%q binding=%q subject=%q application=%s version=%s",
 			decoded.GetMandateId(), decoded.GetAgentBindingId(), decoded.GetSubjectPrincipalRef(),
 			decoded.GetApplicationId(), decoded.GetApplicationVersionId())
 	}

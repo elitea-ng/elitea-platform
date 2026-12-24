@@ -29,7 +29,7 @@ func (s *steeringProjectDispatchStore) WithinProjectTx(_ context.Context, projec
 func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 	callerProjectID := objectids.ProjectIDFromTestNumber(1)
 	catalogueProjectID := objectids.ProjectIDFromTestNumber(99)
-	const catalogueVersionID int32 = 404
+	catalogueVersionID := objectids.ApplicationVersionIDFromTestNumber(404)
 
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
@@ -74,7 +74,7 @@ func TestSteeringQueueRejectsForeignNonCatalogueProjectTarget(t *testing.T) {
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: pgx.ErrNoRows}, // idempotency replay lookup
-			{values: []any{int64(78), "exec-foreign", int64(1), true, "application", int64(555), int32(12), ""}},
+			{values: []any{int64(78), "exec-foreign", int64(1), true, "application", objectids.ProjectIDFromTestNumber(555), objectids.ApplicationVersionIDFromTestNumber(12), ""}},
 		},
 	}
 	store := &steeringProjectDispatchStore{

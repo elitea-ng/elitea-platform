@@ -62,7 +62,7 @@ func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participa
 	ctx := context.Background()
 	var conversationID, participantID int64
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000021.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000021.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'marketplace', 7, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)

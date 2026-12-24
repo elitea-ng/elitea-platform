@@ -31,7 +31,7 @@ func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
 		}
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', 11);
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (61, 'Avatar Agent', 'fixture', '00000000-0000-0000-0000-000000000001');
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
@@ -60,7 +60,7 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (
 
 	var conversationID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'avatar', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 	// A participant of THIS project whose agent is another application, bound
 	// (wrongly) to version 71: the version is not its agent's, so no pack
 	// (#1856 keeps the same-application guard through the fold).
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (62, 'Other Agent', 'fixture', 11)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES (62, 'Other Agent', 'fixture', '00000000-0000-0000-0000-000000000001')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

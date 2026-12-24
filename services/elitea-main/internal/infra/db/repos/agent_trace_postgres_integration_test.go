@@ -268,8 +268,8 @@ func admitPostgresAgentExecutionIn(
 	}
 	request := agentexecutionapp.SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant-agent", ResourceProjectID: "1",
-			ProjectionProjectID: "1", ActorID: "7",
+			TenantID: "tenant-agent", ResourceProjectID: "00000000-0000-0000-0000-000000000001",
+			ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ActorID: "7",
 		},
 		IdempotencyKey:  responseID,
 		CapabilityID:    executiondomain.AgentApplicationCapability,
@@ -299,14 +299,14 @@ func seedCurrentAgentResponseGroup(
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH conversation AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_conversations (uuid, name, author_id, source, created_at)
-    VALUES ($1, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
+    INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
+    VALUES ($1::uuid, 'trace', 7, 'agent', now() AT TIME ZONE 'UTC')
     RETURNING id
 ),
 participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
     VALUES ('40000000-0000-4000-8000-000000000011', 'application',
-            '{"id":7,"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
+            '{"id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (

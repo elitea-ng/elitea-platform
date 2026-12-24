@@ -35,7 +35,7 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participants))`,
 		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participant_mapping', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participant_mapping))`,
 		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES
-		 ('00000000-0000-0000-0000-000000000131', 'Mira', 'release notes', '00000000-0000-0000-0000-000000000007'), ('00000000-0000-0000-0000-000000000132', 'CI Doctor', 'fixes CI', '00000000-0000-0000-0000-000000000007')`,
+		 ('00000000-0000-0000-0000-000000000131', 'Mira', 'release notes', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000132', 'CI Doctor', 'fixes CI', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
 		 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
 		 ('00000000-0000-0000-0000-000000000141', '00000000-0000-0000-0000-000000000131', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::json, '', 'agent',

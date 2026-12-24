@@ -79,7 +79,7 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 	// FU-244: the catalogue start runs the same composition check (two resolves).
 	scriptRootComposition(e, 2)
 	// #3757: each catalogue start also reads where the twin came from (here: nowhere).
-	none := scriptedRow{values: []any{int64(0), int64(0), int64(0)}}
+	none := scriptedRow{values: []any{objectids.ProjectID{}, objectids.ApplicationVersionID{}, objectids.ApplicationID{}}}
 	e.rowResults = []scriptedRow{e.rowResults[0], none, e.rowResults[1], none}
 	store := &rootSourceProjectStore{rootSourceVersionExecutor: e}
 	repo, err := newCurrentAgentStartRepository(store, objectids.ProjectIDFromTestNumber(1))
@@ -102,7 +102,7 @@ func TestOriginalRootCatalogueSourceRetainsExactAdmittedReadAndOldWrapper(t *tes
 func scriptRootComposition(e *rootSourceVersionExecutor, starts int) {
 	for range starts {
 		e.rowsResults = append(e.rowsResults,
-			&scriptedRows{rows: []scriptedRow{{values: []any{int64(31), int64(41), "Root", "agent", ""}}}},
+			&scriptedRows{rows: []scriptedRow{{values: []any{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), "Root", "agent", ""}}}},
 			&scriptedRows{})
 		e.rowResults = append(e.rowResults, scriptedRow{values: []any{nil}})
 	}

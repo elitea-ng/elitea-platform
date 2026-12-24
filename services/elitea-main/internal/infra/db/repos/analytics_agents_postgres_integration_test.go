@@ -26,7 +26,7 @@ var agentAnalyticsProject = objectids.ProjectIDFromTestNumber(1)
 func agentAnalyticsWindow() analytics.QueryParams {
 	now := time.Now().UTC()
 	return analytics.QueryParams{
-		ProjectID: "1",
+		ProjectID: "00000000-0000-0000-0000-000000000001",
 		From:      now.Add(-24 * time.Hour),
 		To:        now.Add(24 * time.Hour),
 		Period:    "custom",
@@ -366,9 +366,8 @@ func TestGetAgentAnalytics_AnExecutionFromAnotherProjectDoesNotAttribute(t *test
 
 	// Re-point BOTH project columns away from project 1, then log a request
 	// under project 1 that claims the id.
-	var otherProject int64
-	require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO centry.project (id) VALUES ('00000000-0000-0000-0000-000000009001') RETURNING id`).Scan(&otherProject))
+	otherProject := objectids.ProjectIDFromTestNumber(9001)
+	seedBareProject(t, pool, otherProject)
 
 	_, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
@@ -425,7 +424,7 @@ func TestGetAgentAnalytics_KeepsAnAgentWhoseApplicationRowIsGone(t *testing.T) {
 
 	seedAgentExecution(t, pool, "exec-nameless", 4005, "Nameless Agent", 2, 0)
 
-	_, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = 4005`)
+	_, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = '00000000-0000-0000-0000-000000004005'`)
 	require.NoError(t, err)
 
 	breakdown, err := repo.GetAgentAnalytics(context.Background(), agentAnalyticsWindow())

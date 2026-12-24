@@ -48,7 +48,7 @@ func TestPurgeDeletedAgents_KeepsWithinThePeriodAndPurgesAfter(t *testing.T) {
 	require.NoError(t, err)
 	cleanup()
 	t.Cleanup(cleanup)
-	_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.applications (id, name, description, owner_id) VALUES ($1, 'Live', 'fixture', '00000000-0000-0000-0000-000000000011')`, schema), live)
+	_, err = pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.applications (id, name, description, owner_id) VALUES ($1, 'Live', 'fixture', '00000000-0000-0000-0000-000000000001')`, schema), live)
 	require.NoError(t, err)
 	for _, id := range all {
 		_, err = pool.Exec(ctx, fmt.Sprintf(`
@@ -143,7 +143,7 @@ func TestApplicationDeleteRecordsTheMemoryOrphan(t *testing.T) {
 	}
 	cleanup()
 	t.Cleanup(cleanup)
-	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Doomed', 'fixture', '00000000-0000-0000-0000-000000000011')`, id)
+	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES ($1, 'Doomed', 'fixture', '00000000-0000-0000-0000-000000000001')`, id)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)

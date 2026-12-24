@@ -30,17 +30,17 @@ func newChatTemplatesPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Cleanup(cancel)
 	for _, statement := range []string{
 		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id) VALUES
-		 (231, 'Mira', 'agent', 7), (232, 'Nightly', 'pipeline', 7)`,
-		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, uuid, llm_settings, instructions,
+		 ('00000000-0000-0000-0000-000000000231', 'Mira', 'agent', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000232', 'Nightly', 'pipeline', '00000000-0000-0000-0000-000000000001')`,
+		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
 		 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-		 (241, 231, 'base', 'draft', 7, '90000000-0000-4000-8000-000000000241', '{}'::jsonb, '', '[]'::json, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000241', '00000000-0000-0000-0000-000000000231', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::jsonb, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 (242, 232, 'base', 'draft', 7, '90000000-0000-4000-8000-000000000242', '{}'::jsonb, '', '[]'::json, '', 'pipeline',
+		 ('00000000-0000-0000-0000-000000000242', '00000000-0000-0000-0000-000000000232', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::jsonb, '', 'pipeline',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, meta, created_at) VALUES
-		 (251, 'github', 'GitHub', 'toolkit', '{}'::jsonb, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 (252, 'mcp', 'Context7', 'mcp', '{}'::jsonb, 7, '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`,
-		`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id) VALUES (261, 'Release notes', 'skill', 1, 7)`,
+		`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES
+		 ('00000000-0000-0000-0000-000000000251', 'github', 'GitHub', 'toolkit', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		 ('00000000-0000-0000-0000-000000000252', 'mcp', 'Context7', 'mcp', '{"mcp": true}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000261', 'Release notes', 'skill', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed: %v", err)
@@ -77,11 +77,11 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 	}
 
 	// A rename shows at once: the name is read, never stored.
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skills SET name = 'Release notes v2' WHERE id = 261`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skills SET name = 'Release notes v2' WHERE id = '00000000-0000-0000-0000-000000000261'`); err != nil {
 		t.Fatal(err)
 	}
 	// A deleted participant drops out of the template.
-	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = 231`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = '00000000-0000-0000-0000-000000000231'`); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(1), created.ID)
@@ -170,7 +170,7 @@ func TestChatTemplatesLimitAndDefaultAreDatabaseConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	var defaults int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_templates WHERE project_id = 1 AND is_default`).Scan(&defaults); err != nil || defaults != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_templates WHERE project_id = '00000000-0000-0000-0000-000000000001' AND is_default`).Scan(&defaults); err != nil || defaults != 1 {
 		t.Fatalf("defaults = %d, err = %v", defaults, err)
 	}
 
@@ -216,7 +216,7 @@ func TestChatTemplatesConcurrentSavesCannotExceedTheLimitOrDefault(t *testing.T)
 		}
 	}
 	var rows, defaults int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE is_default) FROM elitea_chat.chat_templates WHERE project_id = 1`).Scan(&rows, &defaults); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE is_default) FROM elitea_chat.chat_templates WHERE project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&rows, &defaults); err != nil {
 		t.Fatal(err)
 	}
 	if rows != stored || rows > chattemplates.MaxTemplates || defaults != 1 {
@@ -229,16 +229,14 @@ func TestChatTemplatesConcurrentSavesCannotExceedTheLimitOrDefault(t *testing.T)
 // that does not exist.
 func TestChatTemplatesNameAnotherProjectsAgentOnlyOncePublished(t *testing.T) {
 	pool, ctx := newChatTemplatesPool(t)
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, create_success, suspended) VALUES (2, TRUE, FALSE) ON CONFLICT DO NOTHING`); err != nil {
-		t.Fatal(err)
-	}
+	seedBareProject(t, pool, objectids.ProjectIDFromTestNumber(2))
 	store := NewChatTemplates(pool)
 	draft := []chattemplates.Participant{{Kind: chattemplates.KindAgent, ID: objectids.ObjectIDFromTestNumber(231), ProjectID: objectids.ProjectIDFromTestNumber(1)}}
 	var unavailable *chattemplates.ParticipantUnavailable
 	if _, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(2), templateActor, chattemplates.Template{Name: "Catalogue", Participants: draft}); !errors.As(err, &unavailable) {
 		t.Fatalf("a draft agent of another project: err = %v, want it refused", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = 241`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = '00000000-0000-0000-0000-000000000241'`); err != nil {
 		t.Fatal(err)
 	}
 	created, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(2), templateActor, chattemplates.Template{Name: "Catalogue", Participants: draft})
@@ -246,7 +244,7 @@ func TestChatTemplatesNameAnotherProjectsAgentOnlyOncePublished(t *testing.T) {
 		t.Fatalf("a published agent of another project: %+v, err = %v", created, err)
 	}
 	// Withdrawn after the save: the read drops it, as it drops a deleted one.
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = 241`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = '00000000-0000-0000-0000-000000000241'`); err != nil {
 		t.Fatal(err)
 	}
 	listed, err := store.List(ctx, objectids.ProjectIDFromTestNumber(2))

@@ -56,7 +56,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "agent internal tool unknown",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = 41`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"internal_tools":["bogus"]}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000041'`),
 			conversation: healthyConversation, actor: 11, target: 21, want: "the agent enables an internal tool",
 		},
 		{
@@ -69,7 +69,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		// (#4081), so the diagnosis must not blame it.
 		{
 			name:         "toolkit participant whose toolkit is gone",
-			mutate:       tq(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = 51`),
+			mutate:       tq(`DELETE FROM p_00000000000000000000000000000001.elitea_tools WHERE id = '00000000-0000-0000-0000-000000000051'`),
 			conversation: toolkitConversation, actor: 11, target: 30, want: "could not be matched",
 		},
 		{

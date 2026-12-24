@@ -40,7 +40,7 @@ func TestPostgresNestedApplicationVersionProjectsTheSameDocumentAsTheTurn(t *tes
 	// their tool clauses had drifted.
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO applications (id, name, description, owner_id) VALUES
-    (32, 'Full Name Resolver', 'Resolve a full name', 11);
+    (32, 'Full Name Resolver', 'Resolve a full name', '00000000-0000-0000-0000-000000000001');
 INSERT INTO application_versions (
     id, application_id, name, status, author_id, uuid, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings

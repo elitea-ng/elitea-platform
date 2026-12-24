@@ -22,7 +22,7 @@ func TestPostgresAgentResultChunksResumeAndFinalizeExactlyOnce(t *testing.T) {
 	admitted := admitPostgresAgentExecution(t, pool, conversation, response, generation)
 	seedCurrentAgentResponseGroup(t, pool, conversation, response, generation, admitted.ExecutionID)
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "1", ExecutionID: admitted.ExecutionID, Generation: 1,
+		ProjectionProjectID: "00000000-0000-0000-0000-000000000001", ExecutionID: admitted.ExecutionID, Generation: 1,
 		ClientStreamID: conversation, ClientMessageID: response, ClientExecutionGeneration: generation,
 	}
 	answer := strings.Repeat("Final answer with quotes: \"done\".\n", 25000)

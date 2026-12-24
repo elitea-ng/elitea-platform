@@ -165,7 +165,7 @@ func TestPostgresPausedWriterIsReadOnlyInTheDecidingProject(t *testing.T) {
 	seedCurrentAgentContinuationSchema(t, pool)
 	other := schema(pn(2).String())
 	if _, err := pool.Exec(t.Context(), tq(`
-INSERT INTO centry.project (id, create_success, suspended) VALUES ($1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1, 'project ' || ($1)::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING;
 CREATE SCHEMA IF NOT EXISTS `+other+`;
 CREATE TABLE IF NOT EXISTS `+other+`.chat_message_group (LIKE p_00000000000000000000000000000001.chat_message_group INCLUDING DEFAULTS)`), pn(2)); err != nil {
 		t.Fatal(err)

@@ -39,7 +39,7 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 	// User 8 names their own run that settled two hours ago: a person's call.
 	plantRunCall(t, pool, 1, 8, "exec-cron-old", now, "gpt-4o", 200, 1, 1)
 
-	params := analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
+	params := analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)}
 	summary, err := repo.GetUsageSummary(ctx, params)
 	require.NoError(t, err)
 	require.EqualValues(t, 3, summary.TotalRuns)
@@ -86,7 +86,7 @@ func TestAutomatedActivityIsAShareOfTheCompletedTotals(t *testing.T) {
 	// A run whose every attempt failed is still a run in the bucket.
 	plantRunCall(t, pool, 1, 8, "exec-cron-failed", now, "gpt-4o", 500, 10, 0)
 
-	summary, err := repo.GetUsageSummary(ctx, analytics.QueryParams{ProjectID: "1", From: now.Add(-time.Hour), To: now.Add(time.Hour)})
+	summary, err := repo.GetUsageSummary(ctx, analytics.QueryParams{ProjectID: "00000000-0000-0000-0000-000000000001", From: now.Add(-time.Hour), To: now.Add(time.Hour)})
 	require.NoError(t, err)
 	require.EqualValues(t, 6, summary.TotalRuns, "the KPI counts completed calls")
 
