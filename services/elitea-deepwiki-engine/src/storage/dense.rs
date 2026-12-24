@@ -1039,6 +1039,16 @@ mod tests {
         );
     }
 
+    /// The same project and wiki are pinned in Go
+    /// (`TestTheNamespacesNowArePinned`, vectorguids/namespaces_test.go): elitea-main
+    /// moves old points to this namespace, so the two must agree to the byte.
+    #[test]
+    fn the_namespace_is_the_one_elitea_main_computes() {
+        let project: ProjectId = "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b".parse().unwrap();
+        let wiki = WikiKey::new(ProjectScope::new(project).unwrap(), "octo-repo");
+        assert_eq!(namespace_id(&wiki), "813d6d97-691a-5cf7-829f-7d6fd3549400");
+    }
+
     #[test]
     fn generations_and_point_keys_fit_the_service_limits() {
         assert!(generation_of("0f6e3a2c-1d2b-4c5d-8e9f-0a1b2c3d4e5f").is_ok());

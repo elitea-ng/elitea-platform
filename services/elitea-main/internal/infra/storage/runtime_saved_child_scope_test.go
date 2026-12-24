@@ -569,3 +569,19 @@ func TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication(t *test
 		t.Fatalf("diamond DAG did not deduplicate reads: members=%d reads=%d", len(diamondCaptured.Members), diamondFixture.reads)
 	}
 }
+
+// The same fixed vector is pinned in Rust (agents/application_tools/boundary_tests.rs):
+// the worker registers the tool under this name and the server looks it up by it.
+func TestSavedApplicationCallNameGoldenVector(t *testing.T) {
+	app, err := objectids.ParseApplicationID("0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := objectids.ParseApplicationVersionID("9a0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := SavedApplicationCallName(app, version), "elitea_agent_1aa7907bce80f17957172b09"; got != want {
+		t.Fatalf("name %q, want %q", got, want)
+	}
+}
