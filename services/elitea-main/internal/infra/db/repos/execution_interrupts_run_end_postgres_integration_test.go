@@ -128,7 +128,7 @@ func TestAParkedOrWakingRunKeepsItsCards(t *testing.T) {
 }
 
 func (h *interruptHarness) wakeTurn(responseID string, revision int64) agentexecutionapp.CurrentFanoutWakeTurn {
-	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: auditedProject, ResponseMessageID: responseID, DecisionRevision: revision,
+	return agentexecutionapp.CurrentFanoutWakeTurn{ProjectID: h.project, ResponseMessageID: responseID, DecisionRevision: revision,
 		ParkedExecutionID: h.executions[responseID], ParkedGeneration: 1}
 }
 

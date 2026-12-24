@@ -81,12 +81,12 @@ func newInterruptHarnessIn(t *testing.T, project objectids.ProjectID) *interrupt
 // sql puts the project of the harness into SQL text that names the default
 // project (its schema and its GUID in quotes).
 func (h *interruptHarness) sql(query string) string {
-	if h.project == postgresIntegrationTenantID {
-		return query
-	}
+	schema := "p_" + strings.ReplaceAll(h.project.String(), "-", "")
 	return strings.NewReplacer(
-		"p_00000000000000000000000000000001", "p_"+strings.ReplaceAll(h.project.String(), "-", ""),
+		"p_00000000000000000000000000000001", schema,
+		"p_00000000000040008000000000000001", schema,
 		"'00000000-0000-0000-0000-000000000001'", "'"+h.project.String()+"'",
+		"'00000000-0000-4000-8000-000000000001'", "'"+h.project.String()+"'",
 	).Replace(query)
 }
 
@@ -316,7 +316,7 @@ func decisionBody(t *testing.T, requestSeed, action, value string, credentialRef
 func (h *interruptHarness) decide(actor int64, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
 	_, canonical := decisionBody(h.t, requestSeed, action, value, "")
 	return h.repo.Decide(h.t.Context(), domain.DecideInput{
-		Selector:     domain.Selector{ProjectID: auditedProject, ActorUserID: actor, ResponseMessageID: responseID},
+		Selector:     domain.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: responseID},
 		InterruptKey: key, Canonical: canonical,
 	})
 }
@@ -723,7 +723,7 @@ func TestDecideKeyFromOtherResponseIs404(t *testing.T) {
 func closeOpen(t *testing.T, h *interruptHarness, responseID string, state domain.State, by domain.Closer) []domain.Resolved {
 	t.Helper()
 	var closed []domain.Resolved
-	err := h.repo.projects.WithinProjectTx(t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
 		if state == domain.StateCancelled {
 			closed, err = h.repo.CancelAllForResponse(t.Context(), tx, responseID, by)
@@ -782,7 +782,7 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 			t.Fatalf("list after %s = %+v %v", tc.state, list, err)
 		}
 	}
-	err := h.repo.projects.WithinProjectTx(t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: 7, ClaimID: "both"})
 		return err
 	})

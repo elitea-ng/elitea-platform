@@ -13,6 +13,7 @@ package repos
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,7 +67,9 @@ RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != 
 	service, err := localturn.NewService(repo, &localTurnPolicy{allowed: true}, NewMemoriesRepo(pool), &localTurnAudit{},
 		func() (string, error) {
 			h.next++
-			return fmt.Sprintf("%016x%016x", localHandsUser, uint64(h.next)+uint64(h.conversation[15])<<20), nil
+			// The execution id carries the low half of the conversation GUID, so two
+			// threads on one pool never mint the same id.
+			return fmt.Sprintf("%016x%016x", localHandsUser, binary.BigEndian.Uint64(h.conversation[8:])+uint64(h.next)), nil
 		}, nil)
 	if err != nil {
 		t.Fatal(err)

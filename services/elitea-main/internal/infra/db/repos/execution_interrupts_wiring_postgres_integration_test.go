@@ -66,14 +66,14 @@ func (h *interruptHarness) pendingFrame(responseID string, card []byte, extra ma
 
 func (h *interruptHarness) ingest(frame outputapp.NodeEventFrame) error {
 	return h.repo.shared.WithinTx(h.t.Context(), interruptWriteTx, func(tx sqlExecutor) error {
-		return projectExecutionInterrupt(h.t.Context(), tx, auditedProject, frame, "claim-frame")
+		return projectExecutionInterrupt(h.t.Context(), tx, h.project, frame, "claim-frame")
 	})
 }
 
 func (h *interruptHarness) count(query string, args ...any) int {
 	h.t.Helper()
 	var n int
-	if err := h.pool.QueryRow(h.t.Context(), query, args...).Scan(&n); err != nil {
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(query), args...).Scan(&n); err != nil {
 		h.t.Fatal(err)
 	}
 	return n
@@ -256,13 +256,13 @@ func TestStopAndRegenerateCloseCardsWithResolvedFrames(t *testing.T) {
 // projection's lock), then the settlement.
 func (h *interruptHarness) park(responseID string, seen int64) (ParkSettlement, error) {
 	var settlement ParkSettlement
-	err := h.repo.projects.WithinProjectTx(h.t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
+	err := h.repo.projects.WithinProjectTx(h.t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 		var id int64
 		if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseID).Scan(&id); err != nil {
 			return err
 		}
 		var err error
-		settlement, err = h.repo.SettleParkedResponse(h.t.Context(), tx, auditedProject, responseID, h.executions[responseID], 1, seen)
+		settlement, err = h.repo.SettleParkedResponse(h.t.Context(), tx, h.project, responseID, h.executions[responseID], 1, seen)
 		return err
 	})
 	return settlement, err
