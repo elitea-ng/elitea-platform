@@ -269,7 +269,7 @@ func TestDeleteIsRefused(t *testing.T) {
 	// current epoch; holds themselves come with E0.7c.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE test_held_epochs (partition text, epoch bigint);
-INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
+INSERT INTO test_held_epochs VALUES ('00000000-0000-0000-0000-000000000005', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for name, where := range map[string]string{
@@ -287,7 +287,7 @@ INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
 		t.Fatal("TRUNCATE was not refused")
 	}
 	var deletable bool
-	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('5', 1)`).Scan(&deletable); err != nil || deletable {
+	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('00000000-0000-0000-0000-000000000005', 1)`).Scan(&deletable); err != nil || deletable {
 		t.Fatalf("the delete guard answered %v (%v); an unexpired closed epoch is not deletable", deletable, err)
 	}
 	var rows int

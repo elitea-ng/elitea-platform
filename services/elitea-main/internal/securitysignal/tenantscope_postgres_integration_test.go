@@ -834,7 +834,17 @@ func tsExpectReference(f *tsFixture, c tsCall) []string {
 	scope := c.scope()
 	if known && (scope == nil || partition == *scope) {
 		if c.status != http.StatusOK {
-			return []string{fmt.Sprintf("%s: %d, want 200", c, c.status)}
+			// Name what the ledger holds for the reference, so a miss shows
+			// which side of the join lost it.
+			var held string
+			_ = f.pool.QueryRow(context.Background(), `
+SELECT format('signal %s window %s row project %s window project %s partition %s', r.signal_id, r.window_id,
+              `+securitysignal.RowProjectSQL("t")+`, w.project_id, t.partition)
+  FROM elitea_runtime.security_signal_references AS r
+  LEFT JOIN elitea_runtime.security_signal_windows AS w ON w.id = r.window_id
+  LEFT JOIN elitea_runtime.security_signals AS t ON t.id = coalesce(r.signal_id, w.summary_signal_id)
+ WHERE replace(r.reference::text, '-', '') = $1`, c.params["reference"]).Scan(&held)
+			return []string{fmt.Sprintf("%s: %d, want 200 (%s)", c, c.status, held)}
 		}
 		return nil
 	}
