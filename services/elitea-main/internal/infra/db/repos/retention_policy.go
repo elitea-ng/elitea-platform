@@ -130,7 +130,7 @@ func (r *RetentionPolicyRepo) PlatformPolicy(ctx context.Context, class retentio
 }
 
 // ProjectOverrides returns the project overrides of class, keyed by project.
-func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retention.DataClass) (map[int64]retention.Policy, error) {
+func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retention.DataClass) (map[objectids.ProjectID]retention.Policy, error) {
 	rows, err := r.pool.Query(ctx, `SELECT `+retentionPolicyColumns+`
 		FROM elitea_runtime.retention_policy WHERE scope = 'project' AND data_class = $1`, string(class))
 	if err != nil {
@@ -142,7 +142,7 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 	if err != nil {
 		return nil, fmt.Errorf("retention: project overrides: %w", err)
 	}
-	out := make(map[int64]retention.Policy, len(list))
+	out := make(map[objectids.ProjectID]retention.Policy, len(list))
 	for _, p := range list {
 		if p.ProjectID != nil {
 			out[*p.ProjectID] = p

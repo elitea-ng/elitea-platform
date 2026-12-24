@@ -95,7 +95,8 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	// the insert. Only a replay of this very post by its sender stores nothing;
 	// an id that started a turn (a reply group, an addressee) or belongs to
 	// another sender or conversation is a conflict, never "posted, no turn".
-	var existingAuthor, existingConversation int32
+	var existingAuthor int32
+	var existingConversation objectids.ConversationID
 	var startedTurn bool
 	err = tx.QueryRow(ctx, `
 SELECT g.author_participant_id, g.conversation_id,

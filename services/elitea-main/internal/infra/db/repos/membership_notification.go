@@ -174,7 +174,7 @@ func (repo *MembershipNotificationRepo) insertMembershipRows(
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
-FROM unnest($1::bigint[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)
+FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)
 JOIN public.auth_core__user AS account ON account.id = source.user_id
 WHERE account.email NOT LIKE '%@centry.user'
   AND EXISTS (SELECT 1 FROM public.auth_core__project_user_role AS member
@@ -197,10 +197,10 @@ FROM public.auth_core__user AS account WHERE account.id = ANY($1::bigint[])`, id
 // projectNames resolves project names, best effort.
 func (repo *MembershipNotificationRepo) projectNames(ctx context.Context, ids []objectids.ProjectID) map[objectids.ProjectID]string {
 	return lookupNames(ctx, repo, `
-SELECT project.id, coalesce(project.name, '') FROM centry.project AS project WHERE project.id = ANY($1::bigint[])`, ids)
+SELECT project.id, coalesce(project.name, '') FROM centry.project AS project WHERE project.id = ANY($1::uuid[])`, ids)
 }
 
-func lookupNames[K ~int64](ctx context.Context, repo *MembershipNotificationRepo, query string, ids []K) map[K]string {
+func lookupNames[K comparable](ctx context.Context, repo *MembershipNotificationRepo, query string, ids []K) map[K]string {
 	names := map[K]string{}
 	rows, err := repo.pool.Query(ctx, query, ids)
 	if err != nil {

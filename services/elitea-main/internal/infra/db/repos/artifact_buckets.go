@@ -79,8 +79,8 @@ type NewBucketInput struct {
 }
 
 type artifactBucketQueries interface {
-	ListArtifactBuckets(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
-	ListProjectBucketsForTeardown(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
+	ListArtifactBuckets(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
+	ListProjectBucketsForTeardown(context.Context, objectids.ProjectID) ([]sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucket(context.Context, sqlcgen.GetArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucketByID(context.Context, int64) (sqlcgen.EliteaStorageBucket, error)
 	CreateArtifactBucket(context.Context, sqlcgen.CreateArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
@@ -90,7 +90,7 @@ type artifactBucketQueries interface {
 	SoftDeleteArtifactBucket(context.Context, int64) (int64, error)
 	ListArtifactBucketsNeedingExpiryNotice(context.Context, sqlcgen.ListArtifactBucketsNeedingExpiryNoticeParams) ([]sqlcgen.EliteaStorageBucket, error)
 	MarkArtifactBucketNotified(context.Context, int64) (int64, error)
-	ListArtifactProjectIDsWithBuckets(context.Context) ([]int64, error)
+	ListArtifactProjectIDsWithBuckets(context.Context) ([]objectids.ProjectID, error)
 }
 
 // ArtifactBucketsRepository is the metadata store for elitea_storage.buckets
@@ -308,7 +308,7 @@ func (r *ArtifactBucketsRepository) CountBucketsWithRetention(ctx context.Contex
 // tick. This service has no "projects" table of its own to enumerate
 // instead; "has a bucket" is the operational definition of a known project
 // here.
-func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]int64, error) {
+func (r *ArtifactBucketsRepository) ListProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error) {
 	ids, err := r.queries.ListArtifactProjectIDsWithBuckets(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact project ids with buckets: %w", err)

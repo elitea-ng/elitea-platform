@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,8 +45,8 @@ func marshalNullableJSONB(m map[string]any) (any, error) {
 	return string(encoded), nil
 }
 
-func listFilesForVersionIDs(ctx context.Context, pool *pgxpool.Pool, s string, versionIDs []objectids.SkillVersionID) (map[int][]skills.SkillFileEntry, error) {
-	result := make(map[int][]skills.SkillFileEntry, len(versionIDs))
+func listFilesForVersionIDs(ctx context.Context, pool *pgxpool.Pool, s string, versionIDs []objectids.SkillVersionID) (map[objectids.SkillVersionID][]skills.SkillFileEntry, error) {
+	result := make(map[objectids.SkillVersionID][]skills.SkillFileEntry, len(versionIDs))
 	if len(versionIDs) == 0 {
 		return result, nil
 	}

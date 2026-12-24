@@ -15,7 +15,7 @@ import (
 )
 
 type artifactRetentionNotificationQueries interface {
-	GetArtifactBucketOwningProjectUserID(context.Context, int32) (int32, error)
+	GetArtifactBucketOwningProjectUserID(context.Context, objectids.ProjectID) (int32, error)
 	InsertArtifactBucketExpiryNotification(context.Context, sqlcgen.InsertArtifactBucketExpiryNotificationParams) (int64, error)
 }
 
@@ -74,7 +74,7 @@ func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx conte
 	}
 	if _, err := r.queries.InsertArtifactBucketExpiryNotification(ctx, sqlcgen.InsertArtifactBucketExpiryNotificationParams{
 		NotificationUuid: artifactBucketExpiryNotificationUUID(bucketID, expiresAt),
-		ProjectID:        projectID,
+		ProjectID:        &projectID,
 		UserID:           int32(userID),
 		Meta:             meta,
 	}); err != nil {

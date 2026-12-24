@@ -110,7 +110,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 	}
 
 	names := repo.senderNames(ctx, rows)
-	projectIDs := make([]int64, 0, len(rows))
+	projectIDs := make([]objectids.ProjectID, 0, len(rows))
 	userIDs := make([]int64, 0, len(rows))
 	metas := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -144,7 +144,7 @@ func (repo *ChatMentionNotificationRepo) WriteChatMentionNotifications(
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 SELECT gen_random_uuid(), FALSE, source.project_id, source.user_id, source.meta::jsonb, $4, now(), now()
-FROM unnest($1::bigint[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)`,
+FROM unnest($1::uuid[], $2::bigint[], $3::text[]) AS source(project_id, user_id, meta)`,
 		projectIDs, userIDs, metas, string(agentexecutionapp.ChatMentionNotificationEventType),
 	); err != nil {
 		return fmt.Errorf("insert %d mention notifications: %w", len(rows), err)

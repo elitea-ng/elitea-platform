@@ -584,7 +584,7 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 			return skills.Skill{}, err
 		}
 		for i := range versions {
-			if id, parseErr := strconv.Atoi(versions[i].ID); parseErr == nil {
+			if id, ok := objectids.Param[objectids.SkillVersionID](versions[i].ID); ok {
 				if entries := filesByVersion[id]; len(entries) > 0 {
 					versions[i].Files = entries
 				}

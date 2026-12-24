@@ -20,7 +20,7 @@ const CurrentSocialAuthorsQueryTimeout = 5 * time.Second
 type currentSocialAuthorsQueries interface {
 	ListCurrentProjectAuthors(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 	) ([]sqlcgen.ListCurrentProjectAuthorsRow, error)
 }
 

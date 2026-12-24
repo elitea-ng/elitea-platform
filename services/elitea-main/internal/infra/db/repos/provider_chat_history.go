@@ -296,7 +296,7 @@ RETURNING id`, schema),
 // `?entity_name=toolkit&entity_meta_id={id}` select this toolkit's chats.
 func (r *ProviderChatRepo) resolveConversation(
 	ctx context.Context, transaction pgx.Tx, schema string, question providerchat.Question,
-) (int64, error) {
+) (objectids.ConversationID, error) {
 	var conversationID objectids.ConversationID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_conversations
@@ -309,7 +309,7 @@ LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(q
 		return conversationID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("provider chat history: resolve conversation: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: resolve conversation: %w", err)
 	}
 
 	meta, err := json.Marshal(map[string]any{
@@ -326,15 +326,15 @@ LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(q
 		},
 	})
 	if err != nil {
-		return 0, fmt.Errorf("provider chat history: encode conversation meta: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: encode conversation meta: %w", err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
+INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
+VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
 		conversationTitle(question.Question), question.UserID, string(meta), question.Source,
 	).Scan(&conversationID); err != nil {
-		return 0, fmt.Errorf("provider chat history: create conversation: %w", err)
+		return objectids.ConversationID{}, fmt.Errorf("provider chat history: create conversation: %w", err)
 	}
 	return conversationID, nil
 }

@@ -96,8 +96,8 @@ type artifactObjectQueries interface {
 	DeleteArtifactObjects(context.Context, sqlcgen.DeleteArtifactObjectsParams) (int64, error)
 	SumArtifactBucketBytes(context.Context, int64) (int64, error)
 	CountArtifactBucketObjects(context.Context, int64) (int64, error)
-	SumArtifactProjectBytes(context.Context, int64) (int64, error)
-	GetArtifactProjectStoragePolicy(context.Context, int64) (sqlcgen.EliteaStorageProjectStoragePolicy, error)
+	SumArtifactProjectBytes(context.Context, objectids.ProjectID) (int64, error)
+	GetArtifactProjectStoragePolicy(context.Context, objectids.ProjectID) (sqlcgen.EliteaStorageProjectStoragePolicy, error)
 	ListExpiredArtifactObjects(context.Context, sqlcgen.ListExpiredArtifactObjectsParams) ([]sqlcgen.EliteaStorageObject, error)
 	DeleteArtifactObjectRows(context.Context, []int64) (int64, error)
 }
