@@ -151,7 +151,18 @@ impl RemoteCodeRuntime {
                 &config.policy_revision,
             );
         admit_declared_packages(&packages, invocation, is_native_python)?;
-        let job = if let Some(platform) = &config.native_platform {
+        let job = if is_native_python {
+            let base = PreparationJob::new_skill_python(
+                invocation.source.to_owned(),
+                config.image_digest.clone(),
+                config.policy_revision.clone(),
+                config.timeout_seconds,
+            );
+            match &config.native_platform {
+                Some(platform) => base.and_then(|job| job.with_platform(platform.clone())),
+                None => base,
+            }
+        } else if let Some(platform) = &config.native_platform {
             let (language, acquisition_source) =
                 native_acquisition(invocation).map_err(|_| CodePreparationFailure::Failed)?;
             PreparationJob::new_native(
@@ -168,21 +179,12 @@ impl RemoteCodeRuntime {
             if invocation.language == CodeLanguage::Rust {
                 return Err(CodePreparationFailure::Failed);
             }
-            if is_native_python {
-                PreparationJob::new_skill_python(
-                    invocation.source.to_owned(),
-                    config.image_digest.clone(),
-                    config.policy_revision.clone(),
-                    config.timeout_seconds,
-                )
-            } else {
-                PreparationJob::new(
-                    invocation.source.to_owned(),
-                    config.image_digest.clone(),
-                    config.policy_revision.clone(),
-                    config.timeout_seconds,
-                )
-            }
+            PreparationJob::new(
+                invocation.source.to_owned(),
+                config.image_digest.clone(),
+                config.policy_revision.clone(),
+                config.timeout_seconds,
+            )
         }
         // Every preparer applies the list itself (#3492: Python too). Mirror
         // mode binds the mirror registries (#3490, #3491; Python #3666),
@@ -215,7 +217,36 @@ impl RemoteCodeRuntime {
             .then(|| self.selected_compiled_profile(profile))
             .flatten()
             .and_then(|selected| selected.dependency_bundle_root());
-        resolve_preparation_bundle(
+        let (bundle_kind, cache_key) = code_cache_identity(
+            invocation,
+            profile,
+            config,
+            &job,
+            &packages,
+            digest,
+            is_native_python,
+        );
+        let allow_record = if !recorded && !recorded_code && root.is_none() {
+            match lookup_dependency_cache_step(
+                self.intent_content.as_deref(),
+                &self.authority,
+                bundle_kind,
+                &cache_key,
+                &job,
+                &packages,
+                invocation.package_lock,
+                self.execution_deadline,
+            )
+            .await
+            {
+                CacheLookupDisposition::Hit(bundle) => return Ok(bundle),
+                CacheLookupDisposition::FailClosed => return Err(CodePreparationFailure::Failed),
+                CacheLookupDisposition::Miss { allow_record } => allow_record,
+            }
+        } else {
+            false
+        };
+        let resolved = resolve_preparation_bundle(
             recorded,
             recorded_code,
             root,
@@ -376,7 +407,21 @@ impl RemoteCodeRuntime {
                 }
             },
         )
-        .await
+        .await?;
+        if !job.matches_bundle(&resolved) {
+            return Err(CodePreparationFailure::Failed);
+        }
+        if allow_record {
+            record_dependency_cache_best_effort(
+                self.intent_content.as_deref(),
+                &self.authority,
+                bundle_kind,
+                &cache_key,
+                resolved.root(),
+            )
+            .await;
+        }
+        Ok(resolved)
     }
 
     /// Import the recorded dependency files while the execution stays inert.
@@ -546,6 +591,199 @@ fn hydration_unconfirmed(reason: &'static str, index: usize) -> CodePreparationF
         index = index
     );
     CodePreparationFailure::Unconfirmed
+}
+
+/// Outcome of probing the Wave 7C project dependency cache before preparation.
+pub(super) enum CacheLookupDisposition {
+    Hit(DependencyBundle),
+    Miss { allow_record: bool },
+    FailClosed,
+}
+
+fn code_cache_identity(
+    invocation: &CodeInvocation<'_>,
+    profile: &CodeRuntimeProfile,
+    config: &crate::config::PythonPreparationConfig,
+    job: &PreparationJob,
+    packages: &crate::sandbox::code_packages::CodePackagePolicy,
+    job_fingerprint: [u8; 32],
+    is_native_python: bool,
+) -> (
+    crate::protocol::elitea::runtime::v1::SandboxBundleKindV1,
+    [u8; 32],
+) {
+    use crate::protocol::elitea::runtime::v1::SandboxBundleKindV1;
+    use crate::sandbox::dependency_cache::{
+        CARGO_RUNTIME_KIND, DENO_RUNTIME_KIND, DependencyCacheKeyInput, PYODIDE_RUNTIME_KIND,
+        SKILL_WHEELS_RUNTIME_KIND, canonical_python_dependency_spec, compute_dependency_cache_key,
+    };
+
+    let (bundle_kind, runtime_kind, dep_spec) = match invocation.language {
+        CodeLanguage::Python => {
+            let runtime = if is_native_python {
+                SKILL_WHEELS_RUNTIME_KIND
+            } else {
+                PYODIDE_RUNTIME_KIND
+            };
+            let registries = packages.mirrors().map(|m| {
+                if is_native_python {
+                    m.for_native_python()
+                } else {
+                    m.for_python()
+                }
+            });
+            let spec = canonical_python_dependency_spec(
+                runtime,
+                &config.policy_revision,
+                invocation.source,
+                job.platform(),
+                registries.as_ref(),
+            );
+            (SandboxBundleKindV1::Python, runtime, spec)
+        }
+        CodeLanguage::JavaScript | CodeLanguage::TypeScript => (
+            SandboxBundleKindV1::Native,
+            DENO_RUNTIME_KIND,
+            job_fingerprint,
+        ),
+        CodeLanguage::Rust => (
+            SandboxBundleKindV1::Native,
+            CARGO_RUNTIME_KIND,
+            job_fingerprint,
+        ),
+    };
+    let key = compute_dependency_cache_key(&DependencyCacheKeyInput {
+        language: job.language(),
+        bundle_runtime_kind: runtime_kind,
+        platform: job.platform(),
+        preparer_image_digest: &config.image_digest,
+        preparer_policy_revision: &config.policy_revision,
+        execution_image_digest: &profile.image_digest,
+        execution_policy_revision: &profile.policy_revision,
+        dependency_spec: &dep_spec,
+        packages,
+        author_lock: invocation.package_lock,
+    });
+    (bundle_kind, key)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn lookup_dependency_cache_step(
+    content: Option<&crate::transport::InputContentClient>,
+    authority: &crate::protocol::control::ClaimBoundSandboxAuthority,
+    kind: crate::protocol::elitea::runtime::v1::SandboxBundleKindV1,
+    cache_key: &[u8; 32],
+    job: &PreparationJob,
+    packages: &crate::sandbox::code_packages::CodePackagePolicy,
+    author_lock: Option<&std::collections::BTreeMap<String, String>>,
+    execution_deadline: tokio::time::Instant,
+) -> CacheLookupDisposition {
+    use crate::protocol::elitea::runtime::v1::SandboxBundleKindV1;
+    use crate::transport::input_content::{DEP_CACHE_RPC_TIMEOUT, SandboxDepCacheError};
+
+    let Some(content) = content else {
+        return CacheLookupDisposition::Miss {
+            allow_record: false,
+        };
+    };
+    let budget = DEP_CACHE_RPC_TIMEOUT
+        .min(execution_deadline.saturating_duration_since(tokio::time::Instant::now()));
+    match content
+        .lookup_sandbox_dependency_cache(authority, kind, cache_key, budget)
+        .await
+    {
+        Ok(Some(bundle)) => {
+            if !job.matches_bundle(&bundle) {
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
+                    event = "sandbox_dep_cache_integrity_refused",
+                    reason = "job_bundle_mismatch"
+                );
+                return CacheLookupDisposition::FailClosed;
+            }
+            if kind == SandboxBundleKindV1::Python
+                && let Err(reason) =
+                    crate::sandbox::dependency_cache::verify_cached_python_bundle_allowlist(
+                        &bundle,
+                        packages,
+                        author_lock,
+                    )
+            {
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
+                    event = "sandbox_dep_cache_integrity_refused",
+                    reason = reason
+                );
+                return CacheLookupDisposition::FailClosed;
+            }
+            tracing::debug!(
+                event = "sandbox_dep_cache_hit",
+                "Reused verified cached dependency bundle"
+            );
+            CacheLookupDisposition::Hit(bundle)
+        }
+        Ok(None) => CacheLookupDisposition::Miss { allow_record: true },
+        Err(SandboxDepCacheError::Unimplemented) => {
+            tracing::debug!(
+                event = "sandbox_dep_cache_unimplemented",
+                "Dependency cache RPC is unimplemented; falling back to fresh preparation"
+            );
+            CacheLookupDisposition::Miss {
+                allow_record: false,
+            }
+        }
+        Err(SandboxDepCacheError::FallbackTransient) => {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+                event = "sandbox_dep_cache_unavailable",
+                reason = "transient_lookup_fallback"
+            );
+            CacheLookupDisposition::Miss { allow_record: true }
+        }
+        Err(SandboxDepCacheError::Authority) => {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+                event = "sandbox_dep_cache_authority_refused",
+                reason = "lookup_authority_rejected"
+            );
+            CacheLookupDisposition::FailClosed
+        }
+        Err(SandboxDepCacheError::Integrity) => {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
+                event = "sandbox_dep_cache_integrity_refused",
+                reason = "lookup_integrity_rejected"
+            );
+            CacheLookupDisposition::FailClosed
+        }
+    }
+}
+
+pub(super) async fn record_dependency_cache_best_effort(
+    content: Option<&crate::transport::InputContentClient>,
+    authority: &crate::protocol::control::ClaimBoundSandboxAuthority,
+    kind: crate::protocol::elitea::runtime::v1::SandboxBundleKindV1,
+    cache_key: &[u8; 32],
+    bundle_root: &str,
+) {
+    let Some(content) = content else {
+        return;
+    };
+    if let Err(error) = content
+        .record_sandbox_dependency_cache(authority, kind, cache_key, bundle_root)
+        .await
+    {
+        tracing::warn!(
+            event = "sandbox_dep_cache_record_failed",
+            error = %error,
+            "Best-effort dependency cache record failed"
+        );
+    }
 }
 
 /// Keep lookup, original reconciliation, and fresh acquisition in one tested flow.
@@ -1552,5 +1790,367 @@ mod hydration_reason_tests {
             hydration_unconfirmed("supervisor_deadline", 3).code(),
             "pipeline.code_preparation_unconfirmed"
         );
+    }
+}
+
+#[cfg(test)]
+mod dependency_cache_step_tests {
+    use super::*;
+    #[cfg(feature = "sandbox-supervisor")]
+    use crate::sandbox::dependency_bundle::{BundleContent, DependencyBundleFile, hex};
+    use crate::sandbox::native_bundle::NativePlatform;
+    use crate::sandbox::preparation::PYTHON_NATIVE_PREPARATION_POLICY_REVISION;
+
+    fn arm64() -> NativePlatform {
+        NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        }
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    fn skill_bundle(reqs: &[String]) -> DependencyBundle {
+        let files = vec![
+            DependencyBundleFile {
+                name: "elitea-python-lock.json".to_owned(),
+                bytes: 2,
+                sha256: "b".repeat(64),
+            },
+            DependencyBundleFile {
+                name: "skill-wheels.tar".to_owned(),
+                bytes: 10,
+                sha256: "c".repeat(64),
+            },
+        ];
+        let content = serde_json::to_vec(&BundleContent {
+            revision: 1,
+            runtime: "cpython-3.12-skill-wheels",
+            requirements: reqs,
+            files: &files,
+        })
+        .unwrap();
+        let root = hex(ring::digest::digest(&ring::digest::SHA256, &content).as_ref());
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+            "requirements": reqs,
+            "files": files,
+            "digest": root,
+        }))
+        .unwrap();
+        DependencyBundle::parse(&bytes, &root).unwrap()
+    }
+
+    fn profile(language: CodeLanguage, policy: &str) -> CodeRuntimeProfile {
+        CodeRuntimeProfile {
+            language,
+            platform_client: None,
+            image_digest: format!("sha256:{}", "d".repeat(64)),
+            policy_revision: policy.into(),
+            timeout_seconds: 60,
+            client: crate::sandbox::client::SandboxClient::from_channel(
+                tonic::transport::Endpoint::from_static("http://127.0.0.1:1").connect_lazy(),
+                "dns:exec.fixture".into(),
+                Duration::from_secs(30),
+            )
+            .unwrap(),
+            preparation: None,
+            preparation_client: None,
+            compiled_profile: None,
+            slots: elitea_agent_runtime::graph::fanout::admission::CodeSlots::new(1),
+            slot_target: "exec.fixture:443".into(),
+        }
+    }
+
+    fn prep_cfg(policy: &str) -> crate::config::PythonPreparationConfig {
+        crate::config::PythonPreparationConfig {
+            native_platform: Some(arm64()),
+            target: "prep.fixture:443".into(),
+            audience: "dns:prep.fixture".into(),
+            image_digest: format!("sha256:{}", "a".repeat(64)),
+            policy_revision: policy.into(),
+            timeout_seconds: 60,
+        }
+    }
+
+    fn py_inv(source: &str) -> CodeInvocation<'_> {
+        CodeInvocation {
+            activation: [1; 32],
+            language: CodeLanguage::Python,
+            platform_client: false,
+            source,
+            dependencies_toml: None,
+            package_lock: None,
+            provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
+            input_json: b"{}".to_vec(),
+            trace: None,
+            original: None,
+            debug: None,
+            workspace: None,
+            timeout_ms: None,
+        }
+    }
+
+    fn rust_inv<'a>(source: &'a str, deps: &'a str) -> CodeInvocation<'a> {
+        CodeInvocation {
+            activation: [3; 32],
+            language: CodeLanguage::Rust,
+            platform_client: false,
+            source,
+            dependencies_toml: Some(deps),
+            package_lock: None,
+            provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
+            input_json: b"{}".to_vec(),
+            trace: None,
+            original: None,
+            debug: None,
+            workspace: None,
+            timeout_ms: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn code_cache_identity_hits_across_python_and_rust_script_bodies() {
+        let packages = crate::sandbox::code_packages::CodePackagePolicy::default();
+        let py_prof = profile(CodeLanguage::Python, "python-native-v1");
+        let py_prep = prep_cfg(PYTHON_NATIVE_PREPARATION_POLICY_REVISION);
+        let py_job = |source: &str| {
+            PreparationJob::new_skill_python(
+                source.to_owned(),
+                py_prep.image_digest.clone(),
+                py_prep.policy_revision.clone(),
+                py_prep.timeout_seconds,
+            )
+            .unwrap()
+            .with_platform(arm64())
+            .unwrap()
+        };
+        let (_, k_py1) = code_cache_identity(
+            &py_inv("import yaml\nprint(1)\n"),
+            &py_prof,
+            &py_prep,
+            &py_job("import yaml\nprint(1)\n"),
+            &packages,
+            [1; 32],
+            true,
+        );
+        let (_, k_py2) = code_cache_identity(
+            &py_inv("import yaml\n# other body\nprint(2)\n"),
+            &py_prof,
+            &py_prep,
+            &py_job("import yaml\n# other body\nprint(2)\n"),
+            &packages,
+            [2; 32],
+            true,
+        );
+        assert_eq!(k_py1, k_py2);
+
+        let rust_prof = profile(CodeLanguage::Rust, "rust-offline-v2");
+        let rust_prep = prep_cfg("rust-preparation-v1");
+        let deps = "[dependencies]\nitoa = \"=1.0.18\"\n";
+        let rust_job = PreparationJob::new_native(
+            crate::sandbox::request::Language::Rust,
+            deps.to_owned(),
+            rust_prep.image_digest.clone(),
+            rust_prep.policy_revision.clone(),
+            rust_prep.timeout_seconds,
+            arm64(),
+            rust_prof.image_digest.clone(),
+            rust_prof.policy_revision.clone(),
+        )
+        .unwrap();
+        let fp = rust_job.fingerprint().unwrap();
+        let (_, k_rust1) = code_cache_identity(
+            &rust_inv("pub fn run() { let _ = 1; }", deps),
+            &rust_prof,
+            &rust_prep,
+            &rust_job,
+            &packages,
+            fp,
+            false,
+        );
+        let (_, k_rust2) = code_cache_identity(
+            &rust_inv("pub fn run() { let _ = 2; }", deps),
+            &rust_prof,
+            &rust_prep,
+            &rust_job,
+            &packages,
+            fp,
+            false,
+        );
+        assert_eq!(k_rust1, k_rust2);
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    enum FakeCacheMode {
+        Hit(DependencyBundle),
+        Miss,
+        Err(tonic::Code),
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    struct FakeCacheRpc(FakeCacheMode);
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[tonic::async_trait]
+    impl crate::transport::input_content::content_fake::ContentFake for FakeCacheRpc {
+        async fn lookup_sandbox_dependency_cache(
+            &self,
+            _: tonic::Request<
+                crate::protocol::elitea::runtime::v1::LookupSandboxDependencyCacheRequestV1,
+            >,
+        ) -> Result<
+            tonic::Response<
+                crate::protocol::elitea::runtime::v1::LookupSandboxDependencyCacheResponseV1,
+            >,
+            tonic::Status,
+        > {
+            use crate::protocol::elitea::runtime::v1::LookupSandboxDependencyCacheResponseV1;
+            match &self.0 {
+                FakeCacheMode::Hit(bundle) => Ok(tonic::Response::new(
+                    LookupSandboxDependencyCacheResponseV1 {
+                        hit: true,
+                        bundle_root: bundle.root().to_owned(),
+                        bundle_json: bundle.record_json().to_vec(),
+                    },
+                )),
+                FakeCacheMode::Miss => Ok(tonic::Response::new(
+                    LookupSandboxDependencyCacheResponseV1 {
+                        hit: false,
+                        bundle_root: String::new(),
+                        bundle_json: Vec::new(),
+                    },
+                )),
+                FakeCacheMode::Err(code) => Err(tonic::Status::new(*code, "test")),
+            }
+        }
+        async fn record_sandbox_dependency_cache(
+            &self,
+            _: tonic::Request<
+                crate::protocol::elitea::runtime::v1::RecordSandboxDependencyCacheRequestV1,
+            >,
+        ) -> Result<
+            tonic::Response<
+                crate::protocol::elitea::runtime::v1::RecordSandboxDependencyCacheResponseV1,
+            >,
+            tonic::Status,
+        > {
+            Err(tonic::Status::unavailable("record outage"))
+        }
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    fn fake_cache_client(mode: FakeCacheMode) -> crate::transport::InputContentClient {
+        crate::transport::InputContentClient::with_rpc(
+            FakeCacheRpc(mode),
+            crate::transport::input_content::InputContentConfig {
+                origin: "https://content.internal".into(),
+                deadline: Duration::from_secs(1),
+                max_materialized_bytes: 1024,
+            },
+        )
+        .unwrap()
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    #[tokio::test]
+    async fn lookup_step_classifies_hit_miss_fallback_and_fail_closed() {
+        use crate::protocol::control::ClaimBoundSandboxAuthority;
+        use crate::protocol::elitea::runtime::v1::{
+            SandboxBundleKindV1, WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+
+        let authority = ClaimBoundSandboxAuthority::original_code_visit_conformance_fixture();
+        let job = PreparationJob::new_skill_python(
+            "import yaml\n".to_owned(),
+            format!("sha256:{}", "a".repeat(64)),
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned(),
+            60,
+        )
+        .unwrap()
+        .with_platform(arm64())
+        .unwrap();
+        let allow_yaml = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Allowlist.into(),
+                allow: vec!["pypi:pyyaml".into()],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let key = [7_u8; 32];
+        let probe = |mode| {
+            let client = fake_cache_client(mode);
+            let authority = &authority;
+            let job = &job;
+            let allow_yaml = &allow_yaml;
+            async move {
+                lookup_dependency_cache_step(
+                    Some(&client),
+                    authority,
+                    SandboxBundleKindV1::Python,
+                    &key,
+                    job,
+                    allow_yaml,
+                    None,
+                    deadline,
+                )
+                .await
+            }
+        };
+
+        assert!(matches!(
+            probe(FakeCacheMode::Hit(skill_bundle(&["pyyaml".into()]))).await,
+            CacheLookupDisposition::Hit(_)
+        ));
+        assert!(matches!(
+            probe(FakeCacheMode::Hit(skill_bundle(&[
+                "pyyaml".into(),
+                "evilpkg".into()
+            ])))
+            .await,
+            CacheLookupDisposition::FailClosed
+        ));
+        assert!(matches!(
+            probe(FakeCacheMode::Miss).await,
+            CacheLookupDisposition::Miss { allow_record: true }
+        ));
+        assert!(matches!(
+            probe(FakeCacheMode::Err(tonic::Code::Unimplemented)).await,
+            CacheLookupDisposition::Miss {
+                allow_record: false
+            }
+        ));
+        assert!(matches!(
+            probe(FakeCacheMode::Err(tonic::Code::Unavailable)).await,
+            CacheLookupDisposition::Miss { allow_record: true }
+        ));
+        for code in [
+            tonic::Code::PermissionDenied,
+            tonic::Code::Unauthenticated,
+            tonic::Code::InvalidArgument,
+            tonic::Code::DataLoss,
+            tonic::Code::Internal,
+        ] {
+            assert!(
+                matches!(
+                    probe(FakeCacheMode::Err(code)).await,
+                    CacheLookupDisposition::FailClosed
+                ),
+                "{code:?}"
+            );
+        }
+        record_dependency_cache_best_effort(
+            Some(&fake_cache_client(FakeCacheMode::Err(
+                tonic::Code::Unavailable,
+            ))),
+            &authority,
+            SandboxBundleKindV1::Python,
+            &key,
+            &"a".repeat(64),
+        )
+        .await;
     }
 }

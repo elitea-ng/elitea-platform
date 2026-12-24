@@ -2,7 +2,7 @@ package pipelinetriggers
 
 // The rows behind an inbound webhook (ADR-0069): inbound_webhooks and
 // inbound_webhook_deliveries in the project's tenant schema (tenant 0272) and
-// the directory in the shared schema (shared 0418) that says which project a
+// the directory in the shared schema (shared 0419) that says which project a
 // webhook belongs to. See those migrations for what each column means.
 //
 // A webhook row and its directory row are written in ONE transaction, and

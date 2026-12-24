@@ -13,7 +13,7 @@ package pipelinetriggers
 //
 //  1. read the body once (a signature is computed over the bytes);
 //  2. check that the id is the canonical text of a version 4 uuid;
-//  3. read the directory (shared 0418) for the project of the webhook;
+//  3. read the directory (shared 0419) for the project of the webhook;
 //  4. turn the project into its tenant schema;
 //  5. read the webhook row in that schema;
 //  6. from here the path is the one a legacy trigger takes (serveInbound):

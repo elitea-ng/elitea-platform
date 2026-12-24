@@ -53,7 +53,7 @@ const (
 func hookTarget(id string) string { return "/api/v2/hooks/" + id }
 
 // newWebhookHarness is the harness with the shared directory table of shared
-// 0418, applied from the shipped file.
+// 0419, applied from the shipped file.
 func newWebhookHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
@@ -71,7 +71,7 @@ func installWebhookDirectory(t *testing.T, pool *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(), string(migration)); err != nil {
-		t.Fatalf("apply shared 0418: %v", err)
+		t.Fatalf("apply shared 0419: %v", err)
 	}
 }
 
@@ -618,7 +618,7 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 /* ── story 4: the owner ────────────────────────────────────────────────── */
 
 // seedProjectMembers writes the people the notice goes to and the ones it does
-// not: shared 0418 and the legacy auth tables of 001_initial.sql.
+// not: shared 0419 and the legacy auth tables of 001_initial.sql.
 func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{

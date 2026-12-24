@@ -657,7 +657,7 @@ WHERE l.project_id = $1
 			statement: `DELETE FROM elitea_lifecycle.monitored_agents WHERE tenant_project_id = $1`,
 		},
 		{
-			// Where the project's inbound webhooks are (shared 0418, ADR-0069
+			// Where the project's inbound webhooks are (shared 0419, ADR-0069
 			// decision 3). The webhook rows are in the tenant schema that is
 			// dropped; a directory row left behind would send a call to a
 			// project that has no such webhook, and boot refuses that.

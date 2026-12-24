@@ -70,6 +70,20 @@ async function openGatewayPage(page: Page, path: string): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
 }
 
+adminTest('J34: a section low in the list opens with the start of its form in view (#4652)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openConfiguration(page);
+
+  const banner = page.getByTestId('admin-configuration-nav-pane').getByRole('button', { name: /^Banner/ });
+  await banner.click();
+
+  const form = page.getByTestId('admin-configuration-form-pane');
+  await expect(form).toBeFocused();
+  await expect(form.getByText('Banner').first()).toBeInViewport({ ratio: 1 });
+  // The list keeps its place: the row that was chosen is still on screen.
+  await expect(banner).toBeInViewport({ ratio: 1 });
+});
+
 adminTest('J34: the sidebar marks what this deployment cannot configure', async ({ page }) => {
   await openConfiguration(page);
 

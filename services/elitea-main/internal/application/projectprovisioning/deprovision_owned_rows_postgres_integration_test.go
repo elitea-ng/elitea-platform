@@ -204,7 +204,7 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
 		 SELECT id, tenant_project_id, 1 FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
 		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, 5, 'live')`,
-		// The directory row of an inbound webhook of the project (shared 0418).
+		// The directory row of an inbound webhook of the project (shared 0419).
 		`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`,
 		// Two export dead letters of the project (shared 0310): the insert
 		// names no project, as a replica of the previous release writes

@@ -175,6 +175,8 @@ grpc | content | /elitea.runtime.v1.RuntimeContentService/GetSandboxBundle | rea
 grpc | content | /elitea.runtime.v1.RuntimeContentService/PublishSandboxBundle | write | claim | sandbox supervisor signed sandbox grant
 grpc | content | /elitea.runtime.v1.RuntimeContentService/FetchSandboxBundleFile | read | claim | sandbox supervisor signed sandbox grant
 grpc | content | /elitea.runtime.v1.RuntimeContentService/UploadSandboxBundleFile | write | claim | sandbox supervisor signed sandbox grant
+grpc | content | /elitea.runtime.v1.RuntimeContentService/LookupSandboxDependencyCache | read | claim | runtime worker execution claim
+grpc | content | /elitea.runtime.v1.RuntimeContentService/RecordSandboxDependencyCache | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/GetCompiledSnapshot | read | claim | sandbox supervisor signed sandbox grant
 grpc | content | /elitea.runtime.v1.RuntimeContentService/PublishCompiledSnapshot | write | claim | sandbox supervisor signed sandbox grant
 grpc | content | /elitea.runtime.v1.RuntimeContentService/FetchCompiledSnapshotFile | read | claim | sandbox supervisor signed sandbox grant

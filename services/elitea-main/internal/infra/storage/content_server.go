@@ -137,6 +137,7 @@ type ContentServer struct {
 	runtimeMarketplaceWorkforce *RuntimeMarketplaceWorkforceService
 	runtimeArtifacts            *RuntimeArtifactObjectService
 	sandboxBundles              *SandboxBundleContentService
+	sandboxDepCache             *SandboxDependencyCacheService
 	compiledSnapshots           *CompiledSnapshotContentService
 	maxBytes                    int64
 	requests                    chan struct{}

@@ -484,9 +484,15 @@ impl SandboxRuntimeConfig {
         let Some(preparation) = &self.preparation else {
             return Ok(());
         };
-        if (self.language == crate::sandbox::request::Language::Python)
-            != preparation.native_platform.is_none()
-        {
+        let is_native_python = self.language == crate::sandbox::request::Language::Python
+            && crate::sandbox::preparation::is_native_python_preparation_policy(
+                &preparation.policy_revision,
+            );
+        if self.language == crate::sandbox::request::Language::Python {
+            if !is_native_python && preparation.native_platform.is_some() {
+                return Err(invalid_config());
+            }
+        } else if preparation.native_platform.is_none() {
             return Err(invalid_config());
         }
         preparation.validate()?;
@@ -1684,6 +1690,54 @@ mod tests {
         );
         enabled["sandbox_runtimes"][0]["preparation"]["package_list"] = json!(["anything"]);
         assert!(serde_json::from_value::<super::RuntimeDeployConfig>(enabled).is_err());
+    }
+
+    #[test]
+    fn native_python_preparation_allows_optional_platform_while_pyodide_and_native_do_not() {
+        let profile = |language: &str, policy: &str, platform: Option<serde_json::Value>| {
+            let mut value = config(Path::new("/runtime"));
+            let mut prep = json!({
+                "target": "preparation.internal:9446",
+                "audience": "sandbox-preparation",
+                "image_digest": format!("sha256:{}", "b".repeat(64)),
+                "policy_revision": policy,
+                "timeout_seconds": 60
+            });
+            if let Some(p) = platform {
+                prep["native_platform"] = p;
+            }
+            value["sandbox_runtimes"] = json!([{
+                "language": language,
+                "target": "sandbox.internal:9446",
+                "audience": "sandbox-code",
+                "image_digest": format!("sha256:{}", "a".repeat(64)),
+                "policy_revision": "code-v1",
+                "timeout_seconds": 60,
+                "preparation": prep
+            }]);
+            serde_json::from_value::<super::RuntimeDeployConfig>(value)
+                .unwrap()
+                .validate()
+        };
+        let arm64 = json!({"os": "linux", "arch": "arm64", "abi": "gnu"});
+        assert!(profile("python", "python-native-preparation-v1", None).is_ok());
+        assert!(
+            profile(
+                "python",
+                "python-native-preparation-v1",
+                Some(arm64.clone())
+            )
+            .is_ok()
+        );
+        assert!(profile("python", "python-preparation-v1", None).is_ok());
+        assert!(profile("python", "python-preparation-v1", Some(arm64.clone())).is_err());
+        for lang in ["javascript", "typescript", "rust"] {
+            assert!(profile(lang, "native-prep-v1", None).is_err(), "{lang}");
+            assert!(
+                profile(lang, "native-prep-v1", Some(arm64.clone())).is_ok(),
+                "{lang}"
+            );
+        }
     }
 
     #[test]
