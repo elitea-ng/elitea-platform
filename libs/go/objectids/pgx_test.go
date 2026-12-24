@@ -148,3 +148,33 @@ func TestJSONOmitzeroAndNull(t *testing.T) {
 		t.Fatal("a number was read")
 	}
 }
+
+func TestPGConversions(t *testing.T) {
+	id := objectids.ToolkitIDFromTestNumber(9)
+	v := objectids.PG(id)
+	if !v.Valid || v.Bytes != id {
+		t.Fatal("PG")
+	}
+	if back, ok := objectids.FromPG[objectids.ToolkitID](v); !ok || back != id {
+		t.Fatal("FromPG")
+	}
+	if _, ok := objectids.FromPG[objectids.ToolkitID](objectids.PGOpt[objectids.ToolkitID](nil)); ok {
+		t.Fatal("NULL is an id")
+	}
+	if p := objectids.FromPGOpt[objectids.ToolkitID](objectids.PG(objectids.ToolkitID{})); p != nil {
+		t.Fatal("the nil GUID is an object")
+	}
+	if p := objectids.FromPGOpt[objectids.ToolkitID](v); p == nil || *p != id {
+		t.Fatal("FromPGOpt")
+	}
+	list := objectids.PGs([]objectids.ToolkitID{id, id})
+	if back, ok := objectids.FromPGs[objectids.ToolkitID](list); !ok || len(back) != 2 || back[1] != id {
+		t.Fatal("lists")
+	}
+	if _, ok := objectids.FromPGs[objectids.ToolkitID]([]pgtype.UUID{{}}); ok {
+		t.Fatal("a NULL element")
+	}
+	if objectids.PGs([]objectids.ToolkitID(nil)) != nil {
+		t.Fatal("nil list")
+	}
+}
