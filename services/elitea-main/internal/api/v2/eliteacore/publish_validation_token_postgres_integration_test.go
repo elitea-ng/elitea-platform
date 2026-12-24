@@ -159,7 +159,7 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 			}
 		},
 		"a variable added": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value) VALUES ($1, 'late', 'v')`, f.versionID); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'late', 'v', now() AT TIME ZONE 'UTC')`, f.versionID); err != nil {
 				t.Fatalf("add variable: %v", err)
 			}
 		},
@@ -252,7 +252,7 @@ func TestPublishAcceptsATokenWhenTheAttachmentsAreUnchanged(t *testing.T) {
 
 func attachTestTool(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture, toolType, settings string) {
 	t.Helper()
-	var toolID int
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
 VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, toolType, settings).Scan(&toolID); err != nil {

@@ -419,7 +419,7 @@ func TestPublicCatalogueStaysInThePublicProject(t *testing.T) {
 			}
 		}
 		for _, row := range response.Rows {
-			if row["project_id"] != "1" {
+			if row["project_id"] != "00000000-0000-0000-0000-000000000001" {
 				t.Errorf("%q: row project_id = %v, want the public project", query, row["project_id"])
 			}
 		}

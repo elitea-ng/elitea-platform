@@ -194,7 +194,7 @@ func TestHealthIsNullUntilSomethingProbes(t *testing.T) {
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO provider_hub.provider_health_projection (project_id, provider_id, healthy, detail)
-VALUES (17, 'deepwiki', false, 'connection refused')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000017', 'deepwiki', false, 'connection refused')`); err != nil {
 		t.Fatalf("recording a probe: %v", err)
 	}
 	healthy := read()

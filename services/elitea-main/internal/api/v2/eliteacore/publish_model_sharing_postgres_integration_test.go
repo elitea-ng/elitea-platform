@@ -178,7 +178,7 @@ func TestPublishKeepsAPublicProjectModelOnTheCatalogueTwin(t *testing.T) {
 	if decoded["model_name"] != "shared-model" {
 		t.Errorf("the twin names model %v, want shared-model", decoded["model_name"])
 	}
-	if fmt.Sprintf("%v", decoded["model_project_id"]) != "1" {
+	if fmt.Sprintf("%v", decoded["model_project_id"]) != "00000000-0000-0000-0000-000000000001" {
 		t.Errorf("the twin's model project = %v, want the public project", decoded["model_project_id"])
 	}
 }
