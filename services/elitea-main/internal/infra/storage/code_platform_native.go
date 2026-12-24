@@ -153,12 +153,12 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 		if request.Operation == "application_version_get" {
 			id = request.Resource["application_id"]
 		}
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 {
+		applicationID, ok := objectids.Param[objectids.ApplicationID](id)
+		if !ok {
 			return status("invalid_resource"), nil
 		}
 		// The existing folder-visible list checks the executing actor before Get.
-		visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: 1, IDs: []int32{int32(numeric)}})
+		visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: 1, IDs: []objectids.ApplicationID{applicationID}})
 		if err != nil {
 			return nativeReadFailure(err), nil
 		}
@@ -373,18 +373,18 @@ func (r *CodeNativeReader) authorizeCodeApplications(ctx context.Context, projec
 	if len(ids) == 0 {
 		return nil
 	}
-	selected := make([]int32, 0, len(ids))
+	selected := make([]objectids.ApplicationID, 0, len(ids))
 	expected := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 || strconv.FormatInt(numeric, 10) != id {
+		applicationID, ok := objectids.Param[objectids.ApplicationID](id)
+		if !ok {
 			return domain.ErrConflict
 		}
 		if _, found := expected[id]; found {
 			return domain.ErrConflict
 		}
 		expected[id] = struct{}{}
-		selected = append(selected, int32(numeric))
+		selected = append(selected, applicationID)
 	}
 	visible, err := r.applications.List(ctx, applications.ListRequest{ProjectID: project, Page: 1, PageSize: len(selected), IDs: selected})
 	if err != nil {

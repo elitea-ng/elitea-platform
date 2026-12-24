@@ -48,7 +48,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 		return nil, ErrContentRejected
 	}
 	var reference toolkitcalltool.MCPTokenReference
-	if json.Unmarshal(encoded, &reference) != nil || reference.ToolkitID <= 0 || reference.Revision <= 0 {
+	if json.Unmarshal(encoded, &reference) != nil || !reference.ToolkitID.Valid() || reference.Revision <= 0 {
 		return nil, ErrContentRejected
 	}
 	projectID, ok := guidCurrentMaterialization[objectids.ProjectID](authorization.ResourceProjectID)
@@ -59,7 +59,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitRuntimeContext(ctx
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	binding := mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
+	binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: reference.ToolkitID, Resource: reference.Resource}
 	projected, err := m.resolveMCPTokenReference(ctx, binding, reference.Reference, reference.Revision)
 	if err != nil {
 		return nil, toolkitTokenMaterializationError(ctx, err)

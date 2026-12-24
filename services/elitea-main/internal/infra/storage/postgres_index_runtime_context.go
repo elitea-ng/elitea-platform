@@ -87,12 +87,12 @@ SELECT j.capability_id = 'toolkit.call_tool.v1',
        COALESCE((
            SELECT CASE
                       WHEN convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'type' = 'artifact'
-                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::bigint
+                      THEN (convert_from(e.content_bytes, 'UTF8')::jsonb ->> 'id')::uuid
                   END
            FROM elitea_runtime.input_bundle_entries AS e
            WHERE e.input_bundle_id = j.input_bundle_id
              AND e.semantic_role = 'toolkit.call_tool.settings'
-       ), 0)
+       ), '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_runtime.execution_jobs AS j
 WHERE j.execution_id = $1 AND j.generation = $2`,
 		claim.ExecutionID, claim.Generation,
