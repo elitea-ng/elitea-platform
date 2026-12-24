@@ -509,7 +509,9 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			}
 		}
 		sort.Strings(missing)
-		require.Emptyf(t, missing, "an id column of %s without a line in the list", provider)
+		if len(missing) > 0 {
+			t.Errorf("an id column of %s without a line in the list: %v", provider, missing)
+		}
 		for _, schema := range schemas {
 			require.True(t, hasSchema(old, schema), "the %s history makes nothing in the schema %s", provider, schema)
 		}
