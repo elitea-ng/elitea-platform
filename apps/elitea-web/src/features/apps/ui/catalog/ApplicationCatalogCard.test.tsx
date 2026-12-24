@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+
 import { REQUEST_STATUS, applicationCatalog } from '../../lib/constants';
 import { buildCatalogApplication } from '../../model/catalog';
 import type { CatalogApplication } from '../../model/types';
@@ -112,8 +114,8 @@ describe('ApplicationCatalogCard', () => {
     const header = screen.getByText('Wikis').parentElement as HTMLElement;
     const descriptions = screen.getByText('Use it to:').parentElement?.parentElement as HTMLElement;
     // jsdom keeps the theme's calc(): 12 and 16 px in comfortable density, 9 and 12 in compact.
-    expect(getComputedStyle(header).marginBottom).toBe('calc(1.5 * var(--el-spacing))');
-    expect(getComputedStyle(descriptions).marginBottom).toBe('calc(2 * var(--el-spacing))');
+    expect(getComputedStyle(header).marginBottom).toBe(spacingStep(1.5));
+    expect(getComputedStyle(descriptions).marginBottom).toBe(spacingStep(2));
   });
 
   it('paints the three descriptions in the text role', () => {

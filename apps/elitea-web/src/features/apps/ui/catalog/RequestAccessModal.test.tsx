@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+
 import { applicationCatalog } from '../../lib/constants';
 import { buildCatalogApplication } from '../../model/catalog';
 import { renderWithProviders } from '../../__tests__/testUtils';
@@ -110,6 +112,6 @@ describe('RequestAccessModal', () => {
     expect(getComputedStyle(description).color).toBe('var(--el-palette-role-text)');
     const buttons = screen.getByRole('button', { name: 'Cancel' }).parentElement as HTMLElement;
     // Step 1: 8 px in comfortable density, 6 in compact.
-    expect(getComputedStyle(buttons).gap).toBe('var(--el-spacing)');
+    expect(getComputedStyle(buttons).gap).toBe(spacingStep(1));
   });
 });

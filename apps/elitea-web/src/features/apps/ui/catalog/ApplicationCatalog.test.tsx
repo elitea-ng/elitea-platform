@@ -13,6 +13,7 @@ import { getListApplicationsMockHandler } from '@/shared/api/generated/applicati
 import { getListToolkitsMockHandler } from '@/shared/api/generated/toolkits/toolkits.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { REQUEST_STATUS } from '../../lib/constants';
@@ -136,11 +137,11 @@ describe('ApplicationCatalog', () => {
     // jsdom keeps the theme's calc(): steps 2, 3 and 4 (16, 24 and 32 px in
     // comfortable density, 12, 18 and 24 in compact).
     expect([page.paddingTop, page.paddingRight, page.paddingBottom, page.paddingLeft]).toEqual([
-      'calc(2 * var(--el-spacing))',
-      'calc(3 * var(--el-spacing))',
-      'calc(4 * var(--el-spacing))',
-      'calc(3 * var(--el-spacing))',
+      spacingStep(2),
+      spacingStep(3),
+      spacingStep(4),
+      spacingStep(3),
     ]);
-    expect(getComputedStyle(grid).gap).toBe('calc(2 * var(--el-spacing))');
+    expect(getComputedStyle(grid).gap).toBe(spacingStep(2));
   });
 });
