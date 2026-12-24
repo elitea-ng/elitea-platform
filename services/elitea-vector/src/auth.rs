@@ -1099,6 +1099,18 @@ mod tests {
         ProjectId::from_test_number(n).to_string()
     }
 
+    /// A valid GUID written in upper case. A number-made id (`text`) holds only
+    /// the digits 0 to 9, so upper-casing it changes nothing: this one has
+    /// letters.
+    fn upper_case_guid() -> String {
+        let id = "00000000-0000-0000-0000-0000000000AB".to_owned();
+        assert!(
+            ProjectId::parse_lenient(&id).is_some(),
+            "valid once lower-cased"
+        );
+        id
+    }
+
     /// A toolkit id as a request writes it: 0 is no toolkit.
     fn toolkit_text(n: u128) -> String {
         if n == 0 { String::new() } else { text(n) }
@@ -1849,7 +1861,7 @@ mod tests {
             tonic::Code::PermissionDenied
         );
         // Text that is not a canonical GUID is refused, not read as a number.
-        for bad in ["7", &text(7).to_uppercase(), &text(0)] {
+        for bad in ["7", &upper_case_guid(), &text(0)] {
             assert_eq!(
                 caller.project(bad).expect_err(bad).code(),
                 tonic::Code::InvalidArgument,
@@ -1903,7 +1915,7 @@ mod tests {
                 ..good.clone()
             },
             pb::IntrospectTokenResponse {
-                project_id: text(7).to_uppercase(),
+                project_id: upper_case_guid(),
                 ..good.clone()
             },
             pb::IntrospectTokenResponse {
@@ -2085,12 +2097,7 @@ mod tests {
             .expect("some");
         assert_eq!(binding.toolkit_id, ToolkitId::from_test_number(9));
         assert_eq!(binding.owner, "project");
-        for toolkit in [
-            String::new(),
-            text(0),
-            "5".to_owned(),
-            text(5).to_uppercase(),
-        ] {
+        for toolkit in [String::new(), text(0), "5".to_owned(), upper_case_guid()] {
             assert_eq!(
                 claim
                     .memory_binding(MEMORY, PROJECT, &toolkit, false)

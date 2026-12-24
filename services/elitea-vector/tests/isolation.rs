@@ -5513,7 +5513,7 @@ async fn a_project_id_that_is_not_a_canonical_guid_is_refused() {
     let own = guid(PROJECT_A);
     for bad in [
         "101".to_owned(),
-        own.to_uppercase(),
+        guid(PROJECT_B).to_uppercase(),
         own.replace('-', ""),
         "00000000-0000-0000-0000-000000000000".to_owned(),
     ] {
