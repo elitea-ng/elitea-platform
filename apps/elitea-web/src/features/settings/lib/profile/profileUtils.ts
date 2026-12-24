@@ -229,7 +229,7 @@ export const ProfileValidationSchema: yup.ObjectSchema<ProfileFormValues> =
     summary_llm_settings: yup.object({
       instructions: yup.string(),
       model_name: yup.string(),
-      model_project_id: yup.number().nullable(),
+      model_project_id: yup.string().nullable(),
       max_tokens: yup
         .number()
         .typeError('Please enter a valid number')

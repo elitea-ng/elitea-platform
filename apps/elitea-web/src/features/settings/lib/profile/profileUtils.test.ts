@@ -5,6 +5,7 @@ import {
   deserializeProfileFormData,
   parseModelValue,
   PROFILE_INITIAL_VALUES,
+  ProfileValidationSchema,
   serializeProfileFormData,
 } from './profileUtils';
 
@@ -124,5 +125,15 @@ describe('parseModelValue', () => {
 
   it('handles empty string', () => {
     expect(parseModelValue('')).toEqual({ modelName: '', modelProjectId: null });
+  });
+});
+
+describe('ProfileValidationSchema', () => {
+  it('accepts the GUID of the summary model project, so an autosave of the profile is sent', () => {
+    const values = {
+      ...PROFILE_INITIAL_VALUES,
+      summary_llm_settings: { ...PROFILE_INITIAL_VALUES.summary_llm_settings, model_project_id: '00000010-0000-4000-8001-000000000000' },
+    };
+    expect(ProfileValidationSchema.isValidSync(values)).toBe(true);
   });
 });
