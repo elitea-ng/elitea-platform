@@ -51,7 +51,7 @@ SELECT pg_get_constraintdef(oid) FROM pg_constraint
 // pass and error_open.
 func TestScorecardHitDecisionPerOutcome(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	seedCurrentAgentContinuationSchema(t, pool)
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
 	now := time.Now().UTC()
 	store := workforceStore(t, pool, &now)
 	ctx := context.Background()

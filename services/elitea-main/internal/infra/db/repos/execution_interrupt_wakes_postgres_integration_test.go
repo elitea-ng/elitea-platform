@@ -138,7 +138,7 @@ SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
 	w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2, client_execution_generation = $3
 WHERE execution_id = $1`, executionID, w.conversation, generation)
-	w.exec(`UPDATE p_00000000000040008000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
+	w.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'fanout_parked_v1', '{"decision_revision_seen":0,"pending":[],"schema":"elitea.pipeline.fanout-parked.v1"}'::jsonb)
 WHERE uuid = $1::uuid`, responseID, executionID, generation)
@@ -347,7 +347,7 @@ WHERE binding.execution_id = $1`, wakeExecution).Scan(&sio, &stream, &generation
 	var streaming bool
 	var task string
 	var parked bool
-	if err := w.pool.QueryRow(t.Context(), `SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`,
+	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`),
 		response).Scan(&streaming, &task, &parked); err != nil {
 		t.Fatal(err)
 	}
@@ -510,9 +510,9 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 		return nil, err
 	}
 	parked := &currentAgentFanoutParked{ThreadID: "thread-" + executionID, Parked: parsed}
-	expected := outputapp.ExpectedAgentExecution{ExecutionID: executionID, Generation: 1, ProjectionProjectID: "00000000-0000-4000-8000-000000000001",
+	expected := outputapp.ExpectedAgentExecution{ExecutionID: executionID, Generation: 1, ProjectionProjectID: w.project.String(),
 		ClientStreamID: w.conversation, ClientMessageID: responseID, ClientExecutionGeneration: w.generations[responseID]}
-	err = w.repo.projects.WithinProjectTx(w.t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
+	err = w.repo.projects.WithinProjectTx(w.t.Context(), w.project, interruptWriteTx, func(tx sqlExecutor) error {
 		return persistCurrentAgentTerminal(w.t.Context(), tx, expected, currentAgentTerminal{FanoutParked: parked})
 	})
 	return parked, err
@@ -565,8 +565,8 @@ func TestParkedTerminalSettlesInTheTerminalTransaction(t *testing.T) {
 	}
 	var stored []byte
 	var streaming bool
-	if err := w.pool.QueryRow(t.Context(), `SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
-FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&stored, &streaming); err != nil {
+	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
+FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&stored, &streaming); err != nil {
 		t.Fatal(err)
 	}
 	var storedValue, payloadValue any
@@ -636,9 +636,9 @@ func TestNewTurnSupersedesEarlierOpenCards(t *testing.T) {
 	w.conversationID = saved
 
 	var notices []resolvedNotice
-	err := w.repo.projects.WithinProjectTx(t.Context(), auditedProject, interruptWriteTx, func(tx sqlExecutor) error {
+	err := w.repo.projects.WithinProjectTx(t.Context(), w.project, interruptWriteTx, func(tx sqlExecutor) error {
 		var err error
-		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, auditedProject, w.conversation, newTurn, interruptAsker)
+		notices, err = supersedeEarlierTurnInterrupts(t.Context(), tx, w.project, w.conversation, newTurn, interruptAsker)
 		return err
 	})
 	if err != nil {

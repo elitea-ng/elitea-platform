@@ -484,12 +484,12 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 		h.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: auditedProject}); err != nil {
+	if err := tenant.BindProject(h.t.Context(), tx, tenant.Project{ID: h.project}); err != nil {
 		h.t.Fatal(err)
 	}
 	executor := pgxExecutor{queryer: tx}
 	expected := outputapp.ExpectedAgentExecution{
-		ProjectionProjectID: "00000000-0000-4000-8000-000000000001", ExecutionID: executionID, ClientMessageID: responseID,
+		ProjectionProjectID: h.project.String(), ExecutionID: executionID, ClientMessageID: responseID,
 		ClientStreamID: h.conversationUUID(),
 	}
 	outcome, err := projectRootApprovalPause(h.t.Context(), executor, expected, json.RawMessage(rootLedgerPauses), false)
