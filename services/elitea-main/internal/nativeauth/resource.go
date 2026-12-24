@@ -259,8 +259,8 @@ func (r Resources) ByPath(path string) (Resource, bool) {
 	return resource, true
 }
 
-// projectOfPath reads `/app/{project}/mcp`. The project is a positive number
-// in decimal with no sign and no leading zero, so one project has one path.
+// projectOfPath reads `/app/{project}/mcp`. The project is a canonical
+// lower-case GUID, so one project has one path.
 func projectOfPath(path string) (objectids.ProjectID, bool) {
 	rest, ok := strings.CutPrefix(path, "/app/")
 	if !ok {
@@ -478,12 +478,12 @@ const audienceAtPath = `resource IS NOT NULL AND regexp_replace(resource, '^http
 // audienceOfKind holds a `resource` column to every path of a kind of resource
 // under any origin: the one path of the administration endpoint and of the
 // model endpoint, and the path of every project of the project MCP server (the
-// form projectOfPath reads: a positive number with no leading zero).
+// form projectOfPath reads: a canonical lower-case GUID).
 const audienceOfKind = `resource IS NOT NULL AND (
 	CASE $1::text
 		WHEN 'admin_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + AdminMCPPath + `'
 		WHEN 'model' THEN regexp_replace(resource, '^https?://[^/]+', '') = '` + ModelPath + `'
-		WHEN 'project_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') ~ '^/app/[1-9][0-9]{0,9}/mcp$'
+		WHEN 'project_mcp' THEN regexp_replace(resource, '^https?://[^/]+', '') ~ '^/app/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/mcp$'
 		ELSE FALSE
 	END)`
 
