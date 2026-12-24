@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -47,7 +48,7 @@ type depCacheFakeStore struct {
 	}
 }
 
-func (f *depCacheFakeStore) ResolveClaimScope(_ context.Context, _ ContentClaim) (SandboxBundleScope, string, int32, error) {
+func (f *depCacheFakeStore) ResolveClaimScope(_ context.Context, _ ContentClaim) (SandboxBundleScope, string, objectids.ProjectID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.order = append(f.order, "resolve")

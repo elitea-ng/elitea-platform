@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 )
@@ -24,7 +25,7 @@ const (
 // from the caller's live execution claim inside PostgreSQL.
 type SandboxDependencyCacheEntry struct {
 	TenantID     string
-	ProjectID    int32
+	ProjectID    objectids.ProjectID
 	Kind         string
 	BundleRoot   string
 	BundleJSON   []byte
@@ -35,7 +36,7 @@ type SandboxDependencyCacheEntry struct {
 // unreferenced object-store deletion outside any database transaction.
 type SandboxDependencyCacheGCClaim struct {
 	TenantID      string
-	ProjectID     int32
+	ProjectID     objectids.ProjectID
 	Kind          string
 	CacheKey      []byte
 	BundleRoot    string
@@ -46,7 +47,7 @@ type SandboxDependencyCacheGCClaim struct {
 // SandboxDependencyCacheStore owns claim-bound authorization and cache metadata
 // persistence for LookupSandboxDependencyCache and RecordSandboxDependencyCache.
 type SandboxDependencyCacheStore interface {
-	ResolveClaimScope(ctx context.Context, claim ContentClaim) (SandboxBundleScope, string, int32, error)
+	ResolveClaimScope(ctx context.Context, claim ContentClaim) (SandboxBundleScope, string, objectids.ProjectID, error)
 	Lookup(ctx context.Context, claim ContentClaim, kind string, cacheKey []byte) (SandboxDependencyCacheEntry, bool, error)
 	Record(ctx context.Context, claim ContentClaim, kind string, cacheKey []byte, bundleRoot string, bundleJSON []byte, contentBytes int64, ttl time.Duration) (bool, error)
 	MarkStaleMissing(ctx context.Context, claim ContentClaim, kind string, cacheKey []byte, bundleRoot string) error
@@ -156,7 +157,7 @@ func (s *ContentServer) LookupSandboxDependencyCache(ctx context.Context, reques
 		s.logger.ErrorContext(ctx, "sandbox dependency cache entry invalid")
 		return nil, contentStatus(codes.Internal)
 	}
-	scope, err := NewSandboxBundleScope(entry.TenantID, entry.ProjectID)
+	scope, err := NewSandboxBundleScope(entry.TenantID, int32(entry.ProjectID.Int64()))
 	if err != nil {
 		s.logger.ErrorContext(ctx, "sandbox dependency cache scope invalid")
 		return nil, contentStatus(codes.Internal)
@@ -294,7 +295,7 @@ func (store *SandboxBundleStore) SweepSandboxDependencyCache(ctx context.Context
 			failures = errors.Join(failures, ErrContentRejected)
 			continue
 		}
-		scope, err := NewSandboxBundleScope(claim.TenantID, claim.ProjectID)
+		scope, err := NewSandboxBundleScope(claim.TenantID, int32(claim.ProjectID.Int64()))
 		if err != nil {
 			failures = errors.Join(failures, err)
 			continue
