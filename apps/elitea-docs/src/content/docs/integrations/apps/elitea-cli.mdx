@@ -50,7 +50,7 @@ If the browser is on another machine, or none can be opened, use `elitea login -
 | `elitea logout [--local]` | Revoke this sign-in on the server, then remove it from this machine. `--local` removes it here only, when the server is out of reach |
 | `elitea whoami [--json]` | The deployment, you, and the project that is used and where it comes from |
 | `elitea token [--min-valid S]` | A fresh access token on standard output, and nothing else. Exits 3 when you are signed out. `--min-valid` refreshes a token that would not stay good for that many seconds (0 to 600) |
-| `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its numeric id and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
+| `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its id (a GUID) and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
 | `elitea resume <conversation> <answer>` | Read the answer of an `ask` that was still running, waiting for a decision, or cut off |
 
 If the server does not confirm a revoke, `elitea logout` keeps the sign-in and exits 5; run it again, or use `--local`.
@@ -74,13 +74,15 @@ When a question is not answered in time, `elitea ask` exits 6 and prints the com
 
 ## One project per repository
 
-A repository can fix the project the command uses, the same way as for the [Pi extension](/integrations/apps/pi-extension#one-project-per-repository): create `.elitea/project.json` at the repository root, or pass `--project <id>`.
+A repository can fix the project the command uses, the same way as for the [Pi extension](/integrations/apps/pi-extension#one-project-per-repository): create `.elitea/project.json` at the repository root, or pass `--project <id>`. The id is a GUID, shown on the page of the project in the web app.
 
 ```json
-{ "version": 1, "project_id": 42 }
+{ "version": 1, "project_id": "254d24d7-d582-43db-8eba-218657890e39" }
 ```
 
 The flag wins over the file, and the file over your personal project. A file that is not valid, or names a project you cannot use, is reported and not replaced by another project. The file names a project and nothing else; an address in it is ignored.
+
+Projects and agents used to have numbers. The platform no longer accepts them. A project named by an old number, in the flag, in the file or in a choice an older version saved, is refused with a message that says how to choose the project again: pass the GUID with `--project`, or write it in the file. The command never uses another project in its place.
 
 ## Where the sign-in is kept
 
@@ -105,7 +107,7 @@ Claude Code runs the command of [`apiKeyHelper`](https://code.claude.com/docs/en
   "apiKeyHelper": "elitea token",
   "env": {
     "ANTHROPIC_BASE_URL": "https://your.deployment.example/llm",
-    "ANTHROPIC_CUSTOM_HEADERS": "X-Project-Id: 42"
+    "ANTHROPIC_CUSTOM_HEADERS": "X-Project-Id: 254d24d7-d582-43db-8eba-218657890e39"
   }
 }
 ```
@@ -128,7 +130,7 @@ model_provider = "elitea"
 name = "Elitea"
 base_url = "https://your.deployment.example/llm/v1"
 wire_api = "responses"
-http_headers = { "X-Project-Id" = "42" }
+http_headers = { "X-Project-Id" = "254d24d7-d582-43db-8eba-218657890e39" }
 
 [model_providers.elitea.auth]
 command = "elitea"
