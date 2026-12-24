@@ -2,7 +2,9 @@
  * One scheme of the preview (ADR-0024 WP9): the sample shell under the
  * scoped theme, the derived-palette swatch strip and the WCAG AA check on
  * text-over-primary. The three read the SAME built theme, so they agree
- * with each other and with what the app would paint.
+ * with each other and with what the app would paint. The swatches and the
+ * check read the previous ids (`shared/brand/preview.ts`), the shell reads the
+ * roles: only a pack that states the two apart shows two colours.
  *
  * The theme is built under `PREVIEW_THEME_SCOPE` for the reason
  * `pages/admin/BrandingPreview.tsx` gives: the page's own chrome is a MUI

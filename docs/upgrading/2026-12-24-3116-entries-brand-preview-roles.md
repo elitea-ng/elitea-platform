@@ -1,7 +1,7 @@
 # The offline brand previewer reads colour roles (#3116, ADR-0062)
 
-**What changed.** The offline previewer of a branding package (`preview/app.html`) reads the colour roles in place of the
-previous ids: the page itself and the two samples of the app, light and dark.
+**What changed.** The offline previewer of a branding package reads the colour roles in place of the previous ids: the page
+itself and the two samples of the app, light and dark. It is the file `preview/app.html` of the package.
 The default pack colours stay the same in both schemes.
 
 **Which ids read what.**
