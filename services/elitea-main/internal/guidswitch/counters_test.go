@@ -32,14 +32,14 @@ func TestCounterSubjectsAreReadInTheOldAndTheNewForm(t *testing.T) {
 		require.Equal(t, tc.subject, got.subject(), "the subject is built the way the gateway builds it")
 	}
 	for _, bad := range []string{
-		"gateway.budget.counter.team.42.1",                // a scope the gateway does not write
-		"gateway.budget.counter.project.abc.1",            // neither a number nor a GUID
-		"gateway.budget.counter.project.42",               // no period
-		"gateway.budget.counter.user.42.1",                // a member scope without the member
-		"gateway.budget.counter.project.42.x",             // the period is not a number
-		"gateway.budget.counter.project.42.1.extra",       // one part too many
-		"gateway.ratelimit.counter.project.42.1",          // another stream
-		"gateway.budget.counter.user." + testGUID1 + ".1", // a GUID without the member
+		"gateway.budget.counter.team.42.1",                  // a scope the gateway does not write
+		"gateway.budget.counter.project.abc.1",              // neither a number nor a GUID
+		"gateway.budget.counter.project.42",                 // no period
+		"gateway.budget.counter.user.42.1",                  // a member scope without the member
+		"gateway.budget.counter.project.42.x",               // the period is not a number
+		"gateway.budget.counter.project.42.1.extra",         // one part too many
+		"gateway.ratelimit.counter.project.42.1",            // another stream
+		"gateway.budget.counter.user." + testGUID1 + ".1",   // a GUID without the member
 		"gateway.budget.counter.user." + testGUID1 + ":7.1", // the member is still a number: not a form of any release
 	} {
 		_, err := parseCounterSubject(bad)
