@@ -31,5 +31,13 @@ if go test -p 2 -race -json -count=1 -timeout=5m ./internal/infra/db/repos \
 else
     status=$?
     echo "editor lifecycle: Go tests failed; see ${log} and ${stderr_log}" >&2
+    # The log of the job must say what failed: the files are an artifact that
+    # nobody opens first. Print every failed test with the output it wrote, then
+    # whatever the go tool wrote to stderr (a build error, a panic).
+    python3 "$script_dir/editor-lifecycle-failures.py" "$log" >&2 || true
+    if [ -s "$stderr_log" ]; then
+        echo "--- stderr of go test (last 80 lines) ---" >&2
+        tail -n 80 "$stderr_log" >&2
+    fi
     exit "$status"
 fi
