@@ -19,6 +19,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -59,11 +60,13 @@ var buckets = map[string]time.Duration{
 type AggregateQuery struct {
 	// NoMatch: the project filter is not a GUID; it answers like an unknown
 	// GUID, with nothing counted, and the store is not asked.
-	NoMatch      bool
-	ProjectID    *objectids.ProjectID
-	Since, Until time.Time
-	Bucket       time.Duration
-	TopN         int
+	NoMatch   bool
+	ProjectID *objectids.ProjectID
+	// IncludePlatform: see Query.IncludePlatform.
+	IncludePlatform bool
+	Since, Until    time.Time
+	Bucket          time.Duration
+	TopN            int
 }
 
 // Aggregator reads the aggregates. *PostgresStore implements it.
@@ -206,6 +209,20 @@ func parseAggregateQuery(w http.ResponseWriter, r *http.Request, now time.Time, 
 			q.NoMatch = true
 		} else {
 			q.ProjectID = &id
+		}
+	}
+	if raw := values.Get("include_platform"); raw != "" {
+		if !central {
+			return fail("include_platform is not a filter of a project's signals")
+		}
+		include, err := strconv.ParseBool(raw)
+		if err != nil {
+			return fail("include_platform must be true or false")
+		}
+		q.IncludePlatform = include
+		// An id that is no GUID matches no project, but the platform it is asked with still answers.
+		if include {
+			q.NoMatch = false
 		}
 	}
 	var since, until *time.Time

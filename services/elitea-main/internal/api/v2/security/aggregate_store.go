@@ -11,8 +11,8 @@ import (
 
 // The aggregate queries. Every filter is a bound parameter and no
 // identifier is built from input (the style of eliteacore/audit_query.go).
-// Each reads the same range of the ledger: $1 the partition (NULL: every
-// partition, the platform's included), $2 and $3 the time range. Epoch link
+// Each reads the same range of the ledger: $1 the partitions as GUID text (none:
+// every partition, the platform's included), $2 and $3 the time range. Epoch link
 // rows are chain records, never signals. No query joins the surrogate
 // table: the answer is counts.
 //
@@ -28,7 +28,7 @@ import (
 var aggregateScope = `
   FROM elitea_runtime.security_signals AS s
  WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
+   AND (cardinality($1::text[]) = 0 OR ` + rowProjectSQL + `::text = ANY($1::text[]))
    AND s.occurred_at >= $2 AND s.occurred_at < $3
    AND s.id NOT IN (` + falsePositiveIDsSQL + `)`
 
@@ -93,7 +93,7 @@ WITH sample AS (
     SELECT s.canonical
       FROM elitea_runtime.security_signals AS s
      WHERE s.signal_type <> 'chain.epoch_link'
-       AND ($1::uuid IS NULL OR ` + rowProjectSQL + ` = $1)
+       AND (cardinality($1::text[]) = 0 OR ` + rowProjectSQL + `::text = ANY($1::text[]))
        AND s.occurred_at >= $2 AND s.occurred_at < $3
        AND s.id NOT IN (` + falsePositiveIDsSQL + `)
      ORDER BY s.occurred_at DESC, s.id DESC
@@ -118,6 +118,7 @@ const aggregateTimeoutSQL = `SET LOCAL statement_timeout = '15s'`
 // so the series, the top lists and the open count agree.
 func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (AggregateCounts, error) {
 	var out AggregateCounts
+	partitions := partitionTexts(q.ProjectID, q.IncludePlatform)
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		// One overview may not hold a pool connection for long: past the
 		// limit it fails (500) and frees the connection.
@@ -130,7 +131,7 @@ func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (Aggreg
 			err := row.Scan(&p.BucketStart, &p.Category, &p.Severity, &p.Count)
 			p.BucketStart = p.BucketStart.UTC()
 			return p, err
-		}, q.ProjectID, q.Since, q.Until, q.Bucket); err != nil {
+		}, partitions, q.Since, q.Until, q.Bucket); err != nil {
 			return fmt.Errorf("series: %w", err)
 		}
 		if out.TopProjects, err = collect(ctx, tx, aggregateTopProjectsSQL, func(row pgx.CollectableRow) (ProjectCount, error) {
@@ -139,22 +140,22 @@ func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (Aggreg
 			err := row.Scan(&project, &p.Count)
 			p.ProjectID = projectOrNull(project)
 			return p, err
-		}, q.ProjectID, q.Since, q.Until, q.TopN); err != nil {
+		}, partitions, q.Since, q.Until, q.TopN); err != nil {
 			return fmt.Errorf("top projects: %w", err)
 		}
 		if out.TopAgents, err = collect(ctx, tx, aggregateTopAgentsSQL, func(row pgx.CollectableRow) (AgentCount, error) {
 			var a AgentCount
 			return a, row.Scan(&a.AgentID, &a.Count)
-		}, q.ProjectID, q.Since, q.Until, q.TopN); err != nil {
+		}, partitions, q.Since, q.Until, q.TopN); err != nil {
 			return fmt.Errorf("top agents: %w", err)
 		}
 		if out.TopSources, err = collect(ctx, tx, aggregateTopSourcesSQL, func(row pgx.CollectableRow) (SourceCount, error) {
 			var c SourceCount
 			return c, row.Scan(&c.Source, &c.Count)
-		}, q.ProjectID, q.Since, q.Until, q.TopN, SourceSampleRows); err != nil {
+		}, partitions, q.Since, q.Until, q.TopN, SourceSampleRows); err != nil {
 			return fmt.Errorf("top sources: %w", err)
 		}
-		if err := tx.QueryRow(ctx, aggregateOpenHighSQL, q.ProjectID, q.Since, q.Until).Scan(&out.OpenHighSeverity); err != nil {
+		if err := tx.QueryRow(ctx, aggregateOpenHighSQL, partitions, q.Since, q.Until).Scan(&out.OpenHighSeverity); err != nil {
 			return fmt.Errorf("open high severity: %w", err)
 		}
 		return nil
