@@ -220,7 +220,7 @@ func applyRefusalGroups(rows []reconcileRow, groups map[string]refusalGroup) {
 			rows[n].userID = 0
 		}
 		if g.projects > 1 {
-			rows[n].projectID = 0
+			rows[n].projectID = objectids.ProjectID{}
 		}
 	}
 }
@@ -755,9 +755,9 @@ func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) 
 	if len(inputs) == 0 {
 		return inputs, 0, nil
 	}
-	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]int64, len(inputs)), make([]time.Time, len(inputs))
+	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]string, len(inputs)), make([]time.Time, len(inputs))
 	for n, in := range inputs {
-		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID.Int64(), in.Time
+		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID.String(), in.Time
 	}
 	rows, err := tx.Query(ctx, reconcileFoldedSQL, ids, types, projects, times)
 	if err != nil {
@@ -856,7 +856,7 @@ func baseWire(row reconcileRow) gatewayWire {
 		V: GatewaySignalWireVersion, EventID: row.eventID, Time: row.at, Origin: OriginServer,
 		ExecutionID: row.executionID, Route: row.route,
 	}
-	if row.projectID > 0 {
+	if row.projectID.Valid() {
 		w.ProjectID = row.projectID
 	}
 	if row.userID > 0 {

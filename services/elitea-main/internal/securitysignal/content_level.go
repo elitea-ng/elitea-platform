@@ -94,7 +94,7 @@ func EffectiveContentLevel(in ContentLevelInputs) string {
 		return ContentLevelMetadata
 	case rank == 1:
 		return ContentLevelReference
-	case in.ProjectID <= 0 || !in.ExcerptEnabled:
+	case !in.ProjectID.Valid() || !in.ExcerptEnabled:
 		return ContentLevelReference
 	default:
 		return ContentLevelExcerpt

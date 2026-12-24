@@ -786,14 +786,14 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		)
 		// From memory when the source holds a fresh answer: no statement.
 		if cached, isCached := i.overrides.(CachedSeverityOverrides); isCached {
-			o, ok, hit = cached.CachedSeverityOverride(objectids.ProjectIDFromInt64(projectID), t.Name, in.Disposition, in.AttributeValue)
+			o, ok, hit = cached.CachedSeverityOverride(projectID, t.Name, in.Disposition, in.AttributeValue)
 		}
 		if !hit {
 			// Under a savepoint: a failing override read leaves the
 			// caller's transaction usable.
 			err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
 				var err error
-				o, ok, err = i.overrides.SeverityOverride(ctx, sp, objectids.ProjectIDFromInt64(projectID), t.Name, in.Disposition, in.AttributeValue)
+				o, ok, err = i.overrides.SeverityOverride(ctx, sp, projectID, t.Name, in.Disposition, in.AttributeValue)
 				return err
 			})
 		}
@@ -845,7 +845,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if origin == "" {
 		origin = OriginServer
 	}
-	return prepared{in: in, projectID: objectids.ProjectIDFromInt64(projectID), severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
+	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
 		authorClaim: claim, author: author}, nil
 }
 
@@ -887,11 +887,11 @@ func (i *Ingester) StoreDisabled() bool { return i != nil && i.storeDisabled }
 // owningProject is the ownership rule: the control's project, or the
 // platform partition (0) for no project, a derived signal over several
 // projects and every platform.* signal. It never looks at the actor.
-func owningProject(in Input, t Type) int64 {
-	if t.Category() == "platform" || in.SpansProjects || in.ProjectID <= 0 {
-		return 0
+func owningProject(in Input, t Type) objectids.ProjectID {
+	if t.Category() == "platform" || in.SpansProjects || !in.ProjectID.Valid() {
+		return objectids.ProjectID{}
 	}
-	return in.ProjectID.Int64()
+	return in.ProjectID
 }
 
 func checkInputShape(in Input) error {
@@ -901,9 +901,6 @@ func checkInputShape(in Input) error {
 	}
 	if in.Time.IsZero() {
 		return bad("time")
-	}
-	if in.ProjectID < 0 {
-		return bad("project_id")
 	}
 	a := in.Actor
 	if !actorTypes[a.Type] || !slices.Contains(roles, a.Role) {

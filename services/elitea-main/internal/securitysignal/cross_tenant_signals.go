@@ -65,14 +65,14 @@ const LabelEntity = "entity:"
 type crossTenantCheck struct {
 	check     accesssignal.Check
 	userID    int64
-	pathProj  int64
+	pathProj  objectids.ProjectID
 	kind, key string
 }
 
 // crossTenantInput is the Input of a KindCrossTenant refusal, its partition
 // left to the drain when the check needs the database.
 func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
-	if r.UserID <= 0 || r.ProjectID <= 0 {
+	if r.UserID <= 0 || !r.ProjectID.Valid() {
 		return Input{}, false
 	}
 	in := Input{Type: TypeCrossTenant}
@@ -88,13 +88,13 @@ func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
 		}
 		key := id.String()
 		in.Labels = append(in.Labels, LabelEntity+r.EntityKind+":"+id.String())
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID.Int64(), kind: r.EntityKind, key: key}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID, kind: r.EntityKind, key: key}
 		return in, true
 	default:
 		return Input{}, false
 	}
 	if r.Check != accesssignal.CheckNone {
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID.Int64()}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID}
 	}
 	return in, true
 }
@@ -160,7 +160,7 @@ func resolveCrossTenant(ctx context.Context, db TxBeginner, batch []Input) ([]In
 		case err != nil:
 			failed++
 		case ok:
-			in.ProjectID, in.crossTenant = objectids.ProjectIDFromInt64(project), nil
+			in.ProjectID, in.crossTenant = project, nil
 			out = append(out, in)
 		}
 	}
@@ -169,18 +169,18 @@ func resolveCrossTenant(ctx context.Context, db TxBeginner, batch []Input) ([]In
 
 // checkCrossTenantSavepoint runs one check under its own savepoint, so a
 // failed statement does not abort the checks of the other candidates.
-func checkCrossTenantSavepoint(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (int64, bool, error) {
+func checkCrossTenantSavepoint(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (objectids.ProjectID, bool, error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
+		return objectids.ProjectID{}, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
 	}
 	project, ok, err := checkCrossTenant(ctx, sp, c)
 	if err != nil {
 		_ = sp.Rollback(ctx)
-		return 0, false, err
+		return objectids.ProjectID{}, false, err
 	}
 	if err := sp.Commit(ctx); err != nil {
-		return 0, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
+		return objectids.ProjectID{}, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
 	}
 	return project, ok, nil
 }
@@ -232,32 +232,32 @@ func (r *candidateRepeats) admit(in Input) bool {
 
 // checkCrossTenant answers the partition of one candidate, and false when
 // the candidate is not evidence.
-func checkCrossTenant(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (int64, bool, error) {
+func checkCrossTenant(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (objectids.ProjectID, bool, error) {
 	project := c.pathProj
 	nonMember := c.check == accesssignal.CheckProjectNonMember || c.check == accesssignal.CheckEntityOwner
 	if c.check == accesssignal.CheckEntityOwner {
 		rows, err := tx.Query(ctx, conversationOwnersSQL, c.key)
 		if err != nil {
-			return 0, false, fmt.Errorf("%w: owner: %w", errCrossTenantCheck, err)
+			return objectids.ProjectID{}, false, fmt.Errorf("%w: owner: %w", errCrossTenantCheck, err)
 		}
-		owners, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		owners, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 		if err != nil {
-			return 0, false, fmt.Errorf("%w: owner: %w", errCrossTenantCheck, err)
+			return objectids.ProjectID{}, false, fmt.Errorf("%w: owner: %w", errCrossTenantCheck, err)
 		}
 		if len(owners) != 1 || owners[0] == c.pathProj {
-			return 0, false, nil
+			return objectids.ProjectID{}, false, nil
 		}
 		project = owners[0]
 	}
-	if project <= 0 || project > 1<<31-1 || c.userID > 1<<31-1 {
-		return 0, false, nil
+	if !project.Valid() || c.userID > 1<<31-1 {
+		return objectids.ProjectID{}, false, nil
 	}
 	var exists, member bool
 	if err := tx.QueryRow(ctx, projectStandingSQL, project, c.userID).Scan(&exists, &member); err != nil {
-		return 0, false, fmt.Errorf("%w: project: %w", errCrossTenantCheck, err)
+		return objectids.ProjectID{}, false, fmt.Errorf("%w: project: %w", errCrossTenantCheck, err)
 	}
 	if !exists || (nonMember && member) {
-		return 0, false, nil
+		return objectids.ProjectID{}, false, nil
 	}
 	return project, true, nil
 }

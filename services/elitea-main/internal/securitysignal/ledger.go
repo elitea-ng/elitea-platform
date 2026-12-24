@@ -31,7 +31,10 @@ const PlatformPartition = "0"
 // PartitionFor is the chain partition of a project: its id, or "0" for the
 // platform partition (project 0), as in the security audit.
 func PartitionFor(projectID objectids.ProjectID) string {
-	return strconv.FormatInt(projectID.Int64(), 10)
+	if !projectID.Valid() {
+		return PlatformPartition
+	}
+	return projectID.String()
 }
 
 // Actor is who the signal is about. For a person (type "user" or
@@ -228,9 +231,6 @@ func (e Entry) validate() error {
 	if e.Time.IsZero() {
 		return bad("time")
 	}
-	if e.ProjectID < 0 {
-		return bad("project_id")
-	}
 	s := e.Signal
 	if len(s.Type) > maxTypeName || !typeNamePattern.MatchString(s.Type) {
 		return bad("signal.type")
@@ -258,7 +258,7 @@ func (e Entry) validate() error {
 	if s.Confidence != "" && !s.Confidence.Valid() {
 		return bad("signal.confidence")
 	}
-	if s.Category == "platform" && e.ProjectID != 0 {
+	if s.Category == "platform" && e.ProjectID.Valid() {
 		// Every platform.* signal belongs to the platform partition
 		// (ADR-0058 decision 4, "Which project owns a signal").
 		return bad("project_id (a platform signal belongs to the platform partition)")
@@ -667,7 +667,7 @@ func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([
 	for i := range order {
 		order[i] = i
 	}
-	sort.SliceStable(order, func(i, j int) bool { return entries[order[i]].ProjectID < entries[order[j]].ProjectID })
+	sort.SliceStable(order, func(i, j int) bool { return entries[order[i]].ProjectID.Compare(entries[order[j]].ProjectID) < 0 })
 	rows := make([]Row, len(entries))
 	for _, i := range order {
 		row, err := a.Append(ctx, tx, entries[i])

@@ -14,8 +14,6 @@ package securitysignal
 
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"regexp"
-	"strconv"
 )
 
 // HoldKeys are the queryable hold columns of a ledger row: the person
@@ -34,17 +32,12 @@ type HoldKeys struct {
 	ActorAgentID objectids.ApplicationID
 }
 
-// agentIDPattern is the id form the hold columns accept, the same as the
-// backfill of shared 0308: a positive decimal of at most 18 digits, so it
-// always fits a bigint. Anything else names no agent for a hold.
-var agentIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
-
-func holdAgentID(id string) int64 {
-	if !agentIDPattern.MatchString(id) {
-		return 0
+func holdAgentID(id string) objectids.ApplicationID {
+	agent, err := objectids.ParseApplicationID(id)
+	if err != nil {
+		return objectids.ApplicationID{}
 	}
-	n, _ := strconv.ParseInt(id, 10, 64)
-	return n
+	return agent
 }
 
 // holdKeysOf derives the hold columns from the values of the chained form.
@@ -56,14 +49,14 @@ func holdKeysOf(actor Actor, target *Target, provenance *SignalProvenance) HoldK
 		k.ActorSurrogate = actor.ID
 	}
 	if actor.Type == "agent" {
-		k.ActorAgentID = objectids.ApplicationIDFromInt64(holdAgentID(actor.ID))
+		k.ActorAgentID = holdAgentID(actor.ID)
 	}
 	if target != nil {
 		if personActor(target.Type) && surrogateForm(target.ID) {
 			k.TargetSurrogate = target.ID
 		}
 		if target.Type == "application" {
-			k.AgentID = objectids.ApplicationIDFromInt64(holdAgentID(target.ID))
+			k.AgentID = holdAgentID(target.ID)
 		}
 	}
 	if provenance != nil && surrogateForm(provenance.Author) {
@@ -80,11 +73,11 @@ func (k HoldKeys) args() []any {
 		}
 		return &s
 	}
-	id := func(n int64) *int64 {
-		if n == 0 {
+	id := func(a objectids.ApplicationID) *objectids.ApplicationID {
+		if !a.Valid() {
 			return nil
 		}
-		return &n
+		return &a
 	}
-	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), id(k.AgentID.Int64()), id(k.ActorAgentID.Int64())}
+	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), id(k.AgentID), id(k.ActorAgentID)}
 }

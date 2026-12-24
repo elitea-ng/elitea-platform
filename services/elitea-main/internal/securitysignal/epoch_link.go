@@ -180,9 +180,12 @@ func signLink(signer LinkSigner, message func(string) []byte) (sig LinkSignature
 
 // linkCanonical is the chained form of the link row of (partition, epoch).
 func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) ([]byte, string, error) {
-	projectID, err := strconv.ParseInt(partition, 10, 64)
-	if err != nil {
-		return nil, "", fmt.Errorf("%w: partition", ErrInvalidEntry)
+	var projectID objectids.ProjectID
+	if partition != PlatformPartition {
+		var err error
+		if projectID, err = objectids.ParseProjectID(partition); err != nil {
+			return nil, "", fmt.Errorf("%w: partition", ErrInvalidEntry)
+		}
 	}
 	// A random event id: a value derived from the position could be taken
 	// in advance by a producer's event id, and the unique event id would
@@ -192,7 +195,7 @@ func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) 
 	raw, err := json.Marshal(LinkCanonical{
 		Form: EpochLinkForm, Partition: partition, Epoch: epoch, PartitionSeq: 1,
 		EventID: eventID, Time: at.UTC().Truncate(time.Microsecond).Format(timeLayout),
-		ProjectID: objectids.ProjectIDFromInt64(projectID), Link: link,
+		ProjectID: projectID, Link: link,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: link form: %w", ErrInvalidEntry, err)

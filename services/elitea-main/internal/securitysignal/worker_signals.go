@@ -209,7 +209,7 @@ func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID objectids.Projec
 	in := Input{
 		EventID:       WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID),
 		Time:          s.OccurredAt,
-		ProjectID:     max(projectID, 0),
+		ProjectID:     projectID,
 		Actor:         InputActor{Type: "system", ID: WorkerSourceService, Role: "subject"},
 		ExecutionID:   s.ExecutionID,
 		Attribution:   attribution,
@@ -260,7 +260,7 @@ func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal, projectID objectids
 	return Input{
 		EventID:       uuid.NewSHA1(workerSignalNamespace, []byte("dropped\x00"+WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID))).String(),
 		Time:          at,
-		ProjectID:     max(projectID, 0),
+		ProjectID:     projectID,
 		Actor:         InputActor{Type: "system", ID: WorkerSourceService, Role: "subject"},
 		ExecutionID:   s.ExecutionID,
 		Attribution:   attribution,

@@ -131,7 +131,7 @@ func attributionOf(p prepared, f runFacts) (string, bool) {
 	// The run is attached only when the producer named the run's own
 	// project; in the platform partition too, so a platform signal never
 	// carries a conversation or release of a project it does not name.
-	attach := f.known && p.in.ProjectID > 0 && f.projectID == p.in.ProjectID
+	attach := f.known && p.in.ProjectID.Valid() && f.projectID == p.in.ProjectID
 	value := p.in.Attribution
 	if value == "" || value == AttributionResolved {
 		value = AttributionResolved
@@ -259,7 +259,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			correlation.ConversationID = *f.conversationID
 		}
 		if f.applicationID != nil {
-			app := formatID((*f.applicationID).Int64())
+			app := f.applicationID.String()
 			if target == nil {
 				target = &Target{Type: "application", ID: app}
 			}
@@ -433,7 +433,7 @@ func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref aut
 	}
 	record, ok := ParseSourceRecord(pv.SourceRecordID)
 	resolver := i.authors[pv.Kind]
-	if !ok || resolver == nil || p.projectID <= 0 {
+	if !ok || resolver == nil || !p.projectID.Valid() {
 		// A kind with no author record (a tool result, a sub-agent brief)
 		// or a platform-partition signal: no author.
 		return authorRef{named: true}, false

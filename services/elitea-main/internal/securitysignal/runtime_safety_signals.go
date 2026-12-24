@@ -298,7 +298,7 @@ func DeriveCapReachedSignal(stop safety.CapStop) (Input, bool) {
 		EventID: runtimeSafetyEventID(TypeCapReached, stop.ExecutionID,
 			strconv.FormatUint(stop.Generation, 10), stop.Cap),
 		Time:        eventTime(stop.At),
-		ProjectID:   max(stop.ProjectID, 0),
+		ProjectID:   stop.ProjectID,
 		Actor:       InputActor{Type: "system", ID: SignalProducerID, Role: "subject"},
 		ExecutionID: stop.ExecutionID,
 		Type:        TypeCapReached,
@@ -313,7 +313,7 @@ func DeriveCapReachedSignal(stop safety.CapStop) (Input, bool) {
 // source on any other target is rated as a manual one.
 func syntheticSelfTest(s safety.Suspension) bool {
 	return s.Source == safety.SourceSelfTest && s.Target.Scope == safety.ScopeAgent &&
-		s.Target.ProjectID == 0 && s.Target.ApplicationID == 0
+		!s.Target.ProjectID.Valid() && !s.Target.ApplicationID.Valid()
 }
 
 // suspensionSourceValue is the severity attribute's value of a suspension.
@@ -363,10 +363,10 @@ func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 	if c.ActorID > 0 {
 		in.Actor = InputActor{Type: "user", UserID: c.ActorID, Role: "subject"}
 	}
-	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID > 0 {
+	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID.Valid() {
 		in.ProjectID = s.Target.ProjectID
-		if s.Target.Scope == safety.ScopeAgent && s.Target.ApplicationID > 0 {
-			in.Target = &Target{Type: "application", ID: formatID(s.Target.ApplicationID.Int64())}
+		if s.Target.Scope == safety.ScopeAgent && s.Target.ApplicationID.Valid() {
+			in.Target = &Target{Type: "application", ID: s.Target.ApplicationID.String()}
 		}
 	}
 	return in, true

@@ -109,10 +109,10 @@ func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, proj
 	} else if record.ID <= 0 {
 		return 0, false, nil
 	}
-	if projectID <= 0 || query == "" {
+	if !projectID.Valid() || query == "" {
 		return 0, false, nil
 	}
-	schema := tenantschema.QuoteIntOrInvalid(projectID.Int64())
+	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var raw *string
 	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
 	switch {
