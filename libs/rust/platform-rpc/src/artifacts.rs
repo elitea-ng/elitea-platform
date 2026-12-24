@@ -560,9 +560,12 @@ mod tests {
 
     #[test]
     fn a_caller_needs_a_bearer_and_a_project() {
-        assert!(Caller::parse("t", "7").is_some());
-        assert!(Caller::parse("", "7").is_none());
+        let project = "0b6a3c9e-7f1d-4c52-9a8e-2d4f6b1c3e57";
+        assert!(Caller::parse("t", project).is_some());
+        assert!(Caller::parse("", project).is_none());
         assert!(Caller::parse("t", "seven").is_none());
-        assert!(Caller::parse("t", "0").is_none());
+        assert!(Caller::parse("t", "7").is_none());
+        assert!(Caller::parse("t", &project.to_uppercase()).is_none());
+        assert!(Caller::parse("t", "00000000-0000-0000-0000-000000000000").is_none());
     }
 }
