@@ -35,18 +35,24 @@ func TestEdgeRoutesEveryBrowserFamily(t *testing.T) {
 		// The SPA and the embedded docs.
 		{"/app", "web"},
 		{"/app/", "web"},
+		{"/app/0192f5e2-7c3a-4b1e-8a9d-2b4c6d8e0f01/chat", "web"},
 		{"/app/1/chat", "web"},
 		{"/app/assets/index.js", "web"},
 		{"/docs", "web"},
 		{"/docs/deployment/from-scratch", "web"},
 		// The MCP server inside the SPA's namespace: the carve-out that once
 		// needed a RegularExpression match at the cluster edge.
+		{"/app/0192f5e2-7c3a-4b1e-8a9d-2b4c6d8e0f01/mcp", "main"},
+		{"/app/0192f5e2-7c3a-4b1e-8a9d-2b4c6d8e0f01/mcp/", "main"},
+		{"/app/0192f5e2-7c3a-4b1e-8a9d-2b4c6d8e0f01/mcp/sse", "main"},
+		// Any segment is the MCP server's: a number from an old address or a
+		// typo reaches it and gets the answer of an unknown project, never the
+		// web app.
 		{"/app/1/mcp", "main"},
 		{"/app/42/mcp/", "main"},
-		{"/app/42/mcp/sse", "main"},
-		// Not a numeric project id, so it is the SPA's deep link.
-		{"/app/abc/mcp", "web"},
+		{"/app/abc/mcp", "main"},
 		{"/app/1/mcpx", "web"},
+		{"/app//mcp", "web"},
 		// elitea-main's file servers under /app.
 		{"/app/application_icon/1/a.png", "main"},
 		{"/app/application_tool_icon/1/a.png", "main"},
