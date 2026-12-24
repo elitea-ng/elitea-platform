@@ -107,14 +107,15 @@ describe('a holder of identity.sso.settings.manage alone', () => {
     server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/identity_settings.golden.json'))));
   });
 
-  it('reaches Identity providers and SCIM, and no other page of People and access', async () => {
+  it('reaches Identity providers and SCIM, and no other page of People and projects', async () => {
     await mountAdmin('/identity-providers');
-    const area = await screen.findByTestId('admin-nav-area-people_access');
+    const area = await screen.findByTestId('admin-nav-view-pages-people_projects');
     const items = within(area)
       .getAllByTestId(/^admin-nav-item-/)
       .map((link) => link.getAttribute('data-testid'));
     expect(items).toEqual(['admin-nav-item-identity-providers', 'admin-nav-item-scim']);
-    expect(screen.queryAllByTestId(/^admin-nav-area-/)).toHaveLength(1);
+    // One view only: no switcher.
+    expect(screen.queryByTestId('admin-nav-views')).toBeNull();
     expect(await screen.findByTestId('admin-identity-providers-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
@@ -169,7 +170,8 @@ describe('the Configuration sections whose editors moved', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/identity-providers'));
     expect(await screen.findByTestId('admin-identity-providers-page')).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('admin-nav-item-configuration'));
+    await user.click(screen.getByTestId('admin-nav-view-platform'));
+    await user.click(await screen.findByTestId('admin-nav-item-configuration'));
     const sections = await screen.findByRole('navigation', { name: 'Configuration sections' });
     await user.click(await within(sections).findByText('Native clients'));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/client-applications'));

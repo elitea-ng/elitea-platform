@@ -1,7 +1,8 @@
 /**
  * The admin console's command palette (issue 4202): Mod+K, the header button
  * or `/` opens it over any page; one box finds a page, a tab, a setting, or a
- * user, project, model, toolkit type, role or token.
+ * user, project, model, toolkit type, role or token. The field and the list are
+ * one combobox (`./useAdminPaletteCombobox`, issue 4615).
  *
  *   ┌ Search the console ───────────────────────────┐
  *   │ 🔍 audit                                       │
@@ -21,6 +22,7 @@ import { useEffect, useRef } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { useForkRef } from '@mui/material/utils';
 
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -28,6 +30,7 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 
 import { AdminPaletteResults } from './AdminPaletteResults';
 import { useAdminPalette, type AdminPaletteArgs } from './useAdminPalette';
+import { useAdminPaletteCombobox } from './useAdminPaletteCombobox';
 
 /** ⌘ on Apple keyboards, Ctrl elsewhere. */
 export function paletteModLabel(): string {
@@ -71,10 +74,21 @@ function ClosedMatches({ count }: { readonly count: number }): ReactNode {
 export function AdminPalette(props: AdminPaletteArgs): ReactNode {
   const { open, onClose } = props;
   const model = useAdminPalette(props);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const combobox = useAdminPaletteCombobox({
+    open,
+    onClose,
+    query: model.query,
+    rows: model.rows,
+    sections: model.sections,
+    choose: model.choose,
+  });
+  // The field's own focus, and the combobox's hold on it.
+  const { ref: comboboxRef, value: _value, onChange: _onChange, ...comboboxInput } = combobox.getInputProps();
+  const ownRef = useRef<HTMLInputElement>(null);
+  const inputRef = useForkRef(ownRef, comboboxRef);
   useEffect(() => {
     // After the dialog's own focus trap settles on it.
-    if (open) queueMicrotask(() => inputRef.current?.focus());
+    if (open) queueMicrotask(() => ownRef.current?.focus());
   }, [open]);
   const title = t('pages.admin.palette.title', 'Search the console');
   const hasRows = model.rowCount > 0;
@@ -86,7 +100,7 @@ export function AdminPalette(props: AdminPaletteArgs): ReactNode {
       data-testid="admin-palette"
       actions={{ node: <Hints /> }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: { sm: '32rem' } }} onKeyDown={model.onKeyDown}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: { sm: '32rem' } }} {...combobox.getRootProps()}>
           <SimpleSearchBar
             value={model.query}
             onChange={model.setQuery}
@@ -94,16 +108,11 @@ export function AdminPalette(props: AdminPaletteArgs): ReactNode {
             inputRef={inputRef}
             placeholder={t('pages.admin.palette.placeholder', 'Search pages, settings, users, projects…')}
             aria-label={title}
+            inputProps={comboboxInput}
             data-testid="admin-palette-input"
           />
           {hasRows ? (
-            <AdminPaletteResults
-              sections={model.sections}
-              active={model.active}
-              label={t('pages.admin.palette.results', 'Results')}
-              onHover={model.setActive}
-              onChoose={model.choose}
-            />
+            <AdminPaletteResults combobox={combobox} sections={model.sections} label={t('pages.admin.palette.results', 'Results')} />
           ) : null}
           <ClosedMatches count={model.closedMatches} />
           <Status query={model.query.trim()} rowCount={model.rowCount} pending={model.pending} />

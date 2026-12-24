@@ -18,9 +18,8 @@ import { adminUiUserId } from './adminUiConfig';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
 import { visibleAccessTabs } from './accessTabs';
 import { ADMIN_ITEM } from './adminItemIds';
-import { paletteKeyAction } from './adminPaletteKeys';
 import { readRecent, rememberRecent } from './adminPaletteRecent';
-import { buildSections, flatRows, groupStarts, matchedEntries, type PaletteRow, type PaletteSection } from './adminPaletteRows';
+import { buildSections, flatRows, matchedEntries, type PaletteRow, type PaletteSection } from './adminPaletteRows';
 import { closedPageEntries, itemIsOpen, pageEntries, settingEntries, tabEntries } from './adminPaletteStatic';
 import { ENTITY_GROUPS, type PaletteTarget } from './adminPaletteTypes';
 import { useAdminConfigSections } from './api/adminConfigurationApi';
@@ -45,14 +44,13 @@ export interface AdminPaletteModel {
   readonly query: string;
   readonly setQuery: (value: string) => void;
   readonly sections: readonly PaletteSection[];
+  /** Every row in draw order: the options of the combobox. */
+  readonly rows: readonly PaletteRow[];
   readonly rowCount: number;
   /** Pages the query also matches that the caller's roles do not open. */
   readonly closedMatches: number;
-  readonly active: number;
-  readonly setActive: (index: number) => void;
   readonly pending: boolean;
   readonly choose: (row: PaletteRow, newTab: boolean) => void;
-  readonly onKeyDown: (event: React.KeyboardEvent) => void;
 }
 
 /** A row's identity across answers: the highlighted row stays put when rows arrive before it. */
@@ -60,19 +58,15 @@ export function paletteRowKey(row: PaletteRow): string {
   return row.kind === 'entry' ? row.entry.key : `all:${row.group}`;
 }
 
-/** The query and highlighted row; both start over each time the palette opens. */
+/** The query; it starts over each time the palette opens. */
 function usePaletteInput(open: boolean) {
   const [query, setQuery] = useState('');
-  const [activeKey, setActiveKey] = useState<string | null>(null);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) {
-      setQuery('');
-      setActiveKey(null);
-    }
+    if (open) setQuery('');
   }
-  return { query, setQuery, activeKey, setActiveKey };
+  return { query, setQuery };
 }
 
 function useNavigateTo() {
@@ -98,7 +92,7 @@ function closedMatchCount(query: string, itemLevel: AdminPaletteArgs['itemLevel'
 }
 
 export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: AdminPaletteArgs): AdminPaletteModel {
-  const { query, setQuery, activeKey, setActiveKey } = usePaletteInput(open);
+  const { query, setQuery } = usePaletteInput(open);
   const trimmed = query.trim();
   const settled = useDebounce(trimmed, ENTITY_DEBOUNCE_MS);
   const term = trimmed.length >= ENTITY_MIN_CHARS && settled.length >= ENTITY_MIN_CHARS ? settled : '';
@@ -133,29 +127,11 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
   });
   const rows = flatRows(sections);
   const closedMatches = closedMatchCount(trimmed, itemLevel);
-  const starts = groupStarts(sections);
-  const found = activeKey === null ? -1 : rows.findIndex((row) => paletteRowKey(row) === activeKey);
-  const active = found >= 0 ? found : 0;
 
-  const setActive = (index: number): void => {
-    const row = rows[index];
-    setActiveKey(row === undefined ? null : paletteRowKey(row));
-  };
   const choose = (row: PaletteRow, newTab: boolean): void => {
     if (row.kind === 'entry') rememberRecent(userId, row.entry);
     onClose();
     navigateTo(row.kind === 'entry' ? row.entry.target : row.target, newTab);
-  };
-  const onKeyDown = (event: React.KeyboardEvent): void => {
-    const action = paletteKeyAction({ ...event, isComposing: event.nativeEvent.isComposing }, rows.length, active, starts);
-    if (action === null) return;
-    event.preventDefault();
-    if (action.type === 'move') {
-      setActive(action.index);
-      return;
-    }
-    const row = rows[action.index];
-    if (row !== undefined) choose(row, action.newTab);
   };
 
   // Typing has paused on a term the lists have not been asked for yet.
@@ -166,12 +142,10 @@ export function useAdminPalette({ open, onClose, areas, itemLevel, holds }: Admi
     query,
     setQuery,
     sections,
+    rows,
     rowCount: rows.length,
     closedMatches,
-    active,
-    setActive,
     pending,
     choose,
-    onKeyDown,
   };
 }

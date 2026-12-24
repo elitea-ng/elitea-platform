@@ -13,7 +13,8 @@
  * The layout reads the console capability document (ADR-0059 decision 6,
  * R3.1b, issue 2611) and mounts its two refetch triggers (an admin 403, the
  * window regaining focus). The navigation is the six labelled areas, each
- * with the items the document opens, and a typed URL whose item the document
+ * with the items the document opens, shown one work view at a time
+ * (`./adminWorkViews.ts`), and a typed URL whose item the document
  * does not open shows the access-denied page (`./AdminConsoleOutlet`). The
  * two unlabelled groups that an upgrade kept for one release are gone (R4.9,
  * issue 2623).
@@ -60,7 +61,7 @@ export function AdminLayout(): ReactNode {
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
   // A document that opens no area: the no-access page, with nothing to navigate to (issue 2533).
   else if (areas === undefined || areas.length === 0) navigation = null;
-  else navigation = <AdminNav areas={areas} onOpenSearch={openPalette} />;
+  else navigation = <AdminNav areas={areas} itemLevel={itemLevel} onOpenSearch={openPalette} />;
   return (
     <Box sx={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden' }}>
       {navigation}
