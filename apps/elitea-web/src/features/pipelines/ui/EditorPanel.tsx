@@ -29,6 +29,7 @@ import { ViewRunHistoryButton } from '@/shared/ui/ViewRunHistoryButton';
 import { combineSx } from '@/shared/ui/lib/combineSx';
 
 import type { AiAssistantLlmSettings } from '../api/aiAssistantPredict';
+import { useTestReasonWithDefinitionError } from '../lib/flow-editor/definitionErrorContext';
 import { useIsPipelineYamlCodeDirty, isChatPath } from '../lib/hooks/useIsPipelineYamlCodeDirty';
 import { useIsSmallWindow } from '../lib/hooks/useIsSmallWindow';
 import { usePipelineYamlSerialization } from '../lib/hooks/usePipelineYamlSerialization';
@@ -43,6 +44,7 @@ import type { PipelineNodeType } from '../lib/flow-editor/constants/flowEditor.c
 import type { FlowEditorHandle } from './FlowEditor';
 import type { PipelineToolEntry } from './select/pipelineToolEntry.types';
 import { PipelineYamlSerializationAlert } from './PipelineYamlSerializationAlert';
+import { PipelineDefinitionAlert } from './PipelineDefinitionAlert';
 import { TestPipelineButton } from './TestPipelineButton';
 import { YamlCodeEditor } from './YamlCodeEditor';
 import type { PipelineEditorModeValue } from './FlowWrapper';
@@ -318,7 +320,7 @@ export const EditorPanel = forwardRef<EditorPanelHandle, EditorPanelProps>(funct
     () => (onTestPipeline ? getTestBlockReason(yamlJsonObject, collectBlockingNodeIssuesById(yamlJsonObject)) : ''),
     [onTestPipeline, yamlJsonObject],
   );
-  const effectiveTestDisabledReason = testDisabledReason || flowTestDisabledReason;
+  const effectiveTestDisabledReason = useTestReasonWithDefinitionError(testDisabledReason || flowTestDisabledReason, Boolean(onTestPipeline));
 
   const rootBaseSx: SxProps<Theme> = useMemo(() => ({ display: display ?? 'flex', flexDirection: 'column', height: '100%', minHeight: 0, flex: 1 }), [display]);
   const rootSx = combineSx(rootBaseSx, sx);
@@ -348,6 +350,7 @@ export const EditorPanel = forwardRef<EditorPanelHandle, EditorPanelProps>(funct
         </Box>
       </Box>
       <PipelineYamlSerializationAlert error={serializationError} />
+      <PipelineDefinitionAlert />
       <Box sx={editorContainerSx}>
         <FlowEditorErrorBoundary display={mode}>
           <Suspense fallback={<Box sx={{ flex: 1 }}>Preparing the flow editor...</Box>}>

@@ -94,3 +94,35 @@ nodes:
 		})
 	}
 }
+
+// Issue #4245, the version validator: the definition rules answer the node,
+// the field and the reason apart, so a client does not read them out of a
+// sentence. CheckDefinition applies the rules of a run's start, and a save-time
+// Check still lets the definition through.
+func TestCheckDefinitionNamesTheNodeTheFieldAndTheReason(t *testing.T) {
+	for name, tc := range map[string]struct {
+		yaml                string
+		node, field, reason string
+	}{
+		"A state default of the wrong type": {echoPipeline("  extra: {type: dict, value: ''}\n", "", "text", "out"), "", "extra", "the default value is not of the type dict"},
+		"B unknown mapping field":           {echoPipeline("", "    page_title: {type: fixed, value: null}\n", "text", "out"), "echo", "input_mapping.page_title", `an LLM node has no input mapping field "page_title"; it has system, task, chat_history and messages`},
+		"C undeclared input":                {echoPipeline("", "", "text, not_declared", "out"), "echo", "input", `the input "not_declared" is not declared in the pipeline state`},
+		"D undeclared output":               {echoPipeline("", "", "text", "out, not_declared_out"), "echo", "output", `the output "not_declared_out" is not declared in the pipeline state`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			issue := pipelinelimits.IssueOf(pipelinelimits.CheckDefinition(tc.yaml))
+			if issue == nil {
+				t.Fatal("CheckDefinition found no issue in a definition the Worker refuses")
+			}
+			if issue.Node != tc.node || issue.Field != tc.field || issue.Reason != tc.reason {
+				t.Fatalf("issue = {node %q, field %q, reason %q}, want {%q, %q, %q}", issue.Node, issue.Field, issue.Reason, tc.node, tc.field, tc.reason)
+			}
+			if pipelinelimits.Refusal(pipelinelimits.CheckDefinition(tc.yaml)) == nil {
+				t.Fatal("the issue is not a typed refusal: a caller reading Refusal would miss it")
+			}
+		})
+	}
+	if err := pipelinelimits.CheckDefinition(echoPipeline("", "", "text", "out")); err != nil {
+		t.Fatalf("the base pipeline of the issue is refused: %v", err)
+	}
+}

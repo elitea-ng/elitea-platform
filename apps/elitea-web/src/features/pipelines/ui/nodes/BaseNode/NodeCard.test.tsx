@@ -16,6 +16,7 @@ import {
   type FlowEditorContextValue,
   type NodeConfigPanelContextValue,
 } from '../../../lib/flow-editor/flowEditorContext';
+import { PipelineDefinitionErrorContext } from '../../../lib/flow-editor/definitionErrorContext';
 import { ERROR_OUTPUT_HANDLE } from '../../../lib/flow-editor/helpers/nodeErrorRoute.helpers';
 import { NodeErrorOutputHandle } from '../NodeErrorOutputHandle';
 import { NodeCard, type NodeCardProps } from './NodeCard';
@@ -198,5 +199,30 @@ describe('NodeCard (Wave U2 dual-mode)', () => {
     );
 
     expect(container.querySelector(`[data-handleid="${ERROR_OUTPUT_HANDLE}"]`)).toBeInTheDocument();
+  });
+
+  it('marks the node the validator names, and only that node, with the issue state (issue 4245)', () => {
+    const flowEditorValue = buildFlowEditorContextValue({
+      yamlJsonObject: { nodes: [{ id: 'Node1', type: 'llm' }] },
+    });
+    const withError = (node: string) => (
+      <PipelineDefinitionErrorContext.Provider value={{ message: 'Node "x" is wrong.', node, reason: 'is wrong' }}>
+        <ReactFlowProvider>
+          <FlowEditorContext.Provider value={flowEditorValue}>
+            <ReactFlow
+              nodes={[{ id: 'Node1', type: 'testNode', position: { x: 0, y: 0 }, data: {} }]}
+              edges={[]}
+              nodeTypes={{ testNode: () => <NodeCard name="Node1" isEntrypoint={false} id="Node1" type="llm"><div /></NodeCard> }}
+            />
+          </FlowEditorContext.Provider>
+        </ReactFlowProvider>
+      </PipelineDefinitionErrorContext.Provider>
+    );
+    const named = renderTree(withError('Node1'));
+    const namedStatus = named.getByTestId('pipeline-node-v2-card-node1').getAttribute('data-status');
+    named.unmount();
+    const other = renderTree(withError('Elsewhere'));
+    const otherStatus = other.getByTestId('pipeline-node-v2-card-node1').getAttribute('data-status');
+    expect(namedStatus).not.toBe(otherStatus);
   });
 });
