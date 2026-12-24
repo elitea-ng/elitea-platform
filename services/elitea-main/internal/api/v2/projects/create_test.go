@@ -32,7 +32,7 @@ import (
 // the interface fails loudly instead of silently returning a zero value.
 type stubProvisioner struct {
 	provision   func(context.Context, projectprovisioning.Request) (projectprovisioning.Result, error)
-	deprovision func(context.Context, int64) (projectprovisioning.Result, error)
+	deprovision func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error)
 }
 
 func (s stubProvisioner) Provision(
@@ -43,7 +43,7 @@ func (s stubProvisioner) Provision(
 }
 
 func (s stubProvisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, _ ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
-	return s.deprovision(ctx, projectID.Int64())
+	return s.deprovision(ctx, projectID)
 }
 
 // provisionerFunc builds a stub whose Provision is the given function and whose
@@ -55,7 +55,7 @@ func provisionerFunc(
 	t.Helper()
 	return stubProvisioner{
 		provision: provision,
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			t.Fatal("the create route called Deprovision")
 			return projectprovisioning.Result{}, nil
 		},
@@ -70,7 +70,7 @@ func unreachableProvisioner(t *testing.T) stubProvisioner {
 			t.Fatal("provisioning ran for a request that must be refused")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			t.Fatal("deprovisioning ran for a request that must be refused")
 			return projectprovisioning.Result{}, nil
 		},
@@ -409,7 +409,7 @@ func TestDeleteProjectIsGated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			router := createRouter(t, test.resolver, unreachable)
 			request := httptest.NewRequest(
-				http.MethodDelete, "/projects/project/administration/42", nil)
+				http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil)
 			if test.user != nil {
 				request = withUser(request, *test.user)
 			}
@@ -434,11 +434,11 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(_ context.Context, projectID int64) (projectprovisioning.Result, error) {
-			if projectID != 42 {
-				t.Errorf("project id = %d, want 42", projectID)
+		deprovision: func(_ context.Context, projectID objectids.ProjectID) (projectprovisioning.Result, error) {
+			if projectID != objectids.ProjectIDFromTestNumber(42) {
+				t.Errorf("project id = %s, want %s", projectID, objectids.ProjectIDFromTestNumber(42))
 			}
-			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID))},
+			return projectprovisioning.Result{ProjectID: projectID},
 				projectprovisioning.ErrProjectNotRemoved
 		},
 	}
@@ -447,7 +447,7 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 		failing,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/42", nil),
+		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
 		auth.User{ID: "7", UserID: "7"},
 	)
 	recorder := httptest.NewRecorder()
@@ -466,12 +466,12 @@ func deleteWith(t *testing.T, result projectprovisioning.Result, err error) *htt
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) { return result, err },
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) { return result, err },
 	}
 	router := createRouter(t,
 		grantingResolver(auth.PermissionModeAdministration, handler.DeleteProjectPermission), stub)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/42", nil),
+		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
 		auth.User{ID: "7", UserID: "7"},
 	)
 	recorder := httptest.NewRecorder()
@@ -638,7 +638,7 @@ func TestDeleteProjectAnswersNotFoundForAnUnknownProject(t *testing.T) {
 			t.Fatal("the delete route called Provision")
 			return projectprovisioning.Result{}, nil
 		},
-		deprovision: func(context.Context, int64) (projectprovisioning.Result, error) {
+		deprovision: func(context.Context, objectids.ProjectID) (projectprovisioning.Result, error) {
 			return projectprovisioning.Result{}, projectprovisioning.ErrProjectNotFound
 		},
 	}
