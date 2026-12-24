@@ -243,6 +243,7 @@ export const CLOSED = [
   'services/elitea-main/internal/application/identity',
   'services/elitea-main/internal/application/indexmeta',
   'services/elitea-main/internal/application/indexschedule',
+  'services/elitea-main/internal/application/inventoryrefresh',
   'services/elitea-main/internal/application/localturn',
   'services/elitea-main/internal/application/mailer',
   'services/elitea-main/internal/application/noderecovery',
