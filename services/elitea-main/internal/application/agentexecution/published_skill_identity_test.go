@@ -20,7 +20,7 @@ import (
 func frozenPublishedVersion(t *testing.T) (map[string]any, json.RawMessage) {
 	t.Helper()
 	service := (&CurrentApplicationToolSnapshotService{projectContext: &currentProjectContextStub{}}).
-		WithSkillTrust(&perProjectTrustStub{trust: map[objectids.ProjectID]map[objectids.SkillVersionID]CurrentSkillVersionTrust{objectids.ProjectIDFromTestNumber(9): {6: {}}}})
+		WithSkillTrust(&perProjectTrustStub{trust: map[objectids.ProjectID]map[objectids.SkillVersionID]CurrentSkillVersionTrust{objectids.ProjectIDFromTestNumber(9): {objectids.SkillVersionIDFromTestNumber(6): {}}}})
 	version, err := decodeCurrentApplicationVersion([]byte(`{"agent_type":"agent","instructions":"Use ~Published","skills":[
 		{"skill_id":"00000000-0000-0000-0000-000000000005","skill_version_id":"00000000-0000-0000-0000-000000000006","name":"Published","description":"d","instructions":"PUBLISHER TEXT","published_with_agent":"00000000-0000-0000-0000-000000000009"}]}`))
 	require.NoError(t, err)

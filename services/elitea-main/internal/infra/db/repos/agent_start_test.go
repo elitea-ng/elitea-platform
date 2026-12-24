@@ -71,7 +71,7 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 		t.Fatalf("error=%v", err)
 	}
 	if projects.projectID != objectids.ProjectIDFromTestNumber(1) || projects.options.AccessMode != pgx.ReadOnly ||
-		executor.params.ActorUserID != 11 || executor.params.ProjectID != 1 {
+		executor.params.ActorUserID != 11 || executor.params.ProjectID != objectids.PG(objectids.ProjectIDFromTestNumber(1)) {
 		t.Fatalf("project=%d options=%+v params=%+v", projects.projectID, projects.options, executor.params)
 	}
 }

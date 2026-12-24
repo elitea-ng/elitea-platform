@@ -361,12 +361,12 @@ WHERE root_response_id = $1::uuid`, parked, strings.Repeat("d7", 16))
 func TestPausedReadsBothPartialIndexes(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := t.Context()
-	var paused, parked int64
+	var paused, parked objectids.ConversationID
 	for i, meta := range []string{`{"hitl_interrupt": {"id": "i1"}}`, `{"thread_id": "t1", "fanout_parked_v1": {"open": 1}}`} {
-		var conversation int64
+		var conversation objectids.ConversationID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.chat_conversations (uuid, name, author_id, created_at)
-VALUES (gen_random_uuid(), 'needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
+INSERT INTO p_1.chat_conversations (name, author_id, created_at)
+VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
 			t.Fatal(err)
 		}
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -386,7 +386,7 @@ VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, 
 			parked = conversation
 		}
 	}
-	got, err := chatactivity.Paused(ctx, pool, `"p_1"`, []int64{paused, parked})
+	got, err := chatactivity.Paused(ctx, pool, `"p_1"`, []objectids.ConversationID{paused, parked})
 	if err != nil || !got[paused] || !got[parked] {
 		t.Fatalf("Paused = %v, %v; want both conversations", got, err)
 	}
@@ -397,7 +397,7 @@ VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, 
 		if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "EXPLAIN "+chatactivity.PausedQueryForTests(`"p_1"`), []int64{paused, parked})
+		rows, err := tx.Query(ctx, "EXPLAIN "+chatactivity.PausedQueryForTests(`"p_1"`), []objectids.ConversationID{paused, parked})
 		if err != nil {
 			return err
 		}

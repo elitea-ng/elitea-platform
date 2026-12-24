@@ -95,7 +95,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 	}
 	for name, mutate := range map[string]func(*runtoken.Binding){
 		"another fence":   func(b *runtoken.Binding) { b.FenceToken = make([]byte, 32) },
-		"another project": func(b *runtoken.Binding) { b.ProjectID++ },
+		"another project": func(b *runtoken.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(999) },
 		"another actor":   func(b *runtoken.Binding) { b.UserID++ },
 		"another claim":   func(b *runtoken.Binding) { b.ClaimID += "x" },
 	} {

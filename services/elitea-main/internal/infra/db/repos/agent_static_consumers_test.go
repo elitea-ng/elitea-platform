@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 	"testing"
 
@@ -135,7 +134,9 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				name   string
 				change func(*agentexecutionapp.CurrentContinueTurn)
 			}{
-				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ApplicationID = objectids.ApplicationIDFromTestNumber(999) }},
+				{"other application", func(turn *agentexecutionapp.CurrentContinueTurn) {
+					turn.ApplicationID = objectids.ApplicationIDFromTestNumber(999)
+				}},
 				{"no project", func(turn *agentexecutionapp.CurrentContinueTurn) { turn.ProjectID = objectids.ProjectID{} }},
 				{"mixed HITL", func(turn *agentexecutionapp.CurrentContinueTurn) {
 					turn.HITLDecisions = []byte(`[{"interrupt_id":"other","action":"approve"}]`)

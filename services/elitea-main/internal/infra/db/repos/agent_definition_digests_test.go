@@ -58,7 +58,7 @@ func TestAgentDefinitionDigestsDigestTheStoredVersion(t *testing.T) {
 	digests := &AgentDefinitionDigests{versions: reader}
 	got, found, err := digests.DefinitionDigest(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4))
 	want, _ := agentidentity.VersionDefinitionDigest(objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4), definition)
-	if err != nil || !found || got != want || reader.asked != [3]int64{7, 3, 4} {
+	if err != nil || !found || got != want || reader.asked != (versionAsk{objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(3), objectids.ApplicationVersionIDFromTestNumber(4)}) {
 		t.Fatalf("digest %x found %v err %v asked %v", got, found, err, reader.asked)
 	}
 	reader.err = storage.ErrContentNotFound

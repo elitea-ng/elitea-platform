@@ -230,7 +230,7 @@ func TestInputBundleFactoryValidatesSkillAllowedToolsAndRunSettings(t *testing.T
 	valid := validAgentInput()
 	valid.SkillItems = []*runtimev1.SkillExecutionItemV1{
 		{
-			SkillId:      7,
+			SkillId:      objectids.SkillIDFromTestNumber(7).String(),
 			Name:         "Release-Check",
 			Instructions: "Check release notes.",
 			TrustState:   "trusted",

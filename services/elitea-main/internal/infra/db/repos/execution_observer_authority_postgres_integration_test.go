@@ -105,9 +105,9 @@ func TestExecutionObserverAuthorityBindsAgentEventsToTheExecution(t *testing.T) 
 	seedObservedAgentExecution(t, pool, "exec-private-chat", "7", conversationUUID)
 	seedObservedAgentExecution(t, pool, "exec-no-conversation", "7", "00000000-0000-4000-8000-000000000000")
 
-	may := func(executionID string, project int64, userID string) bool {
+	may := func(executionID string, project uint64, userID string) bool {
 		t.Helper()
-		allowed, err := authority.MayObserveAgentExecution(t.Context(), project, executionID, auth.User{ID: userID, UserID: userID})
+		allowed, err := authority.MayObserveAgentExecution(t.Context(), objectids.ProjectIDFromTestNumber(project), executionID, auth.User{ID: userID, UserID: userID})
 		if err != nil {
 			t.Fatalf("observe %s as %s: %v", executionID, userID, err)
 		}

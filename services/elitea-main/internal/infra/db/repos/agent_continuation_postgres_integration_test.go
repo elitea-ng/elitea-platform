@@ -43,7 +43,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	if err != nil {
 		t.Fatal(err)
 	}
-	if firstTarget.ApplicationID != 31 || firstTarget.ApplicationVersionID != 41 {
+	if firstTarget.ApplicationID != objectids.PG(objectids.ApplicationIDFromTestNumber(31)) || firstTarget.ApplicationVersionID != objectids.PG(objectids.ApplicationVersionIDFromTestNumber(41)) {
 		t.Fatalf("first target=%+v", firstTarget)
 	}
 	var versionDetails struct {
@@ -1070,7 +1070,7 @@ WHERE id = 41`,
 				t.Context(),
 				sqlcgen.InsertCurrentAdhocTurnParams{
 					ActorUserID: 11, TargetParticipantID: 23,
-					ConversationID: objectids.ConversationID(resolve.ConversationUuid.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+					ConversationID: resolve.ConversationID, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 					QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 					QuestionItemID: mustCurrentPGUUID(
 						t,
@@ -1176,7 +1176,7 @@ WHERE uuid = $1`, response); err != nil {
 	}
 	if binding.ResponseIsStreaming || binding.RegenerationKind != "application" || binding.TargetParticipantID != 21 ||
 		binding.QuestionID != mustCurrentPGUUID(t, questionID) ||
-		binding.ConversationUuid != conversationID || binding.UserInput != "regenerate this" {
+		binding.ConversationID != objectids.ConversationID(conversationID.Bytes) || binding.UserInput != "regenerate this" {
 		t.Fatalf("binding=%+v", binding)
 	}
 	// #1903: the first answer's turn wrote the question. A later answer to

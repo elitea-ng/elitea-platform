@@ -84,7 +84,7 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
 		objectids.ProjectIDFromTestNumber(1),
-		conversationUUID,
+		objectids.ConversationID(conversationUUID.Bytes),
 		func() error {
 			attempts++
 			resolveErr := resolvePostgresCurrentApplicationTurn(t, pool, resolveParams)
@@ -150,7 +150,7 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 	outcome := repository.resolveAfterCurrentResponseSettles(
 		t.Context(),
 		objectids.ProjectIDFromTestNumber(1),
-		conversationUUID,
+		objectids.ConversationID(conversationUUID.Bytes),
 		func() error { return resolvePostgresCurrentApplicationTurn(t, pool, resolveParams) },
 		nil,
 	)

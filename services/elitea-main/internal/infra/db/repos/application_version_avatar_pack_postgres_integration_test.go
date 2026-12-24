@@ -8,6 +8,8 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -111,12 +113,12 @@ SELECT $1, participant.id, '{"version_id": 71}'::jsonb, now() AT TIME ZONE 'UTC'
 	}
 	var local, foreign, otherApplication conversations.Participant
 	for _, participant := range participants {
-		project, _ := positiveInteger(participant.EntityMeta["project_id"])
-		application, _ := positiveInteger(participant.EntityMeta["id"])
+		project, _ := objectids.Param[objectids.ProjectID](fmt.Sprint(participant.EntityMeta["project_id"]))
+		application, _ := objectids.Param[objectids.ApplicationID](fmt.Sprint(participant.EntityMeta["id"]))
 		switch {
-		case project == 2:
+		case project == objectids.ProjectIDFromTestNumber(2):
 			foreign = participant
-		case application == 62:
+		case application == objectids.ApplicationIDFromTestNumber(62):
 			otherApplication = participant
 		default:
 			local = participant

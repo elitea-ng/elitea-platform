@@ -542,7 +542,7 @@ func TestAgentHeartbeat_HistoryAndSettingsRoundTrip(t *testing.T) {
 	if err != nil || saved.MandateID != nil {
 		t.Fatalf("clear mandate = %+v %v", saved, err)
 	}
-	proactive, err := h.store.ProactiveApplicationIDs(t.Context(), objectids.ProjectIDFromTestNumber(1), []int64{31, 32})
+	proactive, err := h.store.ProactiveApplicationIDs(t.Context(), objectids.ProjectIDFromTestNumber(1), []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationIDFromTestNumber(32)})
 	if err != nil || !proactive[objectids.ApplicationIDFromTestNumber(31)] || proactive[objectids.ApplicationIDFromTestNumber(32)] {
 		t.Fatalf("proactive = %v %v", proactive, err)
 	}

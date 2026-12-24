@@ -46,8 +46,8 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 	}
 	store := &steeringProjectDispatchStore{
 		byProject: map[objectids.ProjectID]*scriptedExecutor{
-			callerProjectID:           callerExec,
-			int64(catalogueProjectID): catalogueExec,
+			objectids.ProjectIDFromTestNumber(uint64(callerProjectID)):    callerExec,
+			objectids.ProjectIDFromTestNumber(uint64(catalogueProjectID)): catalogueExec,
 		},
 	}
 	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectIDFromTestNumber(uint64(catalogueProjectID)))

@@ -499,31 +499,31 @@ func TestCurrentAgentToolCallAttrsCarryTheWorkersToolkitID(t *testing.T) {
 	}
 	for name, testCase := range map[string]struct {
 		entry  string
-		wantID int64
+		wantID objectids.ToolkitID
 	}{
 		"top-level metadata": {
-			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":17}}`,
-			wantID: 17,
+			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000017"}}`,
+			wantID: objectids.ToolkitIDFromTestNumber(17),
 		},
 		"tool_meta metadata only": {
-			entry:  `{"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":17}}}`,
-			wantID: 17,
+			entry:  `{"tool_meta":{"name":"get_commits","metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"00000000-0000-0000-0000-000000000017"}}}`,
+			wantID: objectids.ToolkitIDFromTestNumber(17),
 		},
 		"no id from an older worker": {
 			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github"}}`,
-			wantID: 0,
+			wantID: objectids.ToolkitID{},
 		},
-		"negative id": {
-			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":-3}}`,
-			wantID: 0,
+		"a number is not an id": {
+			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":3}}`,
+			wantID: objectids.ToolkitID{},
 		},
 		"fractional id": {
 			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":1.5}}`,
-			wantID: 0,
+			wantID: objectids.ToolkitID{},
 		},
-		"string id": {
+		"canonical text only": {
 			entry:  `{"metadata":{"toolkit_name":"my_github","toolkit_type":"github","toolkit_id":"17"}}`,
-			wantID: 0,
+			wantID: objectids.ToolkitID{},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -532,7 +532,7 @@ func TestCurrentAgentToolCallAttrsCarryTheWorkersToolkitID(t *testing.T) {
 				t.Fatalf("toolkit_name = %q, want my_github", got)
 			}
 			if got := currentAgentToolkitIDAttr(attrs); got != testCase.wantID {
-				t.Fatalf("toolkit id = %d, want %d", got, testCase.wantID)
+				t.Fatalf("toolkit id = %s, want %s", got, testCase.wantID)
 			}
 			// The attrs survive a jsonb round trip as float64; the id must too.
 			encoded, err := json.Marshal(attrs)
@@ -544,7 +544,7 @@ func TestCurrentAgentToolCallAttrsCarryTheWorkersToolkitID(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := currentAgentToolkitIDAttr(roundTripped); got != testCase.wantID {
-				t.Fatalf("toolkit id after a round trip = %d, want %d", got, testCase.wantID)
+				t.Fatalf("toolkit id after a round trip = %s, want %s", got, testCase.wantID)
 			}
 		})
 	}

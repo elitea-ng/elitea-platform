@@ -316,7 +316,7 @@ func TestSavedChildCodeScopeFailsClosedOnTheProductionPathPostgres(t *testing.T)
 		code   savedCodeRequest
 		stage  string
 	}{
-		{"a version other than the selected and captured one", with(root, map[string]any{"version_id": savedChildVersion + 1}), "", validateCode, "saved_child_edge"},
+		{"a version other than the selected and captured one", with(root, map[string]any{"version_id": objectids.ApplicationVersionIDFromTestNumber(30)}), "", validateCode, "saved_child_edge"},
 		{"a digest other than the captured one", with(root, map[string]any{"definition_sha256": strings.Repeat("a", 64)}), "", validateCode, "saved_child_capture"},
 		{"an application the root selects but Main never captured for this execution", with(root, map[string]any{"application_id": uncapturedApplication, "version_id": uncapturedVersion, "agent_node_id": "run_uncaptured", "child_thread_id": s.root + "/run_uncaptured"}), "", validateCode, "saved_child_capture"},
 		{"an application the Agent node does not select", with(root, map[string]any{"application_id": otherChildApplication, "version_id": otherChildVersion, "definition_sha256": s.otherDigest}), "", validateCode, "saved_child_edge"},

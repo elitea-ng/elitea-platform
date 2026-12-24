@@ -46,7 +46,7 @@ func TestMergeCurrentAgentInvokedSkillsUsesNewFirstCurrentSemantics(t *testing.T
 	if err := json.Unmarshal(merged, &skills); err != nil {
 		t.Fatal(err)
 	}
-	if len(skills) != objectids.SkillIDFromTestNumber(3) || skills[0].SkillID != objectids.SkillIDFromTestNumber(3) || skills[1].SkillID != objectids.SkillIDFromTestNumber(4) || skills[2].SkillID != objectids.SkillIDFromTestNumber(1) {
+	if len(skills) != 3 || skills[0].SkillID != objectids.SkillIDFromTestNumber(3) || skills[1].SkillID != objectids.SkillIDFromTestNumber(4) || skills[2].SkillID != objectids.SkillIDFromTestNumber(1) {
 		t.Fatalf("merged skills = %#v", skills)
 	}
 }
