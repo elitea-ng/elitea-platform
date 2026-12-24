@@ -296,9 +296,9 @@
               ]
             },
             "project_id": {
-              "description": "The project whose budget to set.",
-              "minimum": 1,
-              "type": "integer"
+              "description": "The GUID of the project whose budget to set.",
+              "format": "uuid",
+              "type": "string"
             },
             "soft_alert_pct": {
               "description": "The percent of the limit at which the soft alert fires. Left out, the stored value stays.",
