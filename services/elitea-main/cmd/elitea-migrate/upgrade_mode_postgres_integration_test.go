@@ -138,8 +138,11 @@ func TestModeIsReadFromTheDatabase(t *testing.T) {
 // other work packages write.
 func TestUpgradeCommandOnAPostgresqlStateStore(t *testing.T) {
 	adminDSN := upgradeTestDSN(t)
+	// An old database has a project and a migration history (the ledger of an earlier release).
 	mainURL, mainName := newUpgradeDatabase(t, `CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY)`,
-		`INSERT INTO centry.project DEFAULT VALUES`)
+		`INSERT INTO centry.project DEFAULT VALUES`,
+		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`,
+		`INSERT INTO elitea_runtime.schema_migrations VALUES (1)`)
 	agentURL, agentName := newUpgradeDatabase(t)
 	ctx := context.Background()
 	t.Cleanup(func() {
