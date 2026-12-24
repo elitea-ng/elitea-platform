@@ -203,4 +203,31 @@ describe('the GUID upgrade page', () => {
     assert.match(read('services/elitea-main/internal/infra/db/repos/upgrade_presentation.go'), /UpgradeCancelReason = "platform_upgrade"/);
     assert.ok(PAGE.includes('platform_upgrade'));
   });
+
+  it('describes the object store probe and the sponsor groups from the code', () => {
+    const probe = read('services/elitea-main/cmd/elitea-migrate/upgrade_bucket_probe.go');
+    // The page says the probe writes, lists, reads and deletes one object: the code does each.
+    for (const call of ['store.Put(', 'store.List(', 'store.Get(', 'store.Delete(']) assert.ok(probe.includes(call), `the probe does not call ${call}`);
+    assert.match(section('What it does, step by step'), /writes, lists, reads and deletes one probe object/);
+    // The survey runs it before the window.
+    assert.ok(read('services/elitea-main/cmd/elitea-migrate/upgrade_survey.go').includes('checkBuckets('), 'the input check does not probe the buckets');
+    // The sponsor groups are in the catalog of settings the upgrade translates, and the page says so.
+    const catalog = read('services/elitea-main/internal/upgradesettings/upgradesettings.go');
+    assert.match(catalog, /Names:\s*\[\]string\{"ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS"\}/);
+    assert.ok(!/is not: a key that is not/.test(PAGE), 'the page still says the sponsor groups are not translated');
+    assert.match(PAGE, /project keys inside `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS`/);
+    assert.ok(PAGE.includes('ELITEA_ENTRA_AGENT_ID_CONFIG_FILE'));
+  });
+
+  it('describes the new installation from the code, the compose file and the chart', () => {
+    assert.match(PAGE, /A new installation:\*\* the first project/);
+    const fresh = read('services/elitea-main/internal/upgrade/fresh_project.go');
+    assert.ok(fresh.includes('Nothing was written'), 'the refusal of a setting that is no GUID does not say that nothing was written');
+    assert.ok(fresh.includes('n == 1'), 'the old number 1 is not the one allowed number');
+    // The job gets the setting in compose, and the chart fills it from platform.aiProjectId.
+    const job = compose.slice(compose.indexOf('\n  elitea-upgrade:\n'), compose.indexOf('\n  elitea-upgrade-open:'));
+    assert.ok(job.includes('ELITEA_AI_PROJECT_ID'), 'the compose upgrade job does not get ELITEA_AI_PROJECT_ID');
+    assert.ok(read('deploy/native/standalone-full.mjs').includes('ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "")'));
+    assert.ok(read('deploy/helm/elitea/templates/upgrade/_helpers.tpl').includes('"ELITEA_AI_PROJECT_ID" $aiProjectId'));
+  });
 });

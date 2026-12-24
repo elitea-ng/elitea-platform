@@ -42,6 +42,16 @@ type heldSetting struct {
 // Two variables of one setting that disagree are a refusal. The old servers
 // would not have started, so a running platform does not have this.
 func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
+	main, ok := env.Run.Main()
+	if !ok {
+		return fmt.Errorf("%w: the run has no main database", ErrUsage)
+	}
+	return t.translateIn(ctx, env, main.CopyName())
+}
+
+// translateIn is Translate for the database named: the copy in a window, the
+// database itself after the conversion in place of a fresh install.
+func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, database string) error {
 	log := env.Log
 	held, err := t.collect()
 	if err != nil {
@@ -51,11 +61,7 @@ func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
 		log.Info("no setting of the environment names an object by its number; nothing to translate")
 		return nil
 	}
-	main, ok := env.Run.Main()
-	if !ok {
-		return fmt.Errorf("%w: the run has no main database", ErrUsage)
-	}
-	conn, err := t.connect(ctx, main.CopyName())
+	conn, err := t.connect(ctx, database)
 	if err != nil {
 		return err
 	}

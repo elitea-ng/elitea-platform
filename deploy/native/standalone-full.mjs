@@ -385,6 +385,7 @@ export default function table(ctx) {
           ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: d("ELITEA_UPGRADE_DRAIN_RUNS_SECONDS", "600"),
           ELITEA_UPGRADE_KEEP_DAYS: d("ELITEA_UPGRADE_KEEP_DAYS", "14"),
           ELITEA_UPGRADE_NATIVE_STATE_DIR: ctx.state,
+          ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", ""),
           SECRETS_MASTER_KEY: d("SECRETS_MASTER_KEY", ""),
           STORAGE_BACKEND: "s3",
           STORAGE_CONTAINER: "elitea-artifacts",

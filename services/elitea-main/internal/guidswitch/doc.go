@@ -196,12 +196,12 @@
 //     leaves to it as keep-number: a number that names no object stays as it
 //     is), and as the last unit puts the guard back and drops the audit.
 //
-// DigestReaders.New is the reader of the converted database. The queries of the
-// server still read numbers, so the command gives none: CheckDigests then
-// refuses, before the first change, a database that holds a valid digest, and a
-// database with no valid digest passes. The reader of a later story must read
-// the same bytes that the server reads for the version then, because the digest
-// covers them.
+// DigestReaders.New is the reader of the converted database. The command gives
+// the server's own reader of a version (cmd/elitea-migrate, digestReaders), the
+// one that admission uses, so the digest the step writes is the digest that
+// admission computes. A reader that gives none makes CheckDigests refuse, before
+// the first change, a database that holds a valid digest; a database with no
+// valid digest passes.
 //
 // ServiceAccountsStep renames system_user_<number>@centry.user to
 // system_user_<GUID>@centry.user (GUID as lower-case text with hyphens). Run
@@ -209,11 +209,11 @@
 // active during the switch, so an old token is simply not accepted by the server
 // of the new form, which reads a GUID there (the story of the runtime).
 //
-// Known gap: the server still matches the address of a project system account
-// in its number form (the minter of purpose tokens, the local validator, the
-// posture and directory readers and the credential kind). A database converted
-// by this step is therefore not served correctly on that point until the story
-// that reads GUID claims changes those readers too.
+// The server of the new form reads the project system account by its GUID address
+// (the minter of purpose tokens, the local validator, the posture and directory
+// readers and the credential kind), so a database converted by this step is
+// served correctly on that point. The posture reader still accepts the number
+// form for rows of an account that was never renamed.
 //
 // Operator note: the guard of the releases is lifted by the audit unit and put
 // back by the last unit of the digests step. If a run stops in between, the

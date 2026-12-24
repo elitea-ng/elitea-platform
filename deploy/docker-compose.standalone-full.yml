@@ -435,6 +435,12 @@ services:
       ELITEA_UPGRADE_DRAIN_RUNS_SECONDS: "${ELITEA_UPGRADE_DRAIN_RUNS_SECONDS:-600}"
       ELITEA_UPGRADE_KEEP_DAYS: "${ELITEA_UPGRADE_KEEP_DAYS:-14}"
       ELITEA_CONTAINER_SOCKET: /run/container.sock
+      # The public project, as elitea-main and the gateway hold it. On a NEW
+      # installation the first project takes this GUID; on an upgrade a number
+      # here is translated and a GUID is left alone (a setting never renames a
+      # project). Empty: the first project of a new installation gets a random
+      # GUID, which the log of this job names.
+      ELITEA_AI_PROJECT_ID: "${ELITEA_AI_PROJECT_ID:-}"
       # The vault key opens every stored secret before it is moved.
       SECRETS_MASTER_KEY: "${SECRETS_MASTER_KEY:-}"
       STORAGE_BACKEND: "s3"
