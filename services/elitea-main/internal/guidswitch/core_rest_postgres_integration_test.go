@@ -209,7 +209,9 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.Equal(t, "github", guid(`SELECT meta ->> 'entity_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, project1, guid(`SELECT meta ->> 'project_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, app2p1, guid(`SELECT meta ->> 'application_id' FROM centry.notifications WHERE event_type = 'chat_mention'`))
-	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1))
+	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
+		"the notifications of the project (project, event, meta): %v",
+		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, uuid`))
 
 	// A key of a toolkit, a run of a project that is gone, a child of the code platform.
 	key := "toolkit:" + project1 + ":" + tool1p1

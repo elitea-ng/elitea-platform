@@ -164,6 +164,32 @@ func TestMarketplaceLikeOpensNothingElse(t *testing.T) {
 	}
 }
 
+// A number or any other text that is no GUID names no entity: like and unlike
+// answer 404, as for an unknown GUID, and write or remove nothing (ADR-0068).
+func TestLikeAndUnlikeOfAnEntityThatIsNoGUIDAnswer404(t *testing.T) {
+	t.Setenv(publicproject.Canonical, socialProject(1).String())
+	pool := newSocialDatabase(t, 7).Pool
+	prepareMarketplaceLikeDatabase(t, pool)
+	router := projectScopeRouter(pool)
+
+	for _, id := range []string{"603", "0", "-1", "not-an-id", "00000000-0000-0000-0000-000000000000"} {
+		for _, method := range []string{http.MethodPost, http.MethodDelete} {
+			path := "/api/v2/social/like/prompt_lib/00000000-0000-0000-0000-000000000001/application/" + id
+			if got := marketplaceLikeDo(router, method, likeMember, path); got.Code != http.StatusNotFound {
+				t.Errorf("%s %s = %d %s, want 404", method, path, got.Code, got.Body)
+			}
+		}
+	}
+	var rows int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM `+tenantOf(socialProject(1))+`.social_likes`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 0 {
+		t.Fatalf("a refused like wrote %d rows", rows)
+	}
+}
+
 // A like made while a listing was shown can be taken back after it is
 // delisted: the unlike needs only the listing twin, not a visible listing.
 func TestMarketplaceUnlikeOfADelistedListing(t *testing.T) {

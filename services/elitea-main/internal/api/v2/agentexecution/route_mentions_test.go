@@ -79,8 +79,8 @@ func TestParseMentionedUserIDsRefusesAnUnboundedAudience(t *testing.T) {
 func TestCurrentAdhocStartRoutePostsAPeopleOnlyMessageWithoutATurn(t *testing.T) {
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":7,`,
-		`"project_id":7,"user_ids":[12,13,12],"is_mentioning_everyone":true,`, 1)
+	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`,
+		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12,13,12],"is_mentioning_everyone":true,`, 1)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentAdhocStartRequest(body))
@@ -129,7 +129,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 				ExecutionID: "execution-1", CommandID: "command-1", ResponseMessageID: "response-1", Created: true,
 			}}
 			route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-			body := strings.Replace(validCurrentStartBody(), `"project_id":7,`, `"project_id":7,`+tc.extra, 1)
+			body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007",`+tc.extra, 1)
 
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentStartRequest(body))
@@ -152,7 +152,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 func TestCurrentApplicationStartRouteRefusesAPeopleOnlyMessageTheServiceCannotStore(t *testing.T) {
 	useCase := &currentStartUseCaseStub{err: agentexecutionapp.ErrPeopleMessagesUnavailable}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentStartBody(), `"project_id":7,`, `"project_id":7,"user_ids":[12],`, 1)
+	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],`, 1)
 
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(body))
@@ -169,7 +169,7 @@ func TestCurrentApplicationStartRouteTreatsAMessageToNoRealPeopleAsOrdinary(t *t
 		ExecutionID: "execution-1", CommandID: "command-1", ResponseMessageID: "response-1", Created: true,
 	}}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentStartBody(), `"project_id":7,`, `"project_id":7,"user_ids":[11],`, 1)
+	body := strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[11],`, 1)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentStartRequest(body))
 	if response.Code != http.StatusOK || useCase.calls != 1 || useCase.postedCalls != 0 {
@@ -191,8 +191,8 @@ func TestCurrentApplicationStartRouteTreatsAMessageToNoRealPeopleAsOrdinary(t *t
 func TestPeopleOnlyAnswerNamesTheIgnoredRunInputs(t *testing.T) {
 	useCase := &currentStartUseCaseStub{}
 	route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
-	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":7,`,
-		`"project_id":7,"user_ids":[12],"unattended":{"sensitive_tools":[]},`, 1)
+	body := strings.Replace(validCurrentAdhocStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`,
+		`"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],"unattended":{"sensitive_tools":[]},`, 1)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentAdhocStartRequest(body))
 	var answer struct {
@@ -208,7 +208,7 @@ func TestPeopleOnlyAnswerNamesTheIgnoredRunInputs(t *testing.T) {
 	plain := &currentStartUseCaseStub{}
 	route = newCurrentStartRoute(t, plain, allowCurrentStartPermission())
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentStartRequest(strings.Replace(validCurrentStartBody(), `"project_id":7,`, `"project_id":7,"user_ids":[12],`, 1)))
+	route.ServeHTTP(response, currentStartRequest(strings.Replace(validCurrentStartBody(), `"project_id":"00000000-0000-0000-0000-000000000007",`, `"project_id":"00000000-0000-0000-0000-000000000007","user_ids":[12],`, 1)))
 	if strings.Contains(response.Body.String(), "ignored") {
 		t.Fatalf("nothing was ignored: %s", response.Body.String())
 	}
