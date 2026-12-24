@@ -31,7 +31,7 @@ func TestGetKeysForProvider_MarksOverheadMeter(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	ctx, meter := meterCtx("42")
+	ctx, meter := meterCtx("00000000-0000-0000-0000-000000000042")
 	if got := meter.Overhead(0); got != 0 {
 		t.Fatalf("meter carried a mark before the call: %v", got)
 	}
@@ -57,7 +57,7 @@ func TestGetKeysForProvider_MarksOverheadMeterOnRefusal(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{err: ErrCredentialResolverUnavailable})
 
-	ctx, meter := meterCtx("42")
+	ctx, meter := meterCtx("00000000-0000-0000-0000-000000000042")
 	if _, err := a.GetKeysForProvider(ctx, schemas.OpenAI); err == nil {
 		t.Fatal("expected a resolver error")
 	}
@@ -74,7 +74,7 @@ func TestGetKeysForProvider_NoMeterOnContextIsSafe(t *testing.T) {
 	}}
 	a := newTestAccount(t, db, &fakeResolver{})
 
-	if _, err := a.GetKeysForProvider(ctxWithProject("42"), schemas.OpenAI); err != nil {
+	if _, err := a.GetKeysForProvider(ctxWithProject("00000000-0000-0000-0000-000000000042"), schemas.OpenAI); err != nil {
 		t.Fatalf("GetKeysForProvider without a meter: %v", err)
 	}
 }

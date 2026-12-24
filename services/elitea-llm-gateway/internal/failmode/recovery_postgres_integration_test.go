@@ -123,7 +123,7 @@ func newPGFixture(t *testing.T) *pgFixture {
 	db := NewPoolDB(pool)
 	return &pgFixture{
 		pool: pool, store: NewStore(db), db: db,
-		projectID: objectids.ProjectIDFromInt64(int64(projectID)), scopeID: scopeID,
+		projectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), scopeID: scopeID,
 		period: period, periodEnd: period + 86_400,
 	}
 }

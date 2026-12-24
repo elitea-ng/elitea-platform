@@ -29,6 +29,8 @@ import (
 
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/credentialgrant"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ─── a fake ProviderCredentialService ────────────────────────────────────────
@@ -211,8 +213,8 @@ func startCredentialService(t *testing.T, svc *credentialService) gatewayv1.Prov
 // The MAC is random: the gateway never checks it.
 func testGrant(t *testing.T, project int64, notAfter time.Time) string {
 	t.Helper()
-	raw := make([]byte, 73)
-	raw[0] = 1
+	raw := make([]byte, 81)
+	raw[0] = 2
 	put := func(at int, v int64) {
 		for i := 7; i >= 0; i-- {
 			raw[at+i] = byte(v)
@@ -220,12 +222,18 @@ func testGrant(t *testing.T, project int64, notAfter time.Time) string {
 		}
 	}
 	put(1, notAfter.UnixMilli())
-	put(9, project)
-	put(17, 5)
-	if _, err := rand.Read(raw[25:]); err != nil {
+	id := objectids.ProjectIDFromTestNumber(uint64(project))
+	copy(raw[9:25], id[:])
+	put(25, 5)
+	if _, err := rand.Read(raw[33:]); err != nil {
 		t.Fatal(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// guid is the canonical text of the test project with that number.
+func guid(project int64) string {
+	return objectids.ProjectIDFromTestNumber(uint64(project)).String()
 }
 
 // callCtx is the BifrostContext of one call: the verified project and the
@@ -272,7 +280,7 @@ func TestRemoteResolver_OneBatchedCallForwardsTheGrant(t *testing.T) {
 	a := remoteAccount(t, twoKeyRows(), r)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
 
-	keys, err := a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,8 +298,8 @@ func TestRemoteResolver_OneBatchedCallForwardsTheGrant(t *testing.T) {
 		t.Fatalf("batch rows = %d, want 2", got)
 	}
 	for _, ref := range calls[0].GetCredentials() {
-		if ref.GetOwnerProjectId() != 7 {
-			t.Fatalf("owner project = %d, want 7", ref.GetOwnerProjectId())
+		if ref.GetOwnerProjectId() != guid(7) {
+			t.Fatalf("owner project = %s, want %s", ref.GetOwnerProjectId(), guid(7))
 		}
 	}
 }
@@ -302,20 +310,20 @@ func TestRemoteResolver_OneBatchedCallForwardsTheGrant(t *testing.T) {
 func TestRemoteResolver_CacheIsScopedToTheGrantProject(t *testing.T) {
 	svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
-	ref := CredentialRef{OwnerProjectID: "1", ConfigurationID: "cfg-a"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "cfg-a"}
 	until := time.Now().Add(time.Minute)
 
-	if _, err := r.ResolveCredentials(callCtx("7", testGrant(t, 7, until)), []CredentialRef{ref}); err != nil {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), []CredentialRef{ref}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.ResolveCredentials(callCtx("7", testGrant(t, 7, until)), []CredentialRef{ref}); err != nil {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), []CredentialRef{ref}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(svc.calls()); got != 1 {
 		t.Fatalf("calls = %d after a cache hit, want 1", got)
 	}
 	// Project 8 asks for the same public row: its own call, never 7's entry.
-	if _, err := r.ResolveCredentials(callCtx("8", testGrant(t, 8, until)), []CredentialRef{ref}); err != nil {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000008", testGrant(t, 8, until)), []CredentialRef{ref}); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(svc.calls()); got != 2 {
@@ -323,7 +331,7 @@ func TestRemoteResolver_CacheIsScopedToTheGrantProject(t *testing.T) {
 	}
 	// A grant of project 7 on a request verified as project 9 is refused
 	// before the cache or the service is consulted.
-	_, err := r.ResolveCredentials(callCtx("9", testGrant(t, 7, until)), []CredentialRef{ref})
+	_, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000009", testGrant(t, 7, until)), []CredentialRef{ref})
 	if !errors.Is(err, ErrCredentialNotPermitted) {
 		t.Fatalf("err = %v, want ErrCredentialNotPermitted for a grant of another project", err)
 	}
@@ -331,7 +339,7 @@ func TestRemoteResolver_CacheIsScopedToTheGrantProject(t *testing.T) {
 		t.Fatalf("calls = %d, a mismatched grant reached elitea-main", got)
 	}
 	// No grant at all is refused the same way.
-	if _, err := r.ResolveCredentials(callCtx("7", ""), []CredentialRef{ref}); !errors.Is(err, ErrCredentialNotPermitted) {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", ""), []CredentialRef{ref}); !errors.Is(err, ErrCredentialNotPermitted) {
 		t.Fatalf("err = %v, want ErrCredentialNotPermitted without a grant", err)
 	}
 }
@@ -339,7 +347,7 @@ func TestRemoteResolver_CacheIsScopedToTheGrantProject(t *testing.T) {
 // An expired entry, a 0 TTL and an entry past the fetching grant's expiry
 // each make the next request call again.
 func TestRemoteResolver_ExpiryAndZeroTTLCallAgain(t *testing.T) {
-	ref := CredentialRef{OwnerProjectID: "7", ConfigurationID: "cfg-a"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}
 
 	t.Run("ttl", func(t *testing.T) {
 		svc := &credentialService{keys: map[string]string{"cfg-a": "sk-a"}}
@@ -348,12 +356,12 @@ func TestRemoteResolver_ExpiryAndZeroTTLCallAgain(t *testing.T) {
 		r := newRemote(t, startCredentialService(t, svc), 30*time.Second, clock)
 		grant := testGrant(t, 7, now.Add(time.Hour))
 		for range 2 {
-			if _, err := r.ResolveCredentials(callCtx("7", grant), []CredentialRef{ref}); err != nil {
+			if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{ref}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		now = now.Add(31 * time.Second)
-		if _, err := r.ResolveCredentials(callCtx("7", grant), []CredentialRef{ref}); err != nil {
+		if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{ref}); err != nil {
 			t.Fatal(err)
 		}
 		if got := len(svc.calls()); got != 2 {
@@ -365,11 +373,11 @@ func TestRemoteResolver_ExpiryAndZeroTTLCallAgain(t *testing.T) {
 		now := time.Now()
 		clock := func() time.Time { return now }
 		r := newRemote(t, startCredentialService(t, svc), 30*time.Second, clock)
-		if _, err := r.ResolveCredentials(callCtx("7", testGrant(t, 7, now.Add(5*time.Second))), []CredentialRef{ref}); err != nil {
+		if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, now.Add(5*time.Second))), []CredentialRef{ref}); err != nil {
 			t.Fatal(err)
 		}
 		now = now.Add(6 * time.Second)
-		if _, err := r.ResolveCredentials(callCtx("7", testGrant(t, 7, now.Add(time.Hour))), []CredentialRef{ref}); err != nil {
+		if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, now.Add(time.Hour))), []CredentialRef{ref}); err != nil {
 			t.Fatal(err)
 		}
 		if got := len(svc.calls()); got != 2 {
@@ -381,7 +389,7 @@ func TestRemoteResolver_ExpiryAndZeroTTLCallAgain(t *testing.T) {
 		r := newRemote(t, startCredentialService(t, svc), 0, nil)
 		grant := testGrant(t, 7, time.Now().Add(time.Minute))
 		for range 2 {
-			if _, err := r.ResolveCredentials(callCtx("7", grant), []CredentialRef{ref}); err != nil {
+			if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{ref}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -400,7 +408,7 @@ func TestRemoteResolver_ProviderUnauthorizedDropsTheEntry(t *testing.T) {
 	a := remoteAccount(t, db, r)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
 
-	ctx := callCtx("7", grant)
+	ctx := callCtx("00000000-0000-0000-0000-000000000007", grant)
 	keys, err := a.GetKeysForProvider(ctx, schemas.OpenAI)
 	if err != nil || len(keys) != 1 || keys[0].Value.GetValue() != "sk-old" {
 		t.Fatalf("keys=%+v err=%v", keys, err)
@@ -414,7 +422,7 @@ func TestRemoteResolver_ProviderUnauthorizedDropsTheEntry(t *testing.T) {
 	})
 	DropRejectedCredentials(ctx)
 
-	keys, err = a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+	keys, err = a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI)
 	if err != nil || len(keys) != 1 || keys[0].Value.GetValue() != "sk-new" {
 		t.Fatalf("keys=%+v err=%v, want the rotated secret after a 401", keys, err)
 	}
@@ -424,11 +432,11 @@ func TestRemoteResolver_ProviderUnauthorizedDropsTheEntry(t *testing.T) {
 
 	// A 500 is not a key problem: the entry stays.
 	failed := http.StatusInternalServerError
-	ctx = callCtx("7", grant)
+	ctx = callCtx("00000000-0000-0000-0000-000000000007", grant)
 	keys, _ = a.GetKeysForProvider(ctx, schemas.OpenAI)
 	ctx.SetValue(schemas.BifrostContextKeyAttemptTrail, []schemas.KeyAttemptRecord{{KeyID: keys[0].ID, StatusCode: &failed}})
 	DropRejectedCredentials(ctx)
-	if _, err := a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI); err != nil {
+	if _, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(svc.calls()); got != 2 {
@@ -457,7 +465,7 @@ func TestRemoteResolver_FailuresAreTypedAndBuildNoKey(t *testing.T) {
 			a := remoteAccount(t, twoKeyRows(), r)
 			grant := testGrant(t, 7, time.Now().Add(time.Minute))
 			for range 2 {
-				keys, err := a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+				keys, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI)
 				if !errors.Is(err, tc.want) || keys != nil {
 					t.Fatalf("keys=%v err=%v, want no key and %v", keys, err, tc.want)
 				}
@@ -474,7 +482,7 @@ func TestRemoteResolver_FailuresAreTypedAndBuildNoKey(t *testing.T) {
 	t.Run("no client material", func(t *testing.T) {
 		r := newRemote(t, nil, DefaultCredentialCacheTTL, nil)
 		a := remoteAccount(t, twoKeyRows(), r)
-		_, err := a.GetKeysForProvider(callCtx("7", testGrant(t, 7, time.Now().Add(time.Minute))), schemas.OpenAI)
+		_, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, time.Now().Add(time.Minute))), schemas.OpenAI)
 		if !errors.Is(err, ErrCredentialResolverUnavailable) {
 			t.Fatalf("err = %v, want ErrCredentialResolverUnavailable", err)
 		}
@@ -489,7 +497,7 @@ func TestRemoteResolver_FailuresAreTypedAndBuildNoKey(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 		a := remoteAccount(t, twoKeyRows(), newRemote(t, client, DefaultCredentialCacheTTL, nil))
-		_, err = a.GetKeysForProvider(callCtx("7", testGrant(t, 7, time.Now().Add(time.Minute))), schemas.OpenAI)
+		_, err = a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, time.Now().Add(time.Minute))), schemas.OpenAI)
 		if !errors.Is(err, ErrCredentialResolverUnavailable) {
 			t.Fatalf("err = %v, want ErrCredentialResolverUnavailable", err)
 		}
@@ -506,11 +514,11 @@ func TestRemoteResolver_RowRefusalIsPerRow(t *testing.T) {
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	a := remoteAccount(t, twoKeyRows(), r)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
-	keys, err := a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+	keys, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI)
 	if err != nil || len(keys) != 1 || keys[0].ID != "cfg-b" {
 		t.Fatalf("keys=%+v err=%v, want only cfg-b", keys, err)
 	}
-	if _, err := a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI); err != nil {
+	if _, err := a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI); err != nil {
 		t.Fatal(err)
 	}
 	calls := svc.calls()
@@ -521,7 +529,7 @@ func TestRemoteResolver_RowRefusalIsPerRow(t *testing.T) {
 	svc.set(func(s *credentialService) {
 		s.refuse["cfg-a"] = gatewayv1.CredentialRefusal_CREDENTIAL_REFUSAL_SECRET_MISSING
 	})
-	keys, err = a.GetKeysForProvider(callCtx("7", grant), schemas.OpenAI)
+	keys, err = a.GetKeysForProvider(callCtx("00000000-0000-0000-0000-000000000007", grant), schemas.OpenAI)
 	if !errors.Is(err, ErrCredentialSecretUnresolved) || keys != nil {
 		t.Fatalf("keys=%v err=%v, want a missing secret to fail the call, not move it to cfg-b", keys, err)
 	}
@@ -534,7 +542,7 @@ func TestRemoteResolver_GuardrailSecret(t *testing.T) {
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
 	req := GuardrailSecretRequest{GuardrailID: "6f1c2d4e-0000-4000-8000-000000000001", Detector: "pii", Field: "auth_secret"}
 	for range 2 {
-		got, err := r.ResolveGuardrailSecret(callCtx("7", grant), req)
+		got, err := r.ResolveGuardrailSecret(callCtx("00000000-0000-0000-0000-000000000007", grant), req)
 		if err != nil || got != "guard-auth_secret" {
 			t.Fatalf("secret=%q err=%v", got, err)
 		}
@@ -577,7 +585,9 @@ func TestCredentialCache_Bounded(t *testing.T) {
 	c := newCredentialCache(2)
 	until := time.Now().Add(time.Minute)
 	m := map[string]string{"api_key": "x"}
-	k := func(id string) cacheKey { return cacheKey{project: "7", kind: kindRow, a: "7", b: id} }
+	k := func(id string) cacheKey {
+		return cacheKey{project: "00000000-0000-0000-0000-000000000007", kind: kindRow, a: "7", b: id}
+	}
 	c.put(k("a"), m, until, c.snapshot())
 	c.put(k("b"), m, until, c.snapshot())
 	if _, ok := c.get(k("a"), time.Now()); !ok {
@@ -633,9 +643,9 @@ func TestDialCredentialService_PresentsARenewedCertificate(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 	r := newRemote(t, client, 0, nil)
-	ref := []CredentialRef{{OwnerProjectID: "7", ConfigurationID: "cfg-a"}}
+	ref := []CredentialRef{{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "cfg-a"}}
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
-	if _, err := r.ResolveCredentials(callCtx("7", grant), ref); err != nil {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), ref); err != nil {
 		t.Fatal(err)
 	}
 
@@ -654,7 +664,7 @@ func TestDialCredentialService_PresentsARenewedCertificate(t *testing.T) {
 
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		_, err := r.ResolveCredentials(callCtx("7", grant), ref)
+		_, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), ref)
 		if err == nil {
 			break
 		}
@@ -706,21 +716,21 @@ func TestRemoteResolver_ConcurrentMissesShareOneCall(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 	r := newRemote(t, client, DefaultCredentialCacheTTL, nil)
-	ref := []CredentialRef{{OwnerProjectID: "1", ConfigurationID: "cfg-a"}}
+	ref := []CredentialRef{{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "cfg-a"}}
 	until := time.Now().Add(time.Minute)
 
 	var wg sync.WaitGroup
 	errs := make(chan error, 21)
 	for i := range 21 {
-		project := "7"
+		project := guid(7)
 		if i == 20 {
-			project = "8"
+			project = guid(8)
 		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			p := int64(7)
-			if project == "8" {
+			if project == guid(8) {
 				p = 8
 			}
 			got, err := r.ResolveCredentials(callCtx(project, testGrant(t, p, until)), ref)

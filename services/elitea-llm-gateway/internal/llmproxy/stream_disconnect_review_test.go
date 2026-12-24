@@ -40,7 +40,7 @@ func TestDisconnect_SlowClose_ReaderBoundedByDrainPool(t *testing.T) {
 	var wg sync.WaitGroup
 	for range disconnects {
 		wg.Go(func() {
-			h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "30", true))
+			h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 		})
 	}
 	wg.Wait()
@@ -52,7 +52,7 @@ func TestDisconnect_SlowClose_ReaderBoundedByDrainPool(t *testing.T) {
 	}
 
 	// Another project is not starved by the noisy one.
-	h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "31", true))
+	h.Chat(&failAfterWriter{okWrites: 1}, chatReqWithProject(t, "00000000-0000-0000-0000-000000000031", true))
 	if inUse, _, _ := h.drainLimit.snapshot(); inUse != perProject+1 {
 		t.Fatalf("drain slots in use after a disconnect from another project = %d, want %d",
 			inUse, perProject+1)
@@ -112,7 +112,7 @@ func disconnectBilledInput(t *testing.T, path string, body any, first *schemas.B
 		WithStreamGrace(MaxStreamGrace))
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(raw)))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "30")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000030")
 
 	handle(h, &failAfterWriter{okWrites: 0}, req)
 	gate.waitForUpdate(t)
@@ -308,11 +308,11 @@ func TestPromptEstimate_AttachedToStreamsOnly(t *testing.T) {
 	r := &estimateProbeRouter{}
 	h := newTestHandler(r, nil, nil)
 
-	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "30", false))
+	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", false))
 	if got := r.unary.Load(); got != 2 {
 		t.Errorf("unary dispatch probe = %d, want 2 (no prompt estimate on a non-streaming request)", got)
 	}
-	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "30", true))
+	h.Chat(httptest.NewRecorder(), chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true))
 	if got := r.stream.Load(); got != 1 {
 		t.Errorf("stream dispatch probe = %d, want 1 (a streaming request carries the prompt estimate)", got)
 	}

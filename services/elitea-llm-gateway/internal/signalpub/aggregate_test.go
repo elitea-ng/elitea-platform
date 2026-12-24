@@ -43,7 +43,7 @@ func refusal(t *testing.T, n int, user, project int64) Signal {
 	t.Helper()
 	s := testSignal(t, n, "resource.rate_limited")
 	s.Disposition = "throttled"
-	s.UserID, s.ProjectID = user, objectids.ProjectIDFromInt64(project)
+	s.UserID, s.ProjectID = user, objectids.ProjectIDFromTestNumber(uint64(project))
 	s.Labels = Labels{"code:rate_limit_exceeded", "limit:rate_limit"}
 	return s
 }
@@ -87,7 +87,7 @@ func TestAFloodOfOneUserPublishesOneMessageASecondWithCountsThatAddUp(t *testing
 	var sum int64
 	for _, m := range msgs {
 		s := decoded(t, m.Data)
-		if s.UserID != 8 || s.ProjectID != 42 || s.Type != "resource.rate_limited" {
+		if s.UserID != 8 || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.Type != "resource.rate_limited" {
 			t.Fatalf("a folded message lost its key: %+v", s)
 		}
 		if s.LastSeen.Before(s.Time) {
@@ -141,7 +141,7 @@ func TestBucketsNeverCrossKeysOrSeconds(t *testing.T) {
 	variants := []func(Signal) Signal{
 		func(s Signal) Signal { return s },
 		func(s Signal) Signal { s.UserID = 9; return s },
-		func(s Signal) Signal { s.ProjectID = 43; return s },
+		func(s Signal) Signal { s.ProjectID = objectids.ProjectIDFromTestNumber(43); return s },
 		func(s Signal) Signal { s.UserID = 0; return s },
 		func(s Signal) Signal { s.Route = "/llm/v1/embeddings"; return s },
 		func(s Signal) Signal { s.Labels = Labels{"code:rate_limit_exceeded", "limit:loop_breaker"}; return s },
@@ -321,7 +321,7 @@ func TestAnOverflowedRefusalShowsNoReferenceAndNeverAnotherUsers(t *testing.T) {
 			overflow = &got[i]
 		}
 	}
-	if overflow == nil || overflow.Count != 2 || overflow.UserID != 0 || overflow.ProjectID != 0 || overflow.NoticeReference != "" {
+	if overflow == nil || overflow.Count != 2 || overflow.UserID != 0 || !overflow.ProjectID.IsZero() || overflow.NoticeReference != "" {
 		t.Fatalf("overflow message %+v, want count 2 with no user, project or reference", overflow)
 	}
 	if err := overflow.Validate(); err != nil {
@@ -422,7 +422,7 @@ func TestFieldsACallerVariesNeverFillTheKeyTable(t *testing.T) {
 	for n := range 5000 {
 		s := refusal(t, n, 8, 42)
 		s.ExecutionID = ExecutionID(fmt.Sprintf("exec-%d", n))
-		s.ApplicationID = objectids.ApplicationID(n + 1)
+		s.ApplicationID = objectids.ApplicationIDFromTestNumber(uint64(n + 1))
 		s.Stage = Stage([]string{"admission", "input"}[n%2])
 		a.Fold(s)
 	}
@@ -444,7 +444,7 @@ func TestFieldsACallerVariesNeverFillTheKeyTable(t *testing.T) {
 	for _, s := range got {
 		switch s.UserID {
 		case 8:
-			if s.Count != 5000 || s.ExecutionID != "" || s.ApplicationID != 0 || s.Stage != "" {
+			if s.Count != 5000 || s.ExecutionID != "" || !s.ApplicationID.IsZero() || s.Stage != "" {
 				t.Fatalf("the mixed bucket %+v, want count 5000 with no run, application or stage", s)
 			}
 		case 10:

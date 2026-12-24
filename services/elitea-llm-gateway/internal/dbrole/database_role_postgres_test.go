@@ -50,6 +50,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -337,7 +339,7 @@ func (n *noNATS) BudgetSubject(scope, scopeID string, period int64) string {
 func TestTheGatewayStoresWorkAsTheGatewayRole(t *testing.T) {
 	d := newGatewayDatabase(t)
 	ctx := t.Context()
-	const projectID = 4242
+	projectID := objectids.ProjectIDFromTestNumber(4242)
 	if _, err := d.owner.Exec(ctx, `INSERT INTO gateway.project_budget (project_id, hard_limit_usd, is_unlimited, soft_alert_pct) VALUES ($1, 100, false, 80)`, projectID); err != nil {
 		t.Fatalf("seed the budget as the owner: %v", err)
 	}
@@ -345,7 +347,7 @@ func TestTheGatewayStoresWorkAsTheGatewayRole(t *testing.T) {
 
 	t.Run("budget snapshot, deltas, ledger and recovery", func(t *testing.T) {
 		store := failmode.NewStore(failmode.NewPoolDB(d.gateway))
-		if _, err := store.ReadSnapshot(ctx, projectID, failmode.ScopeProject, strconv.Itoa(projectID), period); err != nil {
+		if _, err := store.ReadSnapshot(ctx, projectID, failmode.ScopeProject, projectID.String(), period); err != nil {
 			t.Fatalf("ReadSnapshot: %v", err)
 		}
 		if _, err := store.PerProjectFailMode(ctx, projectID); err != nil {
@@ -353,7 +355,7 @@ func TestTheGatewayStoresWorkAsTheGatewayRole(t *testing.T) {
 		}
 		delta := func(event string) failmode.OutageDelta {
 			return failmode.OutageDelta{
-				ProjectID: projectID, Scope: failmode.ScopeProject, ScopeID: strconv.Itoa(projectID),
+				ProjectID: projectID, Scope: failmode.ScopeProject, ScopeID: projectID.String(),
 				EventID: event, PeriodStart: period, PeriodEnd: period + 86_400, DeltaNanoUSD: 1_000_000,
 				Usage: &failmode.UsageDimensions{Provider: "openai", Model: "gpt-role-test", PromptTokens: 1, CompletionTokens: 1},
 			}
@@ -379,7 +381,7 @@ func TestTheGatewayStoresWorkAsTheGatewayRole(t *testing.T) {
 	t.Run("request log write, retention read and prune", func(t *testing.T) {
 		logs := requestlog.NewStore(d.gateway)
 		if err := logs.WriteBatch(ctx, []requestlog.Record{{
-			EventID: uuid.New(), OccurredAt: time.Now().Add(-48 * time.Hour), ProjectID: strconv.Itoa(projectID),
+			EventID: uuid.New(), OccurredAt: time.Now().Add(-48 * time.Hour), ProjectID: projectID.String(),
 			Route: "/llm/v1/chat/completions", Method: "POST", Status: 200, Provider: "openai", Model: "gpt-role-test",
 		}}); err != nil {
 			t.Fatalf("WriteBatch: %v", err)

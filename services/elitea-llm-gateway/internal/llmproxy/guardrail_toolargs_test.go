@@ -23,6 +23,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // responsesCapture records the Responses request it dispatched.
@@ -63,7 +65,7 @@ func assertNoRawSecret(t *testing.T, where, text string) {
 func guardPost(path, body string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	return req
 }
 
@@ -164,7 +166,7 @@ func TestGuardrailUnaryChatToolCallArguments(t *testing.T) {
 	router := &trackingRouter{}
 	router.chatResp = answer()
 	h := guardHandler(t, router, secretsRow("output", "mask"))
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", false))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	assertNoRawSecret(t, "the answer", resp.Body.String())
 	var body struct {
 		Choices []struct {
@@ -186,7 +188,7 @@ func TestGuardrailUnaryChatToolCallArguments(t *testing.T) {
 	router2 := &trackingRouter{}
 	router2.chatResp = answer()
 	h2 := guardHandler(t, router2, secretsRow("output", "block"))
-	resp2, _ := serveLogged(t, h2.Chat, chatReqWithProject(t, "42", false))
+	resp2, _ := serveLogged(t, h2.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if resp2.Code != http.StatusBadRequest || !strings.Contains(resp2.Body.String(), guardrailCodeBlocked) {
 		t.Fatalf("block on tool arguments = %d %s", resp2.Code, resp2.Body.String())
 	}
@@ -262,7 +264,7 @@ func TestGuardrailStreamedChatToolCallArguments(t *testing.T) {
 	router := &trackingRouter{}
 	router.streamChan = streamedChatToolCall()
 	h := guardHandler(t, router, secretsRow("output", "mask"))
-	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	resp, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	assertNoRawSecret(t, "the stream", resp.Body.String())
 	args, errs := sseToolArgs(t, resp.Body.String())
 	if len(errs) != 0 {
@@ -277,7 +279,7 @@ func TestGuardrailStreamedChatToolCallArguments(t *testing.T) {
 	router2 := &trackingRouter{}
 	router2.streamChan = streamedChatToolCall()
 	h2 := guardHandler(t, router2, secretsRow("output", "block"))
-	resp2, _ := serveLogged(t, h2.Chat, chatReqWithProject(t, "42", true))
+	resp2, _ := serveLogged(t, h2.Chat, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true))
 	_, errs2 := sseToolArgs(t, resp2.Body.String())
 	if len(errs2) != 1 || errs2[0] != guardrailCodeBlocked {
 		t.Fatalf("block on streamed tool arguments: %v %s", errs2, resp2.Body.String())
@@ -360,7 +362,7 @@ func TestGuardrailStreamedAnthropicToolUseInput(t *testing.T) {
 	router := &trackingRouter{}
 	router.streamChan = responsesToolEvents()
 	h := guardHandler(t, router, secretsRow("output", "mask"))
-	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "42"))
+	resp, _ := serveLogged(t, h.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 	assertNoRawSecret(t, "the stream", resp.Body.String())
 	if !strings.Contains(resp.Body.String(), "input_json_delta") || !strings.Contains(resp.Body.String(), "REDACTED:github-token") {
 		t.Fatalf("the masked tool input did not reach the client: %s", resp.Body.String())
@@ -369,7 +371,7 @@ func TestGuardrailStreamedAnthropicToolUseInput(t *testing.T) {
 	router2 := &trackingRouter{}
 	router2.streamChan = responsesToolEvents()
 	h2 := guardHandler(t, router2, secretsRow("output", "block"))
-	resp2, _ := serveLogged(t, h2.Messages, messagesStreamReqWithProject(t, "42"))
+	resp2, _ := serveLogged(t, h2.Messages, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 	if !strings.Contains(resp2.Body.String(), "event: error") || !strings.Contains(resp2.Body.String(), guardrailCodeBlocked) {
 		t.Fatalf("no guardrail error event: %s", resp2.Body.String())
 	}
@@ -407,7 +409,7 @@ func (failingAgentLookup) LookupAgent(context.Context, string) (policy.AgentRef,
 
 func agentGuardRow(failMode string) policy.Row {
 	return govRow(policy.TypeGuardrail, "agent-"+failMode, map[string]any{
-		"scope": map[string]any{"project_ids": []any{42.0}, "agent_ids": []any{3.0}},
+		"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}},
 		"guardrail": map[string]any{
 			"stage": "input", "fail_mode": failMode,
 			"detectors": []any{map[string]any{"type": "secrets", "action": "block"}},
@@ -445,8 +447,8 @@ func agentHandler(t *testing.T, resolver *policy.AgentResolver, rows ...policy.R
 // NATS) they silently never applied.
 func TestGuardrailAgentScopeWithoutRateLimiter(t *testing.T) {
 	resolver := policy.NewAgentResolver(mapAgentLookup{
-		"run-a": {ProjectID: 42, ApplicationID: 3},
-		"run-b": {ProjectID: 42, ApplicationID: 4},
+		"run-a": {ProjectID: objectids.ProjectIDFromTestNumber(42), ApplicationID: objectids.ApplicationIDFromTestNumber(3)},
+		"run-b": {ProjectID: objectids.ProjectIDFromTestNumber(42), ApplicationID: objectids.ApplicationIDFromTestNumber(4)},
 	}, nil, nil)
 	h := agentHandler(t, resolver, agentGuardRow(guardrail.FailClosed))
 	if rec := chatStatus(h, agentReq(t, "run-a")); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), guardrailCodeBlocked) {

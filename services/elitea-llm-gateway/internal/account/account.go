@@ -245,8 +245,8 @@ type Config struct {
 	// SetEgressSource, because the policy store is built later than the
 	// account.
 	EgressSource EgressSource
-	// PublicProjectID is the platform's shared ("public") project id as a
-	// decimal string (ELITEA_AI_PROJECT_ID). When set, GetKeysForProvider also
+	// PublicProjectID is the platform's shared ("public") project id as
+	// canonical GUID text (ELITEA_AI_PROJECT_ID). When set, GetKeysForProvider also
 	// returns that project's `shared = true` credentials, so a platform-published
 	// model is usable by every project (issue #316). Empty disables the shared
 	// scope and restores the project-local-only behaviour.

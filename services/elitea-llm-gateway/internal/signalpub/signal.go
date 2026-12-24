@@ -467,12 +467,12 @@ type Signal struct {
 	Confidence  Confidence          `json:"confidence,omitempty"`
 	Detector    *Detector           `json:"detector,omitempty"`
 	Labels      Labels              `json:"labels,omitempty"`
-	ProjectID   objectids.ProjectID `json:"project_id,omitempty"`
+	ProjectID   objectids.ProjectID `json:"project_id,omitzero"`
 	UserID      int64               `json:"user_id,omitempty"`
 	ExecutionID ExecutionID         `json:"execution_id,omitempty"`
 	// ApplicationID is the agent of the execution, filled by the publisher
-	// off the request path (policy.AgentResolver); 0 when it is not known.
-	ApplicationID objectids.ApplicationID `json:"application_id,omitempty"`
+	// off the request path (policy.AgentResolver); absent when it is not known.
+	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
 	Stage         Stage                   `json:"stage,omitempty"`
 	Route         RouteTemplate           `json:"route,omitempty"`
 	Time          time.Time               `json:"time"`
@@ -520,7 +520,7 @@ func (s Signal) Validate() error {
 		return invalid("confidence")
 	case len(s.Labels) > MaxLabels:
 		return invalid("labels")
-	case s.ProjectID < 0, s.UserID < 0, s.ApplicationID < 0:
+	case s.UserID < 0:
 		return invalid("id")
 	case s.ExecutionID != "" && !executionIDPattern.MatchString(string(s.ExecutionID)):
 		return invalid("execution_id")

@@ -78,7 +78,7 @@ func TestChat_ElapsedHeaderCountsCredentialResolution(t *testing.T) {
 	h := newTestHandler(router, nil, nil)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -103,7 +103,7 @@ func TestChatStream_ElapsedHeaderCountsCredentialResolution(t *testing.T) {
 	h := newTestHandler(router, nil, nil)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", true /* stream */))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", true /* stream */))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -127,7 +127,7 @@ func TestChat_ElapsedHeaderExcludesProviderWhenNoCredentialResolves(t *testing.T
 	h := newTestHandler(router, nil, nil)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}

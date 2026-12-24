@@ -372,7 +372,15 @@ func parseScope(data map[string]any) (Scope, error) {
 	if len(s) == 0 {
 		s = data
 	}
-	agents, err := idList(s, "agent_ids")
+	agents, err := guidList(s, "agent_ids", objectids.ParseApplicationID)
+	if err != nil {
+		return Scope{}, err
+	}
+	projects, err := guidList(s, "project_ids", objectids.ParseProjectID)
+	if err != nil {
+		return Scope{}, err
+	}
+	teams, err := guidList(s, "team_ids", objectids.ParseAgentTeamID)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -383,9 +391,9 @@ func parseScope(data map[string]any) (Scope, error) {
 	return Scope{
 		Providers:  stringSlice(s, "providers"),
 		Models:     stringSlice(s, "models"),
-		ProjectIDs: idSlice(s, "project_ids", objectids.ProjectIDFromInt64),
-		TeamIDs:    idSlice(s, "team_ids", objectids.AgentTeamIDFromInt64),
-		AgentIDs:   convertIDs(agents, objectids.ApplicationIDFromInt64),
+		ProjectIDs: projects,
+		TeamIDs:    teams,
+		AgentIDs:   agents,
 		UserIDs:    users,
 	}, nil
 }
@@ -488,46 +496,33 @@ func stringSlice(data map[string]any, key string) []string {
 	return out
 }
 
-func idSlice[T any](data map[string]any, key string, conv func(int64) T) []T {
-	return convertIDs(intSlice(data, key), conv)
-}
-
-// convertIDs maps numbers to typed ids. A nil or empty list stays nil.
-func convertIDs[S ~int | ~int64, T any](in []S, conv func(int64) T) []T {
-	if len(in) == 0 {
-		return nil
+// guidList reads a list of canonical GUID strings, at most MaxThrottleScopeIDs
+// long. Absent and empty are both nil. An entry that is not a canonical GUID
+// (an old number, upper case, the nil GUID) is an error: a scope that lost an
+// entry in silence would apply more widely than it was authored.
+func guidList[T interface{ Valid() bool }](data map[string]any, key string, parse func(string) (T, error)) ([]T, error) {
+	rawValue, present := data[key]
+	if !present || rawValue == nil {
+		return nil, nil
 	}
-	out := make([]T, len(in))
-	for i, v := range in {
-		out[i] = conv(int64(v))
-	}
-	return out
-}
-
-func intSlice(data map[string]any, key string) []int {
-	raw, ok := data[key].([]any)
+	raw, ok := rawValue.([]any)
 	if !ok {
-		return nil
+		return nil, fmt.Errorf("scope.%s must be a list of ids", key)
 	}
-	out := make([]int, 0, len(raw))
+	if len(raw) > MaxThrottleScopeIDs {
+		return nil, fmt.Errorf("scope.%s names %d ids; the limit is %d", key, len(raw), MaxThrottleScopeIDs)
+	}
+	out := make([]T, 0, len(raw))
 	for _, v := range raw {
-		switch n := v.(type) {
-		case float64:
-			out = append(out, int(n))
-		case int:
-			out = append(out, n)
-		case json.Number:
-			if i, err := n.Int64(); err == nil {
-				out = append(out, int(i))
-			}
-		case string:
-			if i, err := strconv.Atoi(strings.TrimSpace(n)); err == nil {
-				out = append(out, i)
-			}
+		text, isText := v.(string)
+		id, err := parse(text)
+		if !isText || err != nil || !id.Valid() {
+			return nil, fmt.Errorf("scope.%s entry %v is not a canonical GUID", key, v)
 		}
+		out = append(out, id)
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, nil
 	}
-	return out
+	return out, nil
 }

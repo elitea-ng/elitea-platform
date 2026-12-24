@@ -21,9 +21,9 @@ import (
 // secret value), never just a count — a count cannot tell the two apart.
 
 const (
-	callerProject = "7" // the project making the request; owns nothing by default
-	publicProject = "1" // the platform's shared project
-	otherProject  = "9" // an unrelated tenant; must stay unreachable
+	callerProject = "00000000-0000-0000-0000-000000000007" // the project making the request; owns nothing by default
+	publicProject = "00000000-0000-0000-0000-000000000001" // the platform's shared project
+	otherProject  = "9"                                    // an unrelated tenant; must stay unreachable
 )
 
 // newSharedAccount builds an account whose shared scope points at publicProject.

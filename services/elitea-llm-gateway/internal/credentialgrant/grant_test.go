@@ -6,41 +6,44 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func grantOf(version byte, notAfter, project int64, size int) string {
+func grantOf(version byte, notAfter int64, project objectids.ProjectID, size int) string {
 	raw := make([]byte, size)
 	raw[0] = version
-	put := func(at int, v int64) {
+	if size >= 25 {
+		v := notAfter
 		for i := 7; i >= 0; i-- {
-			raw[at+i] = byte(v)
+			raw[1+i] = byte(v)
 			v >>= 8
 		}
-	}
-	if size >= 17 {
-		put(1, notAfter)
-		put(9, project)
+		copy(raw[9:25], project[:])
 	}
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
+func guid(n uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(n) }
+
 func TestParseScope(t *testing.T) {
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	scope, ok := ParseScope(grantOf(1, at.UnixMilli(), 42, grantLen))
-	if !ok || scope.ProjectID != "42" || !scope.NotAfter.Equal(at) {
+	scope, ok := ParseScope(grantOf(2, at.UnixMilli(), guid(42), grantLen))
+	if !ok || scope.ProjectID != "00000000-0000-0000-0000-000000000042" || !scope.NotAfter.Equal(at) {
 		t.Fatalf("scope=%+v ok=%v", scope, ok)
 	}
 	for name, grant := range map[string]string{
-		"empty":            "",
-		"version 2":        grantOf(2, at.UnixMilli(), 42, grantLen),
-		"short":            grantOf(1, at.UnixMilli(), 42, grantLen-1),
-		"long":             grantOf(1, at.UnixMilli(), 42, grantLen+1),
-		"zero project":     grantOf(1, at.UnixMilli(), 0, grantLen),
-		"negative project": grantOf(1, at.UnixMilli(), -1, grantLen),
-		"zero expiry":      grantOf(1, 0, 42, grantLen),
-		"padded":           grantOf(1, at.UnixMilli(), 42, grantLen) + "=",
-		"std alphabet":     strings.ReplaceAll(strings.ReplaceAll(grantOf(1, at.UnixMilli(), 42, grantLen), "-", "+"), "_", "/") + "+",
-		"oversize":         strings.Repeat("A", MaxEncodedBytes+1),
+		"empty":        "",
+		"version 1":    grantOf(1, at.UnixMilli(), guid(42), grantLen),
+		"version 3":    grantOf(3, at.UnixMilli(), guid(42), grantLen),
+		"short":        grantOf(2, at.UnixMilli(), guid(42), grantLen-1),
+		"long":         grantOf(2, at.UnixMilli(), guid(42), grantLen+1),
+		"old size":     grantOf(2, at.UnixMilli(), guid(42), 73),
+		"nil project":  grantOf(2, at.UnixMilli(), objectids.ProjectID{}, grantLen),
+		"zero expiry":  grantOf(2, 0, guid(42), grantLen),
+		"padded":       grantOf(2, at.UnixMilli(), guid(42), grantLen) + "=",
+		"std alphabet": strings.ReplaceAll(strings.ReplaceAll(grantOf(2, at.UnixMilli(), guid(42), grantLen), "-", "+"), "_", "/") + "+",
+		"oversize":     strings.Repeat("A", MaxEncodedBytes+1),
 	} {
 		if _, ok := ParseScope(grant); ok {
 			t.Errorf("%s: parsed", name)
@@ -62,8 +65,8 @@ func TestGrantContext(t *testing.T) {
 func scopeOf(grant string, kind byte, model string) string {
 	g, _ := base64.RawURLEncoding.DecodeString(grant)
 	raw := []byte{scopeVersion}
-	raw = append(raw, g[9:17]...)
-	raw = append(raw, g[25:41]...)
+	raw = append(raw, g[9:25]...)
+	raw = append(raw, g[33:49]...)
 	raw = append(raw, kind, byte(len(model)))
 	raw = append(raw, model...)
 	raw = append(raw, make([]byte, scopeMACLen)...)
@@ -72,8 +75,8 @@ func scopeOf(grant string, kind byte, model string) string {
 
 func TestParseBinding(t *testing.T) {
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC).UnixMilli()
-	grant := grantOf(1, at, 42, grantLen)
-	other := grantOf(1, at, 43, grantLen)
+	grant := grantOf(2, at, guid(42), grantLen)
+	other := grantOf(2, at, guid(43), grantLen)
 	for name, tc := range map[string]struct {
 		token, want string
 	}{

@@ -67,7 +67,7 @@ func TestWriteBatch_BindsTheCredentialOwnerAndCacheTokens(t *testing.T) {
 	store := NewStore(db)
 
 	if err := store.WriteBatch(context.Background(), []Record{{
-		ProjectID: "42", Route: "/llm/v1/chat/completions", Method: "POST", Status: 200,
+		ProjectID: "00000000-0000-0000-0000-000000000042", Route: "/llm/v1/chat/completions", Method: "POST", Status: 200,
 		PromptToks: 1200, CredentialOwner: CredentialOwnerPlatform,
 		CacheReadToks: 1000, CacheWriteToks: 150,
 	}}); err != nil {
@@ -123,7 +123,7 @@ func TestWriteBatch_FallsBackToTheLegacyColumnsOnUndefinedColumn(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 	store.now = func() time.Time { return now }
 
-	records := []Record{{ProjectID: "42", Route: "/llm/v1/chat/completions", CredentialOwner: CredentialOwnerProject}}
+	records := []Record{{ProjectID: "00000000-0000-0000-0000-000000000042", Route: "/llm/v1/chat/completions", CredentialOwner: CredentialOwnerProject}}
 	if err := store.WriteBatch(context.Background(), records); err != nil {
 		t.Fatalf("WriteBatch on a pre-0139 database: %v", err)
 	}

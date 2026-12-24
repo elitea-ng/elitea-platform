@@ -35,7 +35,7 @@ func TestGatewayHandler_LogsNarrativeDispatchWithSupportRefAndNoSecrets(t *testi
 		strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"`+secretPrompt+`"}],"stream":false}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", secretBearer)
-	req.Header.Set("X-Elitea-Project-Id", "42")
+	req.Header.Set("X-Elitea-Project-Id", "00000000-0000-0000-0000-000000000042")
 	req = req.WithContext(faults.WithSupportRef(req.Context(), "exec-gw-narrative-01"))
 
 	rec := httptest.NewRecorder()

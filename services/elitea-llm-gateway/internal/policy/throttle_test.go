@@ -31,7 +31,7 @@ func TestCompileThrottleScope(t *testing.T) {
 	}{
 		{
 			name:  "agent throttle with its one project",
-			row:   throttleRow("a", map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0, 4.0}}, 5),
+			row:   throttleRow("a", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004"}}, 5),
 			class: RateClassAgent,
 		},
 		{
@@ -41,17 +41,17 @@ func TestCompileThrottleScope(t *testing.T) {
 		},
 		{
 			name:  "agent and user is an agent throttle",
-			row:   throttleRow("au", map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0}, "user_ids": []any{11.0}}, 5),
+			row:   throttleRow("au", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}, "user_ids": []any{11.0}}, 5),
 			class: RateClassAgent,
 		},
 		{
 			name:   "agent ids with no project",
-			row:    throttleRow("x", map[string]any{"agent_ids": []any{3.0}}, 5),
+			row:    throttleRow("x", map[string]any{"agent_ids": []any{"00000000-0000-0000-0000-000000000003"}}, 5),
 			reason: "exactly one entry in scope.project_ids",
 		},
 		{
 			name:   "agent ids with two projects",
-			row:    throttleRow("x", map[string]any{"project_ids": []any{7.0, 8.0}, "agent_ids": []any{3.0}}, 5),
+			row:    throttleRow("x", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}}, 5),
 			reason: "exactly one entry in scope.project_ids",
 		},
 		{
@@ -121,13 +121,13 @@ func TestCompileRefusesAnOverlongThrottleList(t *testing.T) {
 func TestThrottlesAddToTheProjectLimit(t *testing.T) {
 	t.Parallel()
 	snap := Compile([]Row{
-		throttleRow("project", map[string]any{"project_ids": []any{7.0}}, 100),
+		throttleRow("project", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}}, 100),
 		throttleRow("global", map[string]any{}, 1000),
-		throttleRow("agent", map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0}}, 10),
+		throttleRow("agent", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}}, 10),
 		throttleRow("user", map[string]any{"user_ids": []any{11.0}}, 20),
 	}, testNow)
 
-	sub := Subject{ProjectID: 7, UserID: 11, Agent: AgentRef{ProjectID: 7, ApplicationID: 3}}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	defs := snap.RateLimits(sub)
 	var names []string
 	for _, d := range defs {
@@ -144,19 +144,19 @@ func TestThrottlesAddToTheProjectLimit(t *testing.T) {
 	}
 
 	// Another agent and another user get the project limit only.
-	other := Subject{ProjectID: 7, UserID: 12, Agent: AgentRef{ProjectID: 7, ApplicationID: 4}}
+	other := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 12, Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}}
 	if defs := snap.RateLimits(other); len(defs) != 1 || defs[0].Name != "project" {
 		t.Fatalf("limits for another agent and user = %+v, want the project row only", defs)
 	}
 	// Application 3 of ANOTHER project is another agent.
-	foreign := Subject{ProjectID: 7, Agent: AgentRef{ProjectID: 9, ApplicationID: 3}}
+	foreign := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(9), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	for _, d := range snap.RateLimits(foreign) {
 		if d.Class == RateClassAgent {
 			t.Fatal("an agent throttle matched application 3 of a different project")
 		}
 	}
 	// The agent's own project decides, not the request's project header.
-	elsewhere := Subject{ProjectID: 42, Agent: AgentRef{ProjectID: 7, ApplicationID: 3}}
+	elsewhere := Subject{ProjectID: objectids.ProjectIDFromTestNumber(42), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	found := false
 	for _, d := range snap.RateLimits(elsewhere) {
 		found = found || d.Name == "agent"
@@ -165,7 +165,7 @@ func TestThrottlesAddToTheProjectLimit(t *testing.T) {
 		t.Fatal("the agent throttle did not follow the agent into a run started from another project")
 	}
 	// An unknown agent and an unknown user match no throttle.
-	for _, d := range snap.RateLimits(Subject{ProjectID: 7}) {
+	for _, d := range snap.RateLimits(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}) {
 		if d.Class != RateClassProject {
 			t.Fatalf("a throttle matched a request with no agent and no user: %+v", d)
 		}
@@ -177,11 +177,11 @@ func TestAgentThrottleRefusesOnlyThatAgent(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{
-		throttleRow("agents", map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0, 4.0}}, 2),
+		throttleRow("agents", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004"}}, 2),
 	}, testNow)
 
-	agentA := Subject{ProjectID: 7, Agent: AgentRef{ProjectID: 7, ApplicationID: 3}}
-	agentB := Subject{ProjectID: 7, Agent: AgentRef{ProjectID: 7, ApplicationID: 4}}
+	agentA := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
+	agentB := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}}
 	admit := func(sub Subject) RateDecision {
 		defs := snap.RateLimits(sub)
 		if len(defs) != 1 {
@@ -210,18 +210,18 @@ func TestUserThrottleRefusesOnlyThatUser(t *testing.T) {
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{throttleRow("users", map[string]any{"user_ids": []any{11.0}}, 1)}, testNow)
 
-	alice := Subject{ProjectID: 7, UserID: 11}
+	alice := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11}
 	if dec := l.Admit(context.Background(), snap.RateLimits(alice)[0], alice, true); !dec.Allowed {
 		t.Fatal("the first call was refused under a ceiling of 1")
 	}
 	// The same user in another project shares the counter: it is a limit on
 	// the person.
-	aliceElsewhere := Subject{ProjectID: 8, UserID: 11}
+	aliceElsewhere := Subject{ProjectID: objectids.ProjectIDFromTestNumber(8), UserID: 11}
 	dec := l.Admit(context.Background(), snap.RateLimits(aliceElsewhere)[0], aliceElsewhere, true)
 	if dec.Allowed || dec.Class != RateClassUser {
 		t.Fatalf("the user's second call (another project) = %+v, want a refusal", dec)
 	}
-	if defs := snap.RateLimits(Subject{ProjectID: 7, UserID: 12}); len(defs) != 0 {
+	if defs := snap.RateLimits(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 12}); len(defs) != 0 {
 		t.Fatalf("a user the row does not name got %+v", defs)
 	}
 }
@@ -232,7 +232,7 @@ func TestThrottleFailsOpenOnABrokenCounter(t *testing.T) {
 	c.failIncr = errors.New("nats down")
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{throttleRow("users", map[string]any{"user_ids": []any{11.0}}, 1)}, testNow)
-	sub := Subject{ProjectID: 7, UserID: 11}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11}
 	for i := 0; i < 3; i++ {
 		if dec := l.Admit(context.Background(), snap.RateLimits(sub)[0], sub, true); !dec.Allowed {
 			t.Fatalf("call %d was refused while the counter was broken; a throttle fails open", i+1)
@@ -245,12 +245,12 @@ func TestThrottleFailsOpenOnABrokenCounter(t *testing.T) {
 
 func TestBucketKeysKeepTheClassesApart(t *testing.T) {
 	t.Parallel()
-	sub := Subject{ProjectID: 7, UserID: 11, Agent: AgentRef{ProjectID: 7, ApplicationID: 3}}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	keys := map[string]bool{}
 	for _, def := range []RateLimitDef{
 		{Name: "r", Class: RateClassProject},
-		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{3}}},
-		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{3}, UserIDs: []int64{11}}},
+		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(3)}}},
+		{Name: "r", Class: RateClassAgent, Scope: Scope{AgentIDs: []objectids.ApplicationID{objectids.ApplicationIDFromTestNumber(3)}, UserIDs: []int64{11}}},
 		{Name: "r", Class: RateClassUser, Scope: Scope{UserIDs: []int64{11}}},
 	} {
 		k := BucketKey(def, sub)
@@ -286,14 +286,14 @@ func (f *fakeAgentLookup) LookupAgent(_ context.Context, id string) (AgentRef, b
 func TestAgentResolverCachesAndFailsOpen(t *testing.T) {
 	t.Parallel()
 	now := testNow
-	lookup := &fakeAgentLookup{agents: map[string]AgentRef{"run-1": {ProjectID: 7, ApplicationID: 3}}}
+	lookup := &fakeAgentLookup{agents: map[string]AgentRef{"run-1": {ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}}
 	l := NewLimiter(LimiterConfig{
 		Counter: newFakeCounter(), Subject: testSubject, Logger: quietLogger(),
 		Now: func() time.Time { return now }, Agents: lookup,
 	})
 
 	for i := 0; i < 3; i++ {
-		if got := l.Agent(context.Background(), "run-1"); got != (AgentRef{ProjectID: 7, ApplicationID: 3}) {
+		if got := l.Agent(context.Background(), "run-1"); got != (AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}) {
 			t.Fatalf("Agent = %+v", got)
 		}
 	}
@@ -354,12 +354,12 @@ func TestThrottledAgentRetriesDoNotConsumeTheProjectAllowance(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{
-		throttleRow("project", map[string]any{"project_ids": []any{7.0}}, 5),
-		throttleRow("agent", map[string]any{"project_ids": []any{7.0}, "agent_ids": []any{3.0}}, 1),
+		throttleRow("project", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}}, 5),
+		throttleRow("agent", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "agent_ids": []any{"00000000-0000-0000-0000-000000000003"}}, 1),
 	}, testNow)
 	ctx := context.Background()
 
-	agent := Subject{ProjectID: 7, Agent: AgentRef{ProjectID: 7, ApplicationID: 3}}
+	agent := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	defs := snap.RateLimits(agent)
 	if dec := l.AdmitAll(ctx, defs, agent, true); !dec.Allowed {
 		t.Fatalf("the agent's first call was refused: %+v", dec)
@@ -374,7 +374,7 @@ func TestThrottledAgentRetriesDoNotConsumeTheProjectAllowance(t *testing.T) {
 	}
 
 	// The rest of the project still has 4 of its 5 calls.
-	other := Subject{ProjectID: 7, Agent: AgentRef{ProjectID: 7, ApplicationID: 4}}
+	other := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Agent: AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}}
 	for i := 0; i < 4; i++ {
 		if dec := l.AdmitAll(ctx, snap.RateLimits(other), other, true); !dec.Allowed {
 			t.Fatalf("another agent's call %d was refused: %+v; the throttled agent ate the project allowance", i+1, dec)
@@ -392,11 +392,11 @@ func TestProjectRefusalGivesBackTheThrottleSlot(t *testing.T) {
 	c := newFakeCounter()
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{
-		throttleRow("project", map[string]any{"project_ids": []any{7.0}}, 1),
+		throttleRow("project", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}}, 1),
 		throttleRow("user", map[string]any{"user_ids": []any{11.0}}, 10),
 	}, testNow)
 	ctx := context.Background()
-	sub := Subject{ProjectID: 7, UserID: 11}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11}
 	defs := snap.RateLimits(sub)
 
 	if dec := l.AdmitAll(ctx, defs, sub, true); !dec.Allowed {
@@ -422,10 +422,10 @@ func TestFailedCompensationIsCounted(t *testing.T) {
 	c.failDecr = errors.New("nats down")
 	l := newTestLimiter(c, testNow)
 	snap := Compile([]Row{
-		throttleRow("project", map[string]any{"project_ids": []any{7.0}}, 1),
+		throttleRow("project", map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}}, 1),
 		throttleRow("user", map[string]any{"user_ids": []any{11.0}}, 10),
 	}, testNow)
-	sub := Subject{ProjectID: 7, UserID: 11}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11}
 	defs := snap.RateLimits(sub)
 	l.AdmitAll(context.Background(), defs, sub, true)
 	if dec := l.AdmitAll(context.Background(), defs, sub, true); dec.Allowed {

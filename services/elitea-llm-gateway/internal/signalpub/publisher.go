@@ -429,7 +429,7 @@ func (p *Publisher) publish(s Signal) {
 		p.failN(s.Type, ReasonSigningOff, weight(s))
 		return
 	}
-	if s.ApplicationID == 0 && s.ExecutionID != "" && p.resolver != nil {
+	if s.ApplicationID.IsZero() && s.ExecutionID != "" && p.resolver != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
 		// An unresolved agent leaves the field empty: elitea-main still
 		// attributes by execution id at ingest.

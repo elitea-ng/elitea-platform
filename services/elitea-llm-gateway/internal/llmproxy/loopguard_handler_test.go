@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestLoopGuard_Handler_429OnBurst asserts the wired handler returns the spec
@@ -33,7 +35,7 @@ func TestLoopGuard_Handler_429OnBurst(t *testing.T) {
 	// First threshold-1 requests pass.
 	for i := 0; i < testLoopThreshold-1; i++ {
 		rec := httptest.NewRecorder()
-		h.Chat(rec, chatReqWithProject(t, "42", false))
+		h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, want 200 (below threshold)", i+1, rec.Code)
 		}
@@ -41,7 +43,7 @@ func TestLoopGuard_Handler_429OnBurst(t *testing.T) {
 	// The threshold-th request inside the window trips the circuit.
 	router.called.Store(false)
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("tripping request: status = %d, want 429", rec.Code)
 	}
@@ -65,7 +67,7 @@ func TestLoopGuard_Handler_429OnBurst(t *testing.T) {
 
 	// A different project is unaffected while the circuit is open.
 	rec2 := httptest.NewRecorder()
-	h.Chat(rec2, chatReqWithProject(t, "43", false))
+	h.Chat(rec2, chatReqWithProject(t, "00000000-0000-0000-0000-000000000043", false))
 	if rec2.Code != http.StatusOK {
 		t.Errorf("different project during open circuit: status = %d, want 200", rec2.Code)
 	}
@@ -81,7 +83,7 @@ func TestLoopGuard_Handler_DisarmedByDefault(t *testing.T) {
 
 	for i := 0; i < testLoopThreshold*2; i++ {
 		rec := httptest.NewRecorder()
-		h.Chat(rec, chatReqWithProject(t, "42", false))
+		h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("request %d: status = %d, want 200 (breaker disarmed)", i+1, rec.Code)
 		}
@@ -132,13 +134,13 @@ func TestSoftAlertEvent_EnvelopeShape(t *testing.T) {
 	pub := &fakeAlertPublisher{}
 	h := newTestHandler(&trackingRouter{}, nil, nil, WithAlertEventPublisher(pub))
 
-	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, 42, budgetScopeProject, "42", 750_000, 1_750_000_000)
+	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, objectids.ProjectIDFromTestNumber(42), budgetScopeProject, "00000000-0000-0000-0000-000000000042", 750_000, 1_750_000_000)
 
 	if pub.calls != 1 {
 		t.Fatalf("publisher calls = %d, want 1", pub.calls)
 	}
-	if pub.projectID != "42" {
-		t.Errorf("projectID = %q, want 42", pub.projectID)
+	if pub.projectID != "00000000-0000-0000-0000-000000000042" {
+		t.Errorf("projectID = %q, want 00000000-0000-0000-0000-000000000042", pub.projectID)
 	}
 	if !pub.hadDeadline {
 		t.Error("publish context had no deadline — every NATS op must be bounded")
@@ -162,9 +164,9 @@ func TestSoftAlertEvent_EnvelopeShape(t *testing.T) {
 	if err := json.Unmarshal(env.Payload, &payload); err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
-	if payload.ProjectID != "42" || payload.Scope != budgetScopeProject ||
+	if payload.ProjectID != "00000000-0000-0000-0000-000000000042" || payload.Scope != budgetScopeProject ||
 		payload.PeriodStartUnix != 1_750_000_000 || payload.CostJustBilledNano != 750_000 {
-		t.Errorf("payload = %+v, want {42 %s 1750000000 750000}", payload, budgetScopeProject)
+		t.Errorf("payload = %+v, want {%s %s 1750000000 750000}", payload, "00000000-0000-0000-0000-000000000042", budgetScopeProject)
 	}
 }
 
@@ -172,7 +174,7 @@ func TestSoftAlertEvent_EnvelopeShape(t *testing.T) {
 // publisher is wired.
 func TestSoftAlertEvent_NilPublisherNoOp(t *testing.T) {
 	h := newTestHandler(&trackingRouter{}, nil, nil)
-	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, 42, budgetScopeProject, "42", 1, 1) // must not panic
+	h.publishSoftAlertEvent(context.Background(), h.budget().alerts, objectids.ProjectIDFromTestNumber(42), budgetScopeProject, "00000000-0000-0000-0000-000000000042", 1, 1) // must not panic
 }
 
 // TestChat_EmitsElapsedHeader asserts the unary chat path stamps X-Elapsed-Ms
@@ -184,7 +186,7 @@ func TestChat_EmitsElapsedHeader(t *testing.T) {
 	h := newTestHandler(router, nil, nil)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}

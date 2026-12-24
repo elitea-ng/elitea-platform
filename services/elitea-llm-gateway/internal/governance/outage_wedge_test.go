@@ -15,6 +15,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // outage_wedge_test.go is the end-to-end reproduction of issue #515 and the
@@ -41,9 +43,10 @@ import (
 // models, and the model dispatches on the production statements rather than on
 // invented ones.
 
+var wedgeProject = objectids.ProjectIDFromTestNumber(42)
+
 const (
-	wedgeProject     = 42
-	wedgeScopeID     = "42"
+	wedgeScopeID     = "00000000-0000-0000-0000-000000000042"
 	wedgePeriodStart = int64(1_000_000)
 	wedgePeriodEnd   = int64(1_086_400)
 )
@@ -346,7 +349,7 @@ func (m *modelPG) applyDelta(t *testing.T, payload []byte) bool {
 		EventID      string `json:"event_id"`
 		Scope        string `json:"scope"`
 		ScopeID      string `json:"scope_id"`
-		ProjectID    int    `json:"project_id"`
+		ProjectID    string `json:"project_id"`
 		PeriodStart  int64  `json:"period_start"`
 		PeriodEnd    int64  `json:"period_end"`
 		DeltaNanoUSD int64  `json:"delta_nano_usd"`

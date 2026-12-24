@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // --- model allowlist ------------------------------------------------------
@@ -13,11 +15,11 @@ func TestCheckModelUnrestrictedWhenNoRowSelectsTheProject(t *testing.T) {
 
 	snap := Compile([]Row{
 		row("1", TypeModelConfig, "p9-only", map[string]any{
-			"scope": map[string]any{"project_ids": []any{9.0}, "models": []any{"gpt-4o"}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000009"}, "models": []any{"gpt-4o"}},
 		}),
 	}, testNow)
 
-	dec := snap.CheckModel(Subject{ProjectID: 7, Provider: "openai", Model: "anything"})
+	dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Provider: "openai", Model: "anything"})
 	if dec.Restricted {
 		t.Error("a row scoped to another project restricted this one")
 	}
@@ -31,20 +33,20 @@ func TestCheckModelUnionsSelectingRows(t *testing.T) {
 	// make the second row silently revoke the first.
 	snap := Compile([]Row{
 		row("1", TypeModelConfig, "openai", map[string]any{
-			"scope": map[string]any{"project_ids": []any{7.0}, "providers": []any{"openai"}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "providers": []any{"openai"}},
 		}),
 		row("2", TypeModelConfig, "anthropic", map[string]any{
-			"scope": map[string]any{"project_ids": []any{7.0}, "providers": []any{"anthropic"}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}, "providers": []any{"anthropic"}},
 		}),
 	}, testNow)
 
 	for _, provider := range []string{"openai", "anthropic"} {
-		dec := snap.CheckModel(Subject{ProjectID: 7, Provider: provider, Model: "m"})
+		dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Provider: provider, Model: "m"})
 		if !dec.Restricted || !dec.Allowed {
 			t.Errorf("provider %q: restricted=%v allowed=%v, want true/true", provider, dec.Restricted, dec.Allowed)
 		}
 	}
-	dec := snap.CheckModel(Subject{ProjectID: 7, Provider: "cohere", Model: "m"})
+	dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Provider: "cohere", Model: "m"})
 	if !dec.Restricted || dec.Allowed {
 		t.Errorf("a provider in neither row was permitted: %+v", dec)
 	}
@@ -65,7 +67,7 @@ func TestCheckModelIsCaseInsensitive(t *testing.T) {
 		}),
 	}, testNow)
 
-	dec := snap.CheckModel(Subject{ProjectID: 1, Provider: "openai", Model: "gpt-4o"})
+	dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "openai", Model: "gpt-4o"})
 	if !dec.Allowed {
 		t.Error("a case difference defeated the allowlist")
 	}
@@ -79,14 +81,14 @@ func TestCheckModelEmptyScopeExemptsTheProject(t *testing.T) {
 			"scope": map[string]any{"models": []any{"gpt-4o"}},
 		}),
 		row("2", TypeModelConfig, "exempt-p7", map[string]any{
-			"scope": map[string]any{"project_ids": []any{7.0}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}},
 		}),
 	}, testNow)
 
-	if dec := snap.CheckModel(Subject{ProjectID: 1, Model: "claude"}); dec.Allowed {
+	if dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Model: "claude"}); dec.Allowed {
 		t.Error("the global allowlist did not bite on a project it selects")
 	}
-	if dec := snap.CheckModel(Subject{ProjectID: 7, Model: "claude"}); !dec.Allowed {
+	if dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Model: "claude"}); !dec.Allowed {
 		t.Error("the exemption row did not re-permit the project it names")
 	}
 }
@@ -101,16 +103,16 @@ func TestNarrowestDefinitionWins(t *testing.T) {
 			"rate_limit": map[string]any{"requests_per_min": 1000.0},
 		}),
 		row("2", TypeRateLimit, "project-7", map[string]any{
-			"scope":      map[string]any{"project_ids": []any{7.0}},
+			"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}},
 			"rate_limit": map[string]any{"requests_per_min": 10.0},
 		}),
 	}, testNow)
 
-	def, ok := snap.RateLimit(Subject{ProjectID: 7})
+	def, ok := snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)})
 	if !ok || def.RequestsPerMin != 10 {
 		t.Errorf("project 7 got %d req/min, want the project-scoped 10", def.RequestsPerMin)
 	}
-	def, ok = snap.RateLimit(Subject{ProjectID: 8})
+	def, ok = snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(8)})
 	if !ok || def.RequestsPerMin != 1000 {
 		t.Errorf("project 8 got %d req/min, want the global 1000", def.RequestsPerMin)
 	}
@@ -130,10 +132,10 @@ func TestProviderScopedRowDoesNotMatchAnUnknownProvider(t *testing.T) {
 		}),
 	}, testNow)
 
-	if _, ok := snap.RateLimit(Subject{ProjectID: 1, Provider: ""}); ok {
+	if _, ok := snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: ""}); ok {
 		t.Error("a provider-scoped rate limit matched a subject with no provider")
 	}
-	if _, ok := snap.RateLimit(Subject{ProjectID: 1, Provider: "openai"}); !ok {
+	if _, ok := snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "openai"}); !ok {
 		t.Error("the provider-scoped rate limit did not match its own provider")
 	}
 }
@@ -144,24 +146,24 @@ func TestCredentialPolicyDefaultsToBilled(t *testing.T) {
 	t.Parallel()
 
 	empty := Compile(nil, testNow)
-	if got := empty.CredentialPolicy(Subject{ProjectID: 1}); got != RatePolicyBilled {
+	if got := empty.CredentialPolicy(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); got != RatePolicyBilled {
 		t.Errorf("CredentialPolicy with no rows = %q, want %q — an unreadable definition must never "+
 			"be the reason spend goes unrecorded", got, RatePolicyBilled)
 	}
-	if got := Empty.CredentialPolicy(Subject{ProjectID: 1}); got != RatePolicyBilled {
+	if got := Empty.CredentialPolicy(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); got != RatePolicyBilled {
 		t.Errorf("the Empty snapshot answered %q", got)
 	}
 
 	snap := Compile([]Row{
 		row("1", TypeCredentialPolicy, "free", map[string]any{
-			"scope":      map[string]any{"project_ids": []any{7.0}},
+			"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}},
 			"credential": map[string]any{"rate_policy": RatePolicyZeroRateMetered},
 		}),
 	}, testNow)
-	if got := snap.CredentialPolicy(Subject{ProjectID: 7}); got != RatePolicyZeroRateMetered {
+	if got := snap.CredentialPolicy(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}); got != RatePolicyZeroRateMetered {
 		t.Errorf("got %q, want %q", got, RatePolicyZeroRateMetered)
 	}
-	if got := snap.CredentialPolicy(Subject{ProjectID: 8}); got != RatePolicyBilled {
+	if got := snap.CredentialPolicy(Subject{ProjectID: objectids.ProjectIDFromTestNumber(8)}); got != RatePolicyBilled {
 		t.Errorf("an unselected project got %q, want %q", got, RatePolicyBilled)
 	}
 }
@@ -178,7 +180,7 @@ func TestInvalidRatePolicyIsRejected(t *testing.T) {
 		t.Fatalf("want the invalid policy rejected, got %+v", snap.Rejected)
 	}
 	// The row must not silently become "billed"; it must not load at all.
-	if got := snap.CredentialPolicy(Subject{ProjectID: 1}); got != RatePolicyBilled {
+	if got := snap.CredentialPolicy(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); got != RatePolicyBilled {
 		t.Errorf("got %q", got)
 	}
 }
@@ -190,12 +192,12 @@ func TestCheckMCP(t *testing.T) {
 
 	snap := Compile([]Row{
 		row("1", TypeMCPAllowlist, "approved", map[string]any{
-			"scope": map[string]any{"project_ids": []any{7.0}},
+			"scope": map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000007"}},
 			"mcp":   map[string]any{"allowlist": []any{"github", "mcp.internal.example"}},
 		}),
 	}, testNow)
 
-	sub := Subject{ProjectID: 7}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(7)}
 	if dec := snap.CheckMCP(sub, []string{"github"}); dec.Restricted && len(dec.Denied) > 0 {
 		t.Errorf("an allowlisted server was denied: %+v", dec)
 	}
@@ -208,7 +210,7 @@ func TestCheckMCP(t *testing.T) {
 		t.Error("a request with no MCP servers was restricted")
 	}
 	// A project the row does not select is unrestricted.
-	if dec := snap.CheckMCP(Subject{ProjectID: 8}, []string{"evil.example"}); dec.Restricted {
+	if dec := snap.CheckMCP(Subject{ProjectID: objectids.ProjectIDFromTestNumber(8)}, []string{"evil.example"}); dec.Restricted {
 		t.Error("a project outside the row's scope was restricted")
 	}
 }
@@ -225,7 +227,7 @@ func TestEmptyMCPAllowlistPermitsEverything(t *testing.T) {
 		}),
 	}, testNow)
 
-	if dec := snap.CheckMCP(Subject{ProjectID: 1}, []string{"anything"}); dec.Restricted {
+	if dec := snap.CheckMCP(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, []string{"anything"}); dec.Restricted {
 		t.Error("an empty allowlist denied a server; the field defines empty as 'all permitted'")
 	}
 	if len(snap.Inert) != 1 || !strings.Contains(snap.Inert[0].Reason, "allowlist is OFF") {
@@ -242,7 +244,7 @@ func TestNilSnapshotIsEnforcementNeutral(t *testing.T) {
 	t.Parallel()
 
 	var snap *Snapshot
-	sub := Subject{ProjectID: 1, Provider: "openai", Model: "gpt-4o"}
+	sub := Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Provider: "openai", Model: "gpt-4o"}
 
 	if _, ok := snap.Budget(sub); ok {
 		t.Error("nil snapshot returned a budget")

@@ -104,7 +104,7 @@ func TestNewStaticModelResolver_ReturnsConfiguredIDs(t *testing.T) {
 	ids := []string{"openai/gpt-4o", "anthropic/claude-3-5-sonnet", "dall-e-3"}
 	r := NewStaticModelResolver(ids)
 
-	got := r.List(context.Background(), "99")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000099")
 	if len(got) != len(ids) {
 		t.Fatalf("List() returned %d models, want %d", len(got), len(ids))
 	}
@@ -120,7 +120,7 @@ func TestNewStaticModelResolver_ReturnsConfiguredIDs(t *testing.T) {
 // empty model list.
 func TestNewStaticModelResolver_Empty(t *testing.T) {
 	r := NewStaticModelResolver(nil)
-	got := r.List(context.Background(), "1")
+	got := r.List(context.Background(), "00000000-0000-0000-0000-000000000001")
 	if len(got) != 0 {
 		t.Errorf("empty ids: got %d models, want 0", len(got))
 	}
@@ -400,7 +400,7 @@ func TestTrySoftAlert_NotCrossed(t *testing.T) {
 		SoftThresholdNear: false,
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	h.trySoftAlert(ctx, h.budget(), 1, budgetScopeProject, "1", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(1), budgetScopeProject, "00000000-0000-0000-0000-000000000001", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() != 0 {
 		t.Errorf("TryAlertCooldown called %d times, want 0 (threshold not crossed)", checker.alertCalled.Load())
@@ -428,7 +428,7 @@ func TestTrySoftAlert_CrossedNATSHealthy(t *testing.T) {
 		SoftThresholdNear: false, // was below threshold before this billing increment
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	h.trySoftAlert(ctx, h.budget(), 2, budgetScopeProject, "2", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(2), budgetScopeProject, "00000000-0000-0000-0000-000000000002", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() == 0 {
 		t.Error("TryAlertCooldown must be called when NATS_HEALTHY crosses SoftThresholdNear")
@@ -449,7 +449,7 @@ func TestTrySoftAlert_CrossedBlock402(t *testing.T) {
 
 	preDec := failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	h.trySoftAlert(ctx, h.budget(), 3, budgetScopeProject, "3", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(3), budgetScopeProject, "00000000-0000-0000-0000-000000000003", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() == 0 {
 		t.Error("TryAlertCooldown must be called when post-increment Block402 is detected")
@@ -470,7 +470,7 @@ func TestTrySoftAlert_CrossedDownPGFreshNear(t *testing.T) {
 
 	preDec := failmode.Decision{Verdict: failmode.Allow, State: failmode.StateNATSHealthy}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	h.trySoftAlert(ctx, h.budget(), 4, budgetScopeProject, "4", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(4), budgetScopeProject, "00000000-0000-0000-0000-000000000004", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() == 0 {
 		t.Error("TryAlertCooldown must be called for StateDownPGFreshNear")
@@ -497,7 +497,7 @@ func TestTrySoftAlert_CooldownSuppresses(t *testing.T) {
 		SoftThresholdNear: false,
 	}
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	h.trySoftAlert(ctx, h.budget(), 5, budgetScopeProject, "5", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(5), budgetScopeProject, "00000000-0000-0000-0000-000000000005", 0, 500_000, preDec)
 
 	// TryAlertCooldown IS reached (crossing detected) even though it returns false.
 	if checker.alertCalled.Load() == 0 {
@@ -519,7 +519,7 @@ func TestTrySoftAlert_PostCheckError(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 
 	// Must not panic; error is logged and the function returns early.
-	h.trySoftAlert(ctx, h.budget(), 6, budgetScopeProject, "6", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(6), budgetScopeProject, "00000000-0000-0000-0000-000000000006", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() != 0 {
 		t.Error("TryAlertCooldown must not be called when post-increment CheckBudget errors")
@@ -548,7 +548,7 @@ func TestTrySoftAlert_AlertCooldownError(t *testing.T) {
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
 
 	// Must not panic.
-	h.trySoftAlert(ctx, h.budget(), 7, budgetScopeProject, "7", 0, 500_000, preDec)
+	h.trySoftAlert(ctx, h.budget(), objectids.ProjectIDFromTestNumber(7), budgetScopeProject, "00000000-0000-0000-0000-000000000007", 0, 500_000, preDec)
 
 	if checker.alertCalled.Load() == 0 {
 		t.Error("TryAlertCooldown must be called even when it returns an error")
@@ -573,8 +573,8 @@ func TestUpdateUsageDirect_BillsImageCost(t *testing.T) {
 
 	// Call updateUsageDirect directly with a known cost.
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "42")
-	h.updateUsageDirect(ctx, "42", "", "openai", "dall-e-3", wantCostNano)
+	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "00000000-0000-0000-0000-000000000042")
+	h.updateUsageDirect(ctx, "00000000-0000-0000-0000-000000000042", "", "openai", "dall-e-3", wantCostNano)
 
 	gate.waitForUpdate(t)
 	if gate.updateCalls.Load() == 0 {
@@ -583,7 +583,7 @@ func TestUpdateUsageDirect_BillsImageCost(t *testing.T) {
 	if got := gate.getLastUpdateCostNano(); got != wantCostNano {
 		t.Errorf("UpdateUsage costNano = %d, want %d", got, wantCostNano)
 	}
-	if got := gate.getLastUpdateProjectID(); got != 42 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(42) {
 		t.Errorf("UpdateUsage projectID = %d, want 42", got)
 	}
 }
@@ -599,8 +599,8 @@ func TestUpdateUsageDirect_ZeroCostNoOp(t *testing.T) {
 	h := newTestHandler(nil, nil, nil, WithBudgetGate(gate, calc))
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "42")
-	h.updateUsageDirect(ctx, "42", "", "openai", "dall-e-3", 0)
+	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "00000000-0000-0000-0000-000000000042")
+	h.updateUsageDirect(ctx, "00000000-0000-0000-0000-000000000042", "", "openai", "dall-e-3", 0)
 
 	// Give a brief window; UpdateUsage must NOT be called.
 	time.Sleep(30 * time.Millisecond)
@@ -616,9 +616,9 @@ func TestUpdateUsageDirect_NilGateNoOp(t *testing.T) {
 	h := newTestHandler(nil, nil, nil)
 
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "42")
+	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "00000000-0000-0000-0000-000000000042")
 	// Must not panic.
-	h.updateUsageDirect(ctx, "42", "", "openai", "dall-e-3", perImageFallbackNano)
+	h.updateUsageDirect(ctx, "00000000-0000-0000-0000-000000000042", "", "openai", "dall-e-3", perImageFallbackNano)
 }
 
 // ── ImageGeneration handler — per-image fallback billing path ─────────────────
@@ -650,7 +650,7 @@ func TestImageGeneration_PerImageFallbackBilling(t *testing.T) {
 	body := `{"model":"openai/dall-e-3","prompt":"a cat"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "42")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
@@ -693,7 +693,7 @@ func TestImageGeneration_TokenBillingPath(t *testing.T) {
 	body := `{"model":"openai/gpt-image-1","prompt":"a dog"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "55")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000055")
 
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)
@@ -727,7 +727,7 @@ func TestImageGeneration_Block402_ProviderNotCalled(t *testing.T) {
 	body := `{"model":"openai/dall-e-3","prompt":"a cat"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "77")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000077")
 
 	rec := httptest.NewRecorder()
 	h.route().ServeHTTP(rec, req)

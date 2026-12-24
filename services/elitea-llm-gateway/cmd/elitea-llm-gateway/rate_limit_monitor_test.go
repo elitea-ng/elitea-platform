@@ -19,6 +19,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type fakeCounter struct {
@@ -97,8 +99,8 @@ func TestRateLimitMonitor_LifecycleWithoutTraffic(t *testing.T) {
 		t.Fatalf("NATS up: %s", l.Status())
 	}
 	def := policy.RateLimitDef{Name: "r", RequestsPerMin: 1}
-	l.Admit(context.Background(), def, policy.Subject{ProjectID: 1}, true)
-	if l.Admit(context.Background(), def, policy.Subject{ProjectID: 1}, true).Allowed {
+	l.Admit(context.Background(), def, policy.Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, true)
+	if l.Admit(context.Background(), def, policy.Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, true).Allowed {
 		t.Fatal("limit not enforced after late bind")
 	}
 
@@ -123,7 +125,7 @@ func TestRateLimit_CallerCancelDoesNotFlipState(t *testing.T) {
 	c.set(true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	l.Admit(ctx, policy.RateLimitDef{Name: "r", RequestsPerMin: 1}, policy.Subject{ProjectID: 1}, true)
+	l.Admit(ctx, policy.RateLimitDef{Name: "r", RequestsPerMin: 1}, policy.Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}, true)
 	if l.Status() != policy.RateStatusEnforced {
 		t.Fatalf("request failure changed state: %s", l.Status())
 	}

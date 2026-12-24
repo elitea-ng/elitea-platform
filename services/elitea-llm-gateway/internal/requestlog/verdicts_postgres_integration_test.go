@@ -32,7 +32,7 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 	store := NewStore(pool)
 	old := time.Now().Add(-48 * time.Hour).UTC()
 	records := []Record{{
-		OccurredAt: old, ProjectID: "3", UserID: "8", Route: "/llm/v1/chat/completions", ExecutionID: execution,
+		OccurredAt: old, ProjectID: "00000000-0000-0000-0000-000000000003", UserID: "8", Route: "/llm/v1/chat/completions", ExecutionID: execution,
 		Guardrails: []guardrail.Verdict{
 			{Stage: "output", Row: "no-secrets", Detector: "secrets", DetectorType: "secrets", Action: "mask",
 				Outcome: "masked", FailMode: "closed", Labels: []string{"github-token"}, Findings: 1, LatencyMS: 3, Runs: 2},
@@ -105,7 +105,7 @@ func TestPostgresEventIDsLinkVerdictsToTheirRequestLogRow(t *testing.T) {
 	})
 	for range 2 {
 		request := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-		request.Header.Set(headerProjectID, "3")
+		request.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000003")
 		request.Header.Set(headerExecutionID, execution)
 		router.ServeHTTP(httptest.NewRecorder(), request)
 	}

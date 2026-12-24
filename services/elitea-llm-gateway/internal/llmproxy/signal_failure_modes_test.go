@@ -61,8 +61,8 @@ const failureLatencyBound = signalpub.PublishTimeout / 2
 // The projects of the failure-mode handler: the rate limit holds project
 // 42 only; project 43 is never rate limited.
 const (
-	limitedProject = "42"
-	freeProject    = "43"
+	limitedProject = "00000000-0000-0000-0000-000000000042"
+	freeProject    = "00000000-0000-0000-0000-000000000043"
 )
 
 // atomicCounter is a rate-limit counter that is safe for the concurrent
@@ -91,7 +91,7 @@ func failureHandler(t *testing.T, pub *signalpub.Publisher) *Handler {
 	t.Helper()
 	rows := []policy.Row{
 		govRow(policy.TypeRateLimit, "cap", map[string]any{
-			"scope":      map[string]any{"project_ids": []any{42.0}},
+			"scope":      map[string]any{"project_ids": []any{"00000000-0000-0000-0000-000000000042"}},
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}),
 		secretsRow("input", "block"),

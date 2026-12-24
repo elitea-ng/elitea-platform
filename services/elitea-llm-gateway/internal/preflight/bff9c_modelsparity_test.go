@@ -99,11 +99,11 @@ var bff9cProjects = []struct {
 	id    objectids.ProjectID
 	idStr string
 }{
-	{id: 101, idStr: "101"},
-	{id: 202, idStr: "202"},
-	{id: 303, idStr: "303"},
-	{id: 404, idStr: "404"},
-	{id: 505, idStr: "505"},
+	{id: objectids.ProjectIDFromTestNumber(101), idStr: "00000000-0000-0000-0000-000000000101"},
+	{id: objectids.ProjectIDFromTestNumber(202), idStr: "00000000-0000-0000-0000-000000000202"},
+	{id: objectids.ProjectIDFromTestNumber(303), idStr: "00000000-0000-0000-0000-000000000303"},
+	{id: objectids.ProjectIDFromTestNumber(404), idStr: "00000000-0000-0000-0000-000000000404"},
+	{id: objectids.ProjectIDFromTestNumber(505), idStr: "00000000-0000-0000-0000-000000000505"},
 }
 
 // ── TestBFF9C_ModelsParity ────────────────────────────────────────────────────

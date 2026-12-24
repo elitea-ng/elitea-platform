@@ -177,10 +177,9 @@ type modelCredentialRef struct {
 	// ConfigurationUUID is the credential row's uuid, present only in the
 	// expanded shape.
 	ConfigurationUUID string `json:"configuration_uuid"`
-	// ConfigurationProjectID is the credential owner's project id, present only
-	// in the expanded shape. json.Number accepts it whether it was written as a
-	// number or as a string.
-	ConfigurationProjectID json.Number `json:"configuration_project_id"`
+	// ConfigurationProjectID is the credential owner's project GUID, present
+	// only in the expanded shape. It is canonical text; a number is not read.
+	ConfigurationProjectID string `json:"configuration_project_id"`
 
 	// dialProtocol is NOT part of the link object. It is the row's top-level
 	// data.dial_protocol, copied here by modelNames so it reaches
@@ -219,7 +218,7 @@ func (r *modelCredentialRef) names() bool {
 // the account package reads the secret, per request, from the vault.
 type credentialRef struct {
 	// configID matches the account package's own credential id, which is the
-	// row's uuid when it has one and its numeric id otherwise. The two SELECT
+	// row's uuid when it has one and its numeric id otherwise (configuration rows are not moved objects). The two SELECT
 	// expressions MUST stay identical or the pin will never match.
 	configID string
 	// typ is the row's `type` column, e.g. "azure_open_ai". Together with
@@ -355,8 +354,8 @@ type ModelResolverConfig struct {
 	Now func() time.Time
 	// Logger is used for resolution warnings; nil uses slog.Default().
 	Logger *slog.Logger
-	// PublicProjectID is the platform's shared ("public") project id as a
-	// decimal string (ELITEA_AI_PROJECT_ID). When set, List also returns that
+	// PublicProjectID is the platform's shared ("public") project id as
+	// canonical GUID text (ELITEA_AI_PROJECT_ID). When set, List also returns that
 	// project's `shared = true` models, so /llm/v1/models agrees with the model
 	// picker the caller just used (issue #316). Empty disables the shared scope.
 	//
@@ -581,7 +580,7 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 	if m.db == nil {
 		return []modelObject{}, nil
 	}
-	if err := validateNumericProjectID(projectID); err != nil {
+	if err := validateProjectID(projectID); err != nil {
 		return nil, err
 	}
 
@@ -607,7 +606,7 @@ func (m *ModelResolver) query(ctx context.Context, projectID string) ([]modelObj
 		return models, nil
 	}
 
-	if err := validateNumericProjectID(m.publicProjectID); err != nil {
+	if err := validateProjectID(m.publicProjectID); err != nil {
 		return nil, fmt.Errorf("public project id: %w", err)
 	}
 	publicCreds, err := m.credentialRefs(ctx, m.publicProjectID, true)
@@ -675,7 +674,7 @@ func (m *ModelResolver) queryScope(
 		predicate = sharedModelPredicate
 	}
 	// scopeProjectID is either the signed, server-resolved caller project or the
-	// operator-configured public project. Both are numeric-validated before they
+	// operator-configured public project. Both are validated as GUIDs before they
 	// reach here, so the fmt-built schema identifier is not an injection vector
 	// — the same guard the account package applies (design §5.3).
 	schema, err := tenantschema.Quote(scopeProjectID)
@@ -770,7 +769,7 @@ func (m *ModelResolver) applyCredentialLink(
 
 	credentialType := link.ConfigurationType
 	configID := link.ConfigurationUUID
-	ownerProject := link.ConfigurationProjectID.String()
+	ownerProject := link.ConfigurationProjectID
 	title := link.title()
 	credentialScopes := creds.projectLocal
 	modelOwnerAccess := creds.modelOwnerAccess
@@ -902,18 +901,16 @@ func rawDialProtocol(raw json.RawMessage) string {
 	return value
 }
 
-// validateNumericProjectID rejects a non-numeric projectID before it is
-// interpolated into the schema name. The id is server-resolved, but this guards
-// a malformed/hostile value from reaching the query (mirrors the account
-// package's guard).
-func validateNumericProjectID(projectID string) error {
+// validateProjectID rejects a projectID that is not the canonical GUID text of
+// a project before it is used to build the schema name. The id is
+// server-resolved, but this guards a malformed/hostile value from reaching the
+// query (mirrors the account package's guard).
+func validateProjectID(projectID string) error {
 	if projectID == "" {
 		return fmt.Errorf("empty project id")
 	}
-	for _, r := range projectID {
-		if r < '0' || r > '9' {
-			return fmt.Errorf("invalid project id %q: must be numeric", projectID)
-		}
+	if !tenantschema.Valid(projectID) {
+		return fmt.Errorf("invalid project id %q: must be a canonical GUID", projectID)
 	}
 	return nil
 }

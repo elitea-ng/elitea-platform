@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 var testNow = time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC)
@@ -68,7 +70,7 @@ func TestDisabledRowsAreNotEnforced(t *testing.T) {
 	r.Enabled = false
 	snap := Compile([]Row{r}, testNow)
 
-	if dec := snap.CheckModel(Subject{ProjectID: 7, Model: "anything"}); dec.Restricted {
+	if dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), Model: "anything"}); dec.Restricted {
 		t.Error("a disabled model_config row still restricted the request")
 	}
 }
@@ -94,7 +96,7 @@ func TestMalformedRowIsRejectedByNameAndTheRestSurvives(t *testing.T) {
 	if snap.Rejected[0].ID != "bad" || !strings.Contains(snap.Rejected[0].Reason, "compile error") {
 		t.Errorf("rejection does not name the row and the reason: %+v", snap.Rejected[0])
 	}
-	if _, ok := snap.RateLimit(Subject{ProjectID: 1}); !ok {
+	if _, ok := snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); !ok {
 		t.Error("the healthy rate-limit row was lost alongside the malformed routing row")
 	}
 }
@@ -123,7 +125,7 @@ func TestTeamScopedRowIsInertNotSilent(t *testing.T) {
 
 	snap := Compile([]Row{
 		row("1", TypeModelConfig, "team-scoped", map[string]any{
-			"scope": map[string]any{"team_ids": []any{4.0}, "models": []any{"gpt-4o"}},
+			"scope": map[string]any{"team_ids": []any{"00000000-0000-0000-0000-000000000004"}, "models": []any{"gpt-4o"}},
 		}),
 	}, testNow)
 
@@ -133,7 +135,7 @@ func TestTeamScopedRowIsInertNotSilent(t *testing.T) {
 	if !strings.Contains(snap.Inert[0].Reason, "no teams") {
 		t.Errorf("inert reason does not explain why: %q", snap.Inert[0].Reason)
 	}
-	if dec := snap.CheckModel(Subject{ProjectID: 1, Model: "gpt-4o"}); dec.Restricted {
+	if dec := snap.CheckModel(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1), Model: "gpt-4o"}); dec.Restricted {
 		t.Error("an inert row was still applied to a request")
 	}
 }
@@ -175,14 +177,14 @@ func TestBudgetWithNoCeilingIsUnlimited(t *testing.T) {
 		}),
 	}, testNow)
 
-	def, ok := snap.Budget(Subject{ProjectID: 1})
+	def, ok := snap.Budget(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if !ok {
 		t.Fatal("the budget row did not load")
 	}
 	if !def.IsUnlimited {
 		t.Error("a row with no limit_usd is not unlimited; it would enforce a zero ceiling")
 	}
-	if _, ok := snap.DefaultBudget(1); ok {
+	if _, ok := snap.DefaultBudget(objectids.ProjectIDFromTestNumber(1)); ok {
 		t.Error("an unlimited row was offered as a fallback ceiling")
 	}
 }
@@ -217,7 +219,7 @@ func TestNumericCoercion(t *testing.T) {
 		}),
 	}, testNow)
 
-	def, ok := snap.RateLimit(Subject{ProjectID: 1})
+	def, ok := snap.RateLimit(Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)})
 	if !ok {
 		t.Fatalf("row did not load: %+v", snap.Rejected)
 	}

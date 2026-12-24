@@ -426,17 +426,16 @@ func (a *EliteaAccount) loadCredentialScope(
 	return creds, nil
 }
 
-// validateProjectID rejects a projectID that is not a positive integer. The
-// schema name is interpolated into SQL, so this guards against a malformed or
-// hostile value reaching the query even though the id is server-resolved.
+// validateProjectID rejects a projectID that is not the canonical GUID text of
+// a project (lower case, with dashes, not the nil GUID). The schema name is
+// built from it and interpolated into SQL, so this guards against a malformed
+// or hostile value reaching the query even though the id is server-resolved.
 func validateProjectID(projectID string) error {
 	if projectID == "" {
 		return fmt.Errorf("empty project id")
 	}
-	for _, r := range projectID {
-		if r < '0' || r > '9' {
-			return fmt.Errorf("invalid project id %q: must be numeric", projectID)
-		}
+	if !tenantschema.Valid(projectID) {
+		return fmt.Errorf("invalid project id %q: must be a canonical GUID", projectID)
 	}
 	return nil
 }

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // --- fakes -------------------------------------------------------------------
@@ -152,7 +154,7 @@ func TestReadSnapshot_Found(t *testing.T) {
 		false, int64(100) * NanoUSD, int64(42) * NanoUSD, 80, "tiered_hybrid", true, 30.0, false,
 	}}}
 	s := NewStore(db)
-	snap, err := s.ReadSnapshot(context.Background(), 7, "project", "7", 1000)
+	snap, err := s.ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(7), "project", "00000000-0000-0000-0000-000000000007", 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +175,7 @@ func TestReadSnapshot_MissingAccumulatorRowIsFreshZero(t *testing.T) {
 		false, int64(100) * NanoUSD, int64(0), 80, nil, false, 0.0, false,
 	}}}
 	s := NewStore(db)
-	snap, err := s.ReadSnapshot(context.Background(), 7, "project", "7", 1000)
+	snap, err := s.ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(7), "project", "00000000-0000-0000-0000-000000000007", 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +187,7 @@ func TestReadSnapshot_MissingAccumulatorRowIsFreshZero(t *testing.T) {
 func TestReadSnapshot_NoBudgetRow(t *testing.T) {
 	db := &storeFakeDB{queryRow: scriptedRow{scanErr: pgx.ErrNoRows}}
 	s := NewStore(db)
-	_, err := s.ReadSnapshot(context.Background(), 7, "project", "7", 1000)
+	_, err := s.ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(7), "project", "00000000-0000-0000-0000-000000000007", 1000)
 	if !errors.Is(err, ErrNoBudgetRow) {
 		t.Fatalf("err = %v, want ErrNoBudgetRow", err)
 	}
@@ -194,7 +196,7 @@ func TestReadSnapshot_NoBudgetRow(t *testing.T) {
 func TestReadSnapshot_ScanError(t *testing.T) {
 	db := &storeFakeDB{queryRow: scriptedRow{scanErr: errors.New("boom")}}
 	s := NewStore(db)
-	_, err := s.ReadSnapshot(context.Background(), 7, "project", "7", 1000)
+	_, err := s.ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(7), "project", "00000000-0000-0000-0000-000000000007", 1000)
 	if err == nil || errors.Is(err, ErrNoBudgetRow) {
 		t.Fatalf("err = %v, want wrapped scan error", err)
 	}
@@ -205,21 +207,21 @@ func TestReadSnapshot_ScanError(t *testing.T) {
 func TestPerProjectFailMode(t *testing.T) {
 	t.Run("set", func(t *testing.T) {
 		db := &storeFakeDB{queryRow: scriptedRow{vals: []any{"fail_open"}}}
-		got, err := NewStore(db).PerProjectFailMode(context.Background(), 1)
+		got, err := NewStore(db).PerProjectFailMode(context.Background(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil || got != "fail_open" {
 			t.Fatalf("got %q err %v", got, err)
 		}
 	})
 	t.Run("null inherits", func(t *testing.T) {
 		db := &storeFakeDB{queryRow: scriptedRow{vals: []any{nil}}}
-		got, err := NewStore(db).PerProjectFailMode(context.Background(), 1)
+		got, err := NewStore(db).PerProjectFailMode(context.Background(), objectids.ProjectIDFromTestNumber(1))
 		if err != nil || got != "" {
 			t.Fatalf("got %q err %v", got, err)
 		}
 	})
 	t.Run("no row", func(t *testing.T) {
 		db := &storeFakeDB{queryRow: scriptedRow{scanErr: pgx.ErrNoRows}}
-		_, err := NewStore(db).PerProjectFailMode(context.Background(), 1)
+		_, err := NewStore(db).PerProjectFailMode(context.Background(), objectids.ProjectIDFromTestNumber(1))
 		if !errors.Is(err, ErrNoBudgetRow) {
 			t.Fatalf("err = %v", err)
 		}
@@ -230,7 +232,7 @@ func TestPerProjectFailMode(t *testing.T) {
 
 func validDelta() OutageDelta {
 	return OutageDelta{
-		ProjectID:    7,
+		ProjectID:    objectids.ProjectIDFromTestNumber(7),
 		Scope:        "project",
 		ScopeID:      "7",
 		EventID:      "33333333-3333-3333-3333-333333333333",
@@ -258,12 +260,12 @@ func TestPersistOutageDelta_Commits(t *testing.T) {
 func TestPersistOutageDelta_Validation(t *testing.T) {
 	const evt = "44444444-4444-4444-4444-444444444444"
 	bad := []OutageDelta{
-		{Scope: "project", ScopeID: "7", EventID: evt, PeriodStart: 1, PeriodEnd: 2},               // project_id<1
-		{ProjectID: 1, ScopeID: "7", EventID: evt, PeriodStart: 1, PeriodEnd: 2},                   // empty scope
-		{ProjectID: 1, Scope: "project", EventID: evt, PeriodStart: 1, PeriodEnd: 2},               // empty scope_id
-		{ProjectID: 1, Scope: "project", ScopeID: "7", PeriodStart: 1, PeriodEnd: 2},               // empty event_id
-		{ProjectID: 1, Scope: "project", ScopeID: "7", EventID: evt, PeriodEnd: 2},                 // period_start<=0
-		{ProjectID: 1, Scope: "project", ScopeID: "7", EventID: evt, PeriodStart: 5, PeriodEnd: 5}, // end<=start
+		{Scope: "project", ScopeID: "7", EventID: evt, PeriodStart: 1, PeriodEnd: 2},                                                  // project_id<1
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), ScopeID: "7", EventID: evt, PeriodStart: 1, PeriodEnd: 2},                   // empty scope
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Scope: "project", EventID: evt, PeriodStart: 1, PeriodEnd: 2},               // empty scope_id
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Scope: "project", ScopeID: "7", PeriodStart: 1, PeriodEnd: 2},               // empty event_id
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Scope: "project", ScopeID: "7", EventID: evt, PeriodEnd: 2},                 // period_start<=0
+		{ProjectID: objectids.ProjectIDFromTestNumber(1), Scope: "project", ScopeID: "7", EventID: evt, PeriodStart: 5, PeriodEnd: 5}, // end<=start
 	}
 	for i, d := range bad {
 		tx := &storeFakeTx{}

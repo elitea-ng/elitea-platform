@@ -38,8 +38,8 @@ var checkedTypes = map[reflect.Type]string{
 	reflect.TypeFor[NoticeReference]():         "32 lower-case hex characters from crypto/rand (NewNoticeReference, ParseNoticeReference)",
 	reflect.TypeFor[URLHost]():                 "lower-case DNS name or canonical IP address and a port, 261 bytes at most (ParseURLHost)",
 	reflect.TypeFor[ClientKey]():               "canonical IPv4 address or masked IPv6 /64 (ParseClientKey, ClientKeyOf)",
-	reflect.TypeFor[objectids.ProjectID]():     "integer id of a project, a number and never text (objectids.ProjectID)",
-	reflect.TypeFor[objectids.ApplicationID](): "integer id of an agent or pipeline, a number and never text (objectids.ApplicationID)",
+	reflect.TypeFor[objectids.ProjectID]():     "canonical GUID of a project, lower-case text and never a number (objectids.ProjectID)",
+	reflect.TypeFor[objectids.ApplicationID](): "canonical GUID of an agent or pipeline, lower-case text and never a number (objectids.ApplicationID)",
 	reflect.TypeFor[StepRef]():                 "envelope step reference <step id>:<side> of ASCII letters, digits and _.:-, 128 bytes at most (ParseStepRef)",
 }
 

@@ -36,7 +36,7 @@ func TestWriteBatch_BindsTheExecutionID(t *testing.T) {
 	store := NewStore(db)
 
 	if err := store.WriteBatch(context.Background(), []Record{{
-		ProjectID: "42", UserID: "7", Route: "/llm/v1/chat/completions",
+		ProjectID: "00000000-0000-0000-0000-000000000042", UserID: "7", Route: "/llm/v1/chat/completions",
 		Method: "POST", Status: 200, ExecutionID: "exec-9",
 	}}); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestWriteBatch_AbsentExecutionIDIsNULL(t *testing.T) {
 	store := NewStore(db)
 
 	if err := store.WriteBatch(context.Background(), []Record{{
-		ProjectID: "42", Route: "/llm/v1/chat/completions", Method: "POST", Status: 200,
+		ProjectID: "00000000-0000-0000-0000-000000000042", Route: "/llm/v1/chat/completions", Method: "POST", Status: 200,
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestMiddleware_RecordsTheExecutionIDFromTheTransport(t *testing.T) {
 	}))
 
 	request := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-	request.Header.Set(headerProjectID, "42")
+	request.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000042")
 	request.Header.Set(headerExecutionID, "exec-9")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
 

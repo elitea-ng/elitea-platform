@@ -109,7 +109,7 @@ func TestBudgetRefusalMatchesSDKContract(t *testing.T) {
 			h := newHandlerWithScopedGate(router, gate, 500_000)
 
 			rec := httptest.NewRecorder()
-			h.Chat(rec, memberChatRequest(t, "42", "7"))
+			h.Chat(rec, memberChatRequest(t, "00000000-0000-0000-0000-000000000042", "7"))
 
 			if rec.Code != http.StatusPaymentRequired {
 				t.Fatalf("status = %d, want 402; body %s", rec.Code, rec.Body.String())

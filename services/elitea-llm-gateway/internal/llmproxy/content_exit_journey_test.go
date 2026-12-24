@@ -52,9 +52,10 @@ const contentJourneyFixture = "../../../elitea-main/internal/securitysignal/test
 // The people, project, agent and runs of the journey. The user ids are long
 // and distinctive so Main's pseudonymous-sink leg can search the raw bytes
 // a sink received for them.
+var journeyAgent = objectids.ApplicationIDFromTestNumber(9001)
+
 const (
-	journeyProject  = "42"
-	journeyAgent    = objectids.ApplicationID(9001)
+	journeyProject  = "00000000-0000-0000-0000-000000000042"
 	journeyUploader = "736251421" // user A, who uploaded the attachment
 	journeyReader   = "736251437" // user B, who reads it in a run
 )
@@ -64,7 +65,7 @@ const (
 type journeyAgents struct{}
 
 func (journeyAgents) Resolve(context.Context, string) policy.AgentRef {
-	return policy.AgentRef{ProjectID: 42, ApplicationID: journeyAgent}
+	return policy.AgentRef{ProjectID: objectids.ProjectIDFromTestNumber(42), ApplicationID: journeyAgent}
 }
 
 // journeyClassifier is the customer's classifier behind the http adapter: it
@@ -269,7 +270,7 @@ func journeyLegs(t *testing.T) []journeyLeg {
 			check: func(t *testing.T, got []signalpub.Signal) {
 				s := onlyOfType(t, "leg1", got, guardrailoutcome.SignalPromptInjection)
 				if s.Disposition != guardrailoutcome.DispositionBlocked || s.Confidence != signalpub.ConfidenceMedium ||
-					s.ApplicationID != journeyAgent || string(s.ExecutionID) != "exec-leg1" || s.ProjectID != 42 {
+					s.ApplicationID != journeyAgent || string(s.ExecutionID) != "exec-leg1" || s.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 					t.Fatalf("leg1: signal %+v, want a blocked medium injection of the journey's project, agent and run", s)
 				}
 			},

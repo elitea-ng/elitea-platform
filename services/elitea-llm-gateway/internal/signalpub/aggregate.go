@@ -61,6 +61,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const (
@@ -255,7 +257,7 @@ func (a *Aggregator) addLocked(key string, s Signal, at time.Time) Folded {
 			b.sig.ExecutionID = ""
 		}
 		if b.sig.ApplicationID != s.ApplicationID {
-			b.sig.ApplicationID = 0
+			b.sig.ApplicationID = objectids.ApplicationID{}
 		}
 		if b.sig.Stage != s.Stage {
 			b.sig.Stage = ""

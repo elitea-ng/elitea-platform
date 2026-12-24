@@ -372,7 +372,7 @@ func TestBudgetGate_Block402_ProviderNotCalled(t *testing.T) {
 	h := newBudgetHandler(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402 (budget_exceeded)", rec.Code)
@@ -402,7 +402,7 @@ func TestBudgetGate_Block503_ProviderNotCalled(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "99", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000099", false))
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (service_unavailable)", rec.Code)
@@ -438,7 +438,7 @@ func TestBudgetGate_Allow_ProviderCalled_UpdateUsageInvoked(t *testing.T) {
 	h := newBudgetHandler(router, gate, wantCostNano)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -454,7 +454,7 @@ func TestBudgetGate_Allow_ProviderCalled_UpdateUsageInvoked(t *testing.T) {
 	if got := gate.getLastUpdateCostNano(); got != wantCostNano {
 		t.Errorf("UpdateUsage costNano = %d, want %d", got, wantCostNano)
 	}
-	if got := gate.getLastUpdateProjectID(); got != 42 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(42) {
 		t.Errorf("UpdateUsage projectID = %d, want 42", got)
 	}
 }
@@ -487,7 +487,7 @@ func TestUpdateUsage_CheckBudgetOffCriticalPath(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handlerDone := make(chan struct{})
 	go func() {
-		h.Chat(rec, chatReqWithProject(t, "42", false))
+		h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 		close(handlerDone)
 	}()
 
@@ -602,7 +602,7 @@ func TestUpdateUsage_PreSnapshotDoesNotShrinkUpdateUsageDeadline(t *testing.T) {
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, calc))
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
@@ -661,7 +661,7 @@ func TestBudgetGate_Allow_TokenAwareCost(t *testing.T) {
 	h, calc := newTokenAwareBudgetHandler(router, gate, inputRate, outputRate)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "77", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000077", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -703,7 +703,7 @@ func TestBudgetGate_Disabled_NoInterference(t *testing.T) {
 	h := newTestHandler(router, nil, nil)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -747,7 +747,7 @@ func TestBudgetGate_Messages_Block402_AnthropicDialect(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Messages(rec, messagesReqWithProject(t, "7"))
+	h.Messages(rec, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000007"))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402", rec.Code)
@@ -781,7 +781,7 @@ func TestBudgetGate_Messages_Allow_UpdateUsageInvoked(t *testing.T) {
 	h := newBudgetHandler(router, gate, wantCostNano)
 
 	rec := httptest.NewRecorder()
-	h.Messages(rec, messagesReqWithProject(t, "55"))
+	h.Messages(rec, messagesReqWithProject(t, "00000000-0000-0000-0000-000000000055"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -793,7 +793,7 @@ func TestBudgetGate_Messages_Allow_UpdateUsageInvoked(t *testing.T) {
 	if gate.updateCalls.Load() == 0 {
 		t.Error("UpdateUsage NOT called after successful /messages completion")
 	}
-	if got := gate.getLastUpdateProjectID(); got != 55 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(55) {
 		t.Errorf("UpdateUsage projectID = %d, want 55", got)
 	}
 }
@@ -807,7 +807,7 @@ func TestBudgetGate_ChatStream_Block402_ProviderNotCalled(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "11", true /* stream */))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000011", true /* stream */))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402 (streaming blocked before provider)", rec.Code)
@@ -826,7 +826,7 @@ func TestBudgetGate_CheckBudgetError_Returns503(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "1", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000001", false))
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 on gate error", rec.Code)
@@ -850,7 +850,7 @@ func TestBudgetGate_ZeroCost_SkipsUpdateUsage(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "3", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000003", false))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -883,7 +883,7 @@ func TestBudgetGate_Responses_Block402_ProviderNotCalled(t *testing.T) {
 	h := newBudgetHandler(router, gate, 0)
 
 	rec := httptest.NewRecorder()
-	h.Responses(rec, responsesReqWithProject(t, "10"))
+	h.Responses(rec, responsesReqWithProject(t, "00000000-0000-0000-0000-000000000010"))
 
 	if rec.Code != http.StatusPaymentRequired {
 		t.Fatalf("status = %d, want 402 (Responses handler must gate)", rec.Code)
@@ -914,7 +914,7 @@ func TestBudgetGate_Responses_Allow_UpdateUsageInvoked(t *testing.T) {
 	h := newBudgetHandler(router, gate, wantCostNano)
 
 	rec := httptest.NewRecorder()
-	h.Responses(rec, responsesReqWithProject(t, "20"))
+	h.Responses(rec, responsesReqWithProject(t, "00000000-0000-0000-0000-000000000020"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -926,7 +926,7 @@ func TestBudgetGate_Responses_Allow_UpdateUsageInvoked(t *testing.T) {
 	if gate.updateCalls.Load() == 0 {
 		t.Error("UpdateUsage NOT called after /responses completion")
 	}
-	if got := gate.getLastUpdateProjectID(); got != 20 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(20) {
 		t.Errorf("UpdateUsage projectID = %d, want 20", got)
 	}
 }
@@ -944,7 +944,7 @@ func TestBudgetGate_TextCompletion_Block402_ProviderNotCalled(t *testing.T) {
 	body := `{"model":"openai/gpt-3.5-turbo-instruct","prompt":"hello"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "5")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000005")
 
 	rec := httptest.NewRecorder()
 	h.TextCompletion(rec, req)
@@ -972,7 +972,7 @@ func TestBudgetGate_TextCompletion_Allow_UpdateUsageInvoked(t *testing.T) {
 	body := `{"model":"openai/gpt-3.5-turbo-instruct","prompt":"hello"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "6")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000006")
 
 	rec := httptest.NewRecorder()
 	h.TextCompletion(rec, req)
@@ -984,7 +984,7 @@ func TestBudgetGate_TextCompletion_Allow_UpdateUsageInvoked(t *testing.T) {
 	if gate.updateCalls.Load() == 0 {
 		t.Error("UpdateUsage NOT called after /completions success")
 	}
-	if got := gate.getLastUpdateProjectID(); got != 6 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(6) {
 		t.Errorf("UpdateUsage projectID = %d, want 6", got)
 	}
 }
@@ -1000,7 +1000,7 @@ func TestBudgetGate_Embeddings_Block402_ProviderNotCalled(t *testing.T) {
 	body := `{"model":"openai/text-embedding-3-small","input":"hello"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "7")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000007")
 
 	rec := httptest.NewRecorder()
 	h.Embeddings(rec, req)
@@ -1027,7 +1027,7 @@ func TestBudgetGate_Embeddings_Allow_UpdateUsageInvoked(t *testing.T) {
 	body := `{"model":"openai/text-embedding-3-small","input":"hello"}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "8")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000008")
 
 	rec := httptest.NewRecorder()
 	h.Embeddings(rec, req)
@@ -1039,7 +1039,7 @@ func TestBudgetGate_Embeddings_Allow_UpdateUsageInvoked(t *testing.T) {
 	if gate.updateCalls.Load() == 0 {
 		t.Error("UpdateUsage NOT called after /embeddings success")
 	}
-	if got := gate.getLastUpdateProjectID(); got != 8 {
+	if got := gate.getLastUpdateProjectID(); got != objectids.ProjectIDFromTestNumber(8) {
 		t.Errorf("UpdateUsage projectID = %d, want 8", got)
 	}
 }
@@ -1069,7 +1069,7 @@ func TestBudgetGate_ChatStream_Allow_UpdateUsageFromFinalChunk(t *testing.T) {
 	h := newBudgetHandler(router, gate, wantCostNano)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "30", true /* stream */))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000030", true /* stream */))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -1098,7 +1098,7 @@ func TestBudgetGate_ChatStream_NoUsageChunk_Unbilled(t *testing.T) {
 	h := newBudgetHandler(router, gate, 500_000)
 
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "31", true /* stream */))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000031", true /* stream */))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -1129,7 +1129,7 @@ func TestBudgetGate_MessagesStream_Allow_UpdateUsageFromFinalChunk(t *testing.T)
 	h := newBudgetHandler(router, gate, wantCostNano)
 
 	rec := httptest.NewRecorder()
-	h.Messages(rec, messagesStreamReqWithProject(t, "40"))
+	h.Messages(rec, messagesStreamReqWithProject(t, "00000000-0000-0000-0000-000000000040"))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -1162,7 +1162,7 @@ func TestBudgetGate_ResponsesStream_Allow_UpdateUsageFromFinalChunk(t *testing.T
 	body := `{"model":"openai/gpt-4o","input":"hi","stream":true}`
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/responses", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "50")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000050")
 
 	rec := httptest.NewRecorder()
 	h.Responses(rec, req)
@@ -1194,7 +1194,7 @@ func TestUserIDPropagatedToContext(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
 		strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(headerProjectID, "99")
+	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000099")
 	req.Header.Set(headerUserID, "user-abc")
 
 	rec := httptest.NewRecorder()
@@ -1300,7 +1300,7 @@ func TestDrainBilling_WaitsForInFlightGoroutine(t *testing.T) {
 	// Fire the request. The response is written immediately; the billing
 	// goroutine is spawned and blocks inside slow.UpdateUsage.
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "42", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000042", false))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -1375,7 +1375,7 @@ func TestBudgetGate_CountTokens_Block402_ProviderNotCalled(t *testing.T) {
 		h := newBudgetHandler(router, gate, 0)
 
 		rec := httptest.NewRecorder()
-		h.CountTokens(rec, countTokensReqWithProject(t, "42"))
+		h.CountTokens(rec, countTokensReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 
 		if rec.Code != http.StatusPaymentRequired {
 			t.Fatalf("status = %d, want 402 (count_tokens must be gated)", rec.Code)
@@ -1405,7 +1405,7 @@ func TestBudgetGate_CountTokens_Block402_ProviderNotCalled(t *testing.T) {
 		h := newBudgetHandler(router, gate, 0)
 
 		rec := httptest.NewRecorder()
-		h.CountTokens(rec, countTokensReqWithProject(t, "42"))
+		h.CountTokens(rec, countTokensReqWithProject(t, "00000000-0000-0000-0000-000000000042"))
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
@@ -1442,7 +1442,7 @@ func TestDrainBilling_NewRequestsRejectedAfterDrain(t *testing.T) {
 	// Fire a request AFTER drain. The billing goroutine must be skipped
 	// without panicking (Add-after-Wait guard).
 	rec := httptest.NewRecorder()
-	h.Chat(rec, chatReqWithProject(t, "10", false))
+	h.Chat(rec, chatReqWithProject(t, "00000000-0000-0000-0000-000000000010", false))
 
 	// Provider was called (the HTTP path is not affected by drain state).
 	if rec.Code != http.StatusOK {
@@ -1477,7 +1477,7 @@ func TestRecheckVerdict_ObservesTheBackstopWithoutFeedingIt(t *testing.T) {
 			OpenFor:   time.Minute,
 		}))
 	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
-	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "42")
+	ctx.SetValue(schemas.BifrostContextKeyVirtualKey, "00000000-0000-0000-0000-000000000042")
 
 	// Many more re-checks than the threshold, on one tuple.
 	for i := 0; i < 50; i++ {

@@ -371,7 +371,7 @@ type Config struct {
 	// caller's own rows, so a platform-published model and its credential
 	// resolve for every project (issue #316).
 	//
-	// 0 means UNSET, and unset disables the second scope completely: the gateway
+	// The zero value means UNSET, and unset disables the second scope completely: the gateway
 	// then reads p_{caller} only, exactly as it did before. This default is
 	// deliberate — an id naming a schema that does not exist would make every
 	// credential read fail, so an operator opts in.
@@ -471,11 +471,38 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	publicProject, err := PublicProjectIDFromEnv(os.LookupEnv)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := fromEnvDefaults()
+	cfg.PublicProjectID = publicProject
 	cfg.CredentialCacheTTL = ttl
 	cfg.ExpectedReplicas = replicas
 	cfg.FirstPartyEngines = engines
 	return cfg, nil
+}
+
+// publicProjectEnv names the public project (a named constant, so
+// scripts/env-drift-check.sh sees the read).
+const publicProjectEnv = "ELITEA_AI_PROJECT_ID"
+
+// PublicProjectIDFromEnv reads ELITEA_AI_PROJECT_ID strictly. Unset or empty
+// gives the zero value: no shared scope. A set value must be the canonical
+// GUID of the project (lower case, with dashes). An old number, other text and
+// the nil GUID are refused at start, because a value that reads as "unset"
+// would hide every platform-shared model without a word.
+func PublicProjectIDFromEnv(lookup func(string) (string, bool)) (objectids.ProjectID, error) {
+	raw, ok := lookup(publicProjectEnv)
+	if !ok || raw == "" {
+		return objectids.ProjectID{}, nil
+	}
+	id, err := objectids.ParseProjectID(raw)
+	if err != nil || !id.Valid() {
+		return objectids.ProjectID{}, fmt.Errorf("%s must be the canonical GUID of the public project "+
+			"(lower case, with dashes), and it is %q", publicProjectEnv, raw)
+	}
+	return id, nil
 }
 
 // firstPartyEnginesEnv names the trusted engine list (a named constant, so
@@ -592,7 +619,6 @@ func fromEnvDefaults() Config {
 		LoopBreakerThreshold: signedIntOr("LLM_LOOP_BREAKER_THRESHOLD", 0),
 		LoopBreakerWindow:    plainMillisOr("LLM_LOOP_BREAKER_WINDOW_MS", 0),
 		LoopBreakerOpenFor:   secondsOr("LLM_LOOP_BREAKER_OPEN_SEC", 0),
-		PublicProjectID:      objectids.ProjectIDFromInt64(int64(intOr("ELITEA_AI_PROJECT_ID", 0))),
 
 		RealtimeBudgetRecheck:  secondsOr("LLM_REALTIME_BUDGET_RECHECK_SEC", DefaultRealtimeBudgetRecheck),
 		GovernanceRefresh:      secondsOr("LLM_GOVERNANCE_REFRESH_SEC", DefaultGovernanceRefresh),
@@ -643,9 +669,8 @@ func strictBoolOr(key string, def bool) bool {
 }
 
 // PublicProjectIDString returns the configured public project id as the string
-// the schema-name builders take, or "" when the scope is unset. intOr already
-// rejects a non-numeric or non-positive value, so the result is always either
-// "" or a positive decimal integer.
+// the schema-name builders take, or "" when the scope is unset. The result is
+// always either "" or the canonical GUID text of the project.
 func (c Config) PublicProjectIDString() string {
 	if !c.PublicProjectID.Valid() {
 		return ""

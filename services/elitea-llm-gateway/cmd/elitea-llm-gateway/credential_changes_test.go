@@ -83,9 +83,9 @@ func TestCredentialChangesSubscribeApplyAndFlush(t *testing.T) {
 
 	applied := metrics.CredentialChangeEvents.Value("applied")
 	malformed := metrics.CredentialChangeEvents.Value("malformed")
-	nc.onChange([]byte(`{"v":1,"owner_project_id":7,"configuration_id":"42"}`))
-	nc.onChange([]byte(`{"v":1,"owner_project_id":7,"api_key":"sk-x"}`))
-	nc.onChange([]byte(`{"v":2,"owner_project_id":7}`))
+	nc.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","configuration_id":"42"}`))
+	nc.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","api_key":"sk-x"}`))
+	nc.onChange([]byte(`{"v":2,"owner_project_id":"00000000-0000-0000-0000-000000000007"}`))
 	if len(cache.applied) != 1 || cache.applied[0].ConfigurationID != "42" {
 		t.Fatalf("applied %v", cache.applied)
 	}
@@ -106,7 +106,7 @@ func TestCredentialChangesSubscribeApplyAndFlush(t *testing.T) {
 func TestCredentialChangesNeverLogThePayload(t *testing.T) {
 	var buf bytes.Buffer
 	c := credentialChanges{cache: &fakeChangeCache{}, logger: slog.New(slog.NewTextHandler(&buf, nil))}
-	c.onChange([]byte(`{"v":1,"owner_project_id":7,"secret":"sk-leak"}`))
+	c.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","secret":"sk-leak"}`))
 	if strings.Contains(buf.String(), "sk-leak") || !strings.Contains(buf.String(), "error_class=malformed") {
 		t.Fatalf("log = %s", buf.String())
 	}

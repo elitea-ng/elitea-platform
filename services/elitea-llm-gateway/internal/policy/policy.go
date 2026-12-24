@@ -113,7 +113,7 @@ func ValidRatePolicy(s string) bool {
 // evaluated, so such a row is marked INERT rather than being silently treated
 // as matching or as not matching. elitea-main rejects new ones on write.
 type Subject struct {
-	// ProjectID is the numeric Elitea project from X-Elitea-Project-Id. It is
+	// ProjectID is the Elitea project GUID from X-Elitea-Project-Id. It is
 	// negative when the request carries no resolvable project.
 	ProjectID objectids.ProjectID
 	// TenantID is the forwarded X-Elitea-Tenant-Id. It is the CEL
@@ -145,7 +145,7 @@ type AgentRef struct {
 }
 
 // Known reports whether the ref names an agent.
-func (a AgentRef) Known() bool { return a.ApplicationID > 0 && a.ProjectID > 0 }
+func (a AgentRef) Known() bool { return a.ApplicationID.Valid() && a.ProjectID.Valid() }
 
 // Scope is a definition's selector. Every dimension is "empty means all".
 //

@@ -82,7 +82,7 @@ The chart **refuses to render** while either of these is empty — there is no s
 
 One value fills most of the URL-shaped settings: `global.publicUrl` (for example `https://elitea.example.com`) fills `DEPLOYMENT_URL`, the OIDC redirect URI, the authentication document's `public_origin`, the gateway's self origins, the worker's base URL and SPIFFE ID and the Ingress host, where each is empty. `global.trustedProxyCidrs` fills both trusted-proxy lists. See [Configuration](/deployment/configuration#release-wide-settings). The chart also refuses a value that still holds a `<...>` placeholder of an example file, and lists every such path.
 
-Also required: `platform.aiProjectId`, the id of the platform's public/shared project — it must name a project schema (`p_<id>`) that already exists. It fills `main.env.ELITEA_AI_PROJECT_ID`, `llmGateway.env.ELITEA_AI_PROJECT_ID` and `web.env.VITE_PUBLIC_PROJECT_ID` at once; `helm template` refuses a values file where the three copies disagree.
+Also required: `platform.aiProjectId`, the GUID of the platform's public/shared project (lower case, with dashes) — it must name a project schema (`p_` and the 32 hex digits of the GUID) that already exists. The gateway refuses to start on any other form, a number included. It fills `main.env.ELITEA_AI_PROJECT_ID`, `llmGateway.env.ELITEA_AI_PROJECT_ID` and `web.env.VITE_PUBLIC_PROJECT_ID` at once; `helm template` refuses a values file where the three copies disagree.
 
 ## Choose a values file
 
