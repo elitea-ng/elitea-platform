@@ -281,3 +281,29 @@ func (s *memSession) Release(context.Context) error {
 	}
 	return nil
 }
+
+// Forget deletes every saved value of the scope: the clean-up calls it when it
+// is done.
+func (s *memSession) Forget(_ context.Context, sc upgrade.Scope) error {
+	s.m.mu.Lock()
+	defer s.m.mu.Unlock()
+	if err := s.check(); err != nil {
+		return err
+	}
+	id := ""
+	if s.run != nil {
+		id = s.run.ID
+	}
+	if sc == upgrade.ScopeRun && s.run == nil {
+		return nil
+	}
+	name := scopeName(sc, id)
+	for k := range s.m.saved {
+		if k[0] == name {
+			delete(s.m.saved, k)
+		}
+	}
+	return nil
+}
+
+var _ upgrade.Forgetter = (*memSession)(nil)

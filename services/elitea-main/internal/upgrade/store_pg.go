@@ -390,6 +390,27 @@ func (s *pgSession) Saved(ctx context.Context, sc Scope, kind string) (map[strin
 	return out, rows.Err()
 }
 
+// Forget deletes every saved value of the scope. The run record stays: it says
+// that the clean-up happened.
+func (s *pgSession) Forget(ctx context.Context, sc Scope) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, cancel := detach(ctx)
+	defer cancel()
+	if sc == ScopeRun && s.run == nil {
+		return nil // the scope of no run would be the stable one
+	}
+	if s.run != nil {
+		if err := checkEpoch(ctx, s.conn, s.run); err != nil {
+			return err
+		}
+	}
+	_, err := s.conn.Exec(ctx, `DELETE FROM saved WHERE scope = $1`, s.scope(sc))
+	return s.lost(err)
+}
+
+var _ Forgetter = (*pgSession)(nil)
+
 // Release frees the lock: unlocking, then closing the session, which would free
 // it as well if the unlock failed.
 func (s *pgSession) Release(ctx context.Context) error {

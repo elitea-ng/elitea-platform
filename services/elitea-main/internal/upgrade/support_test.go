@@ -120,7 +120,9 @@ func TestCleanupIsDueAfterTheKeepTime(t *testing.T) {
 	require.True(t, upgrade.CleanupDue(run, finished.AddDate(0, 0, 14), 14))
 	run.Cleaned = finished.AddDate(0, 0, 14)
 	require.False(t, upgrade.CleanupDue(run, finished.AddDate(0, 0, 40), 14), "once")
-	require.False(t, upgrade.CleanupDue(upgrade.Run{State: upgrade.StateReturned, Finished: finished}, finished.AddDate(1, 0, 0), 14), "a returned run keeps nothing")
+	require.True(t, upgrade.CleanupDue(upgrade.Run{State: upgrade.StateReturned, Finished: finished}, finished.AddDate(0, 0, 14), 14), "a returned run leaves objects and copies")
+	require.False(t, upgrade.CleanupDue(upgrade.Run{State: upgrade.StateReturned, Finished: finished}, finished.AddDate(0, 0, 13), 14))
+	require.False(t, upgrade.CleanupDue(upgrade.Run{State: upgrade.StateFailed, Finished: finished}, finished.AddDate(1, 0, 0), 14), "a run that failed before anything was fenced leaves nothing")
 	require.False(t, upgrade.CleanupDue(upgrade.Run{State: upgrade.StateActive}, finished.AddDate(1, 0, 0), 14))
 }
 
