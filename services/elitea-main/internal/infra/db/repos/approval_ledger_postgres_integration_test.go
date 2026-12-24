@@ -520,7 +520,7 @@ WHERE id = $1`, groupID, executionID, rootLedgerPauses); err != nil {
 func (h *interruptHarness) responseMeta(responseID string) map[string]any {
 	h.t.Helper()
 	var raw []byte
-	if err := h.pool.QueryRow(h.t.Context(), tq(`SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`),
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
 		responseID).Scan(&raw); err != nil {
 		h.t.Fatal(err)
 	}
@@ -655,7 +655,7 @@ WHERE execution_id = $1`, h.executions[response])
 // has one decision row per pause.
 func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testing.T) {
 	pool := newAuditedPool(t)
-	seedCurrentAgentContinuationSchema(t, pool)
+	seedCurrentAgentContinuationSchemaIn(t, pool, auditedProject)
 	conversationRaw := "10000000-0000-4000-8000-000000000031"
 	questionID := "20000000-0000-4000-8000-000000000091"
 	pausedExecution := "execution-ledger-root-paused"

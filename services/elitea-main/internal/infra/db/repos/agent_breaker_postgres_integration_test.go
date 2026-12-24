@@ -597,7 +597,7 @@ func seedPlatformRefusal(t *testing.T, pool *pgxpool.Pool, executionID string, p
 INSERT INTO elitea_runtime.execution_replay_events
     (event_id, execution_id, generation, projection_project_id, event_type, event_bytes, event_digest)
 VALUES ('failed-' || $1, $1, 1, $2, 'execution.failed', convert_to($3, 'UTF8'), sha256(convert_to($3, 'UTF8')))`,
-		executionID, projectID, event); err != nil {
+		executionID, auditedProjectOf(uint64(projectID)), event); err != nil {
 		t.Fatalf("seed the refusal of %s: %v", executionID, err)
 	}
 }

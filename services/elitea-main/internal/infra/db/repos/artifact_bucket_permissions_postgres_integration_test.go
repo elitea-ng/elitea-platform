@@ -78,9 +78,11 @@ VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHI
 func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
 	t.Helper()
 	var roleID int64
+	// A converted project already has its admin role; the table keeps one per
+	// project and name.
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__project_role (project_id, name)
-VALUES ($1, 'admin') RETURNING id`, projectID).Scan(&roleID); err != nil {
+VALUES ($1, 'admin') ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, projectID).Scan(&roleID); err != nil {
 		t.Fatalf("seed the project role: %v", err)
 	}
 	if _, err := pool.Exec(t.Context(), `

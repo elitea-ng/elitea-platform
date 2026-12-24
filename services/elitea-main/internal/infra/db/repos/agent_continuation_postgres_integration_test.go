@@ -331,7 +331,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
     RETURNING id
 )
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT 1, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`); err != nil {
+SELECT '10000000-0000-4000-8000-000000000031'::uuid, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`); err != nil {
 		t.Fatal(err)
 	}
 	toolkitRow, err := queries.ResolveCurrentApplicationTurn(t.Context(), resolve)
@@ -398,7 +398,7 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
     RETURNING id
 )
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-SELECT 1, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`,
+SELECT '10000000-0000-4000-8000-000000000031'::uuid, toolkit.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM toolkit`,
 			restore: conversationToolkitRestore,
 		},
 		{
@@ -659,7 +659,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	filtered, err := filterCurrentAdhocApplicationNesting(
 		t.Context(),
 		queries,
-		NewCompositionSource(tx, schema("1")),
+		NewCompositionSource(tx, schema(objectids.ProjectIDFromTestNumber(1).String())),
 		json.RawMessage(adhoc.ToolsJson),
 	)
 	if err != nil {
@@ -740,7 +740,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		tx,
 		"20000000-0000-4000-8000-000000000032",
 		11,
-		1,
+		objectids.ProjectIDFromTestNumber(1).String(),
 	)
 	resolve.QuestionID = mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032")
 	second, err := queries.ResolveCurrentAdhocTurn(t.Context(), resolve)
@@ -834,7 +834,7 @@ VALUES (
     '{"id":"00000000-0000-0000-0000-000000000052","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
 );
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1126,7 +1126,7 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 	// visible text. The current WebSocket regeneration path ignores that item;
 	// typed regeneration must accept the same stored shape while attachments and
 	// canvases remain outside this focused contract.
-	insertPostgresSupportContext(t, tx, questionID, 11, 1)
+	insertPostgresSupportContext(t, tx, questionID, 11, objectids.ProjectIDFromTestNumber(1).String())
 	pending, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
@@ -2011,8 +2011,8 @@ func insertPostgresSupportContext(
 	t *testing.T,
 	tx pgx.Tx,
 	questionID string,
-	userID,
-	projectID int64,
+	userID int64,
+	projectID string,
 ) {
 	t.Helper()
 	if _, err := tx.Exec(t.Context(), `
@@ -2027,7 +2027,7 @@ WITH context_item AS (
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
 SELECT context_item.id,
-       jsonb_build_object('user_id', $2::bigint, 'project_id', $3::bigint),
+       jsonb_build_object('user_id', $2::bigint, 'project_id', $3::text),
        'support_assistant_context'
 FROM context_item`, questionID, userID, projectID); err != nil {
 		t.Fatal(err)

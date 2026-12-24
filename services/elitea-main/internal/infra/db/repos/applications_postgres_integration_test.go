@@ -133,21 +133,22 @@ func TestApplicationsRepoPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAs
 
 	app := createTestApplication(t, repo, "authored-by-seven", 7, &applications.Version{Name: "base"})
 
-	var ownerID, authorID int64
+	var ownerID string
+	var authorID int64
 	if err := pool.QueryRow(ctx, `
-		SELECT a.owner_id, v.author_id
+		SELECT a.owner_id::text, v.author_id
 		FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
 		WHERE a.id = $1`, app.ID).Scan(&ownerID, &authorID); err != nil {
 		t.Fatalf("read back owner: %v", err)
 	}
-	if ownerID != 1 {
-		t.Errorf("applications.owner_id = %d, want the project of schema p_1, which is 1", ownerID)
+	if ownerID != testProjectID {
+		t.Errorf("applications.owner_id = %s, want the project of the schema, %s", ownerID, testProjectID)
 	}
 	if authorID != 7 {
 		t.Errorf("application_versions.author_id = %d, want the authenticated principal 7", authorID)
 	}
-	if app.OwnerID != "1" {
-		t.Errorf("response owner_id = %q, want the project \"1\"", app.OwnerID)
+	if app.OwnerID != testProjectID {
+		t.Errorf("response owner_id = %q, want the project %q", app.OwnerID, testProjectID)
 	}
 	if app.CreatedBy != "" {
 		t.Errorf("response created_by = %q, want it empty: the table has no creator column", app.CreatedBy)
@@ -182,19 +183,20 @@ func TestApplicationsRepoPostgres_CreateReturnsTheSerialIDAndTheUUIDSeparately(t
 
 	app := createTestApplication(t, repo, "identifiers", 1, nil)
 
-	// app.ID must be the SERIAL primary key: it is what the UI navigates to
+	// app.ID must be the primary key: it is what the UI navigates to
 	// (/agents/$tab/$agentId) and what every other route looks the row up by.
-	var serialID int64
-	var uuid string
+	var rowID, uuid string
 	if err := pool.QueryRow(ctx,
-		`SELECT id, uuid::text FROM p_00000000000000000000000000000001.applications WHERE name = 'identifiers'`).Scan(&serialID, &uuid); err != nil {
+		`SELECT id::text, id::text FROM p_00000000000000000000000000000001.applications WHERE name = 'identifiers'`).Scan(&rowID, &uuid); err != nil {
 		t.Fatalf("read back row: %v", err)
 	}
-	if app.ID != fmt.Sprint(serialID) {
-		t.Errorf("app.ID = %q, want the SERIAL id %d", app.ID, serialID)
+	// The id of a row is its GUID: the one value the UI navigates by and the
+	// one the response names twice.
+	if app.ID != rowID {
+		t.Errorf("app.ID = %q, want the row id %s", app.ID, rowID)
 	}
 	if app.UUID != uuid {
-		t.Errorf("app.UUID = %q, want the generated uuid %q", app.UUID, uuid)
+		t.Errorf("app.UUID = %q, want the row id %q", app.UUID, uuid)
 	}
 	if app.UUID == "" {
 		t.Error("app.UUID is empty: the RETURNING uuid is being discarded again")
@@ -377,7 +379,7 @@ func TestApplicationsRepoPostgres_NonNumericProjectIDNeverReachesSQL(t *testing.
 
 	var canaryAlive bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM information_schema.tables WHERE table_schema='p_1' AND table_name='injection_canary')`,
+		SELECT 1 FROM information_schema.tables WHERE table_schema='p_00000000000000000000000000000001' AND table_name='injection_canary')`,
 	).Scan(&canaryAlive); err != nil {
 		t.Fatal(err)
 	}
@@ -472,8 +474,8 @@ func TestApplicationsRepoPostgres_ListFiltersPaginatesAndAttributes(t *testing.T
 	if classic.Rows[0].Authors[0].Email != "five@elitea.ai" || classic.Rows[0].Authors[0].ID != "5" {
 		t.Errorf("author = %+v, want id 5 five@elitea.ai", classic.Rows[0].Authors[0])
 	}
-	if classic.Rows[0].OwnerID != "1" {
-		t.Errorf("row owner_id = %q, want the project \"1\"", classic.Rows[0].OwnerID)
+	if classic.Rows[0].OwnerID != testProjectID {
+		t.Errorf("row owner_id = %q, want the project %q", classic.Rows[0].OwnerID, testProjectID)
 	}
 }
 
@@ -561,8 +563,8 @@ func TestApplicationsRepoPostgres_UpdateWritesOnlySuppliedFields(t *testing.T) {
 	if updated.UUID != app.UUID {
 		t.Errorf("update returned uuid %q, want the row's %q", updated.UUID, app.UUID)
 	}
-	if updated.OwnerID != "1" {
-		t.Errorf("update returned owner_id %q, want \"1\"", updated.OwnerID)
+	if updated.OwnerID != testProjectID {
+		t.Errorf("update returned owner_id %q, want %q", updated.OwnerID, testProjectID)
 	}
 
 	// No-op update is a read, not a rewrite.
@@ -652,7 +654,7 @@ func TestApplicationsRepoPostgres_DeleteClearsApplicationToolsWhenThatTableExist
 	if _, err := pool.Exec(ctx, `
 		CREATE TABLE p_00000000000000000000000000000001.application_tools (
 			id SERIAL PRIMARY KEY,
-			application_version_id INTEGER NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
+			application_version_id UUID NOT NULL REFERENCES p_00000000000000000000000000000001.application_versions(id),
 			name VARCHAR, type VARCHAR, settings JSONB DEFAULT '{}'::jsonb
 		)`); err != nil {
 		t.Fatalf("create legacy application_tools: %v", err)
@@ -1224,7 +1226,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	var notNull string
 	if err := pool.QueryRow(ctx, `
 		SELECT is_nullable FROM information_schema.columns
-		WHERE table_schema = 'p_1' AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'`).Scan(&notNull); err != nil {
+		WHERE table_schema = 'p_00000000000000000000000000000001' AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'`).Scan(&notNull); err != nil {
 		t.Fatalf("fixture has no entity_tool_mapping.entity_id: %v", err)
 	}
 	if notNull != "NO" {
