@@ -14,8 +14,8 @@ The default pack colours stay the same in both schemes.
 
 The previous ids still paint the screens that read them. On this screen the ground of the page keeps
 `background.default`. The title of the full-screen tour and the heading of a tip keep `text.secondary`, which their text
-styles read. The disabled arrows, the full-screen button and the header of the full-screen tour keep their ids: no role
-replaces them in `legacy-roles.json`.
+styles read. The disabled arrows, the ground of the full-screen button and the ground of the header of the full-screen
+tour keep their ids: no role replaces them in `legacy-roles.json`. The line below that header keeps `border.lines`.
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the places
 above now follow the role. A deployment that tunes only the previous id sees no change: when the role is not stated, it
