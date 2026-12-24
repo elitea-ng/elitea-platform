@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -54,7 +54,7 @@ func conversationSelectSQL(s, projectID string, withSync bool) string {
 	if withSync {
 		sync = ", c.sync_at"
 	}
-	project, err := strconv.ParseInt(projectID, 10, 32)
+	project, err := objectids.ParseProjectID32(projectID)
 	if err != nil {
 		project = -1 // no project has this id, so no row reads as pinned
 	}
@@ -577,6 +577,6 @@ func (h *Handler) listMessageChanges(w http.ResponseWriter, r *http.Request, pro
 
 // MessageScope is the cursor scope of one conversation's transcript: the
 // project and the NUMERIC conversation id (the path may carry the uuid).
-func MessageScope(projectID string, conversationID int64) string {
-	return projectID + "/" + strconv.FormatInt(conversationID, 10)
+func MessageScope(projectID string, conversationID objectids.ConversationID) string {
+	return projectID + "/" + conversationID.String()
 }

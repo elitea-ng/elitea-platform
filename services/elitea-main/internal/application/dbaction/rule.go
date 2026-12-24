@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"sort"
 	"strconv"
@@ -64,17 +65,17 @@ func DefaultPort(dialect string) (uint16, bool) {
 // and password never live here — only the referenced `sql` configuration_id.
 // Pipeline YAML names a rule solely by Name.
 type Rule struct {
-	ID              int64  `json:"id,omitempty"`
-	ProjectID       int64  `json:"-"`
-	Revision        int64  `json:"revision,omitempty"`
-	SchemaVersion   string `json:"schema_version"`
-	Name            string `json:"name"`
-	ConfigurationID int32  `json:"configuration_id"`
-	Dialect         string `json:"dialect"`
-	DatabaseName    string `json:"database_name"`
-	Mode            string `json:"mode"`
-	MarkerTable     string `json:"marker_table,omitempty"`
-	Enabled         bool   `json:"enabled"`
+	ID              int64               `json:"id,omitempty"`
+	ProjectID       objectids.ProjectID `json:"-"`
+	Revision        int64               `json:"revision,omitempty"`
+	SchemaVersion   string              `json:"schema_version"`
+	Name            string              `json:"name"`
+	ConfigurationID int32               `json:"configuration_id"`
+	Dialect         string              `json:"dialect"`
+	DatabaseName    string              `json:"database_name"`
+	Mode            string              `json:"mode"`
+	MarkerTable     string              `json:"marker_table,omitempty"`
+	Enabled         bool                `json:"enabled"`
 	// UpdatedBy records the last user who wrote this rule (DB column
 	// updated_by). It is never serialized on the wire; credential resolution
 	// uses it to ensure a private `sql` configuration belongs to both the
@@ -173,7 +174,7 @@ func (r Rule) PolicyWire() []byte {
 		"marker_table":     r.MarkerTable,
 		"mode":             r.Mode,
 		"name":             r.Name,
-		"project_id":       json.Number(strconv.FormatInt(r.ProjectID, 10)),
+		"project_id":       json.Number(strconv.FormatInt(r.ProjectID.Int64(), 10)),
 		"revision":         json.Number(strconv.FormatInt(r.Revision, 10)),
 		"schema_version":   RuleSchema,
 	}
@@ -195,9 +196,9 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	var stored struct {
 		Rule
-		ID        int64 `json:"id"`
-		ProjectID int64 `json:"project_id"`
-		Revision  int64 `json:"revision"`
+		ID        int64               `json:"id"`
+		ProjectID objectids.ProjectID `json:"project_id"`
+		Revision  int64               `json:"revision"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(wire))
 	decoder.DisallowUnknownFields()

@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -170,7 +171,7 @@ func TestGovernedScheduleRunsUnderItsMandate(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	h.saveSchedule(t, versionID, "*/5 * * * *", true)
-	h.mandates.PutBinding("binding-1", 1, versionID)
+	h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	h.mandates.PutMandate("background", 1, mandate.KindDelegatedBackground, "binding-1", subjectUserID)
 	h.attachSchedule(t, versionID, "background")
 
@@ -197,7 +198,7 @@ func TestGovernedAutonomousScheduleHasNoSubject(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	h.saveSchedule(t, versionID, "*/5 * * * *", true)
-	h.mandates.PutBinding("binding-1", 1, versionID)
+	h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 	h.attachSchedule(t, versionID, "auto")
 
@@ -221,7 +222,7 @@ func TestGovernedScheduleWithARevokedOrExpiredMandateIsSkipped(t *testing.T) {
 			h := newGovernedHarness(t)
 			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 			h.saveSchedule(t, versionID, "*/5 * * * *", true)
-			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 			h.mandates.Update("auto", tc.change)
 			h.attachSchedule(t, versionID, "auto")
@@ -247,7 +248,7 @@ func TestGovernedCronEditKeepsTheMandateAndStaysInScope(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	h.saveSchedule(t, versionID, "0 * * * *", true)
-	h.mandates.PutBinding("binding-1", 1, versionID)
+	h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 * * * *"), runmandate.CronScope("30 * * * *"))
 	h.attachSchedule(t, versionID, "auto")
@@ -278,7 +279,7 @@ func TestGovernedCronEditKeepsTheMandateAndStaysInScope(t *testing.T) {
 func TestGovernedInboundTriggerRefusesAScheduleScopedMandate(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
-	h.mandates.PutBinding("binding-1", 1, versionID)
+	h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	h.mandates.PutMandate("narrow", 1, mandate.KindAutonomous, "binding-1", 0,
 		runmandate.CronScope("0 3 * * *"), runmandate.InputScope("run it"))
 	if _, err := h.pool.Exec(context.Background(),
@@ -313,7 +314,7 @@ func TestGovernedInboundTriggerNeedsAMandate(t *testing.T) {
 		t.Fatalf("refusals = %+v", refusals)
 	}
 
-	h.mandates.PutBinding("binding-1", 1, versionID)
+	h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 	if _, err := h.pool.Exec(context.Background(),
 		`UPDATE p_1.pipeline_triggers SET mandate_id = 'auto' WHERE version_id = $1`, versionID); err != nil {
@@ -388,7 +389,7 @@ func TestAutonomousMandateWhoseAuthorLostAccessStopsInOffAndAuditOnly(t *testing
 		h := newGovernedHarnessWith(t, modes, map[int64]bool{subjectUserID: true})
 		versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 		h.saveSchedule(t, versionID, "*/5 * * * *", true)
-		h.mandates.PutBinding("binding-1", 1, versionID)
+		h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 		h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 		h.attachSchedule(t, versionID, "auto")
 		return h, versionID
@@ -422,7 +423,7 @@ func TestDelegatedMandateGrantsNothingInOffAndAuditOnly(t *testing.T) {
 			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true, subjectUserID: true})
 			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 			h.saveSchedule(t, versionID, "*/5 * * * *", true)
-			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 			h.mandates.PutMandate("background", 1, mandate.KindDelegatedBackground, "binding-1", subjectUserID)
 			h.attachSchedule(t, versionID, "background")
 			if result, err := h.handler.RunDueSchedules(context.Background(), governedNow()); err != nil || result.Dispatched != 1 {
@@ -443,7 +444,7 @@ func TestStoppedMandateRefusesInEveryMode(t *testing.T) {
 			h := newGovernedHarnessWith(t, fixedMode(mode), map[int64]bool{ownerUserID: true})
 			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 			h.saveSchedule(t, versionID, "*/5 * * * *", true)
-			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 			h.mandates.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked; m.RevocationEpoch = 3 })
 			h.attachSchedule(t, versionID, "auto")
@@ -474,7 +475,7 @@ func TestInboundTriggerFollowsTheMode(t *testing.T) {
 				t.Fatalf("resolutions = %+v", h.start.resolutions)
 			}
 
-			h.mandates.PutBinding("binding-1", 1, versionID)
+			h.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 			h.mandates.Update("auto", func(m *mandate.Mandate) { m.State = mandate.StateRevoked; m.RevocationEpoch = 3 })
 			if _, err := h.pool.Exec(context.Background(),

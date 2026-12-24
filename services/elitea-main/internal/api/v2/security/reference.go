@@ -26,6 +26,7 @@ package security
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -85,20 +86,20 @@ type ReferenceResolver interface {
 	// ResolveReference looks reference (32 lower-case hex characters) up;
 	// projectID, when set, is the only partition it may resolve in.
 	// ErrNotFound for an unknown, expired or other-partition reference.
-	ResolveReference(ctx context.Context, reference string, projectID *int64) (ResolvedReference, error)
+	ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error)
 }
 
 // WindowSummary is a coalescing window as the reference lookup shows it:
 // counts and times, no subject.
 type WindowSummary struct {
-	ProjectID   int64      `json:"project_id"`
-	Type        string     `json:"type"`
-	WindowStart time.Time  `json:"window_start"`
-	WindowEnd   time.Time  `json:"window_end"`
-	FirstSeen   time.Time  `json:"first_seen"`
-	LastSeen    time.Time  `json:"last_seen"`
-	Count       int64      `json:"count"`
-	ClosedAt    *time.Time `json:"closed_at"`
+	ProjectID   objectids.ProjectID `json:"project_id"`
+	Type        string              `json:"type"`
+	WindowStart time.Time           `json:"window_start"`
+	WindowEnd   time.Time           `json:"window_end"`
+	FirstSeen   time.Time           `json:"first_seen"`
+	LastSeen    time.Time           `json:"last_seen"`
+	Count       int64               `json:"count"`
+	ClosedAt    *time.Time          `json:"closed_at"`
 }
 
 // ReferenceResolution is the wire shape (v2.yaml
@@ -155,7 +156,7 @@ func pathReference(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return strings.ToLower(raw), true
 }
 
-func (h *Handler) reference(w http.ResponseWriter, r *http.Request, reference string, projectID *int64) {
+func (h *Handler) reference(w http.ResponseWriter, r *http.Request, reference string, projectID *objectids.ProjectID) {
 	resolver, ok := h.store.(ReferenceResolver)
 	if !ok {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")

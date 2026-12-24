@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -85,9 +86,7 @@ func newClientVersionFreezer(t *testing.T) agentexecutionapp.CurrentApplicationV
 }
 
 func clientVersionSource(details string) CurrentApplicationVersionSource {
-	return currentApplicationVersionSourceFunc(func(
-		_ context.Context, _ int64, applicationID int64, versionID int64,
-	) (CurrentApplicationVersionRecord, error) {
+	return currentApplicationVersionSourceFunc(func(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		if applicationID != 1 || versionID != 2 {
 			return CurrentApplicationVersionRecord{}, ErrContentNotFound
 		}
@@ -171,7 +170,7 @@ func TestClientApplicationVersionCarriesNoSecretMaterial(t *testing.T) {
 func TestClientToolkitRefIsStableAndScoped(t *testing.T) {
 	t.Parallel()
 	at := func(project, application, version int64) ClientVersionIdentity {
-		return ClientVersionIdentity{ProjectID: project, ApplicationID: application, VersionID: version}
+		return ClientVersionIdentity{ProjectID: objectids.ProjectID(project), ApplicationID: objectids.ApplicationID(application), VersionID: objectids.ApplicationVersionID(version)}
 	}
 	ref := ClientToolkitRef(at(1, 2, 3), 7, "github")
 	require.Regexp(t, `^tkr1_[0-9a-f]{32}$`, ref)

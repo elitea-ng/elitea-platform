@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,11 +22,11 @@ type fakeSwitch struct {
 	actor int64
 }
 
-func (f *fakeSwitch) State(_ context.Context, id int64) (handoffapp.ProjectSwitchState, error) {
+func (f *fakeSwitch) State(_ context.Context, id objectids.ProjectID) (handoffapp.ProjectSwitchState, error) {
 	return handoffapp.ProjectSwitchState{ProjectID: id, Source: handoffapp.ProjectSwitchDefault}, f.err
 }
 
-func (f *fakeSwitch) Set(_ context.Context, id, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error) {
+func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error) {
 	f.got, f.set, f.actor = enabled, true, actorID
 	return handoffapp.ProjectSwitchState{ProjectID: id, Explicit: enabled}, f.err
 }

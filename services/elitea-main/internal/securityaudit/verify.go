@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 	"time"
@@ -55,7 +56,7 @@ const verifyPageSize = 1000
 // Verify recomputes the chain of one partition from partition sequence from
 // (1 or more) and reports the first break. It holds no checkpoint public
 // key, so a re-anchored break is still reported (VerifyAcknowledging).
-func Verify(ctx context.Context, db Querier, source Source, tenantProjectID, from int64) (VerifyReport, error) {
+func Verify(ctx context.Context, db Querier, source Source, tenantProjectID objectids.ProjectID, from int64) (VerifyReport, error) {
 	return VerifyAcknowledging(ctx, db, source, tenantProjectID, from, nil)
 }
 
@@ -64,7 +65,7 @@ func Verify(ctx context.Context, db Querier, source Source, tenantProjectID, fro
 // acknowledges is listed in VerifyReport.Acknowledged, the row at the
 // acknowledged position becomes the anchor, and the walk goes on after it.
 // A link that does not verify leaves the break, with the reason.
-func VerifyAcknowledging(ctx context.Context, db Querier, source Source, tenantProjectID, from int64, keys chainlink.KeySource) (VerifyReport, error) {
+func VerifyAcknowledging(ctx context.Context, db Querier, source Source, tenantProjectID objectids.ProjectID, from int64, keys chainlink.KeySource) (VerifyReport, error) {
 	if db == nil {
 		return VerifyReport{}, errors.New("security audit verify needs a database")
 	}
@@ -371,7 +372,7 @@ func runVerify(ctx context.Context, args []string, lookup func(string) (string, 
 	}
 	defer func() { _ = db.Close(context.WithoutCancel(ctx)) }()
 
-	report, err := VerifyAcknowledging(ctx, db, Source(*source), *tenant, *from, keys)
+	report, err := VerifyAcknowledging(ctx, db, Source(*source), objectids.ProjectIDFromInt64(*tenant), *from, keys)
 	if err != nil {
 		say(stderr, "verify: %v\n", err)
 		return VerifyExitFailure

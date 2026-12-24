@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -56,12 +57,12 @@ const (
 
 // Sinks is *auditexport.ProjectSinkService.
 type Sinks interface {
-	List(ctx context.Context, projectID int64) ([]auditexport.AdminSink, error)
-	Get(ctx context.Context, projectID int64, sinkID string) (auditexport.AdminSink, error)
-	Create(ctx context.Context, projectID int64, in auditexport.ProjectSinkInput, actor auditexport.SinkActor) (auditexport.AdminSink, error)
-	Update(ctx context.Context, projectID int64, sinkID string, patch auditexport.ProjectSinkPatch, actor auditexport.SinkActor) (auditexport.AdminSink, error)
-	Delete(ctx context.Context, projectID int64, sinkID string, actor auditexport.SinkActor, reason string) error
-	Test(ctx context.Context, projectID int64, sinkID string, actor auditexport.SinkActor) (auditexport.SinkTestResult, error)
+	List(ctx context.Context, projectID objectids.ProjectID) ([]auditexport.AdminSink, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, sinkID string) (auditexport.AdminSink, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, in auditexport.ProjectSinkInput, actor auditexport.SinkActor) (auditexport.AdminSink, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, sinkID string, patch auditexport.ProjectSinkPatch, actor auditexport.SinkActor) (auditexport.AdminSink, error)
+	Delete(ctx context.Context, projectID objectids.ProjectID, sinkID string, actor auditexport.SinkActor, reason string) error
+	Test(ctx context.Context, projectID objectids.ProjectID, sinkID string, actor auditexport.SinkActor) (auditexport.SinkTestResult, error)
 	ProjectSettings(ctx context.Context) (auditexport.ProjectSinkSettingsView, error)
 }
 
@@ -271,7 +272,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sinks, err := h.sinks.List(r.Context(), projectID)
+	sinks, err := h.sinks.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -289,7 +290,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sink, err := h.sinks.Get(r.Context(), projectID, chi.URLParam(r, "sink_id"))
+	sink, err := h.sinks.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -307,7 +308,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Create(r.Context(), projectID, auditexport.ProjectSinkInput{
+	sink, err := h.sinks.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), auditexport.ProjectSinkInput{
 		Name: body.Name, Type: body.Type, Target: body.Target, Format: body.Format, Framing: body.Framing,
 		AuthMode: body.AuthMode, MaxBatchBytes: body.MaxBatchBytes, Options: body.Options, Enabled: body.Enabled,
 		Filter: body.Filter.stored(), ContentLevel: body.ContentLevel, IdentityMode: body.IdentityMode,
@@ -330,7 +331,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, false) {
 		return
 	}
-	sink, err := h.sinks.Update(r.Context(), projectID, chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
+	sink, err := h.sinks.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), auditexport.ProjectSinkPatch{
 		Target: body.Target, Format: body.Format, Framing: body.Framing, AuthMode: body.AuthMode, Options: body.Options,
 		Enabled: body.Enabled, Filter: body.Filter.patch(), ContentLevel: body.ContentLevel,
 		IdentityMode: body.IdentityMode, Secrets: body.Secrets.sealed(), ClearSecrets: body.ClearSecrets, Reason: body.Reason,
@@ -354,7 +355,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &body, true) {
 		return
 	}
-	if err := h.sinks.Delete(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
+	if err := h.sinks.Delete(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r), body.Reason); err != nil {
 		writeServiceError(w, r, err)
 		return
 	}
@@ -367,7 +368,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.sinks.Test(r.Context(), projectID, chi.URLParam(r, "sink_id"), actor(r))
+	result, err := h.sinks.Test(r.Context(), objectids.ProjectIDFromInt64(projectID), chi.URLParam(r, "sink_id"), actor(r))
 	if err != nil {
 		writeServiceError(w, r, err)
 		return

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // GuardrailVerdict is one row of gateway.guardrail_verdicts (migration 0214,
@@ -43,7 +44,7 @@ const verdictFactKey = `COALESCE(v.event_id::text, v.id::text)`
 // writes them with its request log, keyed by the execution id, which is the
 // run id. They are not part of the run's hash chain: the gateway has no
 // channel to append to it.
-func (s *RunSteps) GuardrailVerdicts(ctx context.Context, projectID int64, runID string, limit int) ([]GuardrailVerdict, error) {
+func (s *RunSteps) GuardrailVerdicts(ctx context.Context, projectID objectids.ProjectID, runID string, limit int) ([]GuardrailVerdict, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT occurred_at, route, stage, row_name, detector, detector_type, action, outcome,
        fail_mode, labels, findings, max_score, latency_ms, runs
@@ -112,7 +113,7 @@ var GuardrailNoticeOutcomes = guardrailoutcome.NoticeOutcomes()
 // guardrail entries, not by the number of requests. Oldest group first; verdicts
 // written in one statement share occurred_at, so the first row id breaks the tie
 // in write order.
-func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID, userID int64, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
+func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]GuardrailNoticeVerdict, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,
@@ -159,12 +160,12 @@ SELECT stage, row_name, detector, action, outcome,
 // into a coalescing window has no row and resolves to the window's oldest
 // reference. An event id with no signal (signals off, a dropped signal) is
 // absent from the answer: no reference is ever made up here.
-func (s *RunSteps) GuardrailNoticeReferences(ctx context.Context, projectID int64, eventIDs []string) (map[string]string, error) {
+func (s *RunSteps) GuardrailNoticeReferences(ctx context.Context, projectID objectids.ProjectID, eventIDs []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(eventIDs) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, strconv.FormatInt(projectID, 10), eventIDs)
+	rows, err := s.pool.Query(ctx, guardrailNoticeReferencesSQL, strconv.FormatInt(projectID.Int64(), 10), eventIDs)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read notice references: %w", err)
 	}

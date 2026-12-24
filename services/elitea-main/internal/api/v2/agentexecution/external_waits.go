@@ -210,7 +210,7 @@ func externalWaitSelector(w http.ResponseWriter, r *http.Request) (conditionwait
 	if !ok {
 		return conditionwait.Selector{}, false
 	}
-	projectID, valid := positiveCanonicalID(chi.URLParam(r, "projectID"))
+	projectID, valid := positiveProjectID(chi.URLParam(r, "projectID"))
 	selector := conditionwait.Selector{ProjectID: projectID, ActorUserID: actor,
 		ResponseMessageID: chi.URLParam(r, "responseMessageID")}
 	if !valid || !domain.ValidResponseMessageID(selector.ResponseMessageID) {

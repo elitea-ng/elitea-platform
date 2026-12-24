@@ -2,6 +2,7 @@ package notify
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 
@@ -21,7 +22,7 @@ func defaultRoute() Route {
 }
 
 func view(typ string, severity securitysignal.Severity, confidence securitysignal.Confidence, project int64) SignalView {
-	e := securitysignal.Entry{ProjectID: project, Signal: securitysignal.Signal{
+	e := securitysignal.Entry{ProjectID: objectids.ProjectIDFromInt64(project), Signal: securitysignal.Signal{
 		Type: typ, Category: categoryOf(typ), Severity: severity, Confidence: confidence,
 		Origin: securitysignal.OriginServer,
 	}}
@@ -46,7 +47,7 @@ func TestMatchTable(t *testing.T) {
 	narrowCategory := defaultRoute()
 	narrowCategory.ID, narrowCategory.IsDefault, narrowCategory.Categories = 2, false, []string{"prompt"}
 	narrowProject := defaultRoute()
-	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = 3, false, []int64{7}
+	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = 3, false, []objectids.ProjectID{7}
 	disabled := defaultRoute()
 	disabled.ID, disabled.IsDefault, disabled.Enabled = 4, false, false
 	noFloor := defaultRoute()
@@ -135,7 +136,7 @@ func TestValidateRefusesARouteThatDoesNotFitTheTable(t *testing.T) {
 		"mobile_push with bell": func(r *Route) { r.Channels = []Channel{ChannelBell, ChannelMobilePush} },
 		"zero cap":              func(r *Route) { r.RateCapPerHour = 0 },
 		"cap above the bound":   func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
-		"negative project":      func(r *Route) { r.ProjectIDs = []int64{-1} },
+		"negative project":      func(r *Route) { r.ProjectIDs = []objectids.ProjectID{-1} },
 		"category with a dot":   func(r *Route) { r.Categories = []string{"prompt.injection"} },
 		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []int64{4} },
 		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []int64{0}} },

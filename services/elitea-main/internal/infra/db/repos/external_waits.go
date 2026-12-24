@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
@@ -74,13 +75,13 @@ const externalWaitAckJSON = `{"schema":"elitea.runtime.condition-resume-ack.v1"}
 
 // externalWaitAudit writes one run.external_wait.* event on tx.
 type externalWaitAudit struct {
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	Event          string
 	WaitID         string
 	ExecutionID    string
 	OwnerUserID    int64
 	ConversationID string
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 	ConditionType  string
 	Repository     string
 	SHA            string
@@ -123,7 +124,7 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 	add("resumed_by:", event.ResumedBy)
 	add("conversation:", event.ConversationID)
 	if event.ToolkitID > 0 {
-		add("toolkit:", strconv.FormatInt(event.ToolkitID, 10))
+		add("toolkit:", strconv.FormatInt(event.ToolkitID.Int64(), 10))
 	}
 	if event.PersonID > 0 {
 		add("person:", strconv.FormatInt(event.PersonID, 10))
@@ -341,7 +342,7 @@ func (r *ExternalWaitRepository) PollerRunning(ctx context.Context) (bool, error
 }
 
 // RecordRefusal writes the run.external_wait.refused event.
-func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditionwait.RunContext, toolkitID int64,
+func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditionwait.RunContext, toolkitID objectids.ToolkitID,
 	conditionType, repository, reason string) error {
 	if run.ProjectID <= 0 {
 		return nil
@@ -358,13 +359,13 @@ func (r *ExternalWaitRepository) RecordRefusal(ctx context.Context, run conditio
 // externalConditionPause is the one external_condition interrupt of a
 // PAUSED_HITL terminal, as the worker reports it.
 type externalConditionPause struct {
-	WaitID      string `json:"wait_id"`
-	InterruptID string `json:"interrupt_id"`
-	ToolCallID  string `json:"tool_call_id"`
-	ToolName    string `json:"tool_name"`
-	ToolkitName string `json:"toolkit_name"`
-	ToolkitID   int64  `json:"toolkit_id"`
-	Guardrail   string `json:"guardrail_type"`
+	WaitID      string              `json:"wait_id"`
+	InterruptID string              `json:"interrupt_id"`
+	ToolCallID  string              `json:"tool_call_id"`
+	ToolName    string              `json:"tool_name"`
+	ToolkitName string              `json:"toolkit_name"`
+	ToolkitID   objectids.ToolkitID `json:"toolkit_id"`
+	Guardrail   string              `json:"guardrail_type"`
 	// The hierarchy of a nested agent's wait (C0 #4112): the agent that
 	// called the waiting child, its call and the path from the root. A root
 	// wait has none.
@@ -435,7 +436,8 @@ func canonicalUUIDText(value string) bool {
 // longer WAITING (stopped while the run settled) arms nothing.
 func armExternalWait(ctx context.Context, tx sqlExecutor, expected executionIdentity, threadID string,
 	pause externalConditionPause, runCaps json.RawMessage) error {
-	var projectID, toolkitID int64
+	var projectID objectids.ProjectID
+	var toolkitID objectids.ToolkitID
 	var responseID string
 	err := tx.QueryRow(ctx, `
 SELECT project_id, root_response_id::text, toolkit_id FROM elitea_runtime.external_waits
@@ -517,7 +519,7 @@ func boundedRunCaps(raw json.RawMessage) []byte {
 
 // externalConditionCard builds the card Main raises: kind
 // external_condition, action continue, the display of a waiting card.
-func externalConditionCard(pause externalConditionPause, toolkitID int64) ([]byte, string, error) {
+func externalConditionCard(pause externalConditionPause, toolkitID objectids.ToolkitID) ([]byte, string, error) {
 	keySum := sha256.Sum256([]byte("elitea.external-condition.v1\x00" + pause.WaitID))
 	key := hex.EncodeToString(keySum[:])
 	display := map[string]any{
@@ -603,14 +605,14 @@ SELECT root_response_id, interrupt_key, 'CONSUMED', 3, $3 FROM consumed`,
 // waitRow is the part of a wait row the decision and close paths read.
 type waitRow struct {
 	WaitID           string
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ConversationUUID string
 	ResponseID       string
 	ParkedExecution  string
 	ParkedGeneration int64
 	ChainRoot        string
 	ActorUserID      int64
-	ToolkitID        int64
+	ToolkitID        objectids.ToolkitID
 	ConditionType    string
 	Repository       string
 	SHA              string
@@ -1216,7 +1218,7 @@ UPDATE elitea_runtime.external_waits SET summary = $2::jsonb WHERE wait_id = $1:
 // condition wake FAILED; the poller's sweep then closes the cards and the
 // chains. The suspension gate in the resume admission is the hard
 // guarantee; this only stops the waiting.
-func cancelWaitsForSuspension(ctx context.Context, tx pgx.Tx, scope, toolkitType string, projectID, applicationID int64) (int, error) {
+func cancelWaitsForSuspension(ctx context.Context, tx pgx.Tx, scope, toolkitType string, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (int, error) {
 	var predicate string
 	var args []any
 	switch scope {
@@ -1254,7 +1256,7 @@ FROM cancelled WHERE wake.wait_id = cancelled.wait_id AND wake.state = 'QUEUED'`
 type claimedConditionWake struct {
 	responseID       string
 	decisionRevision int64
-	projectID        int64
+	projectID        objectids.ProjectID
 	parkedExecution  string
 	parkedGeneration int64
 	waitID           string

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // The two chat-authored builder modules (#940 A8): `skills_builder` and
@@ -105,10 +107,10 @@ type RuntimeProjectContextWriteRequest struct {
 // `deny_unknown_fields`), so one extra key here fails every skill write with a
 // malformed-response error that names nothing.
 type RuntimeSkillWriteContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	SkillID       string `json:"skill_id"`
-	Name          string `json:"name"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	SkillID       string              `json:"skill_id"`
+	Name          string              `json:"name"`
 	// Created distinguishes a new skill from an updated one so the tool's own
 	// answer to the model can say which happened — the user asked for one or
 	// the other and a wrong verb reads as a bug even when the row is right.
@@ -126,11 +128,11 @@ type RuntimeSkillWriteContext struct {
 // what the tool's own answer needs anyway: the model wrote the text, it does
 // not need to be told it back.
 type RuntimeProjectContextWriteContext struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	ContentBytes  int    `json:"content_bytes"`
-	Enabled       bool   `json:"enabled"`
-	Created       bool   `json:"created"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	ContentBytes  int                 `json:"content_bytes"`
+	Enabled       bool                `json:"enabled"`
+	Created       bool                `json:"created"`
 }
 
 // RuntimeSkillRecord is one written skill as the tenant schema holds it.
@@ -152,7 +154,7 @@ type RuntimeProjectContextRecord struct {
 type RuntimeSkillSink interface {
 	UpsertRuntimeSkillByName(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		actorID int64,
 		name string,
 		description string,
@@ -166,8 +168,8 @@ type RuntimeSkillSink interface {
 // it is not changing: `enabled` when the model did not state one, and the
 // existing text when the model asked to extend rather than replace it.
 type RuntimeProjectContextSink interface {
-	ReadRuntimeProjectContext(ctx context.Context, projectID int64) (RuntimeProjectContextRecord, error)
-	WriteRuntimeProjectContext(ctx context.Context, projectID int64, content string, enabled bool) error
+	ReadRuntimeProjectContext(ctx context.Context, projectID objectids.ProjectID) (RuntimeProjectContextRecord, error)
+	WriteRuntimeProjectContext(ctx context.Context, projectID objectids.ProjectID, content string, enabled bool) error
 }
 
 // RuntimeEntityBuilderService serves both builder writes under one durable
@@ -204,7 +206,7 @@ func (service *RuntimeEntityBuilderService) authorizeProject(
 	claim ContentClaim,
 ) (int64, error) {
 	authorization, err := service.authorizeBuilder(ctx, claim)
-	return authorization.ResourceProjectID, err
+	return authorization.ResourceProjectID.Int64(), err
 }
 
 func (service *RuntimeEntityBuilderService) authorizeBuilder(
@@ -316,7 +318,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if err != nil {
 		return RuntimeProjectContextWriteContext{}, err
 	}
-	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, projectID)
+	existing, err := service.projectContext.ReadRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
@@ -336,7 +338,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	if request.Enabled != nil {
 		enabled = *request.Enabled
 	}
-	if err := service.projectContext.WriteRuntimeProjectContext(ctx, projectID, content, enabled); err != nil {
+	if err := service.projectContext.WriteRuntimeProjectContext(ctx, objectids.ProjectIDFromInt64(projectID), content, enabled); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
 			return RuntimeProjectContextWriteContext{}, contextErr
 		}
@@ -346,7 +348,7 @@ func (service *RuntimeEntityBuilderService) WriteProjectContext(
 	}
 	return RuntimeProjectContextWriteContext{
 		SchemaVersion: RuntimeProjectContextWriteSchemaVersion,
-		ProjectID:     projectID,
+		ProjectID:     objectids.ProjectIDFromInt64(projectID),
 		ContentBytes:  len(content),
 		Enabled:       enabled,
 		Created:       !existing.Found,

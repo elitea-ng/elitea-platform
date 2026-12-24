@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -116,7 +117,7 @@ RETURNING user_id, tenant_project_id, credential_id::text, credential_type, app_
 type handoffRow struct {
 	stateDigest     [32]byte
 	userID          int64
-	projectID       int64
+	projectID       objectids.ProjectID
 	credentialID    string
 	credType        string
 	appRef          string
@@ -168,7 +169,7 @@ VALUES ($1, $2, $3, $4, $5::uuid, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 
 // the project with the state and the verifier's challenge, and the row has not
 // expired. The attempt that matches is the single use; one that does not match
 // leaves the row alone.
-func (s *Service) takeHandoff(ctx context.Context, digest, stateDigest [32]byte, userID, projectID int64, challenge string, now time.Time) (handoffRow, error) {
+func (s *Service) takeHandoff(ctx context.Context, digest, stateDigest [32]byte, userID int64, projectID objectids.ProjectID, challenge string, now time.Time) (handoffRow, error) {
 	row := handoffRow{}
 	var state []byte
 	var rowChallenge *string

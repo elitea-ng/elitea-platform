@@ -23,6 +23,7 @@ package mailer
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,7 +56,7 @@ type SignalNotice struct {
 	Confidence string
 	// ProjectID is the project; 0 is the platform. ProjectName is its name
 	// when the project has one.
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ProjectName string
 	Time        time.Time
 	// ConsoleLink is true when the recipient may open the signal in the

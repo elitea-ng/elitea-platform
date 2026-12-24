@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore/workspacestoretest"
@@ -28,7 +29,7 @@ type fixedPolicy struct {
 	policy workspacehandoff.Policy
 }
 
-func (f *fixedPolicy) Effective(context.Context, int64) (workspacehandoff.Policy, error) {
+func (f *fixedPolicy) Effective(context.Context, objectids.ProjectID) (workspacehandoff.Policy, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.policy, nil
@@ -52,7 +53,7 @@ type recordingCanceller struct {
 	cancelled []string
 }
 
-func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _, _ int64, responseMessageID string) error {
+func (c *recordingCanceller) CancelCloudTurn(_ context.Context, _ objectids.ProjectID, _ int64, responseMessageID string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancelled = append(c.cancelled, responseMessageID)

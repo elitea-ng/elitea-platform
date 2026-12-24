@@ -2,18 +2,19 @@ package secrets
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
 type vaultChanges struct{ owners []int64 }
 
-func (*vaultChanges) RowChanged(context.Context, int64, string) {}
+func (*vaultChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 
-func (v *vaultChanges) VaultChanged(_ context.Context, owner int64) {
-	v.owners = append(v.owners, owner)
+func (v *vaultChanges) VaultChanged(_ context.Context, owner objectids.ProjectID) {
+	v.owners = append(v.owners, owner.Int64())
 }
 
-func (*vaultChanges) ModelsChanged(context.Context, int64) {}
+func (*vaultChanges) ModelsChanged(context.Context, objectids.ProjectID) {}
 
 // A committed change of a project vault announces its project (issue #3515).
 // The admin vault and a malformed id announce nothing.

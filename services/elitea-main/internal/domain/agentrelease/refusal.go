@@ -33,7 +33,7 @@ func HTTPRefusal(err error) (status int, body map[string]any, ok bool) {
 			"message": DriftMessage,
 		}
 		if drift.ToolkitID > 0 {
-			body["toolkit_id"] = drift.ToolkitID
+			body["toolkit_id"] = drift.ToolkitID.Int64()
 		}
 		return http.StatusConflict, body, true
 	}

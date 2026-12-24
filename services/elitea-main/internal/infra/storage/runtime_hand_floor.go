@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
@@ -60,7 +61,7 @@ type RuntimeHandFloorResult struct {
 
 // HandFloorRun is what the claimed execution says about a hand_floor call.
 type HandFloorRun struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ExecutionID      string
 	ConversationUUID string
 	// ParticipantID is the calling agent.
@@ -90,7 +91,7 @@ type FloorHandWrite struct {
 
 // HandFloorSink is the tenant side (repos.AgentFloorRepository).
 type HandFloorSink interface {
-	ResolveHandFloorRun(ctx context.Context, projectID int64, executionID string, generation uint64) (HandFloorRun, error)
+	ResolveHandFloorRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (HandFloorRun, error)
 	// HandFloorInExchange runs decide on the run's exchange under its lock
 	// and applies the write decide answers. ErrContentRejected: the run is
 	// no turn of the conversation's newest exchange.

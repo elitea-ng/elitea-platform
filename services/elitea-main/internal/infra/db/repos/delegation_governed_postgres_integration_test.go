@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -22,13 +23,15 @@ import (
 
 type fixedAccessResolver struct{ access dg.Access }
 
-func (r fixedAccessResolver) AccessFor(context.Context, int64, int64) (dg.Access, error) {
+func (r fixedAccessResolver) AccessFor(context.Context, objectids.ProjectID, int64) (dg.Access, error) {
 	return r.access, nil
 }
 
 type noClasses struct{}
 
-func (noClasses) AgentDataClasses(context.Context, int64, int64) ([]string, error) { return nil, nil }
+func (noClasses) AgentDataClasses(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]string, error) {
+	return nil, nil
+}
 
 func newGovernedDelegationStores(t *testing.T, pool *pgxpool.Pool, governed bool, access dg.Access) (*AgentLifecycle, *DelegationGrants) {
 	t.Helper()

@@ -2,6 +2,7 @@ package microsoftapps
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -102,7 +103,7 @@ func TestNormalizeIsCanonicalAndStrict(t *testing.T) {
 		t.Error("an app that serves no type was accepted")
 	}
 	listed := validInput()
-	listed.ProjectIDs = []int64{4}
+	listed.ProjectIDs = []objectids.ProjectID{4}
 	if _, err := listed.Normalize(); err == nil {
 		t.Error("projects with scope all were accepted")
 	}
@@ -110,12 +111,12 @@ func TestNormalizeIsCanonicalAndStrict(t *testing.T) {
 
 func TestSelectedProjectsAreSortedAndDeduplicated(t *testing.T) {
 	in := validInput()
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []int64{9, 3, 9, 5}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{9, 3, 9, 5}
 	out, err := in.Normalize()
-	if err != nil || !reflect.DeepEqual(out.ProjectIDs, []int64{3, 5, 9}) {
+	if err != nil || !reflect.DeepEqual(out.ProjectIDs, []objectids.ProjectID{3, 5, 9}) {
 		t.Fatalf("%v %v", out.ProjectIDs, err)
 	}
-	in.ProjectIDs = []int64{0}
+	in.ProjectIDs = []objectids.ProjectID{0}
 	if _, err := in.Normalize(); err == nil {
 		t.Error("a non-positive project id was accepted")
 	}
@@ -126,7 +127,7 @@ func TestServesProject(t *testing.T) {
 	if !all.ServesProject(42) {
 		t.Error("scope all must serve any project")
 	}
-	some := App{ProjectScope: ScopeSelected, ProjectIDs: []int64{1, 2}}
+	some := App{ProjectScope: ScopeSelected, ProjectIDs: []objectids.ProjectID{1, 2}}
 	if !some.ServesProject(2) || some.ServesProject(3) {
 		t.Error("selected scope must serve only its set")
 	}

@@ -51,6 +51,7 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -87,7 +88,7 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	window := defaultAuditWindow(&dateFrom, &dateTo, time.Now())
-	rows, err := h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
+	rows, err := h.listProjectUserActivity(r.Context(), objectids.ProjectIDFromInt64(projectID), dateFrom, dateTo)
 	if err != nil {
 		// Reported as a failure rather than degraded to an empty list: "nobody
 		// was active in this window" and "the query blew up" render identically
@@ -100,7 +101,7 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listProjectUserActivity(
-	ctx context.Context, projectID int64, dateFrom, dateTo *time.Time,
+	ctx context.Context, projectID objectids.ProjectID, dateFrom, dateTo *time.Time,
 ) ([]projectUserActivityRow, error) {
 	if h.pool == nil {
 		return []projectUserActivityRow{}, nil

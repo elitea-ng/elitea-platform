@@ -36,6 +36,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
@@ -763,10 +764,10 @@ func TestInvestigateRecordsItsGrantWithTheToolkitsOwnSources(t *testing.T) {
 	got := recorded[0]
 	minted, revoked := minter.snapshot()
 	if got.TokenUUID != minted[0] || got.OwnerID != 11 || got.ProjectID != 42 ||
-		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != inventoryRow {
+		got.Provider != "inventory" || got.Tool != "investigate" || got.OwnerToolkitID != objectids.ToolkitIDFromInt64(int64(inventoryRow)) {
 		t.Errorf("the record does not describe this invocation: %+v (minted %v)", got, minted)
 	}
-	if !slices.Equal(got.SourceToolkitIDs, []int32{githubRow, adoRow}) {
+	if !slices.Equal(got.SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
 		t.Errorf("recorded sources %v, want [101 103]", got.SourceToolkitIDs)
 	}
 	if len(revoked) != 0 {
@@ -1181,7 +1182,7 @@ func TestInvestigateExpandsTheToolkitsSourcesForTheEngine(t *testing.T) {
 		}
 	}
 	if recorded := grants.snapshot(); len(recorded) != 1 ||
-		!slices.Equal(recorded[0].SourceToolkitIDs, []int32{githubRow, adoRow}) {
+		!slices.Equal(recorded[0].SourceToolkitIDs, []objectids.ToolkitID{objectids.ToolkitIDFromInt64(int64(githubRow)), objectids.ToolkitIDFromInt64(int64(adoRow))}) {
 		t.Errorf("the recorded grant changed: %v", recorded)
 	}
 }

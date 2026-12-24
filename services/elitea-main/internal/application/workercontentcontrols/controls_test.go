@@ -3,6 +3,7 @@ package workercontentcontrols
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ type projectStub struct {
 	reads   int
 }
 
-func (s *projectStub) AIDisclosureProjectSetting(context.Context, int64) (ProjectSetting, error) {
+func (s *projectStub) AIDisclosureProjectSetting(context.Context, objectids.ProjectID) (ProjectSetting, error) {
 	s.reads++
 	return s.setting, s.err
 }
@@ -52,7 +53,7 @@ type tierStub struct {
 	reads int
 }
 
-func (s *tierStub) AgentRiskTier(context.Context, int64, int64) (string, error) {
+func (s *tierStub) AgentRiskTier(context.Context, objectids.ProjectID, objectids.ApplicationID) (string, error) {
 	s.reads++
 	return s.tier, nil
 }

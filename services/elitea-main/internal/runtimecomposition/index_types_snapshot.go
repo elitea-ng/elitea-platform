@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strings"
 
@@ -141,7 +142,7 @@ func (snapshot *CurrentIndexTypesSnapshot) EntryCount() int {
 
 func (snapshot *CurrentIndexTypesSnapshot) GetCurrentIndexTypes(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 ) (indextypesapi.CurrentIndexTypes, error) {
 	if snapshot == nil || ctx == nil || projectID <= 0 {
 		return indextypesapi.CurrentIndexTypes{}, ErrCurrentIndexTypesSnapshotInvalid

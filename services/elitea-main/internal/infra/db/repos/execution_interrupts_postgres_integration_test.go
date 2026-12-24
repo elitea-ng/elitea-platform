@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -665,7 +666,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 		}
 	}
 	selector := func(project, actor int64) domain.Selector {
-		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
+		return domain.Selector{ProjectID: objectids.ProjectID(project), ActorUserID: actor, ResponseMessageID: response}
 	}
 	refused("outsider (member, not a participant)", selector(1, interruptOutsider))
 	refused("foreign actor (other project only)", selector(1, interruptForeigner))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"strconv"
 	"strings"
@@ -35,19 +36,19 @@ type CodeDebugAdmission struct {
 	ByteLength        int64                 `json:"byte_length"`
 }
 type CodeDebugArtifactReference struct {
-	SchemaVersion string `json:"schema_version"`
-	ProjectID     int64  `json:"project_id"`
-	Bucket        string `json:"bucket"`
-	Name          string `json:"name"`
-	MediaType     string `json:"media_type"`
-	ByteLength    int64  `json:"byte_length"`
-	SHA256        string `json:"sha256"`
+	SchemaVersion string              `json:"schema_version"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	Bucket        string              `json:"bucket"`
+	Name          string              `json:"name"`
+	MediaType     string              `json:"media_type"`
+	ByteLength    int64               `json:"byte_length"`
+	SHA256        string              `json:"sha256"`
 }
 
 // Trusted facts from a current original Code visit. Never serialized to a client.
 type CodeDebugAuthorization struct {
 	TenantID     string
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	ActorID      int64
 	Language     string
 	ClaimAttempt uint64

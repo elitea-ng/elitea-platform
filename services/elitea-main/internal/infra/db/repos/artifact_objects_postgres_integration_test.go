@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // newArtifactObjectsTestRepo returns both repositories over one pool: object
@@ -210,7 +212,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 		t.Fatalf("UpsertObject(other project): %v", err)
 	}
 
-	sum, err := objects.SumProjectBytes(ctx, projectID)
+	sum, err := objects.SumProjectBytes(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("SumProjectBytes: %v", err)
 	}
@@ -221,7 +223,7 @@ func TestArtifactSumProjectBytesAggregatesAcrossBuckets(t *testing.T) {
 	if err := buckets.SoftDeleteBucket(ctx, bucketB.ID); err != nil {
 		t.Fatalf("SoftDeleteBucket(b): %v", err)
 	}
-	sum, err = objects.SumProjectBytes(ctx, projectID)
+	sum, err = objects.SumProjectBytes(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("SumProjectBytes after soft delete: %v", err)
 	}
@@ -256,7 +258,7 @@ INSERT INTO elitea_storage.project_storage_policy (
 		t.Fatalf("seed project_storage_policy: %v", err)
 	}
 
-	policy, err := objects.GetProjectStoragePolicy(ctx, projectID)
+	policy, err := objects.GetProjectStoragePolicy(ctx, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetProjectStoragePolicy: %v", err)
 	}

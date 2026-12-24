@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ type stubRuleLoader struct {
 	err   error
 }
 
-func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _, _ int64, ruleName string) (FrozenRule, error) {
+func (s stubRuleLoader) LoadFrozenRule(_ context.Context, _ objectids.ProjectID, _ int64, ruleName string) (FrozenRule, error) {
 	if s.err != nil {
 		return FrozenRule{}, s.err
 	}

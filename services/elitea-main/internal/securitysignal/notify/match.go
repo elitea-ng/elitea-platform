@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -16,7 +17,7 @@ type SignalView struct {
 	// Origin is server, client or client_attested; empty reads as server.
 	Origin string
 	// ProjectID owns the signal; 0 is the platform partition.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Floor is the floor-type rule of decision 2 (securitysignal.IsFloorType).
 	Floor bool
 	// Derived is a derived.* signal of the rule evaluator.

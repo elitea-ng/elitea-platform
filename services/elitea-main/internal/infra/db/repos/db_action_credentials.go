@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -60,7 +61,7 @@ func NewDBActionCredentials(pool *pgxpool.Pool, unsecreter DBActionUnsecreter) (
 // unsecrets strictly the password at Worker claim time.
 func (c *DBActionCredentials) LoadFrozenRule(
 	ctx context.Context,
-	projectID, actorID int64,
+	projectID objectids.ProjectID, actorID int64,
 	ruleName string,
 ) (dbaction.FrozenRule, error) {
 	if ctx == nil {
@@ -120,7 +121,7 @@ func (c *DBActionCredentials) LoadFrozenRule(
 // redacted-by-type MaterializedSQLCredential.
 func (c *DBActionCredentials) MaterializeSQLCredential(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	dialect string,
 	frozenConfig map[string]any,
 ) (dbaction.MaterializedSQLCredential, error) {
@@ -143,7 +144,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	ownerProjectID, ok := frozenProjectID(frozenConfig["configuration_project_id"])
-	if !ok || int64(ownerProjectID) != projectID {
+	if !ok || objectids.ProjectIDFromInt64(int64(ownerProjectID)) != projectID {
 		return dbaction.MaterializedSQLCredential{}, dbaction.ErrPolicyDenied
 	}
 	rawPassword, ok := frozenConfig["password"].(string)
@@ -152,7 +153,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 	}
 	// Unsecret strictly the sealed password field; never pass host, username,
 	// or nested structures through vault expansion.
-	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, ownerProjectID, map[string]any{"password": rawPassword})
+	unsecretedPasswordMap, err := c.unsecreter.Unsecret(ctx, int32(ownerProjectID.Int64()), map[string]any{"password": rawPassword})
 	if err != nil {
 		if isContextErr(ctx, err) {
 			return dbaction.MaterializedSQLCredential{}, contextErr(ctx, err)
@@ -180,7 +181,7 @@ func (c *DBActionCredentials) MaterializeSQLCredential(
 func sqlConfigurationFreeze(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID, actorID, ruleUpdatedBy int64,
+	projectID objectids.ProjectID, actorID, ruleUpdatedBy int64,
 	configurationID int32,
 	dialect string,
 ) (map[string]any, error) {
@@ -192,7 +193,7 @@ func sqlConfigurationFreeze(
 		ctx,
 		auth.User{UserID: strconv.FormatInt(actorID, 10)},
 		auth.PermissionModeDefault,
-		strconv.FormatInt(projectID, 10),
+		strconv.FormatInt(projectID.Int64(), 10),
 	)
 	if isContextErr(ctx, err) {
 		return nil, contextErr(ctx, err)
@@ -214,7 +215,7 @@ func sqlConfigurationFreeze(
 		return nil, dbaction.ErrPolicyDenied
 	}
 
-	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
+	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
 	var (
 		uuid   string
 		kind   string
@@ -301,7 +302,7 @@ func validFrozenUUID(uuid string) bool {
 	return true
 }
 
-func frozenProjectID(raw any) (int32, bool) {
+func frozenProjectID(raw any) (objectids.ProjectID, bool) {
 	var parsed int64
 	switch v := raw.(type) {
 	case int32:
@@ -327,7 +328,7 @@ func frozenProjectID(raw any) (int32, bool) {
 	if parsed < 1 || parsed > math.MaxInt32 {
 		return 0, false
 	}
-	return int32(parsed), true
+	return objectids.ProjectIDFromInt64(int64(int32(parsed))), true
 }
 
 func isContextErr(ctx context.Context, err error) bool {

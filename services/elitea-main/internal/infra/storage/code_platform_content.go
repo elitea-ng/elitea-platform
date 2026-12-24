@@ -40,7 +40,7 @@ func codeContentAAD(binding domain.ContentBinding, kind, reference, keyID string
 	}
 	job := binding.Job
 	buffer := bytes.NewBufferString("elitea.code.platform-content.aes-gcm.v1\x00")
-	for _, field := range []string{"elitea.code.platform-" + kind + ".v1", keyID, reference, job.TenantID, strconv.FormatInt(job.ProjectID, 10), job.ExecutionID, strconv.FormatUint(job.OriginalGeneration, 10), job.RuntimeID, strconv.FormatInt(job.ActorID, 10), strconv.FormatUint(binding.Sequence, 10), binding.Operation} {
+	for _, field := range []string{"elitea.code.platform-" + kind + ".v1", keyID, reference, job.TenantID, strconv.FormatInt(job.ProjectID.Int64(), 10), job.ExecutionID, strconv.FormatUint(job.OriginalGeneration, 10), job.RuntimeID, strconv.FormatInt(job.ActorID, 10), strconv.FormatUint(binding.Sequence, 10), binding.Operation} {
 		var length [8]byte
 		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
 		buffer.Write(length[:])
@@ -68,7 +68,7 @@ func codeContentRef(job domain.Job, reference string) (ObjectRef, error) {
 		return ObjectRef{}, domain.ErrConflict
 	}
 	// Platform scope cannot collide with a user project's artifact bucket.
-	return NewPlatformObjectRef("code-platform-private", strconv.FormatInt(job.ProjectID, 10)+"/"+reference)
+	return NewPlatformObjectRef("code-platform-private", strconv.FormatInt(job.ProjectID.Int64(), 10)+"/"+reference)
 }
 
 // Put binds a preassigned random reference into standard AES-GCM associated data.

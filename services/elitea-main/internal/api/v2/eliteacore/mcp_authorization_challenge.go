@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -45,7 +46,7 @@ func (h *Handler) MCPAuthorizationChallenge(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "authorization_challenge_unavailable"})
 		return
 	}
-	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), project, actor, int32(toolkitID64))
+	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(r.Context(), objectids.ProjectIDFromInt64(int64(project)), actor, objectids.ToolkitIDFromInt64(toolkitID64))
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "authorization_challenge_unavailable"})
 		return

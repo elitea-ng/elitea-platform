@@ -3,6 +3,7 @@ package authzcompose
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"testing"
 	"time"
@@ -63,7 +64,7 @@ type fakeEntityAccess struct {
 	err     error
 }
 
-func (f *fakeEntityAccess) AgentAccessible(context.Context, int64, int64, int64) (bool, error) {
+func (f *fakeEntityAccess) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return f.allowed, f.err
 }
 
@@ -87,7 +88,7 @@ type fakeToolkits struct {
 	err     error
 }
 
-func (f *fakeToolkits) AgentToolkitBinding(_ context.Context, bindingID string, toolkitID int64) (credentialgrant.AgentToolkitBinding, error) {
+func (f *fakeToolkits) AgentToolkitBinding(_ context.Context, bindingID string, toolkitID objectids.ToolkitID) (credentialgrant.AgentToolkitBinding, error) {
 	if f.err != nil {
 		return credentialgrant.AgentToolkitBinding{}, f.err
 	}
@@ -123,7 +124,7 @@ type fakeReferences struct {
 	err       error
 }
 
-func (f *fakeReferences) CredentialReference(_ context.Context, tenant int64, id string) (credentialgrant.CredentialReference, error) {
+func (f *fakeReferences) CredentialReference(_ context.Context, tenant objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
 	if f.err != nil {
 		return credentialgrant.CredentialReference{}, f.err
 	}
@@ -204,14 +205,14 @@ func newWorld() *world {
 		resolver:    &fakeResolver{perms: map[int64][]string{testUser: credentialgrant.Permissions()}},
 		entity:      &fakeEntityAccess{allowed: true},
 		bindings: &fakeBindings{binding: agentidentity.AgentIdentityBinding{
-			ID: testBindingID, TenantProjectID: testTenant, ApplicationID: 3, ApplicationVersionID: 4,
+			ID: testBindingID, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), ApplicationID: 3, ApplicationVersionID: 4,
 			DefinitionDigest: testDefinitionDigest, State: agentidentity.BindingActive, RevocationEpoch: 2,
 		}},
 		toolkits: &fakeToolkits{binding: credentialgrant.AgentToolkitBinding{
-			AgentBindingID: testBindingID, TenantProjectID: testTenant, ToolkitID: testToolkitID, ToolkitDigest: testToolkitDigest,
+			AgentBindingID: testBindingID, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), ToolkitID: objectids.ToolkitIDFromInt64(testToolkitID), ToolkitDigest: testToolkitDigest,
 		}},
 		grants: &fakeGrants{grants: []credentialgrant.CredentialUseGrant{{
-			ID: testGrantID, TenantProjectID: testTenant, AgentBindingID: testBindingID, ToolkitID: testToolkitID,
+			ID: testGrantID, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), AgentBindingID: testBindingID, ToolkitID: objectids.ToolkitIDFromInt64(testToolkitID),
 			CredentialReferenceID: testCredential, TargetBindingID: testTargetA,
 			Capabilities:    []credentialgrant.Capability{credentialgrant.CapUse},
 			OperationScopes: []string{string(testOperation)}, ResourceScopes: []string{"PROJ"},
@@ -220,19 +221,19 @@ func newWorld() *world {
 			ProposedBy: "100", ApprovedBy: "200",
 		}}},
 		references: &fakeReferences{reference: credentialgrant.CredentialReference{
-			ID: testCredential, TenantProjectID: testTenant, Class: credentialgrant.ClassStaticSecret,
+			ID: testCredential, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), Class: credentialgrant.ClassStaticSecret,
 			Backend: "pgvault", Locator: "p7/jira", ProviderType: "jira", TargetBindingID: testTargetA,
 			Generation: 1, State: credentialgrant.ReferenceActive,
 		}},
 		registry: credentialgrant.StaticRegistry{testOperation: "read", "jira.issue.write": "write"},
 		mandates: &fakeMandates{mandate: mandate.Mandate{
-			ID: testMandateID, TenantProjectID: testTenant, Kind: mandate.KindAutonomous, AgentBindingID: testBindingID,
+			ID: testMandateID, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), Kind: mandate.KindAutonomous, AgentBindingID: testBindingID,
 			OperationScopes: []string{string(testOperation), "jira.issue.write"},
 			NotBefore:       testNow.Add(-time.Hour), ExpiresAt: testNow.Add(time.Hour),
 			State: mandate.StateActive, RevocationEpoch: 3,
 		}},
 		delegations: &fakeDelegations{delegation: mandate.Delegation{
-			ID: testDelegation, TenantProjectID: testTenant, SubjectObjectID: "oid-1", AgentBindingID: testBindingID,
+			ID: testDelegation, TenantProjectID: objectids.ProjectIDFromInt64(testTenant), SubjectObjectID: "oid-1", AgentBindingID: testBindingID,
 			ExpiresAt: testNow.Add(time.Hour), State: mandate.StateActive, RevocationEpoch: 1,
 		}},
 		pins: &fakePins{pin: profile.Pin{
@@ -270,11 +271,11 @@ func permitRequest() OperationRequest {
 		Authority: AuthorityRef{Kind: AuthorityMandate, ID: testMandateID, Epoch: 3},
 		Action:    Action{OperationID: testOperation, Capability: credentialgrant.CapUse},
 		Resource: Resource{
-			ToolkitID: testToolkitID, ToolkitDigest: testToolkitDigest,
+			ToolkitID: objectids.ToolkitIDFromInt64(testToolkitID), ToolkitDigest: testToolkitDigest,
 			CredentialReferenceID: testCredential, TargetBindingID: testTargetA, ResourceRef: "PROJ",
 		},
 		Context: DecisionContext{
-			TenantProjectID: testTenant, PolicyRevisionID: testRevision, PolicyDigest: testPolicyDigest,
+			TenantProjectID: objectids.ProjectIDFromInt64(testTenant), PolicyRevisionID: testRevision, PolicyDigest: testPolicyDigest,
 			ExecutionID: testExecution, InvocationID: "inv-1",
 		},
 	}

@@ -156,7 +156,7 @@ func FromRunStep(r runevidence.Record) Event {
 	}
 	details := RunStepDetails{
 		RowID: r.ID, RunID: r.RunID, StepID: r.StepID, Seq: r.Seq, Generation: r.Generation, Kind: string(r.Kind),
-		ApplicationID: r.ApplicationID, ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: r.ToolkitID,
+		ApplicationID: rawPtr(r.ApplicationID), ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: r.ToolkitID,
 		StartedAt: r.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: r.EndedAt.UTC().Format(time.RFC3339Nano),
 		Summary: summary, CitedStepIDs: cited, CitedDocumentIDs: documents,
 		Inputs: contentRef(r.Inputs), Outputs: contentRef(r.Outputs),
@@ -174,7 +174,7 @@ func FromRunStep(r runevidence.Record) Event {
 		Source:    SourceRunStep,
 		EventType: "run_step." + string(r.Kind),
 		OCSF:      &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity},
-		Tenant:    Tenant{ProjectID: &project},
+		Tenant:    Tenant{ProjectID: rawPtr(&project)},
 		Actor:     actor,
 		Action:    string(r.Kind),
 		Target:    target,
@@ -204,4 +204,13 @@ func contentRef(m runevidence.ContentMeta) RunStepContentRef {
 		ref.Ref = runevidence.ContentBucket + "/" + m.ObjectKey
 	}
 	return ref
+}
+
+// rawPtr turns an optional typed id into the optional number an export row holds.
+func rawPtr[T ~int64](p *T) *int64 {
+	if p == nil {
+		return nil
+	}
+	n := int64(*p)
+	return &n
 }

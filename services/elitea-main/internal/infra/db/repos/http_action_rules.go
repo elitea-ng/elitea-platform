@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -94,7 +95,7 @@ func scanHTTPActionRule(row sqlRow) (HTTPActionRuleRecord, error) {
 // readHTTPActionRule reads one rule of the project by name, FOR SHARE when
 // lock is set (an effect Begin pins the revision against a concurrent edit).
 // A rule of another project is ErrHTTPActionRuleNotFound.
-func readHTTPActionRule(ctx context.Context, q sqlExecutor, projectID int64, name string, lock bool) (httpaction.Rule, error) {
+func readHTTPActionRule(ctx context.Context, q sqlExecutor, projectID objectids.ProjectID, name string, lock bool) (httpaction.Rule, error) {
 	query := `SELECT ` + httpActionRuleColumns + ` FROM elitea_runtime.http_action_rules WHERE project_id = $1 AND name = $2`
 	if lock {
 		query += ` FOR SHARE`
@@ -110,7 +111,7 @@ func readHTTPActionRule(ctx context.Context, q sqlExecutor, projectID int64, nam
 // fails today's validator is logged and skipped so one legacy/corrupt row
 // cannot break listing the rest of the project's rules; Update can still
 // replace or disable it by id and revision.
-func (r *HTTPActionRulesRepo) List(ctx context.Context, projectID int64) ([]HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) List(ctx context.Context, projectID objectids.ProjectID) ([]HTTPActionRuleRecord, error) {
 	rows, err := r.store.Query(ctx, `SELECT `+httpActionRuleColumns+` FROM elitea_runtime.http_action_rules
 WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPerProject)
 	if err != nil {
@@ -136,7 +137,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPer
 }
 
 // Get returns one rule of the project.
-func (r *HTTPActionRulesRepo) Get(ctx context.Context, projectID, ruleID int64) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (HTTPActionRuleRecord, error) {
 	record, err := scanHTTPActionRule(r.store.QueryRow(ctx, `SELECT `+httpActionRuleColumns+`
 FROM elitea_runtime.http_action_rules WHERE project_id = $1 AND id = $2`, projectID, ruleID))
 	if err != nil {
@@ -146,7 +147,7 @@ FROM elitea_runtime.http_action_rules WHERE project_id = $1 AND id = $2`, projec
 }
 
 // ListNames returns the project's rule names and enabled flags, by name.
-func (r *HTTPActionRulesRepo) ListNames(ctx context.Context, projectID int64) ([]HTTPActionRuleName, error) {
+func (r *HTTPActionRulesRepo) ListNames(ctx context.Context, projectID objectids.ProjectID) ([]HTTPActionRuleName, error) {
 	rows, err := r.store.Query(ctx, `SELECT name, enabled FROM elitea_runtime.http_action_rules
 WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPerProject)
 	if err != nil {
@@ -170,7 +171,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPer
 // Create stores a new rule at revision 1. Creates of one project are
 // serialised by a transaction-scoped advisory lock, so the count check holds
 // under any concurrency: a project never exceeds MaxRulesPerProject.
-func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID, actorID int64, rule httpaction.Rule) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (HTTPActionRuleRecord, error) {
 	if err := checkHTTPActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
@@ -213,7 +214,7 @@ RETURNING `+httpActionRuleColumns,
 
 // Update replaces every field of the rule when its stored revision equals
 // expectedRevision, and moves the revision on by one.
-func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
 	if err := checkHTTPActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
@@ -257,11 +258,11 @@ RETURNING `+httpActionRuleColumns,
 	return updated, nil
 }
 
-func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID, actorID int64, configurationID int32) error {
+func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, configurationID int32) error {
 	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
-	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
+	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
 	var (
 		kind   string
 		shared bool
@@ -286,7 +287,7 @@ func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, proje
 	return nil
 }
 
-func checkHTTPActionRuleWrite(projectID, actorID int64, rule *httpaction.Rule) error {
+func checkHTTPActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *httpaction.Rule) error {
 	if projectID <= 0 || actorID <= 0 {
 		return errors.New("http action rules: project and actor ids must be positive")
 	}

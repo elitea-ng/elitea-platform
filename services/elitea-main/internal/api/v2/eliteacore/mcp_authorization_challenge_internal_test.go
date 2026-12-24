@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -31,13 +32,11 @@ type challengeResolver struct {
 	calls    int
 }
 
-func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(
-	_ context.Context, project, actor, toolkit int32,
-) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	if project != r.project || actor != r.actor || toolkit != r.toolkit {
+	if int32(project.Int64()) != r.project || actor != r.actor || int32(toolkit.Int64()) != r.toolkit {
 		return toolkitexecutionapp.DelegatedAuthToolkitSettings{}, false, nil
 	}
 	return toolkitexecutionapp.DelegatedAuthToolkitSettings{ToolkitType: r.toolType, Settings: r.settings}, true, nil

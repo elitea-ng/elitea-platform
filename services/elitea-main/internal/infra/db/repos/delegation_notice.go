@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 )
@@ -38,7 +39,7 @@ import (
 // projectDelegationNotice folds one accepted `delegation_refused` or
 // `delegation_narrowed` frame onto its answer's `meta.delegation_notices_v1`.
 // A frame of another type is not its business.
-func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame) error {
+func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	// Every accepted agent frame passes here: only one that names the notice
 	// is decoded.
 	if !bytes.Contains(frame.BrowserData, delegationnotice.FrameMarker) {
@@ -66,11 +67,11 @@ func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID int6
 	if !ok || (event.Type == delegationnotice.EventRefused) != (notice.Kind == "refused") {
 		return nil
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func projectDelegationNotice(ctx context.Context, tx sqlExecutor, projectID int6
 	// The worker names the root caller by its runtime label ("elitea-agent"),
 	// not by the agent: the stored notice carries the saved agent's own name
 	// when its id is known, so the chat says which agent could not delegate.
-	if name := savedAgentName(ctx, tx, schema, notice.Edge.CallerID); name != "" {
+	if name := savedAgentName(ctx, tx, schema, objectids.ApplicationIDFromInt64(notice.Edge.CallerID)); name != "" {
 		notice.Edge.CallerName = name
 	}
 	groupID, err := lockCurrentAgentMessageGroup(ctx, tx, schema, frame.Fence.ExecutionID, binding)
@@ -151,11 +152,11 @@ func NewDelegationEditors(pool *pgxpool.Pool) (*DelegationEditors, error) {
 // EditorNames answers up to limit display names, registry owners first. A
 // tenant without the registry (a fresh install that never ran the lifecycle
 // migrations) falls back to the agent's owner.
-func (e *DelegationEditors) EditorNames(ctx context.Context, projectID, applicationID int64, limit int) ([]string, error) {
+func (e *DelegationEditors) EditorNames(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]string, error) {
 	if projectID <= 0 || applicationID <= 0 || limit <= 0 {
 		return nil, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +215,11 @@ ORDER BY array_position($1::bigint[], id)`, owners)
 
 // AgentName is the saved agent's display name, "" when it is gone. It implements delegationnotice.NameLister: a live
 // stream frame names the calling agent by it instead of the worker's runtime label (#2276).
-func (e *DelegationEditors) AgentName(ctx context.Context, projectID, applicationID int64) (string, error) {
+func (e *DelegationEditors) AgentName(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	if projectID <= 0 || applicationID <= 0 {
 		return "", nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", err
 	}
@@ -238,7 +239,7 @@ func (e *DelegationEditors) AgentName(ctx context.Context, projectID, applicatio
 // the frame is never refused for a display name. The read runs under a
 // savepoint because a failed statement would otherwise abort the frame's
 // transaction.
-func savedAgentName(ctx context.Context, tx sqlExecutor, schema string, applicationID int64) string {
+func savedAgentName(ctx context.Context, tx sqlExecutor, schema string, applicationID objectids.ApplicationID) string {
 	if applicationID <= 0 {
 		return ""
 	}

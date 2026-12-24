@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
@@ -42,7 +43,7 @@ var legacyPauseMembers = []string{"hitl_interrupt", "hitl_interrupts", "authoriz
 // transaction after the frame's fence and sequence were accepted, so the
 // frame and its card commit together; any refusal refuses the frame. Other
 // frame types are ignored.
-func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame, claimID string) error {
+func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame, claimID string) error {
 	var event struct {
 		Type                string                     `json:"type"`
 		StreamID            string                     `json:"stream_id"`
@@ -75,11 +76,11 @@ func projectExecutionInterrupt(ctx context.Context, tx sqlExecutor, projectID in
 	if err != nil {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	projectDatabaseID, valid := currentAgentDatabaseID(projectID)
+	projectDatabaseID, valid := currentAgentDatabaseID(projectID.Int64())
 	if !valid {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}
@@ -151,7 +152,7 @@ WHERE binding.client_message_id = $1 AND job.projection_project_id = $2 AND job.
 ORDER BY job.admitted_at DESC, binding.generation DESC, binding.execution_id DESC
 LIMIT 1`
 
-func emitInterruptResolved(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID string, resolved []domain.Resolved) (resolvedNotice, error) {
+func emitInterruptResolved(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID string, resolved []domain.Resolved) (resolvedNotice, error) {
 	if len(resolved) == 0 {
 		return resolvedNotice{}, nil
 	}
@@ -276,7 +277,7 @@ type liveEvent struct {
 // (highest cursor), and the project-plane events for the conversation's
 // readers (audience), computed in the committing transaction.
 type resolvedNotice struct {
-	projectID      int64
+	projectID      objectids.ProjectID
 	executionID    string
 	cursor         int64
 	conversationID string
@@ -304,7 +305,7 @@ type FanoutWakeKicker interface {
 // ids allowed to receive it); the SSE relay delivers the frame only to those
 // callers and strips the member.
 type InterruptLiveEvents interface {
-	PublishInterruptEvent(ctx context.Context, projectID int64, eventType string, payload map[string]any)
+	PublishInterruptEvent(ctx context.Context, projectID objectids.ProjectID, eventType string, payload map[string]any)
 }
 
 // ExecutionInterruptSignals are the ledger's after-commit signals. Every
@@ -325,7 +326,7 @@ func (s *ExecutionInterruptSignals) resolved(ctx context.Context, notices ...res
 	}
 	for _, notice := range notices {
 		if s.Replay != nil && notice.valid() {
-			s.Replay.Notify(strconv.FormatInt(notice.projectID, 10), notice.executionID, uint64(notice.cursor))
+			s.Replay.Notify(strconv.FormatInt(notice.projectID.Int64(), 10), notice.executionID, uint64(notice.cursor))
 		}
 		if s.Live == nil || len(notice.live) == 0 || notice.projectID <= 0 {
 			continue
@@ -363,7 +364,7 @@ func wakeClosedFailureCode(state domain.State) string {
 // insertWake writes the wake row and clears the park in one statement. The
 // partial unique index allows one active wake per response; the caller holds
 // the per-response row lock, so a second active wake is a ledger fault.
-func insertWake(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID string, decisionRevision int64, parkedExecution string, parkedGeneration int64) error {
+func insertWake(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID string, decisionRevision int64, parkedExecution string, parkedGeneration int64) error {
 	if err := retireSettledWakes(ctx, tx, rootResponseID); err != nil {
 		return err
 	}
@@ -411,11 +412,11 @@ type ParkSettlement struct {
 //     admitted for this revision yet, one wake is queued now;
 //   - otherwise the response is recorded parked, and the next decision
 //     queues the wake.
-func (r *ExecutionInterruptRepository) SettleParkedResponse(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
+func (r *ExecutionInterruptRepository) SettleParkedResponse(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
 	return settleParkedResponse(ctx, tx, projectID, rootResponseID, executionID, generation, decisionRevisionSeen)
 }
 
-func settleParkedResponse(ctx context.Context, tx sqlExecutor, projectID int64, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
+func settleParkedResponse(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, executionID string, generation, decisionRevisionSeen int64) (ParkSettlement, error) {
 	if tx == nil || projectID <= 0 || !domain.ValidResponseMessageID(rootResponseID) || !domain.ValidExecutionID(executionID) ||
 		generation <= 0 || decisionRevisionSeen < 0 {
 		return ParkSettlement{}, domain.ErrInvalidRaise

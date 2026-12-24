@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"strconv"
 	"strings"
@@ -83,12 +84,12 @@ type linkScope struct {
 // scopeFor is the link scope of a signal for a recipient. Its default (no
 // project, not central) is not reached for a signal since the recipient
 // scope (scope.go); it stays the safe answer: no link.
-func scopeFor(centralViewer bool, projectID int64) linkScope {
+func scopeFor(centralViewer bool, projectID objectids.ProjectID) linkScope {
 	switch {
 	case centralViewer:
 		return linkScope{kind: ScopeCentral}
 	case projectID > 0:
-		return linkScope{kind: ScopeProject, project: projectID}
+		return linkScope{kind: ScopeProject, project: projectID.Int64()}
 	default:
 		return linkScope{kind: ScopeNone}
 	}
@@ -121,10 +122,10 @@ type SignalMeta struct {
 	Confidence *string `json:"confidence"`
 	Category   string  `json:"category"`
 	// ProjectID is the owning project; null for the platform partition.
-	ProjectID *int64   `json:"project_id"`
-	Channels  []string `json:"channels"`
-	Scope     string   `json:"scope"`
-	Link      *string  `json:"link"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Channels  []string             `json:"channels"`
+	Scope     string               `json:"scope"`
+	Link      *string              `json:"link"`
 	// Subject names the person of the signal for a central viewer, else
 	// "a person"; absent when the signal is about no person.
 	Subject string `json:"subject,omitempty"`
@@ -149,7 +150,7 @@ type MoreSignalsMeta struct {
 // column defaults: the platform schema declares both NOT NULL with no server
 // default (moderation/requests.go says why). project is nil for the
 // platform partition.
-func insertBell(ctx context.Context, tx pgx.Tx, user int64, project *int64, meta any) error {
+func insertBell(ctx context.Context, tx pgx.Tx, user int64, project *objectids.ProjectID, meta any) error {
 	body, err := json.Marshal(meta)
 	if err != nil {
 		return fmt.Errorf("encode the notification meta: %w", err)
@@ -163,7 +164,7 @@ VALUES ($1::text::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())`,
 	return nil
 }
 
-func projectOrNull(projectID int64) *int64 {
+func projectOrNull(projectID objectids.ProjectID) *objectids.ProjectID {
 	if projectID <= 0 {
 		return nil
 	}
@@ -221,7 +222,7 @@ func signalMessage(m SignalMeta) string {
 	b.WriteString(m.SignalType)
 	if m.ProjectID != nil {
 		b.WriteString(" in project ")
-		b.WriteString(strconv.FormatInt(*m.ProjectID, 10))
+		b.WriteString(strconv.FormatInt((*m.ProjectID).Int64(), 10))
 	} else {
 		b.WriteString(" on the platform")
 	}

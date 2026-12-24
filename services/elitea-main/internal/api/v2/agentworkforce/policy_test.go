@@ -3,6 +3,7 @@ package agentworkforce
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,24 +28,24 @@ type fakePolicyStore struct {
 	filter repos.ActionFilter
 }
 
-func (f *fakePolicyStore) Policy(_ context.Context, projectID int64) (repos.WorkforcePolicy, error) {
-	return repos.WorkforcePolicy{Policy: agentworkforce.DefaultPolicy(), ProjectID: projectID}, nil
+func (f *fakePolicyStore) Policy(_ context.Context, projectID objectids.ProjectID) (repos.WorkforcePolicy, error) {
+	return repos.WorkforcePolicy{Policy: agentworkforce.DefaultPolicy(), ProjectID: objectids.ProjectIDFromInt64(projectID.Int64())}, nil
 }
 
-func (f *fakePolicyStore) SetPolicy(_ context.Context, projectID int64, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error) {
+func (f *fakePolicyStore) SetPolicy(_ context.Context, projectID objectids.ProjectID, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error) {
 	f.set, f.setActor = policy, actor
 	if !actor.Manager {
 		return repos.WorkforcePolicy{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "no")
 	}
-	return repos.WorkforcePolicy{Policy: policy, ProjectID: projectID, Saved: true}, nil
+	return repos.WorkforcePolicy{Policy: policy, ProjectID: objectids.ProjectIDFromInt64(projectID.Int64()), Saved: true}, nil
 }
 
-func (f *fakePolicyStore) ListAutomaticActions(_ context.Context, _ int64, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error) {
+func (f *fakePolicyStore) ListAutomaticActions(_ context.Context, _ objectids.ProjectID, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error) {
 	f.filter = filter
 	return []repos.AutomaticAction{}, 0, nil
 }
 
-func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _, actionID int64, actor repos.WorkforceActor, _ string, confirm bool) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _ objectids.ProjectID, actionID int64, actor repos.WorkforceActor, _ string, confirm bool) (repos.AutomaticAction, error) {
 	f.undo.action, f.undo.actor, f.undo.confirm = actionID, actor, confirm
 	// The real store refuses anyone who is not an agent manager (decideHire).
 	if !actor.Manager {
@@ -53,11 +54,11 @@ func (f *fakePolicyStore) UndoAutoHire(_ context.Context, _, actionID int64, act
 	return repos.AutomaticAction{ID: actionID, Status: agentworkforce.ActionUndone}, nil
 }
 
-func (f *fakePolicyStore) KeepAutoHire(_ context.Context, _, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) KeepAutoHire(_ context.Context, _ objectids.ProjectID, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
 	return repos.AutomaticAction{ID: actionID, Status: agentworkforce.ActionKept}, nil
 }
 
-func (f *fakePolicyStore) ObjectToAction(_ context.Context, _, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
+func (f *fakePolicyStore) ObjectToAction(_ context.Context, _ objectids.ProjectID, actionID int64, _ repos.WorkforceActor, _ string) (repos.AutomaticAction, error) {
 	return repos.AutomaticAction{}, agentworkforce.Refuse(agentworkforce.ActionClosedCode, "closed")
 }
 

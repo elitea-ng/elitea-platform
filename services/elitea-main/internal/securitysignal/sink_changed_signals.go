@@ -63,7 +63,7 @@ func DeriveSinkChangedSignals(e securityaudit.SecurityEvent) []Input {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
 		if (change == SinkChangeExcerptEnabled || e.ResourceType == ResourceTypeExportSink) && e.TenantProjectID > 0 {
-			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID, 10))
+			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID.Int64(), 10))
 		}
 		out = append(out, Input{
 			EventID:     signalEventID(e.ID+"\x00"+change, TypeSinkChanged),

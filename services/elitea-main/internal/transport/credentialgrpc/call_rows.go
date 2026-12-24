@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"strings"
@@ -136,7 +137,8 @@ const routingRulesSQL = `SELECT data FROM gateway.governance_config
 	WHERE type = 'routing_rule' AND enabled = true`
 
 // CallRows implements RowReader.
-func (p *PostgresRows) CallRows(ctx context.Context, public, caller int64, model string) (*CallRowSet, error) {
+func (p *PostgresRows) CallRows(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID, model string) (*CallRowSet, error) {
+	public, caller := publicProjectID.Int64(), callerProjectID.Int64()
 	set := &CallRowSet{}
 	if model == "" || caller <= 0 || caller > math.MaxInt32 {
 		return set, nil
@@ -354,7 +356,7 @@ func scopedTo(scope map[string]any, caller int64) bool {
 		return true
 	}
 	for _, p := range projects {
-		if p == caller {
+		if p == objectids.ProjectIDFromInt64(caller) {
 			return true
 		}
 	}

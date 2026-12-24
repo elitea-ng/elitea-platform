@@ -33,6 +33,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/handoffcontinue"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
@@ -44,7 +45,7 @@ import (
 // completeHandoffInAdmission completes the admission's send. The send must
 // be of the turn's own conversation, and the actor must own it.
 func completeHandoffInAdmission(
-	ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID, actorID string,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, actorID string,
 	completion *agentexecutionapp.HandoffCompletion,
 ) (workspacehandoff.Handoff, error) {
 	actor, err := strconv.ParseInt(actorID, 10, 64)
@@ -89,7 +90,7 @@ SELECT conversation_uuid::text FROM elitea_runtime.workspace_handoffs WHERE proj
 // the worker's claim then finds the turn admitted after the last change.
 // The refusals are the resolve's: ErrCloudTurnRunning while a cloud turn
 // runs, ErrLocalWorkThread for any other state.
-func fenceCloudIdleThread(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string) error {
+func fenceCloudIdleThread(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) error {
 	var (
 		state   string
 		reclaim bool
@@ -117,7 +118,7 @@ FOR SHARE`, projectID, conversationUUID).Scan(&state, &reclaim)
 // are the admission's own. A database without the table (shared 0211) has no
 // snapshot, as for every unattended run.
 func writeThreadRunPolicy(
-	ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string,
 	policy *agentexecutionapp.UnattendedRunPolicy,
 ) error {
 	if policy == nil {
@@ -246,7 +247,7 @@ func (r *RunChainsRepository) LatestChainLink(ctx context.Context, root string) 
 // the participant its cloud turn addresses (threadParticipant: the floor's
 // target in a thread of several agents).
 func (r *WorkspaceHandoffsRepository) HandoffContinueTarget(
-	ctx context.Context, projectID int64, handoffID string, actorUserID int64,
+	ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID int64,
 ) (handoffcontinue.Target, error) {
 	var (
 		out   handoffcontinue.Target
@@ -275,10 +276,10 @@ WHERE project_id = $1 AND handoff_id = $2::uuid`, projectID, handoffID).Scan(&ou
 // participant, else the agent, else the model. A floor that does not parse is
 // the default floor. VersionID is the agent participant's mapped version.
 func threadParticipant(
-	ctx context.Context, db floorQueryer, projectID int64, conversationUUID string,
+	ctx context.Context, db floorQueryer, projectID objectids.ProjectID, conversationUUID string,
 ) (handoffcontinue.ThreadTarget, error) {
 	out := handoffcontinue.ThreadTarget{Target: handoffcontinue.Target{ConversationUUID: conversationUUID}}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrInvalid
 	}
@@ -316,7 +317,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 			return handoffcontinue.ThreadTarget{}, fmt.Errorf("workspace handoff: scan the thread's participant: %w", err)
 		}
 		if candidate.Agent && version != nil {
-			candidate.VersionID = *version
+			candidate.VersionID = objectids.ApplicationVersionIDFromInt64(*version)
 		}
 		if last {
 			sticky = candidate.ParticipantID
@@ -346,12 +347,12 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 // streaming. A thread with no handoff row, an erased one, or a conversation
 // that is gone answers ErrNotFound.
 func (r *WorkspaceHandoffsRepository) ThreadTarget(
-	ctx context.Context, projectID int64, conversationUUID string,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string,
 ) (handoffcontinue.ThreadTarget, error) {
 	if !workspacestore.ValidUUID(conversationUUID) {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrNotFound
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, workspacehandoff.ErrInvalid
 	}
@@ -389,7 +390,7 @@ WHERE h.project_id = $1 AND h.conversation_uuid = $2::uuid AND h.deleted_at IS N
 // goes: its newest generation is not settled, or it is the root of a chain
 // that has not ended. A schedule's overlap check reads it for the run its
 // last occurrence started (last_execution_id).
-func (r *WorkspaceHandoffsRepository) RunActive(ctx context.Context, projectID int64, executionID string) (bool, error) {
+func (r *WorkspaceHandoffsRepository) RunActive(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error) {
 	if executionID == "" {
 		return false, nil
 	}
@@ -427,7 +428,7 @@ var (
 func (r *WorkspaceHandoffsRepository) LastCloudRun(
 	ctx context.Context, handoff workspacehandoff.Handoff,
 ) (*workspacehandoff.CloudRun, error) {
-	schema, err := tenantSchema(strconv.FormatInt(handoff.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(handoff.ProjectID.Int64(), 10))
 	if err != nil || !workspacestore.ValidUUID(handoff.ConversationUUID) || handoff.Epoch <= 0 {
 		return nil, nil
 	}

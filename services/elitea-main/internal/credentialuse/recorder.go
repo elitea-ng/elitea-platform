@@ -32,6 +32,7 @@ package credentialuse
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"sync"
@@ -89,7 +90,7 @@ type Use struct {
 	Kind         Kind
 	CredentialID string
 	// ProjectID is the credential's project when the caller knows it, else 0.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	At        time.Time
 }
 
@@ -134,7 +135,7 @@ func (r *Recorder) WithClock(now func() time.Time) *Recorder {
 }
 
 // Touch records one use. It never blocks on the database.
-func (r *Recorder) Touch(kind Kind, credentialID string, projectID int64) {
+func (r *Recorder) Touch(kind Kind, credentialID string, projectID objectids.ProjectID) {
 	if r == nil || credentialID == "" || len(credentialID) > 256 {
 		return
 	}
@@ -156,7 +157,7 @@ func (r *Recorder) Touch(kind Kind, credentialID string, projectID int64) {
 }
 
 // TouchID records one use of a credential with a numeric id.
-func (r *Recorder) TouchID(kind Kind, id int64, projectID int64) {
+func (r *Recorder) TouchID(kind Kind, id int64, projectID objectids.ProjectID) {
 	if id <= 0 {
 		return
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 )
 
@@ -229,7 +230,7 @@ ON CONFLICT (project_id) DO UPDATE
 		}
 	}()
 
-	project, ok, err := j.resolver.Project(ctx, p.id)
+	project, ok, err := j.resolver.Project(ctx, objectids.ProjectIDFromInt64(p.id))
 	if err != nil {
 		return err
 	}
@@ -302,12 +303,12 @@ ON CONFLICT (project_id) DO UPDATE
 // whose owner is not found is looked up once more with nothing remembered
 // before it counts as one whose owner is gone.
 func (j *Job) owner(ctx context.Context, project *Project, group *vectorv1.GuidKeyGroup) (string, error) {
-	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+	owner, err := project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
 	if err != nil || owner != "" || OwnerOf(group.GetSource()) == NoOwner {
 		return owner, err
 	}
 	project.Refresh()
-	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), group.GetToolkitId())
+	return project.Owner(ctx, group.GetSource(), group.GetNamespaceId(), objectids.ToolkitIDFromInt64(group.GetToolkitId()))
 }
 
 // deletionOwed reports that the journal of project deletions holds an

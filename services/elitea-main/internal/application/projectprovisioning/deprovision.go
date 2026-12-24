@@ -84,6 +84,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"time"
@@ -287,7 +288,7 @@ type cleanupStep struct {
 	name string
 	// notDone is the sentinel a failure of the step is reported as.
 	notDone error
-	run     func(ctx context.Context, p *Provisioner, projectID int64, cleanup *deletionCleanup) (note string, err error)
+	run     func(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, cleanup *deletionCleanup) (note string, err error)
 }
 
 // cleanupSteps is the journal's base step list, in the order a run takes it.
@@ -337,8 +338,8 @@ func decisionSteps() []string {
 }
 
 // withState adapts a create step's remove function to a journal step.
-func withState(remove func(context.Context, *Provisioner, *provisionState) error) func(context.Context, *Provisioner, int64, *deletionCleanup) (string, error) {
-	return func(ctx context.Context, p *Provisioner, projectID int64, _ *deletionCleanup) (string, error) {
+func withState(remove func(context.Context, *Provisioner, *provisionState) error) func(context.Context, *Provisioner, objectids.ProjectID, *deletionCleanup) (string, error) {
+	return func(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, _ *deletionCleanup) (string, error) {
 		return "", remove(ctx, p, &provisionState{projectID: projectID})
 	}
 }
@@ -347,7 +348,7 @@ func withState(remove func(context.Context, *Provisioner, *provisionState) error
 // soft-deleted rows the purge leaves, and fails while a live bucket remains.
 // The soft-deleted rows are removed even when a purge failed, so a retry only
 // ever sees the buckets still to purge.
-func cleanupArtifactBuckets(ctx context.Context, p *Provisioner, projectID int64, _ *deletionCleanup) (string, error) {
+func cleanupArtifactBuckets(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, _ *deletionCleanup) (string, error) {
 	purgeErr := removeArtifactBuckets(ctx, p, &provisionState{projectID: projectID})
 	var present bool
 	if err := p.pool.QueryRow(ctx,
@@ -393,14 +394,14 @@ var workspaceTables = []string{
 // segment row is the only handle on an object in a dedicated bucket, so a crash
 // between the two leaves rows a repeat finds, never objects nothing names. Each
 // statement is scoped to the project, and a repeat of any part is a no-op.
-func cleanupWorkspaceStore(ctx context.Context, p *Provisioner, projectID int64, _ *deletionCleanup) (string, error) {
+func cleanupWorkspaceStore(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, _ *deletionCleanup) (string, error) {
 	return "", p.removeWorkspaceStore(ctx, projectID)
 }
 
 // removeWorkspaceStore is the step's work, repeatable at any point: the bytes,
 // then the rows, then the soft-deleted workspace bucket row the purge named the
 // objects by (the artifact step leaves it while segment objects remain).
-func (p *Provisioner) removeWorkspaceStore(ctx context.Context, projectID int64) error {
+func (p *Provisioner) removeWorkspaceStore(ctx context.Context, projectID objectids.ProjectID) error {
 	present := map[string]bool{}
 	for _, table := range workspaceTables {
 		var exists bool
@@ -467,7 +468,7 @@ func (p *Provisioner) ReconcileWorkspaceOrphans(ctx context.Context, limit int) 
 		failures = append(failures, err)
 	}
 	for _, id := range ids {
-		if err := p.removeWorkspaceStore(ctx, id); err != nil {
+		if err := p.removeWorkspaceStore(ctx, objectids.ProjectIDFromInt64(id)); err != nil {
 			failures = append(failures, err)
 			continue
 		}
@@ -514,7 +515,7 @@ func (step cleanupStep) failure(err error) error {
 // the transaction. The cleanup takes one connection at a time per step. No
 // session advisory lock and no dedicated connection is held, so two deletes on
 // a pool of two connections cannot starve each other.
-func (p *Provisioner) Deprovision(ctx context.Context, projectID int64, options ...DeprovisionOption) (Result, error) {
+func (p *Provisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, options ...DeprovisionOption) (Result, error) {
 	if projectID <= 0 || projectID > math.MaxInt32 {
 		return Result{}, ErrProjectNotFound
 	}
@@ -612,7 +613,7 @@ type cleanupOutcome struct {
 // channel its outcome arrives on (buffered: a request that stopped waiting does
 // not strand the run). The run derives from the provisioner's lifecycle context,
 // not from any request.
-func (p *Provisioner) startCleanup(projectID int64, cleanup *deletionCleanup) <-chan cleanupOutcome {
+func (p *Provisioner) startCleanup(projectID objectids.ProjectID, cleanup *deletionCleanup) <-chan cleanupOutcome {
 	finished := make(chan cleanupOutcome, 1)
 	p.inflight.Add(1)
 	go func() {
@@ -625,7 +626,7 @@ func (p *Provisioner) startCleanup(projectID int64, cleanup *deletionCleanup) <-
 
 // pendingResult builds the answer for a delete whose cleanup is still running:
 // the steps in done are reported OK, every other step of the row pending.
-func (p *Provisioner) pendingResult(projectID int64, cleanup *deletionCleanup, done map[string]bool) Result {
+func (p *Provisioner) pendingResult(projectID objectids.ProjectID, cleanup *deletionCleanup, done map[string]bool) Result {
 	result := Result{ProjectID: projectID}
 	for _, step := range p.cleanupSteps(cleanup) {
 		if done[step.name] {
@@ -644,7 +645,7 @@ func (p *Provisioner) pendingResult(projectID int64, cleanup *deletionCleanup, d
 // on: it reads which steps the journal records as done. A row that is complete
 // has nothing pending; a read that fails reports every step pending, which is
 // true of anything not yet recorded.
-func (p *Provisioner) pendingFromJournal(runCtx context.Context, projectID int64) Result {
+func (p *Provisioner) pendingFromJournal(runCtx context.Context, projectID objectids.ProjectID) Result {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	var (
@@ -696,7 +697,7 @@ func (p *Provisioner) pendingFromJournal(runCtx context.Context, projectID int64
 // rolls back and the project is exactly as it was. A commit that returns an
 // error is the one ambiguous case (the server may have committed before the
 // connection broke); it is settled by asking on a fresh connection.
-func (p *Provisioner) decideDeletion(ctx context.Context, projectID int64, skipActiveWork bool) (*deletionCleanup, error) {
+func (p *Provisioner) decideDeletion(ctx context.Context, projectID objectids.ProjectID, skipActiveWork bool) (*deletionCleanup, error) {
 	notRemoved := func(what string, err error) error {
 		return fmt.Errorf("%w: %s for project %d: %w", ErrProjectNotRemoved, what, projectID, err)
 	}
@@ -797,7 +798,7 @@ RETURNING project_id`,
 	// The change hook of the request, in this transaction: the announcement
 	// of a project delete made under an elevation (ADR-0059 R2.8b, issue
 	// 3087) commits with the delete, and a failed one rolls it back.
-	if err := securityaudit.RunChangeHook(ctx, transaction, strconv.FormatInt(projectID, 10)); err != nil {
+	if err := securityaudit.RunChangeHook(ctx, transaction, strconv.FormatInt(projectID.Int64(), 10)); err != nil {
 		return nil, notRemoved("announce the change", err)
 	}
 	// Committed even if the request was cancelled meanwhile: a commit cut off by
@@ -846,7 +847,7 @@ func timeoutSetting(timeout time.Duration) string {
 // journal row existing, so it cannot cross a concurrent Provision or delete: a
 // project that appears afterwards finds the journal row incomplete and the
 // cleanup supersedes it (see runCleanup).
-func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID int64) (*deletionCleanup, error) {
+func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID objectids.ProjectID) (*deletionCleanup, error) {
 	var journaled bool
 	if err := p.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM centry.project_deletions WHERE project_id = $1)`, projectID,
@@ -857,7 +858,7 @@ func (p *Provisioner) adoptLeftovers(ctx context.Context, projectID int64) (*del
 		return nil, nil
 	}
 
-	schemaName, err := tenantschema.NameInt(projectID)
+	schemaName, err := tenantschema.NameInt(projectID.Int64())
 	if err != nil {
 		return nil, fmt.Errorf("look for the tenant schema: %w", err)
 	}
@@ -905,7 +906,7 @@ RETURNING project_id`,
 // deletionCommitted reports, on a connection of its own, whether a delete of the
 // project took effect: the project row is gone AND its journal row exists. The
 // two are written in one transaction, so seeing both is seeing the commit.
-func (p *Provisioner) deletionCommitted(ctx context.Context, projectID int64) (bool, error) {
+func (p *Provisioner) deletionCommitted(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupjournal.BookkeepingTimeout)
 	defer cancel()
 	var rowExists, journalExists bool
@@ -924,7 +925,7 @@ SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1),
 // the user). They are the same functions the create path compensates with. A
 // project provisioned before the system user existed has none; an absent row is
 // not an error.
-func (p *Provisioner) revokeIdentity(ctx context.Context, transaction pgx.Tx, projectID int64) error {
+func (p *Provisioner) revokeIdentity(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID) error {
 	state := &provisionState{projectID: projectID}
 	if err := p.vault.RemoveProjectVaultTx(ctx, transaction, state.projectIDString()); err != nil {
 		return fmt.Errorf("remove project secrets vault: %w", err)
@@ -977,7 +978,7 @@ func (p *Provisioner) recordCleanup() *deletionCleanup {
 // come back (explicit ids, a restored database): if a project exists, the
 // journal row is closed as superseded and nothing is touched. Provision's own
 // check of the journal closes the race from the other side.
-func (p *Provisioner) runCleanup(parent context.Context, projectID int64, cleanup *deletionCleanup) (Result, bool, error) {
+func (p *Provisioner) runCleanup(parent context.Context, projectID objectids.ProjectID, cleanup *deletionCleanup) (Result, bool, error) {
 	if cleanup.Done == nil {
 		cleanup.Done = map[string]bool{}
 	}
@@ -1169,7 +1170,7 @@ func (c runClose) complete() bool { return len(c.failed) == 0 && len(c.waiting) 
 
 // projectRowExists reports whether a project with the id exists, on a connection
 // of the run's own.
-func (p *Provisioner) projectRowExists(ctx context.Context, projectID int64) (bool, error) {
+func (p *Provisioner) projectRowExists(ctx context.Context, projectID objectids.ProjectID) (bool, error) {
 	var exists bool
 	if err := p.pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID,
@@ -1182,7 +1183,7 @@ func (p *Provisioner) projectRowExists(ctx context.Context, projectID int64) (bo
 // restampLease gives the run its full lease from now: the decision stamped one
 // when it inserted the row, and a decision that waited on a lock has used part of
 // it. A failure is logged only; the decision's lease still stands.
-func (p *Provisioner) restampLease(runCtx context.Context, projectID int64) {
+func (p *Provisioner) restampLease(runCtx context.Context, projectID objectids.ProjectID) {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	if _, err := p.pool.Exec(ctx, `
@@ -1198,7 +1199,7 @@ WHERE project_id = $1 AND completed_at IS NULL`,
 // markCleanupStep records one finished step in the journal row, with an optional
 // note. A failure is logged only: the step is idempotent, so the worst outcome is
 // that a later run repeats it.
-func (p *Provisioner) markCleanupStep(runCtx context.Context, projectID int64, step, note string) {
+func (p *Provisioner) markCleanupStep(runCtx context.Context, projectID objectids.ProjectID, step, note string) {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	if _, err := p.pool.Exec(ctx, `
@@ -1216,7 +1217,7 @@ WHERE project_id = $1`, projectID, step, note); err != nil {
 // recordCleanupNote stores a step's note WITHOUT marking the step done: what a
 // failed step did before it failed (a partial engine deletion). A failure is
 // logged only.
-func (p *Provisioner) recordCleanupNote(runCtx context.Context, projectID int64, step, note string) {
+func (p *Provisioner) recordCleanupNote(runCtx context.Context, projectID objectids.ProjectID, step, note string) {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	if _, err := p.pool.Exec(ctx, `
@@ -1231,7 +1232,7 @@ WHERE project_id = $1`, projectID, step, note); err != nil {
 // closeSuperseded closes a journal row whose id belongs to a live project again:
 // completed, flagged cleanup.superseded, lease released. It reports whether the
 // row is closed.
-func (p *Provisioner) closeSuperseded(runCtx context.Context, projectID int64) bool {
+func (p *Provisioner) closeSuperseded(runCtx context.Context, projectID objectids.ProjectID) bool {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	if _, err := p.pool.Exec(ctx, `
@@ -1251,7 +1252,7 @@ WHERE project_id = $1 AND completed_at IS NULL`, projectID); err != nil {
 // releaseInterrupted ends a run the process stopped: the lease is released, the
 // row records "interrupted", and neither attempts nor the backoff move, so a
 // restart does not make the cleanup of every in-flight delete wait longer.
-func (p *Provisioner) releaseInterrupted(runCtx context.Context, projectID int64) {
+func (p *Provisioner) releaseInterrupted(runCtx context.Context, projectID objectids.ProjectID) {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	if _, err := p.pool.Exec(ctx, `
@@ -1273,7 +1274,7 @@ WHERE project_id = $1 AND completed_at IS NULL`, projectID); err != nil {
 // row or leaves FAILED steps counts one attempt (failed steps are named in
 // last_error, names only: a raw error can carry SQL or addresses); a run that
 // left only planned waits counts nothing and clears last_error. It reports whether the row is now complete.
-func (p *Provisioner) finishCleanupRun(runCtx context.Context, projectID int64, closing runClose) bool {
+func (p *Provisioner) finishCleanupRun(runCtx context.Context, projectID objectids.ProjectID, closing runClose) bool {
 	ctx, cancel := cleanupjournal.BookkeepingContext(runCtx)
 	defer cancel()
 	var (
@@ -1329,7 +1330,7 @@ WHERE project_id = $1`,
 // held only by a row that is being worked, never by one waiting in a local
 // queue behind slow neighbours, and no lock or connection is held while the
 // steps run.
-func (p *Provisioner) ClaimNextDeletion(ctx context.Context, grace time.Duration) (projectID int64, ok bool, err error) {
+func (p *Provisioner) ClaimNextDeletion(ctx context.Context, grace time.Duration) (projectID objectids.ProjectID, ok bool, err error) {
 	if p.pool == nil {
 		return 0, false, errors.New("projectprovisioning: provisioner is not configured")
 	}
@@ -1375,7 +1376,7 @@ RETURNING journal.project_id`,
 // ErrProjectNotFound.
 //
 // ctx is the context whose end means the process is stopping.
-func (p *Provisioner) ResumeDeletion(ctx context.Context, projectID int64) (completed bool, err error) {
+func (p *Provisioner) ResumeDeletion(ctx context.Context, projectID objectids.ProjectID) (completed bool, err error) {
 	if p.pool == nil || p.vault == nil {
 		return false, errors.New("projectprovisioning: provisioner is not configured")
 	}

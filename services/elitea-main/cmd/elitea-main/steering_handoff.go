@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -84,10 +85,10 @@ func startSteeringHandOff(
 // the pipeline triggers do for an unattended run: the author must still hold
 // the send permission in the project.
 func steeringAuthorCheck(permissions auth.PermissionResolver) agentexecutionapp.SteeringAuthorCheck {
-	return func(ctx context.Context, projectID, userID int64) (bool, error) {
+	return func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 		id := strconv.FormatInt(userID, 10)
 		resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
-			auth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+			auth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 		if err != nil {
 			return false, err
 		}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -29,7 +30,7 @@ import (
 type claimedWake struct {
 	responseID       string
 	decisionRevision int64
-	projectID        int64
+	projectID        objectids.ProjectID
 	parkedExecution  string
 	parkedGeneration int64
 	attempts         int
@@ -435,8 +436,8 @@ const newTurnSupersedeBatch = 16
 // response, because its holder can wait for the conversation. The card then
 // stays open, as a card raised after this turn does: the run still waits for
 // it, and it closes when the run ends or with the next turn.
-func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID, newResponseID string, actorUserID int64) ([]resolvedNotice, error) {
-	var conversationID int64
+func supersedeEarlierTurnInterrupts(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID, newResponseID string, actorUserID int64) ([]resolvedNotice, error) {
+	var conversationID objectids.ConversationID
 	if err := tx.QueryRow(ctx, `SELECT id FROM chat_conversations WHERE uuid = $1::uuid`, conversationUUID).Scan(&conversationID); err != nil {
 		return nil, fmt.Errorf("load new turn conversation: %w", err)
 	}
@@ -490,7 +491,7 @@ FOR UPDATE OF response SKIP LOCKED`, conversationID, newResponseID, projectID, n
 // mcpoauth.Tokens.Save); the materializer re-validates the full binding for
 // the claim's actor. A card whose stored bytes do not name both is skipped:
 // its authorize was refused at Decide, so it cannot be DECIDED here.
-func wakeDelegatedCredentials(ctx context.Context, tx sqlExecutor, responseID string, projectID int64) ([]*runtimev1.McpTokenReferenceV1, error) {
+func wakeDelegatedCredentials(ctx context.Context, tx sqlExecutor, responseID string, projectID objectids.ProjectID) ([]*runtimev1.McpTokenReferenceV1, error) {
 	rows, err := tx.Query(ctx, `
 SELECT card_json, decision_json
 FROM elitea_runtime.execution_interrupts
@@ -536,9 +537,9 @@ func delegatedCardBinding(cardJSON []byte) (int64, string, bool) {
 	var card struct {
 		Kind    string `json:"kind"`
 		Display struct {
-			ToolkitID   int64  `json:"toolkit_id"`
-			ToolkitType string `json:"toolkit_type"`
-			ServerURL   string `json:"server_url"`
+			ToolkitID   objectids.ToolkitID `json:"toolkit_id"`
+			ToolkitType string              `json:"toolkit_type"`
+			ServerURL   string              `json:"server_url"`
 		} `json:"display"`
 	}
 	if json.Unmarshal(cardJSON, &card) != nil || card.Kind != "delegated_auth" ||
@@ -549,5 +550,5 @@ func delegatedCardBinding(cardJSON []byte) (int64, string, bool) {
 	if err != nil {
 		return 0, "", false
 	}
-	return card.Display.ToolkitID, resource, true
+	return card.Display.ToolkitID.Int64(), resource, true
 }

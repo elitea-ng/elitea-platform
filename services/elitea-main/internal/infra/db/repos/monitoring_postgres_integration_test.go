@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
@@ -179,7 +180,7 @@ func (f *monitoringFixture) read(consent agentmonitoring.Consent, version int64,
 	}
 	reader := agentmonitoring.NewReader(tx, log)
 	sample, err := reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: 3, VersionID: version, RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
+		ApplicationID: 3, VersionID: objectids.ApplicationVersionID(version), RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
 	})
 	return sample, reader, err
 }

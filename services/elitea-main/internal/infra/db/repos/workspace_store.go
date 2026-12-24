@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -71,7 +72,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid`, thread.ProjectID, threa
 // before the name was reserved), the hidden bucket takes
 // elitea-workspaces-<random> and the user bucket keeps working. Two first
 // uses at once meet the type index; the loser reads the winner's row.
-func (r *WorkspaceStoreRepository) EnsureWorkspaceBucket(ctx context.Context, projectID int64) (workspacestore.WorkspaceBucket, error) {
+func (r *WorkspaceStoreRepository) EnsureWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID) (workspacestore.WorkspaceBucket, error) {
 	if bucket, ok, err := r.WorkspaceBucket(ctx, projectID); err != nil || ok {
 		return bucket, err
 	}
@@ -106,7 +107,7 @@ RETURNING id`, projectID, name).Scan(&id)
 }
 
 // WorkspaceBucket reads the project's workspace bucket by type.
-func (r *WorkspaceStoreRepository) WorkspaceBucket(ctx context.Context, projectID int64) (workspacestore.WorkspaceBucket, bool, error) {
+func (r *WorkspaceStoreRepository) WorkspaceBucket(ctx context.Context, projectID objectids.ProjectID) (workspacestore.WorkspaceBucket, bool, error) {
 	var bucket workspacestore.WorkspaceBucket
 	err := r.pool.QueryRow(ctx, `
 SELECT id, name FROM elitea_storage.buckets
@@ -121,7 +122,7 @@ WHERE project_id = $1 AND bucket_type = 'workspace' AND deleted_at IS NULL`, pro
 }
 
 // WorkspaceBucketIncludingDeleted reads the project's workspace bucket by type, a live row first.
-func (r *WorkspaceStoreRepository) WorkspaceBucketIncludingDeleted(ctx context.Context, projectID int64) (workspacestore.WorkspaceBucket, bool, error) {
+func (r *WorkspaceStoreRepository) WorkspaceBucketIncludingDeleted(ctx context.Context, projectID objectids.ProjectID) (workspacestore.WorkspaceBucket, bool, error) {
 	var bucket workspacestore.WorkspaceBucket
 	err := r.pool.QueryRow(ctx, `
 SELECT id, name FROM elitea_storage.buckets
@@ -213,7 +214,7 @@ WHERE conversation_uuid = $2::uuid AND project_id = $1 AND sha256 = $3 AND objec
 ORDER BY seq DESC LIMIT 1`, thread.ProjectID, thread.ConversationUUID, sha)
 }
 
-func (r *WorkspaceStoreRepository) ProjectWorkspaceBytes(ctx context.Context, projectID int64) (int64, error) {
+func (r *WorkspaceStoreRepository) ProjectWorkspaceBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
 	var total int64
 	if err := r.pool.QueryRow(ctx, `
 SELECT COALESCE(sum(byte_length), 0)::bigint FROM elitea_runtime.workspace_segments
@@ -262,7 +263,7 @@ func scanGrant(row pgx.Row) (workspacestore.GrantRow, bool, error) {
 	return grant, true, nil
 }
 
-func (r *WorkspaceStoreRepository) OpenGrant(ctx context.Context, projectID int64, key string) (workspacestore.GrantRow, bool, error) {
+func (r *WorkspaceStoreRepository) OpenGrant(ctx context.Context, projectID objectids.ProjectID, key string) (workspacestore.GrantRow, bool, error) {
 	return scanGrant(r.pool.QueryRow(ctx, `
 SELECT `+grantColumns+`
 FROM elitea_storage.transfer_grants AS g
@@ -271,7 +272,7 @@ WHERE g.project_id = $1 AND g.key = $2 AND g.consumed_at IS NULL AND g.expires_a
 ORDER BY g.created_at DESC LIMIT 1`, projectID, key))
 }
 
-func (r *WorkspaceStoreRepository) ReadGrant(ctx context.Context, projectID int64, grantID string) (workspacestore.GrantRow, bool, error) {
+func (r *WorkspaceStoreRepository) ReadGrant(ctx context.Context, projectID objectids.ProjectID, grantID string) (workspacestore.GrantRow, bool, error) {
 	return scanGrant(r.pool.QueryRow(ctx, `
 SELECT `+grantColumns+`
 FROM elitea_storage.transfer_grants AS g
@@ -527,7 +528,7 @@ WHERE b.id = g.bucket_id AND b.bucket_type = 'workspace'
 	// and the new one inserted above, so the sum is the usage after this
 	// publish.
 	quota := record.MaxProjectBytes > 0
-	quotaKey := "elitea.workspace_quota:" + strconv.FormatInt(record.Thread.ProjectID, 10)
+	quotaKey := "elitea.workspace_quota:" + strconv.FormatInt(record.Thread.ProjectID.Int64(), 10)
 	if quota {
 		// Blocking, not pg_try_advisory_xact_lock in a retry loop: measured
 		// the same locally, and a retry loop holds the connection through
@@ -783,7 +784,7 @@ UPDATE elitea_runtime.workspace_segments SET object_deleted_at = NULL WHERE id =
 	return nil
 }
 
-func (r *WorkspaceStoreRepository) KeyHasLiveObject(ctx context.Context, projectID int64, key string) (bool, error) {
+func (r *WorkspaceStoreRepository) KeyHasLiveObject(ctx context.Context, projectID objectids.ProjectID, key string) (bool, error) {
 	var live bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments
@@ -818,7 +819,7 @@ DELETE FROM elitea_runtime.workspace_refs WHERE project_id = $1 AND conversation
 	return tx.Commit(ctx)
 }
 
-func (r *WorkspaceStoreRepository) ProjectSegmentsToPurge(ctx context.Context, projectID, after int64, limit int) ([]workspacestore.ObjectSweep, error) {
+func (r *WorkspaceStoreRepository) ProjectSegmentsToPurge(ctx context.Context, projectID objectids.ProjectID, after int64, limit int) ([]workspacestore.ObjectSweep, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT s.id, s.project_id, s.object_key, s.physical_bucket,
        EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments AS other
@@ -844,7 +845,7 @@ LIMIT $3`, projectID, after, limit)
 	return out, rows.Err()
 }
 
-func (r *WorkspaceStoreRepository) MarkSegmentsPurged(ctx context.Context, projectID int64, ids []int64) error {
+func (r *WorkspaceStoreRepository) MarkSegmentsPurged(ctx context.Context, projectID objectids.ProjectID, ids []int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -858,7 +859,7 @@ WHERE project_id = $1 AND id = ANY($2::bigint[])`, projectID, ids); err != nil {
 	return nil
 }
 
-func (r *WorkspaceStoreRepository) KeyReferencedByOtherProject(ctx context.Context, projectID int64, physicalBucket, key string) (bool, error) {
+func (r *WorkspaceStoreRepository) KeyReferencedByOtherProject(ctx context.Context, projectID objectids.ProjectID, physicalBucket, key string) (bool, error) {
 	var referenced bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.workspace_segments
@@ -894,8 +895,8 @@ ORDER BY project_id LIMIT $2`, after, limit)
 // the turn published, workspace_commit. The turn's finalisation keeps them
 // (it removes only its own keys), and a regenerate strips the two workspace
 // keys. A tenant schema without the chat tables takes no stamp.
-func StampCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID int64, responseMessageID string, epoch int64, commit string) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func StampCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseMessageID string, epoch int64, commit string) error {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil
 	}

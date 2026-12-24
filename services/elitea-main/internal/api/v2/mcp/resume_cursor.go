@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -43,17 +44,17 @@ func NewResumeCursorCodec(ring *vaultkey.Ring) (*ResumeCursorCodec, error) {
 
 // Fields contain admission metadata only. No prompt, credential, or result is encoded.
 type resumeCursor struct {
-	ToolkitID            int64                                        `json:"tk,omitempty"`
+	ToolkitID            objectids.ToolkitID                          `json:"tk,omitempty"`
 	ToolkitResult        *toolkitexecutionapp.ReadToolResultReference `json:"tr,omitempty"`
 	StreamID             string                                       `json:"s"`
-	ProjectID            int64                                        `json:"p"`
+	ProjectID            objectids.ProjectID                          `json:"p"`
 	ActorID              int64                                        `json:"a"`
 	Scope                string                                       `json:"sc"`
 	RequestID            json.RawMessage                              `json:"r"`
 	ExecutionID          string                                       `json:"e"`
 	ResponseMessageID    string                                       `json:"m"`
-	ApplicationID        int64                                        `json:"app"`
-	ApplicationVersionID int64                                        `json:"v"`
+	ApplicationID        objectids.ApplicationID                      `json:"app"`
+	ApplicationVersionID objectids.ApplicationVersionID               `json:"v"`
 	ToolName             string                                       `json:"t"`
 	ExpiresAt            int64                                        `json:"x"`
 	Complete             bool                                         `json:"done,omitempty"`

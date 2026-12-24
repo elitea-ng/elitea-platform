@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -224,10 +225,8 @@ type toolkitReaderStub struct {
 	projectID, userID, toolkitID int32
 }
 
-func (s *toolkitReaderStub) GetCurrentMCPToolkit(
-	_ context.Context, projectID, userID, toolkitID int32,
-) (CurrentMCPToolkitSnapshot, bool, error) {
-	s.projectID, s.userID, s.toolkitID = projectID, userID, toolkitID
+func (s *toolkitReaderStub) GetCurrentMCPToolkit(_ context.Context, projectID objectids.ProjectID, userID int32, toolkitID objectids.ToolkitID) (CurrentMCPToolkitSnapshot, bool, error) {
+	s.projectID, s.userID, s.toolkitID = int32(projectID.Int64()), userID, int32(toolkitID.Int64())
 	if s.err != nil {
 		return CurrentMCPToolkitSnapshot{}, false, s.err
 	}

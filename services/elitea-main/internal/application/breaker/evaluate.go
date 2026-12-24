@@ -2,6 +2,7 @@ package breaker
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -12,8 +13,8 @@ import (
 // AgentKey is one agent: application ids are per tenant schema, so the
 // project is part of the key.
 type AgentKey struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 }
 
 // Run states the window reads.

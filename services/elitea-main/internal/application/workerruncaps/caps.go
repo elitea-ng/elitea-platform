@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"google.golang.org/protobuf/proto"
@@ -53,7 +54,7 @@ type Binder interface {
 type Binding struct {
 	ExecutionID string
 	Generation  uint64
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	Caps        platformconfig.TierRunCaps
 	// WorkerCapsSent is whether the command carries run_caps (an
 	// administrator saved a per-tier key). When false the run consumes only
@@ -104,7 +105,7 @@ func (r *Resolver) WorkerRunCaps(ctx context.Context, command *runtimev1.WorkerC
 	}
 	tier := agentlifecycle.TierLow
 	if applicationID > 0 && projectID > 0 {
-		if tier, err = workerapprovalpolicy.ReadTier(ctx, r.tiers, projectID, applicationID); err != nil {
+		if tier, err = workerapprovalpolicy.ReadTier(ctx, r.tiers, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)); err != nil {
 			return nil, fmt.Errorf("worker run caps: %w", err)
 		}
 	}
@@ -112,7 +113,7 @@ func (r *Resolver) WorkerRunCaps(ctx context.Context, command *runtimev1.WorkerC
 	if r.binder != nil && command.GetExecutionId() != "" && command.GetGeneration() > 0 && projectID > 0 {
 		caps, err = r.binder.BindRunCaps(ctx, Binding{
 			ExecutionID: command.GetExecutionId(), Generation: command.GetGeneration(),
-			ProjectID: projectID, Caps: caps, WorkerCapsSent: settings.TierCapsStored,
+			ProjectID: objectids.ProjectIDFromInt64(projectID), Caps: caps, WorkerCapsSent: settings.TierCapsStored,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("worker run caps: record the run's caps: %w", err)
@@ -151,7 +152,7 @@ func (r *Resolver) rootAgent(ctx context.Context, command *runtimev1.WorkerComma
 		return 0, platformconfig.TierRunCaps{}, fmt.Errorf("worker run caps: read the command's input: %w", err)
 	}
 	content := contents[entryID]
-	return workerdelegation.ApplicationID(content), AuthorCapsFromInput(content), nil
+	return workerdelegation.ApplicationID(content).Int64(), AuthorCapsFromInput(content), nil
 }
 
 // AuthorCapsFromInput reads the author's caps from an agent execution input:

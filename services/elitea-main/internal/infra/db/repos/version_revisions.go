@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 )
 
@@ -82,7 +83,7 @@ WHERE v.application_id = $1 AND v.id = $2`, schema)
 // state the save found (read under the row lock), after the state it left.
 // The caller holds the version's row lock in the same transaction, so two
 // saves of one version append their revisions one after the other.
-func appendVersionRevision(ctx context.Context, q relationReader, projectID, applicationID, versionID int64, before, after map[string]any, actorID int64) error {
+func appendVersionRevision(ctx context.Context, q relationReader, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, before, after map[string]any, actorID int64) error {
 	var (
 		last     int
 		snapshot string

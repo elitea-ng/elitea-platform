@@ -527,7 +527,7 @@ func TestTheDefaultProjectIsCheckedAgainOnEveryCall(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		edge(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			project, _ := apimw.ProjectFromContext(r.Context())
-			billed = project.ProjectID
+			billed = int(project.ProjectID.Int64())
 		})).ServeHTTP(recorder, request)
 		return recorder.Code, billed, recorder.Body.String()
 	}

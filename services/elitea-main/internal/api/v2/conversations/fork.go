@@ -27,6 +27,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -266,7 +267,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 	if h.store == nil || h.attachments == nil || len(copies) == 0 {
 		return nil
 	}
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDText)
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}

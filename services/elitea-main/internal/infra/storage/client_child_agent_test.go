@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
@@ -85,9 +86,7 @@ func TestAuthorizeChildAgentRefusesANestedPipeline(t *testing.T) {
 	require.NoError(t, err)
 	pipeline := strings.Replace(clientChildVersionDetails, `"agent_type": "agent"`, `"agent_type": "pipeline"`, 1)
 	require.NotEqual(t, clientChildVersionDetails, pipeline)
-	source := currentApplicationVersionSourceFunc(func(
-		_ context.Context, _ int64, applicationID int64, versionID int64,
-	) (CurrentApplicationVersionRecord, error) {
+	source := currentApplicationVersionSourceFunc(func(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		switch {
 		case applicationID == 1 && versionID == 2:
 			return CurrentApplicationVersionRecord{ApplicationID: 1, VersionID: 2, VersionDetails: json.RawMessage(clientVersionStoredDetails)}, nil

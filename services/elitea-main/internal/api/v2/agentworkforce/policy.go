@@ -11,6 +11,7 @@ package agentworkforce
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -30,12 +31,12 @@ const (
 
 // PolicyStore is the policy side of *repos.AgentWorkforce.
 type PolicyStore interface {
-	Policy(ctx context.Context, projectID int64) (repos.WorkforcePolicy, error)
-	SetPolicy(ctx context.Context, projectID int64, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error)
-	ListAutomaticActions(ctx context.Context, projectID int64, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error)
-	UndoAutoHire(ctx context.Context, projectID, actionID int64, actor repos.WorkforceActor, note string, confirmNested bool) (repos.AutomaticAction, error)
-	KeepAutoHire(ctx context.Context, projectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
-	ObjectToAction(ctx context.Context, projectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
+	Policy(ctx context.Context, projectID objectids.ProjectID) (repos.WorkforcePolicy, error)
+	SetPolicy(ctx context.Context, projectID objectids.ProjectID, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error)
+	ListAutomaticActions(ctx context.Context, projectID objectids.ProjectID, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error)
+	UndoAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string, confirmNested bool) (repos.AutomaticAction, error)
+	KeepAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
+	ObjectToAction(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
 }
 
 var _ PolicyStore = (*repos.AgentWorkforce)(nil)
@@ -76,7 +77,7 @@ func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -84,7 +85,7 @@ func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, policyForbidden)
 		return
 	}
-	policy, err := store.Policy(r.Context(), projectID)
+	policy, err := store.Policy(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -106,11 +107,11 @@ func (h *Handler) SetPolicy(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
-	policy, err := store.SetPolicy(r.Context(), projectID, actor, body)
+	policy, err := store.SetPolicy(r.Context(), objectids.ProjectIDFromInt64(projectID), actor, body)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -129,7 +130,7 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
@@ -161,9 +162,9 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.BadRequest("application_id is not valid"))
 			return
 		}
-		filter.ApplicationID = value
+		filter.ApplicationID = objectids.ApplicationIDFromInt64(value)
 	}
-	rows, total, err := store.ListAutomaticActions(r.Context(), projectID, filter)
+	rows, total, err := store.ListAutomaticActions(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -173,26 +174,26 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 
 // UndoAction undoes an automatic hire within its 14 days.
 func (h *Handler) UndoAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.UndoAutoHire(ctx, projectID, actionID, actor, body.Note, body.ConfirmNested)
 	})
 }
 
 // KeepAction ends an automatic hire's probation.
 func (h *Handler) KeepAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.KeepAutoHire(ctx, projectID, actionID, actor, body.Note)
 	})
 }
 
 // ObjectAction objects to a retire notice in its grace period.
 func (h *Handler) ObjectAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.ObjectToAction(ctx, projectID, actionID, actor, body.Note)
 	})
 }
 
-func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, int64, int64, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
+func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, objectids.ProjectID, int64, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
 	store, ok := h.policyStore(w)
 	if !ok {
 		return
@@ -209,11 +210,11 @@ func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.
 	if !decodeOptional(w, r, &body) {
 		return
 	}
-	actor, ok := h.actor(w, r, projectID)
+	actor, ok := h.actor(w, r, objectids.ProjectIDFromInt64(projectID))
 	if !ok {
 		return
 	}
-	action, err := do(r.Context(), store, projectID, actionID, actor, body)
+	action, err := do(r.Context(), store, objectids.ProjectIDFromInt64(projectID), actionID, actor, body)
 	if err != nil {
 		writeError(w, r, err)
 		return

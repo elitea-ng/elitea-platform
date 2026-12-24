@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -86,7 +87,7 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 	fence := func(thread workspacestore.Thread, project int64) (bool, string) {
 		t.Helper()
 		id, _ := currentPGUUID(thread.ConversationUUID)
-		localWork, state, err := executor.LocalWorkThreadFence(ctx, project, id)
+		localWork, state, err := executor.LocalWorkThreadFence(ctx, objectids.ProjectIDFromInt64(project), id)
 		if err != nil {
 			t.Fatal(err)
 		}

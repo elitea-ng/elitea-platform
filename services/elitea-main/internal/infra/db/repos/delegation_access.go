@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
@@ -17,7 +18,7 @@ const DelegationToolkitPermission = "models.applications.tools.list"
 // DelegationPermissionChecker answers whether a person holds a permission in a
 // project, resolved as the REST routes resolve it (default mode).
 type DelegationPermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // DelegationVisibility reads what the project hides from a person and which
@@ -26,10 +27,10 @@ type DelegationPermissionChecker interface {
 type DelegationVisibility interface {
 	// HiddenToolkitsForUser lists the toolkits of the project the folder access
 	// rules hide from the user.
-	HiddenToolkitsForUser(ctx context.Context, projectID, userID int64) ([]int64, error)
+	HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID int64) ([]objectids.ToolkitID, error)
 	// UsableCredentialsInProject lists the (toolkit, credential reference)
 	// pairs an active ADR-0039 use grant of the project covers.
-	UsableCredentialsInProject(ctx context.Context, projectID int64) ([]ToolkitCredential, error)
+	UsableCredentialsInProject(ctx context.Context, projectID objectids.ProjectID) ([]ToolkitCredential, error)
 }
 
 var _ DelegationVisibility = (*WorkerEgressSources)(nil)
@@ -134,7 +135,7 @@ func (a approverAccess) HoldsCredential(toolkit, reference string) bool {
 
 // AccessFor reads the person's two permissions in the project, and what the
 // project hides from them.
-func (r *DelegationAccess) AccessFor(ctx context.Context, projectID, userID int64) (dg.Access, error) {
+func (r *DelegationAccess) AccessFor(ctx context.Context, projectID objectids.ProjectID, userID int64) (dg.Access, error) {
 	toolkits, err := r.permissions.HasProjectPermission(ctx, userID, projectID, DelegationToolkitPermission)
 	if err != nil {
 		return nil, err
@@ -154,7 +155,7 @@ func (r *DelegationAccess) AccessFor(ctx context.Context, projectID, userID int6
 		}
 		access.hiddenToolkits = make(map[int64]bool, len(hidden))
 		for _, id := range hidden {
-			access.hiddenToolkits[id] = true
+			access.hiddenToolkits[id.Int64()] = true
 		}
 	}
 	if credentials && r.governed != nil && r.governed(ctx) {
@@ -166,10 +167,10 @@ func (r *DelegationAccess) AccessFor(ctx context.Context, projectID, userID int6
 		access.usableAnywhere = make(map[string]bool, len(uses))
 		for _, use := range uses {
 			reference := strings.ToLower(use.Reference)
-			if access.usableByToolkit[use.ToolkitID] == nil {
-				access.usableByToolkit[use.ToolkitID] = map[string]bool{}
+			if access.usableByToolkit[use.ToolkitID.Int64()] == nil {
+				access.usableByToolkit[use.ToolkitID.Int64()] = map[string]bool{}
 			}
-			access.usableByToolkit[use.ToolkitID][reference] = true
+			access.usableByToolkit[use.ToolkitID.Int64()][reference] = true
 			access.usableAnywhere[reference] = true
 		}
 	}

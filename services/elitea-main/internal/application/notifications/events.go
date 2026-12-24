@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -14,7 +15,7 @@ type Event struct {
 	UUID   string
 	IsSeen bool
 	// ProjectID is nil for a platform notification (shared 0316).
-	ProjectID *int32
+	ProjectID *objectids.ProjectID
 	UserID    int32
 	Meta      json.RawMessage
 	EventType string

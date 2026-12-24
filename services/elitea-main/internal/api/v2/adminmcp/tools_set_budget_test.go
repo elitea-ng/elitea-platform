@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -44,9 +45,9 @@ func newFakeBudgets() *fakeBudgets {
 	}
 }
 
-func (f *fakeBudgets) AuthoredProject(_ context.Context, id int64) (budgets.Authored, error) {
+func (f *fakeBudgets) AuthoredProject(_ context.Context, id objectids.ProjectID) (budgets.Authored, error) {
 	f.reads++
-	row := f.projects[id]
+	row := f.projects[id.Int64()]
 	if hook := f.afterRead; hook != nil {
 		f.afterRead = nil
 		hook()
@@ -54,32 +55,32 @@ func (f *fakeBudgets) AuthoredProject(_ context.Context, id int64) (budgets.Auth
 	return row, nil
 }
 
-func (f *fakeBudgets) AuthoredMember(_ context.Context, project, user int64) (budgets.Authored, error) {
+func (f *fakeBudgets) AuthoredMember(_ context.Context, project objectids.ProjectID, user int64) (budgets.Authored, error) {
 	f.reads++
-	row, ok := f.members[[2]int64{project, user}]
+	row, ok := f.members[[2]int64{project.Int64(), user}]
 	if !ok {
 		row = budgets.Authored{Enabled: true}
 	}
 	return row, nil
 }
 
-func (f *fakeBudgets) ProjectExists(_ context.Context, id int64) (bool, error) {
-	_, ok := f.projects[id]
+func (f *fakeBudgets) ProjectExists(_ context.Context, id objectids.ProjectID) (bool, error) {
+	_, ok := f.projects[id.Int64()]
 	return ok, nil
 }
 
 func (f *fakeBudgets) UserExists(_ context.Context, id int64) (bool, error) { return f.users[id], nil }
 
-func (f *fakeBudgets) SaveProjectIf(_ context.Context, id int64, _ budgets.Write, same func(budgets.Authored) bool) error {
-	if !same(f.projects[id]) {
+func (f *fakeBudgets) SaveProjectIf(_ context.Context, id objectids.ProjectID, _ budgets.Write, same func(budgets.Authored) bool) error {
+	if !same(f.projects[id.Int64()]) {
 		return budgets.ErrChanged
 	}
 	f.saved = append(f.saved, "project")
 	return nil
 }
 
-func (f *fakeBudgets) SaveMemberIf(_ context.Context, project, user int64, _ budgets.Write, same func(budgets.Authored) bool) error {
-	row, ok := f.members[[2]int64{project, user}]
+func (f *fakeBudgets) SaveMemberIf(_ context.Context, project objectids.ProjectID, user int64, _ budgets.Write, same func(budgets.Authored) bool) error {
+	row, ok := f.members[[2]int64{project.Int64(), user}]
 	if !ok {
 		row = budgets.Authored{Enabled: true}
 	}

@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ func newWorkforceJourney(t *testing.T) *workforceJourney {
 	j := &workforceJourney{feedbackFixture: f, t: t, store: store, person: repos.WorkforceActor{UserID: 11, Manager: true}}
 	j.mgr = f.workforceManager(3, "Warden", true)
 	j.plain = f.workforceManager(3, "Plain helper", false)
-	j.run = storage.ProposeDismissalRun{ProjectID: 3, ExecutionID: "exec-1", ApplicationID: j.mgr, ActorID: 11, IsWorkforceManager: true}
+	j.run = storage.ProposeDismissalRun{ProjectID: 3, ExecutionID: "exec-1", ApplicationID: objectids.ApplicationIDFromInt64(j.mgr), ActorID: 11, IsWorkforceManager: true}
 	return j
 }
 
@@ -113,7 +114,7 @@ func (j *workforceJourney) hired(version string) int64 {
 func (j *workforceJourney) proposeStage(app int64, stage agentworkforce.Stage) repos.WorkforceProposal {
 	j.t.Helper()
 	proposal, err := j.store.ProposeByPerson(context.Background(), repos.NewWorkforceProposal{
-		ProjectID: 3, ApplicationID: app, Actor: j.person,
+		ProjectID: 3, ApplicationID: objectids.ApplicationIDFromInt64(app), Actor: j.person,
 		Input: agentworkforce.ProposalInput{Stage: stage, Rationale: "It is slow and costly."},
 	})
 	if err != nil {
@@ -190,7 +191,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', 12, 4)`, j.listingN, j.v2, hostile); 
 
 	// Only an agent with can_review_agents has the tools.
 	plainRun := j.run
-	plainRun.ApplicationID, plainRun.IsWorkforceManager = j.plain, true // even a claim that says so: the published version decides
+	plainRun.ApplicationID, plainRun.IsWorkforceManager = objectids.ApplicationIDFromInt64(j.plain), true // even a claim that says so: the published version decides
 	if got := j.status(j.call(plainRun, storage.MarketplaceToolSearch, map[string]any{"query": "Flake"})); got != agentworkforce.OutcomeNotAllowed {
 		t.Errorf("an agent without the published capability = %q, want not_allowed", got)
 	}
@@ -464,7 +465,7 @@ func TestAutoHireOfAListingNeedsEveryCondition(t *testing.T) {
 	if got := j.count(`SELECT count(*) FROM p_3.applications`); got != apps+1 {
 		t.Fatalf("applications %d, want %d", got, apps+1)
 	}
-	agent, err := j.store.Agent(ctx, 3, int64(app))
+	agent, err := j.store.Agent(ctx, 3, objectids.ApplicationIDFromInt64(int64(app)))
 	if err != nil || !agent.OnProbation() || agent.ProbationUntil == nil || time.Until(*agent.ProbationUntil) < 13*24*time.Hour {
 		t.Fatalf("the hire is not on a 14-day probation: %+v %v", agent, err)
 	}
@@ -485,7 +486,7 @@ SELECT id, status FROM elitea_lifecycle.agent_automatic_actions WHERE project_id
 	if err != nil || undone.Status != "undone" {
 		t.Fatalf("undo = %+v %v", undone, err)
 	}
-	if agent, err = j.store.Agent(ctx, 3, int64(app)); err != nil || agent.State != agentworkforce.StateRetired {
+	if agent, err = j.store.Agent(ctx, 3, objectids.ApplicationIDFromInt64(int64(app))); err != nil || agent.State != agentworkforce.StateRetired {
 		t.Errorf("after the undo: %+v %v", agent, err)
 	}
 	// An undone hire of a listing quiets the rule for it.
@@ -536,7 +537,7 @@ func TestSuggestFeedbackPublishesOnlyAfterApprovalFromTheAgentsOwnProposal(t *te
 	own := j.seedAgent(2, "Own hire", nil)
 	j.hire2(int64(own.appID))
 	ownManager := j.workforceManager(2, "Own warden", true)
-	ownRun := storage.ProposeDismissalRun{ProjectID: 2, ExecutionID: "exec-2", ApplicationID: ownManager, ActorID: 7, IsWorkforceManager: true}
+	ownRun := storage.ProposeDismissalRun{ProjectID: 2, ExecutionID: "exec-2", ApplicationID: objectids.ApplicationIDFromInt64(ownManager), ActorID: 7, IsWorkforceManager: true}
 	if got := j.status(suggest(ownRun, int64(own.appID), "kept", "Mine.")); got != agentworkforce.OutcomeOwnListing {
 		t.Errorf("a report on the publisher's own project's listing = %q, want own_listing", got)
 	}
@@ -577,7 +578,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	if got := j.count(`SELECT count(*) FROM elitea_marketplace.listing_feedback WHERE kind = 'workforce_report'`); got != 0 {
 		t.Fatalf("the draft published %d reports", got)
 	}
-	if list, _, err := j.store.ListProposals(ctx, 3, repos.WorkforceFilter{ApplicationID: app}); err != nil || len(list) != 1 || list[0].ID != ladder.ID {
+	if list, _, err := j.store.ListProposals(ctx, 3, repos.WorkforceFilter{ApplicationID: objectids.ApplicationIDFromInt64(app)}); err != nil || len(list) != 1 || list[0].ID != ladder.ID {
 		t.Errorf("the agent's ladder list = %+v %v, want only the dismissal proposal", list, err)
 	}
 	if _, err := j.store.AskOwner(ctx, repos.Decision{ProjectID: 3, ProposalID: report, Actor: j.person}); err == nil {

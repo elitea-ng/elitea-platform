@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // agentClaimMode selects which live agent claim a private Worker route
@@ -32,7 +34,7 @@ var (
 // project, its original actor, the bound root response, the desired state
 // and the immutable input manifest.
 type agentClaimScope struct {
-	projectID      int64
+	projectID      objectids.ProjectID
 	actorID        int64
 	responseID     string
 	desired        string

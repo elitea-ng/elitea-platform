@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -263,7 +264,7 @@ const (
 // has no previous turn, and the newest memory is then always reserved.
 func (r *MemoriesRepo) ResolveCurrentMemoryRecall(
 	ctx context.Context,
-	projectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID int64,
 	userInput string,
 ) (agentexecutionapp.CurrentMemoryRecall, error) {
 	s, err := tenantSchema(fmt.Sprintf("%d", projectID))
@@ -432,7 +433,7 @@ func truncateRecallText(text string, limit int) string {
 // stream projection, already set.
 func (r *MemoriesRepo) RecordCurrentMemoryUsage(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	responseMessageID string,
 	count int,
 ) error {

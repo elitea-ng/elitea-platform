@@ -12,6 +12,7 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -43,17 +44,17 @@ type fixedDefinitions struct {
 	mismatches []string
 }
 
-func (d *fixedDefinitions) DefinitionDigest(context.Context, int64, int64, int64) ([32]byte, bool, error) {
+func (d *fixedDefinitions) DefinitionDigest(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) ([32]byte, bool, error) {
 	return d.digest, true, nil
 }
 
-func (d *fixedDefinitions) RecordDefinitionMismatch(_ context.Context, _ int64, binding string, _, _ int64) error {
+func (d *fixedDefinitions) RecordDefinitionMismatch(_ context.Context, _ objectids.ProjectID, binding string, _ objectids.ApplicationID, _ objectids.ApplicationVersionID) error {
 	d.mismatches = append(d.mismatches, binding)
 	return nil
 }
 
-func (s storedToolkits) StoredToolkit(_ context.Context, _ int64, id int64) (string, map[string]any, bool, error) {
-	settings, ok := s[id]
+func (s storedToolkits) StoredToolkit(_ context.Context, _ objectids.ProjectID, id objectids.ToolkitID) (string, map[string]any, bool, error) {
+	settings, ok := s[id.Int64()]
 	return "jira", settings, ok, nil
 }
 

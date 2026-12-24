@@ -15,6 +15,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -54,7 +55,7 @@ func (s *stubBindingStore) ListGroups(
 	return s.groups, len(s.groups), nil
 }
 
-func (s *stubBindingStore) ProjectRoleNames(context.Context, int) ([]string, error) {
+func (s *stubBindingStore) ProjectRoleNames(context.Context, objectids.ProjectID) ([]string, error) {
 	if s.err != nil {
 		return nil, s.err
 	}

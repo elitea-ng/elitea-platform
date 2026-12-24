@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2inventory "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
@@ -13,7 +14,7 @@ import (
 
 type oneToolkit struct{ row dbrepos.CurrentToolkit }
 
-func (o oneToolkit) GetMCPVisible(context.Context, int32, int32, int32) (dbrepos.CurrentToolkit, error) {
+func (o oneToolkit) GetMCPVisible(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (dbrepos.CurrentToolkit, error) {
 	return o.row, nil
 }
 

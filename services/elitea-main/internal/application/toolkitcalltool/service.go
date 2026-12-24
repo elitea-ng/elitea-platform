@@ -486,7 +486,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 			LimitsRevision:         s.policy.LimitsRevision,
 			ToolkitType:            admitted.Binding.ToolkitType,
 			ToolName:               admitted.Binding.ToolName,
-			ToolkitID:              strconv.FormatInt(admitted.Binding.ToolkitID, 10),
+			ToolkitID:              strconv.FormatInt(admitted.Binding.ToolkitID.Int64(), 10),
 			ToolkitVersion:         admitted.Binding.ToolkitVersion,
 			SettingsEntryID:        admitted.Binding.SettingsEntryID,
 			ArgumentsEntryID:       admitted.Binding.ArgumentsEntryID,
@@ -544,7 +544,7 @@ func (s *RunService) record(
 	record := ToolRunRecord{
 		ProjectID:   request.ProjectID,
 		ActorUserID: request.ActorUserID,
-		ToolkitID:   admitted.Binding.ToolkitID,
+		ToolkitID:   admitted.Binding.ToolkitID.Int64(),
 		ToolkitType: toolkitType,
 		ToolkitName: inputs.ToolkitName,
 		ToolName:    toolName,
@@ -672,7 +672,7 @@ func decodeSettlement(admitted AdmittedRun, settlement Settlement) (RunOutcome, 
 				return RunOutcome{}, errors.New("tool authorization challenge is absent")
 			}
 			value := &executiondomain.ToolkitAuthorizationRequired{ToolkitName: challenge.GetToolkitName(), ToolkitType: challenge.GetToolkitType(), ToolkitID: challenge.GetToolkitId(), ServerURL: challenge.GetServerUrl(), ResourceMetadataURL: challenge.GetResourceMetadataUrl(), ResourceMetadata: append([]byte(nil), challenge.GetResourceMetadataJson()...)}
-			if value.Validate() != nil || value.ToolkitID != strconv.FormatInt(admitted.Binding.ToolkitID, 10) || value.ToolkitType != admitted.Binding.ToolkitType || summary.GetResultJson() != "" || summary.GetTruncated() || summary.GetErrorMessage() != executiondomain.ToolkitAuthorizationMessage {
+			if value.Validate() != nil || value.ToolkitID != strconv.FormatInt(admitted.Binding.ToolkitID.Int64(), 10) || value.ToolkitType != admitted.Binding.ToolkitType || summary.GetResultJson() != "" || summary.GetTruncated() || summary.GetErrorMessage() != executiondomain.ToolkitAuthorizationMessage {
 				return RunOutcome{}, errors.New("tool authorization challenge does not match admitted toolkit")
 			}
 			outcome.Status = RunStatusAuthorizationRequired

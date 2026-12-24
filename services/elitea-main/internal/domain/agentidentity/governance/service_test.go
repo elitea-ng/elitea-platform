@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/mandate"
@@ -123,7 +124,7 @@ func (m *memoryMandates) TransitionMandate(ctx context.Context, id string, apply
 
 type externalStates map[string]agentidentity.ExternalIdentityState
 
-func (e externalStates) ExternalIdentityState(_ context.Context, _ int64, id string) (agentidentity.ExternalIdentityState, error) {
+func (e externalStates) ExternalIdentityState(_ context.Context, _ objectids.ProjectID, id string) (agentidentity.ExternalIdentityState, error) {
 	state, ok := e[id]
 	if !ok {
 		return "", errors.New("unknown")
@@ -347,7 +348,7 @@ func TestIssueMandateRefusesADelegationOfAnotherTenantOrBinding(t *testing.T) {
 		revoked     = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d04"
 		missing     = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d05"
 	)
-	live := func(id string, tenant int64, binding string, state mandate.State) mandate.Delegation {
+	live := func(id string, tenant objectids.ProjectID, binding string, state mandate.State) mandate.Delegation {
 		return mandate.Delegation{ID: id, TenantProjectID: tenant, AgentBindingID: binding, State: state, ExpiresAt: f.now.Add(time.Hour)}
 	}
 	f.mandates.delegations[sameScope] = live(sameScope, 7, b.ID, mandate.StateActive)

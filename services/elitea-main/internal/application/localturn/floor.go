@@ -33,6 +33,7 @@ package localturn
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
@@ -88,7 +89,7 @@ type FloorAgent struct {
 	// ApplicationID is the agent's application in the turn's project; 0 for
 	// another project's agent. The host tells by it which nested-agent tool
 	// of an agent is a member of the thread (ADR-0061 decision 3e).
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 }
 
 // ConversationFloor is a conversation's floor settings and agents.

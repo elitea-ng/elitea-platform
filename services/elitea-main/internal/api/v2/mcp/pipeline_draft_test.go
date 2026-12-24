@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -23,7 +24,7 @@ type stubPipelineToolkitExecutor struct {
 	status   int
 }
 
-func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ int64, _ int64, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
 	if s.err != nil {
 		return internalApplicationExecution{}, s.err
 	}
@@ -59,7 +60,7 @@ type stubPipelineAppExecutor struct {
 	agentTypes   map[int64]string
 }
 
-func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ int64, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -823,11 +824,11 @@ type failingTargetCASStore struct {
 
 func (f *failingTargetCASStore) CompareAndSwapWithTarget(
 	ctx context.Context,
-	projectID, userID int64,
+	projectID objectids.ProjectID, userID int64,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
-	applicationID, versionID *int64,
+	applicationID *objectids.ApplicationID, versionID *objectids.ApplicationVersionID,
 	now time.Time,
 ) (*PipelineDraftSession, error) {
 	if applicationID != nil || versionID != nil {
@@ -1059,7 +1060,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 			WithBuilderChangesetStore(csStore),
 		)
 		h.internalApplications = apps
-		h.pipelineAgentLookup = func(_ context.Context, projectID, parentAppID, parentVerID int64, alias string) (int64, int64, bool, error) {
+		h.pipelineAgentLookup = func(_ context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (objectids.ApplicationID, objectids.ApplicationVersionID, bool, error) {
 			if projectID == 7 && parentAppID == 701 && parentVerID == 801 && alias == "w3a-saved-analyst" {
 				return 11, 22, false, nil
 			}
@@ -1142,7 +1143,7 @@ type stringIDPipelineAppExecutor struct {
 	*stubPipelineAppExecutor
 }
 
-func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	if operation == internalCreateApplication {
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{

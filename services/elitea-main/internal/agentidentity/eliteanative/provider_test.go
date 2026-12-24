@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -194,7 +195,7 @@ func assumeSpec(audience string, ttl time.Duration, sessionExpiry time.Time) age
 		Ref:      identity.ExternalRef{Provider: eliteanative.ProviderName, ProviderTenant: "elitea", Kind: eliteanative.RefKind, ID: externalID, Generation: 1},
 		Audience: audience, TTL: ttl, SessionID: "s-1",
 		Run: agentidentity.RunContext{
-			TenantProjectID: tenantProject, ExecutionID: executionID, Generation: 4, AgentBindingID: bindingID,
+			TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ExecutionID: executionID, Generation: 4, AgentBindingID: bindingID,
 			AgentBindingEpoch: 2, ExternalAgentIdentityID: externalID, ExternalEpoch: 3,
 			PolicyRevisionID: "2026-10-r1", SessionExpiresAt: sessionExpiry,
 		},

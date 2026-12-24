@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scheduledeval"
@@ -54,7 +55,7 @@ func TestARemovedUserIsRefused(t *testing.T) {
 		"removed":        {err: fmt.Errorf("resolve: %w", auth.ErrPermissionDenied)},
 		"database error": {err: down, wantErr: down},
 	} {
-		check := deniedIsRefused(func(context.Context, int64, int64) (bool, error) { return test.allowed, test.err })
+		check := deniedIsRefused(func(context.Context, objectids.ProjectID, int64) (bool, error) { return test.allowed, test.err })
 		if allowed, err := check(context.Background(), 1, 11); allowed != test.want || !errors.Is(err, test.wantErr) {
 			t.Errorf("%s: %v, %v", name, allowed, err)
 		}

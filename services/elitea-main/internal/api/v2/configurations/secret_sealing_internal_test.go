@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"regexp"
 	"strings"
@@ -21,12 +22,7 @@ import (
 
 type stubSecretSealer struct{}
 
-func (stubSecretSealer) SealProjectHiddenSecrets(
-	_ context.Context,
-	_ pgx.Tx,
-	_ int64,
-	_ []configurationapp.HiddenSecretMutation,
-) error {
+func (stubSecretSealer) SealProjectHiddenSecrets(_ context.Context, _ pgx.Tx, _ objectids.ProjectID, _ []configurationapp.HiddenSecretMutation) error {
 	return nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
@@ -122,7 +123,7 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 			return err
 		}
 		state = conversations.ReadState{
-			ConversationID:    id,
+			ConversationID:    objectids.ConversationIDFromInt64(id),
 			ConversationUUID:  uuid,
 			ReaderID:          access.ActorID,
 			ReadAt:            chatactivity.FormatTime(readAt),

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -246,7 +247,7 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 			response).Scan(&conversationID); err != nil {
 			return err
 		}
-		return DiscardTurnSteering(t.Context(), tx, 1, conversationID, response)
+		return DiscardTurnSteering(t.Context(), tx, 1, objectids.ConversationID(conversationID), response)
 	})
 	if err != nil {
 		t.Fatal(err)

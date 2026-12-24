@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newBackgroundJobsRepo(t *testing.T) (*AdminBackgroundJobsRepository, *pgxpool.Pool) {
@@ -224,7 +226,7 @@ func TestAdminBackgroundJobs_FiltersByKindStatusAndProject(t *testing.T) {
 	// The project filter must also EXCLUDE the rows that have no project at
 	// all — a scheduled occurrence belongs to none, and `project_id = 1` is
 	// not true of NULL.
-	projectID := int64(1)
+	projectID := objectids.ProjectID(1)
 	byProject, err := repo.ListBackgroundJobs(t.Context(), BackgroundJobFilter{
 		ProjectID: &projectID, Limit: 100,
 	})

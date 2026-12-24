@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -194,7 +195,7 @@ func (r *AbandonedRunsRepository) maintenanceHeld(ctx context.Context, grace tim
 
 // abandonedRun is the locked row of a run to settle.
 type abandonedRun struct {
-	projectID int64
+	projectID objectids.ProjectID
 	desired   string
 	commandID string
 }
@@ -468,7 +469,7 @@ func presentAbandonedRun(ctx context.Context, tx pgx.Tx, executionID string, gen
 // failure text marks it as an error with the registered code; an empty one
 // only ends the stream. An answer that no longer streams (a result, a pause,
 // a stop) is left as it is.
-func endAbandonedAnswer(ctx context.Context, tx pgx.Tx, projectID int64, executionID string, generation int64, failure string) error {
+func endAbandonedAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, executionID string, generation int64, failure string) error {
 	schema, err := currentProjectSchema(projectID)
 	if err != nil {
 		return err

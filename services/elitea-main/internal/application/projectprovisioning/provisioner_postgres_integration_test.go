@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"sort"
 	"testing"
@@ -243,7 +244,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	// central default-mode grants only for a project with no per-project rows,
 	// so seeding permissions here would cut the project off from every grant
 	// migration 0062-0069 adds.
-	roles := projectRoleNames(ctx, t, pool, projectID)
+	roles := projectRoleNames(ctx, t, pool, projectID.Int64())
 	for _, want := range []string{"admin", "editor", "viewer", "system"} {
 		if !contains(roles, want) {
 			t.Errorf("project role %q was not created (have %v)", want, roles)
@@ -396,7 +397,7 @@ func TestProvisionIsIdempotent(t *testing.T) {
 // tenant is half-built.
 type failingMigrator struct{ err error }
 
-func (m failingMigrator) ApplyTenant(context.Context, int64) error { return m.err }
+func (m failingMigrator) ApplyTenant(context.Context, objectids.ProjectID) error { return m.err }
 
 func TestProvisionLeavesNothingBehindWhenAStepFails(t *testing.T) {
 	pool := newProvisioningPool(t)
@@ -669,8 +670,8 @@ func TestDeprovisionRevokesTokenBindingsForThatProjectOnly(t *testing.T) {
 		t.Fatalf("provision kept: %v", err)
 	}
 
-	doomedToken := bindTokenToProject(ctx, t, pool, "deprovision-doomed", doomed.ProjectID)
-	keptToken := bindTokenToProject(ctx, t, pool, "deprovision-kept", kept.ProjectID)
+	doomedToken := bindTokenToProject(ctx, t, pool, "deprovision-doomed", doomed.ProjectID.Int64())
+	keptToken := bindTokenToProject(ctx, t, pool, "deprovision-kept", kept.ProjectID.Int64())
 
 	// Premise: both bindings exist. Without this the "gone" assertion below
 	// would pass against a binding that was never written.
@@ -942,7 +943,7 @@ func TestDeprovisionRemovesAProjectThatRanAnExecution(t *testing.T) {
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	execution := seedExecutionGraph(ctx, t, pool, projectID)
+	execution := seedExecutionGraph(ctx, t, pool, projectID.Int64())
 
 	// Keep another project's complete definition and source rows unchanged.
 	if _, err := pool.Exec(ctx, `
@@ -964,7 +965,7 @@ WHERE r.source_id=repeat('d',64)`
 	// Premise: the rows really are there. Without this the "gone" assertions
 	// below would pass against a project that never ran anything, which is what
 	// every delete test in this file did before #374.
-	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID, execution) {
+	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID.Int64(), execution) {
 		if rows == 0 {
 			t.Fatalf("the seed wrote no row in %s, so this test cannot prove the delete clears it", table)
 		}
@@ -982,7 +983,7 @@ WHERE r.source_id=repeat('d',64)`
 		t.Fatalf("deprovision a project that ran an execution: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 
-	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID, execution) {
+	for table, rows := range executionGraphRowCounts(ctx, t, pool, projectID.Int64(), execution) {
 		if rows != 0 {
 			t.Errorf("%s kept %d row(s) that name the deleted project", table, rows)
 		}
@@ -1092,7 +1093,7 @@ CREATE TABLE centry.delete_blocker (
 	if err != nil {
 		t.Fatalf("elitea-migrate preflight fails after a failed delete, so no tenant in this deployment can migrate: %v", err)
 	}
-	if !containsID(eligible, projectID) {
+	if !containsID(eligible, projectID.Int64()) {
 		t.Errorf("the preflight does not list project %d, so its tenant would never migrate again", projectID)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"maps"
@@ -28,7 +29,7 @@ import (
 // dummy responder while inserting the current chat rows and runtime outbox in
 // one transaction.
 type CurrentAdhocTurn struct {
-	ProjectID           int64
+	ProjectID           objectids.ProjectID
 	ActorUserID         int64
 	ConversationUUID    string
 	TargetParticipantID int64
@@ -96,7 +97,7 @@ type CurrentAdhocResolver interface {
 }
 
 type CurrentAdhocStartRequest struct {
-	ProjectID           int64
+	ProjectID           objectids.ProjectID
 	ActorUserID         int64
 	ConversationUUID    string
 	TargetParticipantID int64
@@ -109,7 +110,7 @@ type CurrentAdhocStartRequest struct {
 	// `/skill`, the conversation's pins): read and frozen by the service under
 	// the caller's visibility, applied to this turn through the worker's
 	// skill loading, exactly as on an agent turn (ADR-0050 amendment 1).
-	ProjectSkillIDs []int64
+	ProjectSkillIDs []objectids.SkillID
 	// Attachments carries `payload.attachments` from the start body: the
 	// files the composer uploaded before sending, already split into
 	// (bucket, name) by the route. #606.
@@ -173,7 +174,7 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Admitting adhoc model execution turn"),
-			slog.Int64("project_id", request.ProjectID),
+			slog.Int64("project_id", request.ProjectID.Int64()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
 			slog.String("question_id", request.QuestionID),
@@ -248,7 +249,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("build current ad-hoc snapshot: %w", err)
 	}
-	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
+	if err = service.captureAdhocSource(ctx, request.ProjectID.Int64(), request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	// Orchestrator core tools (`ask_user`, `run_code`, skills package)
@@ -258,7 +259,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: int32(request.ProjectID), ActorUserID: int32(request.ActorUserID),
+			ProjectID: objectids.ProjectIDFromInt64(int64(int32(request.ProjectID))), ActorUserID: int32(request.ActorUserID),
 			VersionDetails: snapshot,
 			InternalTools:  currentAdhocConversationInternalTools(target.ConversationMeta),
 		},
@@ -274,7 +275,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	}
 	attachments, err := currentTurnAttachmentsWithImages(
 		ctx,
-		int64(request.ProjectID),
+		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
 		service.attachmentImages,
 		request.QuestionID,
 		request.ConversationUUID,
@@ -351,7 +352,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if request.UnattendedContinuation != nil {
 		questionMeta = markContinuedAutomatically(questionMeta)
 	}
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Unattended: chain,
@@ -365,7 +366,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		TriggerOrigin:     request.TriggerOrigin,
 		HandoffCompletion: request.HandoffCompletion.Clone(),
 		CloudThread:       target.CloudWorkspace,
-		RunPolicy:         request.ThreadRun.snapshot(int64(request.ProjectID), request.ConversationUUID, request.TriggerOrigin),
+		RunPolicy:         request.ThreadRun.snapshot(objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ConversationUUID, request.TriggerOrigin),
 		CurrentAdhocTurn: &CurrentAdhocTurn{
 			ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 			ConversationUUID: request.ConversationUUID, TargetParticipantID: target.TargetParticipantID,
@@ -391,7 +392,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	service.beginRunBrief(ctx, chain, outcome.ExecutionID, request.UserInput)
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Admitting adhoc model execution turn",
-		slog.Int64("project_id", request.ProjectID),
+		slog.Int64("project_id", request.ProjectID.Int64()),
 		slog.String("conversation_uuid", request.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),

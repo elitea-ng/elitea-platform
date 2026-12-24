@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -37,7 +38,7 @@ type stubBuilderAppExecutor struct {
 	appState    map[string]any
 }
 
-func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ int64, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	s.calls = append(s.calls, op)
 	app := map[string]any{
@@ -544,7 +545,7 @@ type failingThenSucceedingSkillExecutor struct {
 	instructions string
 }
 
-func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ int64, _ int64, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -605,7 +606,7 @@ type mutableProjectContextExecutor struct {
 	content string
 }
 
-func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ int64, _ int64, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
+func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch op {

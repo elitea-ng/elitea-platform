@@ -47,6 +47,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
 
@@ -169,7 +170,7 @@ type storedRow struct {
 	epoch          int64
 	partitionSeq   int64
 	eventID        string
-	projectID      int64
+	projectID      objectids.ProjectID
 	signalType     string
 	category       string
 	severity       string

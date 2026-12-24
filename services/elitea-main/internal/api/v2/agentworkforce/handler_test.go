@@ -3,6 +3,7 @@ package agentworkforce
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,12 +40,12 @@ func (f *fakeStore) DecideAppeal(_ context.Context, decision repos.AppealDecisio
 	return repos.WorkforceProposal{ID: decision.ProposalID}, f.refuse
 }
 
-func (f *fakeStore) Reinstate(_ context.Context, _, _ int64, actor repos.WorkforceActor, _ string) (repos.WorkforceAgent, error) {
+func (f *fakeStore) Reinstate(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, actor repos.WorkforceActor, _ string) (repos.WorkforceAgent, error) {
 	f.reinstate = actor
 	return repos.WorkforceAgent{State: "active"}, f.refuse
 }
 
-func (f *fakeStore) ListProposals(context.Context, int64, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
+func (f *fakeStore) ListProposals(context.Context, objectids.ProjectID, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
 	return []repos.WorkforceProposal{}, 0, nil
 }
 
@@ -133,25 +134,25 @@ type readStore struct {
 	read    []string
 }
 
-func (f *readStore) Agent(_ context.Context, _, applicationID int64) (repos.WorkforceAgent, error) {
+func (f *readStore) Agent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceAgent, error) {
 	return repos.WorkforceAgent{ApplicationID: applicationID, BusinessOwnerID: f.ownerID, State: "active"}, nil
 }
 
-func (f *readStore) Scorecards(context.Context, int64, int64, int) ([]agentworkforce.Scorecard, error) {
+func (f *readStore) Scorecards(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]agentworkforce.Scorecard, error) {
 	f.read = append(f.read, "scorecards")
 	return []agentworkforce.Scorecard{{}}, nil
 }
 
-func (f *readStore) Impact(context.Context, int64, int64) (repos.WorkforceImpact, error) {
+func (f *readStore) Impact(context.Context, objectids.ProjectID, objectids.ApplicationID) (repos.WorkforceImpact, error) {
 	f.read = append(f.read, "impact")
 	return repos.WorkforceImpact{}, nil
 }
 
-func (f *readStore) GetProposal(_ context.Context, _, proposalID int64) (repos.WorkforceProposal, error) {
+func (f *readStore) GetProposal(_ context.Context, _ objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error) {
 	return repos.WorkforceProposal{ID: proposalID, ApplicationID: 9, Rationale: "secret"}, nil
 }
 
-func (f *readStore) ListProposals(context.Context, int64, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
+func (f *readStore) ListProposals(context.Context, objectids.ProjectID, repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error) {
 	f.read = append(f.read, "list")
 	return []repos.WorkforceProposal{}, 0, nil
 }

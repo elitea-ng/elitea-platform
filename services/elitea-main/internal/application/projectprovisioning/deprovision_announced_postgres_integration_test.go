@@ -9,6 +9,7 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func deleteUnderElevation(t *testing.T, provisioner *projectprovisioning.Provisi
 	if refusal := adminaccess.ArmCriticalChange(ctx, entry, caller); refusal != nil {
 		t.Fatalf("the project delete was refused under an elevation: %v", refusal)
 	}
-	_, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.WithCleanupBudget(30*time.Second))
+	_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(30*time.Second))
 	if err == nil && securityaudit.TransactionHooksPending(ctx) {
 		t.Fatal("the delete committed and its announcement never ran")
 	}
@@ -144,10 +145,10 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 
 	// With the appender failing, the delete is refused and the project stays.
 	failed, failing := activeElevation(t, pool, refusingAppender{})
-	if err := deleteUnderElevation(t, provisioner, failing, created.ProjectID); !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
+	if err := deleteUnderElevation(t, provisioner, failing, created.ProjectID.Int64()); !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 		t.Fatalf("a delete whose announcement fails: %v, want ErrProjectNotRemoved", err)
 	}
-	if !projectExists(t, pool, created.ProjectID) {
+	if !projectExists(t, pool, created.ProjectID.Int64()) {
 		t.Fatal("the project was deleted with no announcement")
 	}
 	if events, notices := announcements(t, pool, failed); events != 0 || notices != 0 {
@@ -155,10 +156,10 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 	}
 
 	elevation, caller := activeElevation(t, pool, mustAppender(t))
-	if err := deleteUnderElevation(t, provisioner, caller, created.ProjectID); err != nil {
+	if err := deleteUnderElevation(t, provisioner, caller, created.ProjectID.Int64()); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if projectExists(t, pool, created.ProjectID) {
+	if projectExists(t, pool, created.ProjectID.Int64()) {
 		t.Fatal("the project is still there")
 	}
 	events, notices := announcements(t, pool, elevation)

@@ -16,6 +16,7 @@ package secrets
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -128,7 +129,7 @@ func TestHandlerAndRepositoryWritersOnOneVaultKeepEachOthersWrites(t *testing.T)
 		if i%2 == 0 {
 			return handler.StoreSecret(ctx, nil, concurrentProjectID, names[i], "v-"+names[i])
 		}
-		return repository.MutateProject(ctx, concurrentProjectInt64, []centrysecrets.Mutation{{
+		return repository.MutateProject(ctx, objectids.ProjectIDFromInt64(concurrentProjectInt64), []centrysecrets.Mutation{{
 			Collection: centrysecrets.RegularSecrets,
 			Name:       names[i],
 			Value:      "v-" + names[i],

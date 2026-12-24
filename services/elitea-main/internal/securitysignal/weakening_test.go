@@ -2,6 +2,7 @@ package securitysignal
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 )
@@ -123,7 +124,7 @@ func TestValidateFloorRoute(t *testing.T) {
 		"floor types off": {Default: true, RecipientPermission: "security.signals.view"},
 		"no recipients":   {Default: true, AllFloorTypes: true},
 		"other holders":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.project.view"},
-		"projects only":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Projects: []int64{4}},
+		"projects only":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Projects: []objectids.ProjectID{4}},
 		"categories only": {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Categories: []string{"access"}},
 	}
 	for name, after := range refused {

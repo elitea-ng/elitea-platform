@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -206,7 +207,7 @@ INSERT INTO p_7.applications (id) VALUES (3) ON CONFLICT DO NOTHING`)
 		{"project without a tenant schema", 41, 8, 3, false},
 		{"no user", 0, 7, 3, false},
 	} {
-		ok, err := access.AgentAccessible(t.Context(), tc.user, tc.project, tc.app)
+		ok, err := access.AgentAccessible(t.Context(), tc.user, objectids.ProjectID(tc.project), objectids.ApplicationID(tc.app))
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, ok, tc.name)
 	}

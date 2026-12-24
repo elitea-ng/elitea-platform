@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -15,8 +16,8 @@ import (
 // CurrentContextPolicySource reads product settings and immutable admitted inputs.
 // It does not read or write worker checkpoints.
 type CurrentContextPolicySource interface {
-	ContextStrategy(context.Context, int64, int64, string) (contextsettings.Strategy, error)
-	ContinuationContextPolicy(context.Context, int64, int64, string, string, string) (FrozenContextPolicy, error)
+	ContextStrategy(context.Context, objectids.ProjectID, int64, string) (contextsettings.Strategy, error)
+	ContinuationContextPolicy(context.Context, objectids.ProjectID, int64, string, string, string) (FrozenContextPolicy, error)
 }
 
 // CurrentContextPolicyWithUserSummarySource optionally returns the actor's
@@ -24,7 +25,7 @@ type CurrentContextPolicySource interface {
 // strategy so retired conversation summary models fall back to the user's
 // preference first without an extra repository round trip.
 type CurrentContextPolicyWithUserSummarySource interface {
-	ContextStrategyWithUserSummary(context.Context, int64, int64, string) (contextsettings.Strategy, map[string]any, error)
+	ContextStrategyWithUserSummary(context.Context, objectids.ProjectID, int64, string) (contextsettings.Strategy, map[string]any, error)
 }
 
 // CurrentSummaryDefaultSource optionally reads the actor's current
@@ -36,7 +37,7 @@ type CurrentSummaryDefaultSource interface {
 // CurrentSummaryModelRevalidator re-checks a frozen summary snapshot against
 // the current catalog during continuation/compaction.
 type CurrentSummaryModelRevalidator interface {
-	RevalidateSummaryModel(context.Context, int32, *runtimev1.SummaryModelSnapshotV1, map[string]any) (*runtimev1.SummaryModelSnapshotV1, error)
+	RevalidateSummaryModel(context.Context, objectids.ProjectID, *runtimev1.SummaryModelSnapshotV1, map[string]any) (*runtimev1.SummaryModelSnapshotV1, error)
 }
 
 type FrozenContextPolicy struct {
@@ -54,7 +55,7 @@ func (service *CurrentApplicationStartService) WithContextPolicy(source CurrentC
 
 func (service *CurrentApplicationStartService) freezeVersionWithContext(
 	ctx context.Context, request CurrentApplicationVersionFreezeRequest, conversationID string,
-	applicationID int64,
+	applicationID objectids.ApplicationID,
 ) (json.RawMessage, json.RawMessage, error) {
 	settings := json.RawMessage(`{}`)
 	if service.contextPolicy != nil {
@@ -65,10 +66,10 @@ func (service *CurrentApplicationStartService) freezeVersionWithContext(
 		)
 		if withSummary, ok := service.contextPolicy.(CurrentContextPolicyWithUserSummarySource); ok {
 			strategy, userDefaultSummary, err = withSummary.ContextStrategyWithUserSummary(
-				ctx, int64(request.ProjectID), int64(request.ActorUserID), conversationID,
+				ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), int64(request.ActorUserID), conversationID,
 			)
 		} else {
-			strategy, err = service.contextPolicy.ContextStrategy(ctx, int64(request.ProjectID), int64(request.ActorUserID), conversationID)
+			strategy, err = service.contextPolicy.ContextStrategy(ctx, objectids.ProjectIDFromInt64(int64(request.ProjectID)), int64(request.ActorUserID), conversationID)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve execution context policy: %w", err)
@@ -120,7 +121,7 @@ func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.Ag
 }
 
 func (service *CurrentApplicationStartService) revalidateContinuationSummaryModel(
-	ctx context.Context, projectID, actorID int32, input *runtimev1.AgentExecutionInputV1,
+	ctx context.Context, projectID objectids.ProjectID, actorID int32, input *runtimev1.AgentExecutionInputV1,
 ) error {
 	if input == nil || input.SummaryModel == nil || service == nil || service.freezer == nil {
 		return nil

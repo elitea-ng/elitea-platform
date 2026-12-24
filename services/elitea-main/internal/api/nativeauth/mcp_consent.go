@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -362,7 +363,7 @@ func (h *Handler) approveResource(
 		return domain.Decision{}, "", false
 	}
 	form := r.PostForm
-	var defaultProject int64
+	var defaultProject objectids.ProjectID
 	if offer.Projects != nil {
 		// The page offered a choice, so an answer names exactly one project of
 		// it. What was posted is held to what the person belongs to NOW: a
@@ -373,7 +374,7 @@ func (h *Handler) approveResource(
 			h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 			return domain.Decision{}, "", false
 		}
-		defaultProject = posted
+		defaultProject = objectids.ProjectIDFromInt64(posted)
 	} else if form.Has("project_id") {
 		h.refuseConsent(w, r, authorization, userID, ConsentReasonProjectNotHeld, faults.NativeAuthInvalidTarget)
 		return domain.Decision{}, "", false
@@ -399,7 +400,7 @@ func (h *Handler) approveResource(
 	}
 	if notice != "" {
 		h.renderResourceConsent(w, r, h.consentPage(client, authorization, handle, user, userID), authorization, offer,
-			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject})
+			consentChoice{answered: true, scopes: scopes, deviceName: name, notice: notice, project: defaultProject.Int64()})
 		return domain.Decision{}, "", false
 	}
 	decision, err := h.cfg.Store.DecideResource(r.Context(), authorization.ID, domain.Consent{

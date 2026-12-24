@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	recoveryapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
@@ -373,7 +374,7 @@ func TestCodePlatformEffectsAuthorizationMatrixPostgres(t *testing.T) {
 	intent := storage.RegisteredCodeIntent{
 		Binding:             code.Binding{Schema: "elitea.sandbox.whole-code-binding.v1", Purpose: "whole_code_execute", ExecutionID: effectsParent, OriginalGeneration: 1, ActivationID: effectsHex("1"), NodeID: "run", GraphThread: "root", Step: 1, Attempt: 1, DispatchActivation: dispatch, JobKey: code.JobKey(effectsParent, dispatch), RequestDigest: prepared, SupervisorAudience: "spiffe://elitea/supervisor/one", NodeDigest: effectsHex("4"), Language: "python", PreparedSHA256: effectsHex("5"), SourceSHA256: effectsHex("6"), InputSHA256: effectsHex("7")},
 		PreparedFingerprint: prepared,
-		Original:            storage.OriginalCodeVisit{TenantID: fmt.Sprint(project), ResourceProjectID: project, ExecutionID: effectsParent, OriginalGeneration: 1, Reference: code.OriginalVisitRef{VisitID: visit, Revision: 1, DigestSHA256: effectsHex("c")}},
+		Original:            storage.OriginalCodeVisit{TenantID: fmt.Sprint(project), ResourceProjectID: objectids.ProjectID(project), ExecutionID: effectsParent, OriginalGeneration: 1, Reference: code.OriginalVisitRef{VisitID: visit, Revision: 1, DigestSHA256: effectsHex("c")}},
 	}
 	intent.Original.Declaration.PlatformClient = true
 	reader := &countingEffects{CodePlatformUnresolvedEffectReader: w.journal}

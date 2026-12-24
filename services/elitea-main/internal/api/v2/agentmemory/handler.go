@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -56,14 +57,14 @@ const (
 
 // Store is *repos.AgentMemory.
 type Store interface {
-	ListMemory(ctx context.Context, projectID, applicationID int64, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error)
-	GetMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
-	UpdateMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
-	DeleteMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer) error
-	ClearMemory(ctx context.Context, projectID, applicationID, actorID int64) (int64, error)
-	SetSubjectOptOut(ctx context.Context, projectID, applicationID, userID int64, optOut bool) error
-	SubjectOptedOut(ctx context.Context, projectID, applicationID, userID int64) (bool, error)
-	IsAgentOwner(ctx context.Context, projectID, applicationID, userID int64) (bool, error)
+	ListMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error)
+	GetMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
+	UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
+	DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) error
+	ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) (int64, error)
+	SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, optOut bool) error
+	SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
+	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
 	PeopleNames(ctx context.Context, ids []int64) ([]repos.AgentMemoryPerson, error)
 }
 
@@ -90,10 +91,11 @@ func NewHandler(store Store, holds PermissionCheck) *Handler {
 
 // caller is who asks, and what they may do with this agent's memory.
 type caller struct {
-	projectID, applicationID int64
-	userID                   int64
-	owner                    bool
-	update, del, approve     bool
+	projectID            objectids.ProjectID
+	applicationID        objectids.ApplicationID
+	userID               int64
+	owner                bool
+	update, del, approve bool
 }
 
 func (c caller) viewer() repos.AgentMemoryViewer {
@@ -119,9 +121,9 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return caller{}, false
 	}
-	c := caller{projectID: projectID, applicationID: applicationID, userID: userID}
+	c := caller{projectID: objectids.ProjectIDFromInt64(projectID), applicationID: objectids.ApplicationIDFromInt64(applicationID), userID: userID}
 	var err error
-	if c.owner, err = h.store.IsAgentOwner(r.Context(), projectID, applicationID, userID); err != nil {
+	if c.owner, err = h.store.IsAgentOwner(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), userID); err != nil {
 		return caller{}, unavailable(w, r, err)
 	}
 	for permission, held := range map[string]*bool{UpdatePermission: &c.update, DeletePermission: &c.del, ApprovePermission: &c.approve} {

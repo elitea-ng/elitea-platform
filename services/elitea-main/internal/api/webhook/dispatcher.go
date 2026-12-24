@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -392,7 +393,7 @@ func (d *Dispatcher) attempt(ctx context.Context, wh Webhook, secret signingSecr
 	if d.guard != nil {
 		// A refusal is attributed to the webhook's project (ADR-0058 E3.5a).
 		if projectID, err := strconv.ParseInt(wh.ProjectID, 10, 64); err == nil {
-			ctx = egress.WithProject(ctx, projectID)
+			ctx = egress.WithProject(ctx, objectids.ProjectIDFromInt64(projectID))
 		}
 		if err := d.guard.Validate(ctx, wh.URL); err != nil {
 			return deliveryOutcome{Attempts: 1, Status: DeliveryStatusBlocked, LastError: err.Error()}

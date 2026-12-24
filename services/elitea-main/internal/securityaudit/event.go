@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 	"strings"
@@ -324,7 +325,7 @@ type SecurityEvent struct {
 	Time time.Time
 	// TenantProjectID is the chain partition. 0 is the platform partition
 	// (events with no tenant, for example a policy revision change).
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 
 	// Action is the governed operation ("credential.use", "grant.revoke").
 	Action string
@@ -402,8 +403,8 @@ func (e SecurityEvent) PartitionKey() string {
 }
 
 // PartitionKeyFor is the chain partition of a tenant project id.
-func PartitionKeyFor(tenantProjectID int64) string {
-	return strconv.FormatInt(tenantProjectID, 10)
+func PartitionKeyFor(tenantProjectID objectids.ProjectID) string {
+	return strconv.FormatInt(tenantProjectID.Int64(), 10)
 }
 
 // ErrInvalidEvent refuses an event that does not match the contract. Its
@@ -579,36 +580,36 @@ type envelope struct {
 }
 
 type eventData struct {
-	TenantProjectID      int64    `json:"tenant_project_id"`
-	Action               string   `json:"action"`
-	Effect               string   `json:"effect,omitempty"`
-	Reasons              []string `json:"reasons"`
-	PrincipalRef         string   `json:"principal_ref,omitempty"`
-	ActorChain           []string `json:"actor_chain"`
-	ActorFidelity        string   `json:"actor_fidelity,omitempty"`
-	CallingApplicationID string   `json:"calling_application_id,omitempty"`
-	AuthenticationRef    string   `json:"authentication_ref,omitempty"`
-	AgentBindingID       string   `json:"agent_binding_id,omitempty"`
-	AuthorityID          string   `json:"authority_id,omitempty"`
-	MandateRef           string   `json:"mandate_ref,omitempty"`
-	DelegationRef        string   `json:"delegation_ref,omitempty"`
-	GrantRef             string   `json:"grant_ref,omitempty"`
-	WorkloadID           string   `json:"workload_id,omitempty"`
-	ExecutionID          string   `json:"execution_id,omitempty"`
-	InvocationID         string   `json:"invocation_id,omitempty"`
-	DecisionID           string   `json:"decision_id,omitempty"`
-	ResourceType         string   `json:"resource_type,omitempty"`
-	ResourceID           string   `json:"resource_id,omitempty"`
-	PolicyRevisionID     string   `json:"policy_revision_id,omitempty"`
-	AuthorizationEpoch   int64    `json:"authorization_epoch"`
-	RevocationEpoch      int64    `json:"revocation_epoch"`
-	Arrangement          string   `json:"arrangement,omitempty"`
-	CorrelationID        string   `json:"correlation_id,omitempty"`
-	ChainHead            string   `json:"chain_head,omitempty"`
-	ChainLength          int64    `json:"chain_length,omitempty"`
-	ToolName             string   `json:"tool_name,omitempty"`
-	ToolkitName          string   `json:"toolkit_name,omitempty"`
-	ArgumentsDigest      string   `json:"arguments_digest,omitempty"`
+	TenantProjectID      objectids.ProjectID `json:"tenant_project_id"`
+	Action               string              `json:"action"`
+	Effect               string              `json:"effect,omitempty"`
+	Reasons              []string            `json:"reasons"`
+	PrincipalRef         string              `json:"principal_ref,omitempty"`
+	ActorChain           []string            `json:"actor_chain"`
+	ActorFidelity        string              `json:"actor_fidelity,omitempty"`
+	CallingApplicationID string              `json:"calling_application_id,omitempty"`
+	AuthenticationRef    string              `json:"authentication_ref,omitempty"`
+	AgentBindingID       string              `json:"agent_binding_id,omitempty"`
+	AuthorityID          string              `json:"authority_id,omitempty"`
+	MandateRef           string              `json:"mandate_ref,omitempty"`
+	DelegationRef        string              `json:"delegation_ref,omitempty"`
+	GrantRef             string              `json:"grant_ref,omitempty"`
+	WorkloadID           string              `json:"workload_id,omitempty"`
+	ExecutionID          string              `json:"execution_id,omitempty"`
+	InvocationID         string              `json:"invocation_id,omitempty"`
+	DecisionID           string              `json:"decision_id,omitempty"`
+	ResourceType         string              `json:"resource_type,omitempty"`
+	ResourceID           string              `json:"resource_id,omitempty"`
+	PolicyRevisionID     string              `json:"policy_revision_id,omitempty"`
+	AuthorizationEpoch   int64               `json:"authorization_epoch"`
+	RevocationEpoch      int64               `json:"revocation_epoch"`
+	Arrangement          string              `json:"arrangement,omitempty"`
+	CorrelationID        string              `json:"correlation_id,omitempty"`
+	ChainHead            string              `json:"chain_head,omitempty"`
+	ChainLength          int64               `json:"chain_length,omitempty"`
+	ToolName             string              `json:"tool_name,omitempty"`
+	ToolkitName          string              `json:"toolkit_name,omitempty"`
+	ArgumentsDigest      string              `json:"arguments_digest,omitempty"`
 	// Access is TypeAdminAccessChanged's payload; omitted on every other
 	// type, so their canonical bytes are unchanged.
 	Access *accessData `json:"access,omitempty"`

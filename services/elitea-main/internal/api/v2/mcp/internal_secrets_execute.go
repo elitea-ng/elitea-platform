@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -22,7 +23,7 @@ type internalSecretHandler interface {
 type internalSecretExecutor interface {
 	Execute(
 		context.Context,
-		int64,
+		objectids.ProjectID,
 		int64,
 		internalSecretOperation,
 		map[string]any,
@@ -42,7 +43,7 @@ func newHandlerInternalSecretExecutor(handler internalSecretHandler) internalSec
 
 func (executor *handlerInternalSecretExecutor) Execute(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	operation internalSecretOperation,
 	arguments map[string]any,
@@ -59,7 +60,7 @@ func (executor *handlerInternalSecretExecutor) Execute(
 
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
-	params := map[string]string{"projectID": strconv.FormatInt(projectID, 10)}
+	params := map[string]string{"projectID": strconv.FormatInt(projectID.Int64(), 10)}
 
 	switch operation {
 	case internalListSecrets:
@@ -119,7 +120,7 @@ const secretsSettingsLink = "/app/settings/secrets"
 func (executor *handlerInternalSecretExecutor) secretEntry(
 	ctx context.Context,
 	params map[string]string,
-	projectID int64,
+	projectID objectids.ProjectID,
 	arguments map[string]any,
 	field string,
 	create bool,
@@ -131,7 +132,7 @@ func (executor *handlerInternalSecretExecutor) secretEntry(
 			"code":   ErrCodeCredentialsViaForm,
 			"message": "Secret values are never passed to this tool, so the value was not stored. " +
 				"The person enters it in the project's Secrets settings; do not ask them to paste it here.",
-			"link": secretsSettingsLink + "?" + url.Values{"project_id": {strconv.FormatInt(projectID, 10)}}.Encode(),
+			"link": secretsSettingsLink + "?" + url.Values{"project_id": {strconv.FormatInt(projectID.Int64(), 10)}}.Encode(),
 		}
 		if name, invalid := internalSecretName(arguments, field); invalid == nil {
 			body["name"] = name
@@ -170,18 +171,18 @@ func (executor *handlerInternalSecretExecutor) secretEntry(
 	link := internalSecretEntryLink(projectID, name, create)
 	reference := secretReference(name)
 	tellUser := "Open [Replace secret " + name + "](" + link + ") to enter the new value of " + name +
-		" in project " + strconv.FormatInt(projectID, 10) +
+		" in project " + strconv.FormatInt(projectID.Int64(), 10) +
 		"'s Secrets settings. The value is not entered in this chat. " +
 		"References to " + reference + " use the new value once it is saved."
 	if create {
 		tellUser = "Open [Create secret " + name + "](" + link + ") to enter its value in project " +
-			strconv.FormatInt(projectID, 10) + "'s Secrets settings. " +
+			strconv.FormatInt(projectID.Int64(), 10) + "'s Secrets settings. " +
 			"The value is not entered in this chat. Once it is saved, refer to it as " + reference + "."
 	}
 	return jsonExecution(http.StatusOK, map[string]any{
 		"status":      "needs_user_input",
 		"stored":      false,
-		"project_id":  projectID,
+		"project_id":  projectID.Int64(),
 		"name":        name,
 		"secret_name": reference,
 		"link":        link,
@@ -193,8 +194,8 @@ func (executor *handlerInternalSecretExecutor) secretEntry(
 // named name (create) or shows only the existing secret name (replace).
 // project_id names the project the secret belongs to: the page warns, and
 // opens no pre-filled row, while another project is selected.
-func internalSecretEntryLink(projectID int64, name string, create bool) string {
-	query := url.Values{"name": {name}, "project_id": {strconv.FormatInt(projectID, 10)}}
+func internalSecretEntryLink(projectID objectids.ProjectID, name string, create bool) string {
+	query := url.Values{"name": {name}, "project_id": {strconv.FormatInt(projectID.Int64(), 10)}}
 	if create {
 		query.Set("createSecret", "1")
 	}

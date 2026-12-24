@@ -1,6 +1,9 @@
 package egressaudit
 
-import "time"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"time"
+)
 
 // The admin view of the hosts runs reached (ADR-0044 decision 2): read from
 // the same rows the merger audits, so an operator can seed a worker egress
@@ -31,17 +34,17 @@ type HostsQuery struct {
 	Since  time.Time
 	Source Source
 	// ProjectID narrows to one project; zero is every project.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Limit bounds each of the two lists; the report says when it cut one.
 	Limit int
 }
 
 // ReachedHost is one (project, agent, host, port) the runs reached.
 type ReachedHost struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// AgentID is the agent (application) of the runs; nil for runs of no
 	// agent (an ad hoc chat, a direct toolkit call, an index run).
-	AgentID     *int64
+	AgentID     *objectids.ApplicationID
 	Host        string
 	Port        int
 	Connections int64
@@ -51,8 +54,8 @@ type ReachedHost struct {
 
 // RefusedHost is one (project, agent, host, port, reason) refused.
 type RefusedHost struct {
-	ProjectID  int64
-	AgentID    *int64
+	ProjectID  objectids.ProjectID
+	AgentID    *objectids.ApplicationID
 	Host       string
 	Port       int
 	Reason     string

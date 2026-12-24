@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 )
@@ -169,8 +170,8 @@ type currentModelVaultLoaderStub struct {
 	loadAdmin   func(context.Context) (SecretVault, error)
 }
 
-func (s *currentModelVaultLoaderStub) LoadProjectVault(ctx context.Context, projectID int64) (SecretVault, error) {
-	return s.loadProject(ctx, projectID)
+func (s *currentModelVaultLoaderStub) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
+	return s.loadProject(ctx, projectID.Int64())
 }
 
 func (s *currentModelVaultLoaderStub) LoadAdminVault(ctx context.Context) (SecretVault, error) {

@@ -1,6 +1,7 @@
 package codesandbox
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	recovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
@@ -44,7 +45,7 @@ type PlatformGrantClaims struct {
 	Schema                    string                   `json:"schema"`
 	Purpose                   string                   `json:"purpose"`
 	TenantID                  string                   `json:"tenant_id"`
-	ProjectID                 int64                    `json:"project_id"`
+	ProjectID                 objectids.ProjectID      `json:"project_id"`
 	ExecutionID               string                   `json:"execution_id"`
 	OriginalGeneration        uint64                   `json:"original_generation"`
 	ClaimID                   string                   `json:"claim_id"`
@@ -81,7 +82,7 @@ func (c PlatformGrantClaims) Validate() error {
 		if c.RequestDigest != c.PreparedFingerprint {
 			return ErrRejected
 		}
-	} else if !c.CompiledExecute.MatchesRequest(c.TenantID, c.ProjectID, c.RequestDigest, c.PreparedFingerprint) {
+	} else if !c.CompiledExecute.MatchesRequest(c.TenantID, c.ProjectID.Int64(), c.RequestDigest, c.PreparedFingerprint) {
 		return ErrRejected
 	}
 	switch c.Operation {

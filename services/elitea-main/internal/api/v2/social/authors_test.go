@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,15 +23,12 @@ type currentAuthorsReaderStub struct {
 	calls int
 }
 
-func (stub *currentAuthorsReaderStub) ListCurrentProjectAuthors(
-	ctx context.Context,
-	projectID int32,
-) ([]socialapp.CurrentAuthor, error) {
+func (stub *currentAuthorsReaderStub) ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 	stub.calls++
 	if stub.list == nil {
 		return nil, nil
 	}
-	return stub.list(ctx, projectID)
+	return stub.list(ctx, int32(projectID.Int64()))
 }
 
 type currentAuthorsPrincipalValidatorFunc func(context.Context, auth.User) (auth.User, error)

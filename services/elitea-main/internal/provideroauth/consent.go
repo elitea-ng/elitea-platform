@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -153,7 +154,7 @@ const verifierBindingSeparator = "\n"
 type StartRequest struct {
 	UserID          int64
 	Provider        string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	TargetBindingID string
 }
@@ -232,7 +233,7 @@ VALUES ($1, $2, $3, $4, $5::uuid, $6::uuid, $7, $8, $9, $10)`,
 // checkSubjects answers ErrTargetNotFound unless the target binding exists
 // in the project for the provider, and ErrBindingNotUsable unless the agent
 // binding is active there.
-func (c *Consent) checkSubjects(ctx context.Context, tenantProjectID int64, provider, targetBindingID, agentBindingID string) (credentialgrant.TargetBinding, error) {
+func (c *Consent) checkSubjects(ctx context.Context, tenantProjectID objectids.ProjectID, provider, targetBindingID, agentBindingID string) (credentialgrant.TargetBinding, error) {
 	target, err := c.targets.TargetBinding(ctx, tenantProjectID, targetBindingID)
 	switch {
 	case errors.Is(err, credentialgrant.ErrTargetNotFound):
@@ -279,7 +280,7 @@ type CallbackRequest struct {
 type CallbackResult struct {
 	GrantID         string
 	Provider        string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	TargetBindingID string
 }
@@ -289,7 +290,7 @@ type CallbackResult struct {
 // It answers the caller's resolved user id when the caller may still
 // consent there; an error refuses the callback. The state's user must be
 // that user.
-type Authorize func(ctx context.Context, tenantProjectID int64) (userID int64, err error)
+type Authorize func(ctx context.Context, tenantProjectID objectids.ProjectID) (userID int64, err error)
 
 // Callback consumes the state (single use), checks it is unexpired, for
 // this provider and the caller's, re-checks the target and the agent

@@ -2,6 +2,7 @@ package unattendedchain
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -10,7 +11,7 @@ import (
 
 type floorStub struct{ pending bool }
 
-func (f floorStub) PendingFloorTurns(context.Context, int64, string, string) (bool, error) {
+func (f floorStub) PendingFloorTurns(context.Context, objectids.ProjectID, string, string) (bool, error) {
 	return f.pending, nil
 }
 

@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -51,19 +52,19 @@ var ErrScreenshotUploadOff = errors.New("computer use screenshot upload is off f
 type ComputerUse interface {
 	// UploadScreenshots reads the project's `computer_use` setting; a project
 	// with no row has it off.
-	UploadScreenshots(ctx context.Context, projectID int64) (bool, error)
+	UploadScreenshots(ctx context.Context, projectID objectids.ProjectID) (bool, error)
 	// ScreenshotTurn answers the conversation of the caller's started turn
 	// when it may still take uploads: not committed, not expired and started
 	// by credential. Otherwise localturn.ErrNotFound (another caller's turn,
 	// or another credential's), localturn.ErrAlreadyCommitted or
 	// localturn.ErrExpired.
-	ScreenshotTurn(ctx context.Context, projectID, actorUserID int64, executionID string, credential localturn.Credential) (string, error)
+	ScreenshotTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, executionID string, credential localturn.Credential) (string, error)
 	// StoreScreenshot stores content as an attachment of the conversation and
 	// answers its filepath (`/{bucket}/{key}`). Errors are apierr errors.
-	StoreScreenshot(ctx context.Context, projectID int64, conversationUUID, name, mediaType string, content []byte) (string, error)
+	StoreScreenshot(ctx context.Context, projectID objectids.ProjectID, conversationUUID, name, mediaType string, content []byte) (string, error)
 	// ScreenshotUsage counts what the turn uploaded: the conversation's
 	// screenshot attachments named after this turn's calls are this turn's.
-	ScreenshotUsage(ctx context.Context, projectID int64, conversationUUID, executionID string) (ScreenshotUsage, error)
+	ScreenshotUsage(ctx context.Context, projectID objectids.ProjectID, conversationUUID, executionID string) (ScreenshotUsage, error)
 }
 
 // WithComputerUse serves the start's `computer_use` and the screenshot
@@ -77,7 +78,7 @@ func (route *Route) WithComputerUse(computer ComputerUse) *Route {
 
 // computerUseStarted is the start's `computer_use` object. An unreadable
 // setting answers off: the screenshots then stay on the device.
-func (h *handler) computerUseStarted(ctx context.Context, projectID int64) map[string]any {
+func (h *handler) computerUseStarted(ctx context.Context, projectID objectids.ProjectID) map[string]any {
 	upload := false
 	if h.computer != nil {
 		on, err := h.computer.UploadScreenshots(ctx, projectID)
@@ -147,7 +148,7 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 		writeScreenshotOff(writer)
 		return
 	}
-	on, err := h.computer.UploadScreenshots(ctx, projectID)
+	on, err := h.computer.UploadScreenshots(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		slog.ErrorContext(ctx, "local turn: computer use setting unreadable", "project_id", projectID, "err", err)
 		writeUseCaseError(ctx, writer, "screenshot", localturn.ErrUnavailable)
@@ -157,14 +158,14 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 		writeScreenshotOff(writer)
 		return
 	}
-	conversationUUID, err := h.computer.ScreenshotTurn(ctx, projectID, actor, chi.URLParam(request, "executionID"),
+	conversationUUID, err := h.computer.ScreenshotTurn(ctx, objectids.ProjectIDFromInt64(projectID), actor, chi.URLParam(request, "executionID"),
 		localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID})
 	if err != nil {
 		writeUseCaseError(ctx, writer, "screenshot", err)
 		return
 	}
 	executionID := chi.URLParam(request, "executionID")
-	usage, err := h.computer.ScreenshotUsage(ctx, projectID, conversationUUID, executionID)
+	usage, err := h.computer.ScreenshotUsage(ctx, objectids.ProjectIDFromInt64(projectID), conversationUUID, executionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "local turn: count a turn's screenshots", "project_id", projectID, "err", err)
 		writeUseCaseError(ctx, writer, "screenshot", localturn.ErrUnavailable)
@@ -180,7 +181,7 @@ func (h *handler) uploadScreenshot(writer http.ResponseWriter, request *http.Req
 			"This turn's screenshots would pass the 64 MiB one turn may upload; later ones stay on the device.")
 		return
 	}
-	filepath, err := h.computer.StoreScreenshot(ctx, projectID, conversationUUID, turnScreenshotName(executionID, body.Name), body.MediaType, content)
+	filepath, err := h.computer.StoreScreenshot(ctx, objectids.ProjectIDFromInt64(projectID), conversationUUID, turnScreenshotName(executionID, body.Name), body.MediaType, content)
 	if err != nil {
 		var refused *apierr.APIError
 		if errors.As(err, &refused) && refused.Status < http.StatusInternalServerError {

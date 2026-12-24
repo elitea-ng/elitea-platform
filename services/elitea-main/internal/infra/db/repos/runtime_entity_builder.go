@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
@@ -65,7 +66,7 @@ var (
 // user would have no way to tell that from a skill that was never created.
 func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	actorID int64,
 	name string,
 	description string,
@@ -76,7 +77,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) UpsertRuntimeSkillByName(
 	}
 	// Model-written text: cut to the entity limits (issue 1968) rather than fail the write.
 	name, description = entitylimits.Truncate(name, entitylimits.MaxNameLength), entitylimits.Truncate(description, entitylimits.MaxDescriptionLength)
-	projectKey := strconv.FormatInt(projectID, 10)
+	projectKey := strconv.FormatInt(projectID.Int64(), 10)
 	tenantSchema := schema(projectKey)
 	ownerID, err := tenantschema.OwnerID(projectKey)
 	if err != nil {
@@ -179,9 +180,9 @@ func readBaseSkillVersionTags(
 // already cost this service two 500-class defects.
 func (r *CurrentRuntimeEntityBuilderRepository) ReadRuntimeProjectContext(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 ) (storage.RuntimeProjectContextRecord, error) {
-	tenantSchema := schema(strconv.FormatInt(projectID, 10))
+	tenantSchema := schema(strconv.FormatInt(projectID.Int64(), 10))
 	var data []byte
 	err := r.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT data FROM %s.configuration WHERE type = 'project_context' LIMIT 1`, tenantSchema,
@@ -220,11 +221,11 @@ func (r *CurrentRuntimeEntityBuilderRepository) ReadRuntimeProjectContext(
 // zero-row case falls through to the INSERT instead of being discarded.
 func (r *CurrentRuntimeEntityBuilderRepository) WriteRuntimeProjectContext(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	content string,
 	enabled bool,
 ) error {
-	tenantSchema := schema(strconv.FormatInt(projectID, 10))
+	tenantSchema := schema(strconv.FormatInt(projectID.Int64(), 10))
 	data, err := json.Marshal(map[string]any{"content": content, "enabled": enabled})
 	if err != nil {
 		return fmt.Errorf("runtime project context write: encode: %w", err)

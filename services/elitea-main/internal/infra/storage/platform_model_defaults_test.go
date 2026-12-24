@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
@@ -16,11 +17,11 @@ type absentAwareVaultLoader struct {
 	failWith error
 }
 
-func (l absentAwareVaultLoader) LoadProjectVault(_ context.Context, projectID int64) (SecretVault, error) {
+func (l absentAwareVaultLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if l.failWith != nil {
 		return nil, l.failWith
 	}
-	if vault, ok := l.projects[projectID]; ok {
+	if vault, ok := l.projects[projectID.Int64()]; ok {
 		return vault, nil
 	}
 	return nil, ErrVaultAbsent

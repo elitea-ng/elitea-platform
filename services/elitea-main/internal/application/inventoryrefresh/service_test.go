@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubci"
 )
@@ -43,9 +44,9 @@ type world struct {
 	fingerprintNow string
 	hostRefused    bool
 	// the scan
-	cursor       int64
+	cursor       objectids.ProjectID
 	scanFinished int
-	projectsFail map[int64]bool
+	projectsFail map[objectids.ProjectID]bool
 
 	// the state rows
 	rows   map[Key]State
@@ -79,7 +80,7 @@ type world struct {
 }
 
 func newWorld() *world {
-	return &world{projectsFail: map[int64]bool{},
+	return &world{projectsFail: map[objectids.ProjectID]bool{},
 		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC), enabled: true, minInterval: time.Hour, actor: 9,
 		rows: map[Key]State{}, leased: map[Key]time.Time{}, head: sha1Head, etag: `"e1"`,
 		indexed: sha0Old, toolkitType: "github", runs: map[string]Run{},
@@ -112,13 +113,13 @@ func (w *world) pass(t *testing.T, service *Service) PassResult {
 
 type worldCatalog world
 
-func (c *worldCatalog) Projects(_ context.Context, after int64, _ int) ([]int64, error) {
+func (c *worldCatalog) Projects(_ context.Context, after objectids.ProjectID, _ int) ([]objectids.ProjectID, error) {
 	if after < testKey.ProjectID {
-		return []int64{testKey.ProjectID}, nil
+		return []objectids.ProjectID{testKey.ProjectID}, nil
 	}
 	return nil, nil
 }
-func (c *worldCatalog) Enabled(_ context.Context, project int64) ([]Key, error) {
+func (c *worldCatalog) Enabled(_ context.Context, project objectids.ProjectID) ([]Key, error) {
 	if project == testKey.ProjectID && c.enabled {
 		return []Key{testKey}, nil
 	}
@@ -143,7 +144,7 @@ func (s *worldStore) ScanDue(_ context.Context, now time.Time, _ time.Duration) 
 	s.scans++
 	return ScanClaim{Due: s.scans == 1 || s.cursor > 0, Cursor: s.cursor}, nil
 }
-func (s *worldStore) ScanAdvance(_ context.Context, cursor int64, finished bool) error {
+func (s *worldStore) ScanAdvance(_ context.Context, cursor objectids.ProjectID, finished bool) error {
 	s.cursor = cursor
 	if finished {
 		s.cursor = 0
@@ -227,7 +228,7 @@ func (t *worldToolkits) Toolkit(_ context.Context, key Key, actor int64, fingerp
 type worldGitHub world
 type worldSession world
 
-func (g *worldGitHub) Open(context.Context, int64, githubci.Source, string) (Session, error) {
+func (g *worldGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (Session, error) {
 	if g.githubErr != nil {
 		return nil, g.githubErr
 	}
@@ -498,7 +499,7 @@ func TestAStuckRunIsShownAndTheSourceRecovers(t *testing.T) {
 func TestTheScanAdvancesPastAFailingProjectAndKeepsItsCursor(t *testing.T) {
 	w := newWorld()
 	w.projectsFail[testKey.ProjectID-1] = true
-	catalog := &pagedCatalog{worldCatalog: (*worldCatalog)(w), failing: w.projectsFail, pages: [][]int64{{3, 6}, {testKey.ProjectID}}}
+	catalog := &pagedCatalog{worldCatalog: (*worldCatalog)(w), failing: w.projectsFail, pages: [][]objectids.ProjectID{{3, 6}, {testKey.ProjectID}}}
 	service, err := NewService(Config{Catalog: catalog, Store: (*worldStore)(w), Toolkits: (*worldToolkits)(w),
 		GitHub: (*worldGitHub)(w), Inventory: (*worldInventory)(w),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: w.clock, Draw: func() float64 { return 0 }})
@@ -517,16 +518,16 @@ func TestTheScanAdvancesPastAFailingProjectAndKeepsItsCursor(t *testing.T) {
 // pagedCatalog pages projects one page per call and fails the listed ones.
 type pagedCatalog struct {
 	*worldCatalog
-	failing map[int64]bool
-	pages   [][]int64
+	failing map[objectids.ProjectID]bool
+	pages   [][]objectids.ProjectID
 }
 
-func (c *pagedCatalog) Projects(_ context.Context, after int64, _ int) ([]int64, error) {
-	var all []int64
+func (c *pagedCatalog) Projects(_ context.Context, after objectids.ProjectID, _ int) ([]objectids.ProjectID, error) {
+	var all []objectids.ProjectID
 	for _, page := range c.pages {
 		all = append(all, page...)
 	}
-	var out []int64
+	var out []objectids.ProjectID
 	for _, id := range all {
 		if id > after {
 			out = append(out, id)
@@ -535,7 +536,7 @@ func (c *pagedCatalog) Projects(_ context.Context, after int64, _ int) ([]int64,
 	return out, nil
 }
 
-func (c *pagedCatalog) Enabled(ctx context.Context, project int64) ([]Key, error) {
+func (c *pagedCatalog) Enabled(ctx context.Context, project objectids.ProjectID) ([]Key, error) {
 	if project == 3 || project == 6 {
 		return nil, errors.New("this project cannot be read")
 	}

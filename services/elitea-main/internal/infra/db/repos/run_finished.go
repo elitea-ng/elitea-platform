@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runfinished"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
@@ -43,7 +44,8 @@ RETURNING c.root_execution_id, c.project_id, c.owner_user_id, c.conversation_uui
 // chainEnd is one ended chain.
 type chainEnd struct {
 	Root, ConversationUUID, Origin, TriggerOrigin, LastExecutionID, State, Limit string
-	ProjectID, OwnerUserID                                                       int64
+	ProjectID                                                                    objectids.ProjectID
+	OwnerUserID                                                                  int64
 	Continuations                                                                int
 	Duration                                                                     time.Duration
 }
@@ -109,11 +111,11 @@ func writeChainEndNotification(ctx context.Context, tx pgx.Tx, end chainEnd) err
 // created the conversation with). It reads the chain's own project and
 // conversation, so it cannot name another tenant's row. "" when the
 // conversation is gone.
-func desktopThreadID(ctx context.Context, tx rowQueryer, projectID int64, conversationUUID string) (string, error) {
+func desktopThreadID(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (string, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
 		return "", nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", nil
 	}
@@ -239,7 +241,8 @@ func (r *RunFinishedRepository) RecordSettledRun(
 
 // standaloneRun is a settled agent run that is not a chain link.
 type standaloneRun struct {
-	ProjectID, ActorUserID                             int64
+	ProjectID                                          objectids.ProjectID
+	ActorUserID                                        int64
 	TriggerOrigin, ConversationUUID, ResponseMessageID string
 }
 
@@ -270,7 +273,7 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 	if err != nil {
 		return standaloneRun{}, false, fmt.Errorf("run finished: read the run: %w", err)
 	}
-	run.ProjectID = int64(project)
+	run.ProjectID = objectids.ProjectIDFromInt64(int64(project))
 	run.ActorUserID, _ = strconv.ParseInt(actor, 10, 64)
 	return run, true, nil
 }
@@ -278,7 +281,7 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 // handOffOwner answers whether the conversation is a handed-off thread (the
 // cloud executor owns it after a hand-off, ADR-0034: its turns run in the
 // cloud while the person is away from the desktop) and its owner.
-func handOffOwner(ctx context.Context, tx rowQueryer, projectID int64, conversationUUID string) (bool, int64, error) {
+func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, int64, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
 		return false, 0, nil
 	}
@@ -299,7 +302,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid
 
 // unattendedRunOwner is the owner a schedule or trigger names for its
 // conversation (unattended_run_policies), or 0.
-func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string) (int64, error) {
+func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (int64, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
 		return 0, nil
 	}
@@ -338,13 +341,13 @@ type responseFacts struct {
 // read), the meta is the wake's: the settled run's facts are only that it
 // parked. A response another execution took for any other reason (a
 // regenerate, a new turn) keeps the facts its meta holds.
-func readResponseFacts(ctx context.Context, queryer rowQueryer, projectID int64, messageID, executionID string) (responseFacts, error) {
+func readResponseFacts(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, messageID, executionID string) (responseFacts, error) {
 	var facts responseFacts
 	var takenByWake bool
 	if _, err := uuid.Parse(messageID); err != nil {
 		return facts, nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return facts, err
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
@@ -48,24 +49,19 @@ func (stub *scheduleCatalogStub) ListProjectPage(
 	return page, nil
 }
 
-func (stub *scheduleCatalogStub) ListToolkitSchedulePage(
-	_ context.Context,
-	projectID int64,
-	after int64,
-	limit int,
-) ([]ToolkitSchedules, error) {
+func (stub *scheduleCatalogStub) ListToolkitSchedulePage(_ context.Context, projectID objectids.ProjectID, after int64, limit int) ([]ToolkitSchedules, error) {
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
 	if stub.toolkitCalls == nil {
 		stub.toolkitCalls = map[int64][]int64{}
 	}
-	stub.toolkitCalls[projectID] = append(stub.toolkitCalls[projectID], after)
-	if err := stub.toolkitErrs[projectID]; err != nil {
+	stub.toolkitCalls[projectID.Int64()] = append(stub.toolkitCalls[projectID.Int64()], after)
+	if err := stub.toolkitErrs[projectID.Int64()]; err != nil {
 		return nil, err
 	}
 	page := make([]ToolkitSchedules, 0, limit)
-	for _, toolkit := range stub.toolkits[projectID] {
-		if toolkit.ToolkitID > after && len(page) < limit {
+	for _, toolkit := range stub.toolkits[projectID.Int64()] {
+		if toolkit.ToolkitID.Int64() > after && len(page) < limit {
 			page = append(page, toolkit)
 		}
 	}
@@ -438,7 +434,7 @@ const sha256HexBytes = 64
 
 func dueCandidate(projectID, toolkitID int64, index string) Candidate {
 	return Candidate{
-		ProjectID: projectID, ToolkitID: toolkitID, ToolkitType: "github",
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitType: "github",
 		IndexMetaID: index, ScheduleUserID: -1,
 		Schedule: Schedule{
 			Cron: "0 3 * * *", Enabled: true, CreatedBy: 11,

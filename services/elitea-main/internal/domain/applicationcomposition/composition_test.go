@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,12 +15,12 @@ import (
 type fakeSource map[int64]applicationcomposition.Version
 
 func (s fakeSource) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := s[id.VersionID]
+	version, ok := s[id.VersionID.Int64()]
 	return version, ok, nil
 }
 
 func id(n int64) applicationcomposition.Identity {
-	return applicationcomposition.Identity{ApplicationID: n, VersionID: n}
+	return applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(n), VersionID: objectids.ApplicationVersionIDFromInt64(n)}
 }
 
 func agent(name string, attached ...int64) applicationcomposition.Version {
@@ -341,7 +342,7 @@ type countingSource struct {
 }
 
 func (s *countingSource) Version(ctx context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	s.reads[id.VersionID]++
+	s.reads[id.VersionID.Int64()]++
 	return s.fakeSource.Version(ctx, id)
 }
 

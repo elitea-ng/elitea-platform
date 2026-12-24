@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -178,13 +179,13 @@ type EvaluationCaseFigures struct {
 // EvaluationRunAnalytics is one evaluation run's spend (legacy issues 6677
 // and 6817): every call attributed `eval:<run>:`.
 type EvaluationRunAnalytics struct {
-	RunID                string     `json:"run_id"`
-	ApplicationID        *int       `json:"application_id"`
-	ApplicationVersionID *int       `json:"application_version_id"`
-	Status               string     `json:"status"`
-	CreatedBy            *int       `json:"created_by"`
-	CreatedAt            time.Time  `json:"created_at"`
-	FinishedAt           *time.Time `json:"finished_at,omitempty"`
+	RunID                string                          `json:"run_id"`
+	ApplicationID        *objectids.ApplicationID        `json:"application_id"`
+	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
+	Status               string                          `json:"status"`
+	CreatedBy            *int                            `json:"created_by"`
+	CreatedAt            time.Time                       `json:"created_at"`
+	FinishedAt           *time.Time                      `json:"finished_at,omitempty"`
 
 	Available         bool   `json:"available"`
 	UnavailableReason string `json:"unavailable_reason,omitempty"`

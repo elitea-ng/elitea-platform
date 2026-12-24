@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
@@ -28,7 +29,7 @@ import (
 // that owns the tenant schema satisfies it (DelegationGrants).
 type DelegationApplier interface {
 	ApplyDelegationTx(ctx context.Context, tx pgx.Tx, apply agentlifecycle.DelegationApply) error
-	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID, grantID, actorID int64) error
+	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error
 }
 
 // ComposeDelegationApplier sets the applier after construction. It is a
@@ -89,8 +90,9 @@ RETURNING `+changeRequestColumns,
 // WithdrawDelegationChangeTx withdraws the open change request of a grant that
 // was revoked outside the request, so it does not linger in the queue to be
 // approved against a revoked grant. A grant with no open request is left alone.
-func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID, grantID, actorID int64) error {
-	var id, applicationID int64
+func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID, actorID int64) error {
+	var id int64
+	var applicationID objectids.ApplicationID
 	err := tx.QueryRow(ctx, `
 UPDATE elitea_lifecycle.change_requests
 SET state = 'withdrawn', decided_by = NULLIF($3::bigint, 0), decided_at = clock_timestamp(),
@@ -109,7 +111,7 @@ RETURNING id, application_id`, projectID, grantID, actorID).Scan(&id, &applicati
 
 // DelegationChangeForGrant answers the open or decided change request of a
 // grant, newest first, or false when the grant has none (it was not governed).
-func (s *AgentLifecycle) DelegationChangeForGrant(ctx context.Context, projectID, grantID int64) (agentlifecycle.ChangeRequest, bool, error) {
+func (s *AgentLifecycle) DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID int64) (agentlifecycle.ChangeRequest, bool, error) {
 	change, err := scanChangeRequest(s.pool.QueryRow(ctx, `
 SELECT `+changeRequestColumns+` FROM elitea_lifecycle.change_requests
 WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $2

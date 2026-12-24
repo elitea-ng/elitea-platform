@@ -104,7 +104,7 @@ func validateCurrentAgentCodeDebugDelta(ctx context.Context, tx sqlExecutor, del
 		if p.Artifact == nil {
 			continue
 		}
-		if strconv.FormatInt(p.Artifact.ProjectID, 10) != frame.ResourceProjectID {
+		if strconv.FormatInt(p.Artifact.ProjectID.Int64(), 10) != frame.ResourceProjectID {
 			return errors.New("code debug artifact project conflicts")
 		}
 		var key string

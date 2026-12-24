@@ -19,6 +19,7 @@ package unattended
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"regexp"
 	"strings"
@@ -285,7 +286,7 @@ type Chain struct {
 	ExecutionID       string
 	ContinuationIndex int
 	Kind              string
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	OwnerUserID       int64
 	ConversationUUID  string
 	Origin            string
@@ -537,7 +538,7 @@ func GrantOf(request Request, start *CloudStart) Grant {
 // ChainStart is the first run of a chain, as the admission stores it.
 type ChainStart struct {
 	RootExecutionID   string
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	OwnerUserID       int64
 	ConversationUUID  string
 	Origin            string
@@ -557,7 +558,7 @@ type ChainContinue struct {
 	Kind              string
 	OwnerUserID       int64
 	GrantID           string
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ConversationUUID  string
 	ResponseMessageID string
 	// Start is set on a LinkHandoff link only: how Main starts the chain's

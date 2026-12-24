@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ type CurrentEmbeddingConfiguration struct {
 type CurrentEmbeddingConfigurationReader interface {
 	FindCurrentEmbeddingConfiguration(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		string,
 		bool,
 	) (CurrentEmbeddingConfiguration, bool, error)
@@ -278,7 +279,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 	if preferredProjectID != nil {
 		configuration, found, err := r.configurations.FindCurrentEmbeddingConfiguration(
 			ctx,
-			*preferredProjectID,
+			objectids.ProjectIDFromInt64(int64(*preferredProjectID)),
 			modelName,
 			*preferredProjectID == r.publicProject && projectID != r.publicProject,
 		)
@@ -299,7 +300,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 
 	configuration, found, err := r.configurations.FindCurrentEmbeddingConfiguration(
 		ctx,
-		projectID,
+		objectids.ProjectIDFromInt64(int64(projectID)),
 		modelName,
 		false,
 	)
@@ -311,7 +312,7 @@ func (r *CurrentEmbeddingBindingResolver) resolveCurrentEmbeddingConfiguration(
 	}
 	configuration, found, err = r.configurations.FindCurrentEmbeddingConfiguration(
 		ctx,
-		r.publicProject,
+		objectids.ProjectIDFromInt64(int64(r.publicProject)),
 		modelName,
 		true,
 	)

@@ -48,6 +48,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"sort"
@@ -72,7 +73,7 @@ type ToolkitTypePolicyStore interface {
 	SavePolicy(ctx context.Context, policy toolkitcatalogue.Policy) (toolkitcatalogue.Policy, error)
 	DeletePolicy(ctx context.Context, toolkitType string) error
 	SaveGrant(ctx context.Context, grant toolkitcatalogue.Grant) (toolkitcatalogue.Grant, error)
-	DeleteGrant(ctx context.Context, toolkitType string, projectID int64) error
+	DeleteGrant(ctx context.Context, toolkitType string, projectID objectids.ProjectID) error
 }
 
 // WithToolkitTypePolicy supplies the policy store.
@@ -116,11 +117,11 @@ const maxBulkTypes = 512
 /* ── wire shapes ────────────────────────────────────────────────────────── */
 
 type toolkitTypeGrantView struct {
-	ProjectID    int64  `json:"project_id"`
-	Availability string `json:"availability"`
-	Reason       string `json:"reason"`
-	GrantedBy    string `json:"granted_by"`
-	GrantedAt    string `json:"granted_at"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	Availability string              `json:"availability"`
+	Reason       string              `json:"reason"`
+	GrantedBy    string              `json:"granted_by"`
+	GrantedAt    string              `json:"granted_at"`
 }
 
 type toolkitTypeCapabilityView struct {
@@ -394,7 +395,7 @@ func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 
 	saved, err := h.toolkitTypePolicy.SaveGrant(r.Context(), toolkitcatalogue.Grant{
 		ToolkitType:  chi.URLParam(r, "type"),
-		ProjectID:    projectID,
+		ProjectID:    objectids.ProjectIDFromInt64(projectID),
 		Availability: toolkitcatalogue.Availability(strings.TrimSpace(body.Availability)),
 		Reason:       body.Reason,
 		GrantedBy:    requestActor(r),
@@ -427,7 +428,7 @@ func (h *Handler) ToolkitTypeGrantDelete(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), projectID)
+	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), objectids.ProjectIDFromInt64(projectID))
 	if errors.Is(err, toolkitcatalogue.ErrPolicyNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project grant"})
 		return

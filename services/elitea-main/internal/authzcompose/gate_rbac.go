@@ -44,7 +44,7 @@ func (g *RBACGate) Evaluate(ctx context.Context, r OperationRequest) (GateResult
 	userID := strconv.FormatInt(r.Subject.UserID, 10)
 	resolution, err := g.resolver.ResolvePermissions(ctx,
 		auth.User{ID: userID, UserID: userID},
-		auth.PermissionModeDefault, strconv.FormatInt(r.Context.TenantProjectID, 10))
+		auth.PermissionModeDefault, strconv.FormatInt(r.Context.TenantProjectID.Int64(), 10))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return GateResult{Reasons: []ReasonCode{ReasonPermissionMissing}}, nil
 	}

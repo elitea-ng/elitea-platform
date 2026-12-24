@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc/codes"
 
@@ -19,19 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type currentApplicationVersionSourceFunc func(
-	context.Context,
-	int64,
-	int64,
-	int64,
-) (CurrentApplicationVersionRecord, error)
+type currentApplicationVersionSourceFunc func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error)
 
-func (f currentApplicationVersionSourceFunc) ReadCurrentApplicationVersion(
-	ctx context.Context,
-	projectID int64,
-	applicationID int64,
-	versionID int64,
-) (CurrentApplicationVersionRecord, error) {
+func (f currentApplicationVersionSourceFunc) ReadCurrentApplicationVersion(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 	return f(ctx, projectID, applicationID, versionID)
 }
 
@@ -126,12 +117,7 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 	fence := bytes.Repeat([]byte{4}, sha256.Size)
 	certificate := &x509.Certificate{}
 	readCalls := 0
-	source := currentApplicationVersionSourceFunc(func(
-		_ context.Context,
-		projectID int64,
-		applicationID int64,
-		versionID int64,
-	) (CurrentApplicationVersionRecord, error) {
+	source := currentApplicationVersionSourceFunc(func(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		readCalls++
 		// The project comes from the claim, never from the request; the two
 		// identity arguments are the only thing the caller selects.
@@ -212,9 +198,7 @@ func TestNestedApplicationVersionServesTheFrozenClaimScopedDefinition(t *testing
 func TestNestedApplicationVersionRefusesAClaimItCannotAuthorize(t *testing.T) {
 	t.Parallel()
 
-	source := currentApplicationVersionSourceFunc(func(
-		context.Context, int64, int64, int64,
-	) (CurrentApplicationVersionRecord, error) {
+	source := currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		t.Fatal("an unauthorized claim must not reach the tenant schema")
 		return CurrentApplicationVersionRecord{}, nil
 	})
@@ -320,9 +304,7 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 	// ever relaxed — which is exactly the regression this asserts against.
 	mismatched := newNestedApplicationVersionTestServer(
 		t,
-		currentApplicationVersionSourceFunc(func(
-			context.Context, int64, int64, int64,
-		) (CurrentApplicationVersionRecord, error) {
+		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			return CurrentApplicationVersionRecord{
 				ApplicationID:  9,
 				VersionID:      2,
@@ -339,9 +321,7 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 	// No such application/version pair in this project's schema.
 	absent := newNestedApplicationVersionTestServer(
 		t,
-		currentApplicationVersionSourceFunc(func(
-			context.Context, int64, int64, int64,
-		) (CurrentApplicationVersionRecord, error) {
+		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			return CurrentApplicationVersionRecord{}, ErrContentNotFound
 		}),
 		freezer,
@@ -355,9 +335,7 @@ func TestNestedApplicationVersionRefusesAnIdentityItCannotServe(t *testing.T) {
 	// as "01" or "+1" were a path concern; the RPC carries typed integers.)
 	unreachable := newNestedApplicationVersionTestServer(
 		t,
-		currentApplicationVersionSourceFunc(func(
-			context.Context, int64, int64, int64,
-		) (CurrentApplicationVersionRecord, error) {
+		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			t.Fatal("a malformed identity must not reach the tenant schema")
 			return CurrentApplicationVersionRecord{}, nil
 		}),
@@ -390,9 +368,7 @@ func TestNestedApplicationVersionRefusesRatherThanTruncateAnOversizeDefinition(t
 	}
 	server := newNestedApplicationVersionTestServer(
 		t,
-		currentApplicationVersionSourceFunc(func(
-			context.Context, int64, int64, int64,
-		) (CurrentApplicationVersionRecord, error) {
+		currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			return CurrentApplicationVersionRecord{
 				ApplicationID:  1,
 				VersionID:      2,
@@ -449,9 +425,7 @@ func TestNestedApplicationVersionCompositionRequiresEveryDependency(t *testing.T
 	) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{}, nil
 	})
-	source := currentApplicationVersionSourceFunc(func(
-		context.Context, int64, int64, int64,
-	) (CurrentApplicationVersionRecord, error) {
+	source := currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		return CurrentApplicationVersionRecord{}, nil
 	})
 	freezer := currentApplicationVersionFreezerFunc(func(
@@ -615,7 +589,7 @@ func nestedApplicationVersionRequest(
 
 type nestedVersionProjectContextStub struct{}
 
-func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, int32, int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
+func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
 	return agentexecutionapp.CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
 }
 
@@ -654,9 +628,7 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 	}
 	digestOf := func(details json.RawMessage) string {
 		t.Helper()
-		source := currentApplicationVersionSourceFunc(func(
-			_ context.Context, projectID, applicationID, versionID int64,
-		) (CurrentApplicationVersionRecord, error) {
+		source := currentApplicationVersionSourceFunc(func(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 			require.EqualValues(t, 90106, projectID)
 			require.EqualValues(t, 5, applicationID)
 			require.EqualValues(t, 6, versionID)

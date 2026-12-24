@@ -34,6 +34,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +100,7 @@ func NewPlatformTokensFromKeys(purpose *keys.Purpose) (*PlatformTokens, error) {
 // Mint returns a token for project and the source keyword (for example
 // "agent_memory"), valid for lifetime (at most MaxPlatformTokenLifetime), and
 // its expiry.
-func (p *PlatformTokens) Mint(projectID int64, source string, lifetime time.Duration) (string, time.Time, error) {
+func (p *PlatformTokens) Mint(projectID objectids.ProjectID, source string, lifetime time.Duration) (string, time.Time, error) {
 	if p == nil {
 		return "", time.Time{}, ErrNoPlatformSecret
 	}
@@ -110,7 +111,7 @@ func (p *PlatformTokens) Mint(projectID int64, source string, lifetime time.Dura
 		lifetime = MaxPlatformTokenLifetime
 	}
 	expires := p.now().Add(lifetime).UTC().Truncate(time.Second)
-	payload := strconv.FormatInt(projectID, 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
+	payload := strconv.FormatInt(projectID.Int64(), 10) + "|" + strconv.FormatInt(expires.Unix(), 10) + "|" + source
 	// Under the fallback kid the payload keeps the three-part form, which a
 	// replica of the previous release verifies during a rolling update.
 	if kid := p.keys.ActiveKeyID(); kid != keys.FallbackKeyID {

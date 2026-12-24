@@ -6,17 +6,18 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
 )
 
 type currentAgentContextProjector interface {
-	projectAgentContext(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error
+	projectAgentContext(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error
 }
 
 type noopCurrentAgentContextProjector struct{}
 
-func (noopCurrentAgentContextProjector) projectAgentContext(context.Context, sqlExecutor, int64, outputapp.NodeEventFrame) error {
+func (noopCurrentAgentContextProjector) projectAgentContext(context.Context, sqlExecutor, objectids.ProjectID, outputapp.NodeEventFrame) error {
 	return nil
 }
 
@@ -24,16 +25,16 @@ type postgresCurrentAgentContextProjector struct{}
 
 // Called only inside the accepted-event transaction, after ownership and
 // sequence fencing. Replay duplicates never reapply this projection.
-func (postgresCurrentAgentContextProjector) projectAgentContext(ctx context.Context, tx sqlExecutor, projectID int64, frame outputapp.NodeEventFrame) error {
+func (postgresCurrentAgentContextProjector) projectAgentContext(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, frame outputapp.NodeEventFrame) error {
 	event, measurement, ok, err := decodeRootAgentContextFrame(frame)
 	if err != nil || !ok {
 		return err
 	}
-	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
+	projectDatabaseID, ok := currentAgentDatabaseID(projectID.Int64())
 	if !ok {
 		return outputapp.ErrInvalidNodeEventOutput
 	}
-	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, projectDatabaseID)
+	binding, bound, err := loadCurrentAgentTraceBinding(ctx, tx, frame.Fence.ExecutionID, frame.Fence.Generation, objectids.ProjectIDFromInt64(int64(projectDatabaseID)))
 	if err != nil {
 		return err
 	}

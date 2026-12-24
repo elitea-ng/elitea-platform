@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubci"
 )
@@ -126,9 +127,10 @@ var (
 
 // Key names one source of one Inventory toolkit.
 type Key struct {
-	ProjectID int64
-	ToolkitID int64
-	SourceID  int64
+	ProjectID objectids.ProjectID
+	// ToolkitID is the Inventory toolkit; SourceID is the toolkit it reads from.
+	ToolkitID objectids.ToolkitID
+	SourceID  objectids.ToolkitID
 }
 
 // Source is what the Inventory toolkit says now about one source.
@@ -162,7 +164,7 @@ type Source struct {
 type ScanClaim struct {
 	Due bool
 	// Cursor is the project the scan goes on after; 0 starts a round.
-	Cursor int64
+	Cursor objectids.ProjectID
 }
 
 // State is the durable record of one source (inventory_refresh_sources).
@@ -203,9 +205,9 @@ type State struct {
 // Catalog reads the Inventory toolkits, which live in the tenant schemas.
 type Catalog interface {
 	// Projects lists project ids after one, in order.
-	Projects(ctx context.Context, after int64, limit int) ([]int64, error)
+	Projects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error)
 	// Enabled lists the sources of one project whose auto_refresh is on.
-	Enabled(ctx context.Context, project int64) ([]Key, error)
+	Enabled(ctx context.Context, project objectids.ProjectID) ([]Key, error)
 	// Source reads one source's toolkit entry now.
 	Source(ctx context.Context, key Key) (Source, bool, error)
 	// Note writes the outcome a source's row shows (`auto_refresh_reason`,
@@ -221,7 +223,7 @@ type Store interface {
 	ScanDue(ctx context.Context, now time.Time, every time.Duration) (ScanClaim, error)
 	// ScanAdvance records where the scan got to, and ends the round when
 	// finished.
-	ScanAdvance(ctx context.Context, cursor int64, finished bool) error
+	ScanAdvance(ctx context.Context, cursor objectids.ProjectID, finished bool) error
 	// Ensure creates the rows of keys that have none, due now.
 	Ensure(ctx context.Context, keys []Key, now time.Time) error
 	// Claim claims due rows with a lease, round the projects.
@@ -256,7 +258,7 @@ type Toolkits interface {
 
 // GitHub opens one poll's session.
 type GitHub interface {
-	Open(ctx context.Context, projectID int64, source githubci.Source, repository string) (Session, error)
+	Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (Session, error)
 }
 
 // Session is one poll's read (githubci.Session).

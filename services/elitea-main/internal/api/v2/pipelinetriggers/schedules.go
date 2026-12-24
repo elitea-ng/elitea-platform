@@ -42,6 +42,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/robfig/cron/v3"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // scheduleCronParser is the FIVE-FIELD parser, without `cron.Descriptor`.
@@ -148,7 +150,7 @@ func (h *Handler) GetSchedule(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	row, err := h.scheduleByVersion(r.Context(), schema, versionID)
+	row, err := h.scheduleByVersion(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID))
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeJSON(w, http.StatusOK, scheduleView{})
@@ -159,7 +161,7 @@ func (h *Handler) GetSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := scheduleViewOf(row)
-	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID)
+	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), objectids.ProjectIDFromInt64(projectID), approvalTargetSchedule, objectids.ApplicationVersionIDFromInt64(versionID))
 	if lastRunOwnFire(row.LastResult) {
 		view.lastRunView = h.viewLastRun(r.Context(), schema, scheduleRunOwner(row.ID), row.LastExecutionID)
 	}
@@ -197,7 +199,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 			"this cron expression cannot be parsed; five fields are required, and names such as @daily are not accepted")
 		return
 	}
-	timezone, ok := h.scheduleTimezoneOf(w, r, schema, versionID, body.Timezone)
+	timezone, ok := h.scheduleTimezoneOf(w, r, schema, objectids.ApplicationVersionIDFromInt64(versionID), body.Timezone)
 	if !ok {
 		return
 	}
@@ -226,7 +228,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	kind, thread, ok := h.scheduleTargetOf(w, r, schema, projectID, versionID, requested, active)
+	kind, thread, ok := h.scheduleTargetOf(w, r, schema, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), requested, active)
 	if !ok {
 		return
 	}
@@ -238,7 +240,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 		kinds = pipelinesAndAgents
 	}
 
-	target, err := h.resolveRunTarget(r.Context(), schema, versionID, kinds)
+	target, err := h.resolveRunTarget(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID), kinds)
 	switch {
 	case errors.Is(err, ErrVersionNotRunnable):
 		writeError(w, http.StatusNotFound, "no such pipeline version in this project")
@@ -251,7 +253,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 
 	// GOVERNED: the save keeps the attached mandate (the upsert never writes
 	// it), so the new cron and input must stay inside its scope.
-	if h.governed != nil && !h.saveCovered(w, r, schema, projectID, versionID, expression, input, kind, thread) {
+	if h.governed != nil && !h.saveCovered(w, r, schema, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID), expression, input, kind, thread) {
 		return
 	}
 
@@ -261,20 +263,20 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(r.Context(), h.pool, func(tx pgx.Tx) error {
 		var writeErr error
 		row, writeErr = upsertSchedule(r.Context(), tx, schema,
-			target.ApplicationID, versionID, actorID, expression, timezone, active, input, kind, thread)
+			target.ApplicationID, objectids.ApplicationVersionIDFromInt64(versionID), actorID, expression, timezone, active, input, kind, thread)
 		if writeErr != nil {
 			return writeErr
 		}
-		return saveOnApprovalRequired(r.Context(), tx, projectID, approvalTargetSchedule, versionID, actorID, onApproval)
+		return saveOnApprovalRequired(r.Context(), tx, objectids.ProjectIDFromInt64(projectID), approvalTargetSchedule, objectids.ApplicationVersionIDFromInt64(versionID), actorID, onApproval)
 	})
 	if err != nil {
 		h.log().Error("pipelinetriggers: write schedule", "err", err)
 		writeError(w, http.StatusInternalServerError, "the schedule could not be saved")
 		return
 	}
-	h.annotate(r, TargetKindPipeline, versionID, target.Name, 0)
+	h.annotate(r, TargetKindPipeline, objectids.ApplicationVersionIDFromInt64(versionID), target.Name, 0)
 	view := scheduleViewOf(row)
-	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID)
+	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), objectids.ProjectIDFromInt64(projectID), approvalTargetSchedule, objectids.ApplicationVersionIDFromInt64(versionID))
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -282,7 +284,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 // or the stored one when the body has no `timezone`. ok false means the
 // response is written.
 func (h *Handler) scheduleTimezoneOf(
-	w http.ResponseWriter, r *http.Request, schema string, versionID int64, requested json.RawMessage,
+	w http.ResponseWriter, r *http.Request, schema string, versionID objectids.ApplicationVersionID, requested json.RawMessage,
 ) (*string, bool) {
 	if len(requested) == 0 {
 		existing, err := h.scheduleByVersion(r.Context(), schema, versionID)
@@ -350,7 +352,7 @@ func (h *Handler) checkScheduleCadence(w http.ResponseWriter, expression string,
 // not check the thread; the occurrence checks it again in any case. ok
 // false means the response is written.
 func (h *Handler) scheduleTargetOf(
-	w http.ResponseWriter, r *http.Request, schema string, projectID, versionID int64, requested requestedTarget,
+	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, requested requestedTarget,
 	active bool,
 ) (string, threadTarget, bool) {
 	if !requested.named {
@@ -389,7 +391,7 @@ func (h *Handler) DeleteSchedule(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	switch err := h.deleteSchedule(r.Context(), schema, versionID); {
+	switch err := h.deleteSchedule(r.Context(), schema, objectids.ApplicationVersionIDFromInt64(versionID)); {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "this pipeline has no schedule")
 		return
@@ -398,11 +400,11 @@ func (h *Handler) DeleteSchedule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the schedule could not be deleted")
 		return
 	}
-	if err := h.deleteOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID); err != nil {
+	if err := h.deleteOnApprovalRequired(r.Context(), objectids.ProjectIDFromInt64(projectID), approvalTargetSchedule, objectids.ApplicationVersionIDFromInt64(versionID)); err != nil {
 		// The schedule is gone; a stale action is harmless (a new schedule
 		// shows it, and the author can change it).
 		h.log().Warn("pipelinetriggers: delete schedule approval action", "err", err)
 	}
-	h.annotate(r, TargetKindPipeline, versionID, "", 0)
+	h.annotate(r, TargetKindPipeline, objectids.ApplicationVersionIDFromInt64(versionID), "", 0)
 	writeJSON(w, http.StatusOK, scheduleView{})
 }

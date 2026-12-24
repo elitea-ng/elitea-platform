@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"sort"
 	"strconv"
@@ -132,7 +133,7 @@ type CurrentConfigurationExpander interface {
 // CurrentModelVisibility answers by exact model name and section. The
 // implementation owns the current project plus shared/public visibility rule.
 type CurrentModelVisibility interface {
-	IsCurrentModelVisible(context.Context, int32, string, string) (bool, error)
+	IsCurrentModelVisible(context.Context, objectids.ProjectID, string, string) (bool, error)
 }
 
 type CurrentToolkitSettingsRequest struct {
@@ -736,7 +737,7 @@ func (w *currentToolkitSettingsWalker) resolveModelField(
 		w.addViolation(fieldPath, CurrentToolkitModelReferenceInvalidCode)
 		return nil
 	}
-	visible, err := w.resolver.models.IsCurrentModelVisible(ctx, w.request.ProjectID, plan.modelSection, modelName)
+	visible, err := w.resolver.models.IsCurrentModelVisible(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), plan.modelSection, modelName)
 	if err != nil {
 		return currentToolkitSettingsDependencyError(ctx, err)
 	}

@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // WebProviderPolicy is the platform policy of the web toolkits, as Main's
@@ -38,9 +39,9 @@ type CurrentWebProviderSource interface {
 	// FindConfigurationByType returns the first configuration of the type in
 	// the project; sharedOnly restricts it to shared rows (the public-project
 	// fallback).
-	FindConfigurationByType(ctx context.Context, projectID int32, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error)
-	PublicProjectID(context.Context) (int32, error)
-	ToolkitTypeAllowed(ctx context.Context, projectID int32, toolkitType string) (bool, error)
+	FindConfigurationByType(ctx context.Context, projectID objectids.ProjectID, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error)
+	PublicProjectID(context.Context) (objectids.ProjectID, error)
+	ToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID, toolkitType string) (bool, error)
 }
 
 // The settings keys Main writes into a web toolkit at freeze time. A stored
@@ -113,7 +114,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviders(
 		}
 		allowed := true
 		if toolkitType == HostIntelToolkitType {
-			allowed, err = source.ToolkitTypeAllowed(ctx, w.request.ProjectID, toolkitType)
+			allowed, err = source.ToolkitTypeAllowed(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), toolkitType)
 			if err != nil {
 				return currentToolkitSettingsDependencyError(ctx, err)
 			}
@@ -170,7 +171,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 	provider WebProvider,
 	depth int,
 ) (map[string]any, bool, error) {
-	configuration, found, err := source.FindConfigurationByType(ctx, w.request.ProjectID, provider.ConfigurationType, false)
+	configuration, found, err := source.FindConfigurationByType(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), provider.ConfigurationType, false)
 	if err != nil {
 		return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 	}
@@ -179,8 +180,8 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		if err != nil {
 			return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 		}
-		if publicProjectID > 0 && publicProjectID != w.request.ProjectID {
-			configuration, found, err = source.FindConfigurationByType(ctx, publicProjectID, provider.ConfigurationType, true)
+		if publicProjectID > 0 && publicProjectID != objectids.ProjectIDFromInt64(int64(w.request.ProjectID)) {
+			configuration, found, err = source.FindConfigurationByType(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)), provider.ConfigurationType, true)
 			if err != nil {
 				return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 			}

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // #3757: a run from the Marketplace reads the skills the publisher froze into
@@ -79,7 +81,7 @@ func catalogueRunSkills(t *testing.T, pool *pgxpool.Pool, versionID int32) (runt
 		t.Fatal(err)
 	}
 	runtimeDetails, sourceDetails, err := repository.resolveCatalogueApplicationSourceAndRuntime(
-		context.Background(), currentCatalogueApplicationReference{applicationID: catalogueApplicationOf(versionID), versionID: versionID})
+		context.Background(), currentCatalogueApplicationReference{applicationID: objectids.ApplicationIDFromInt64(int64(catalogueApplicationOf(versionID))), versionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))})
 	if err != nil {
 		t.Fatalf("version %d: %v", versionID, err)
 	}

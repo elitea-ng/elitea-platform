@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
@@ -40,14 +41,14 @@ func TestArtifactGrantRepositoryCreatesAndFetchesAgainstRealPostgres(t *testing.
 	expiresAt := time.Now().Add(15 * time.Minute).Truncate(time.Millisecond)
 
 	created, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-		ID: "11111111-1111-4111-8111-111111111111", ProjectID: projectID, BucketID: bucket.ID,
+		ID: "11111111-1111-4111-8111-111111111111", ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID,
 		Key: "11111111-1111-4111-8111-111111111111", Method: "PUT", ContentType: "image/png",
 		MaxBytes: 4096, DigestAlg: &digestAlg, Digest: digest, ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		t.Fatalf("CreateTransferGrant: %v", err)
 	}
-	if created.ID != "11111111-1111-4111-8111-111111111111" || created.ProjectID != projectID ||
+	if created.ID != "11111111-1111-4111-8111-111111111111" || created.ProjectID.Int64() != projectID ||
 		created.BucketID != bucket.ID || created.Method != "PUT" || created.ContentType != "image/png" ||
 		created.MaxBytes != 4096 || created.DigestAlg == nil || *created.DigestAlg != "sha256" ||
 		string(created.Digest) != string(digest) || created.ConsumedAt != nil {
@@ -57,7 +58,7 @@ func TestArtifactGrantRepositoryCreatesAndFetchesAgainstRealPostgres(t *testing.
 		t.Fatalf("created.ExpiresAt = %v, want %v", created.ExpiresAt, expiresAt)
 	}
 
-	fetched, err := grants.GetTransferGrant(ctx, created.ID, projectID)
+	fetched, err := grants.GetTransferGrant(ctx, created.ID, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetTransferGrant: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestArtifactGrantRepositoryUploadIDRoundTripsAndGetByIDIsUnscopedAgainstRea
 	bucket := mustCreateArtifactBucket(t, buckets, projectID, "reports")
 	uploadID := "s3-multipart-upload-abc123"
 	created, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-		ID: "44444444-4444-4444-8444-444444444444", ProjectID: projectID, BucketID: bucket.ID,
+		ID: "44444444-4444-4444-8444-444444444444", ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID,
 		Key: "44444444-4444-4444-8444-444444444444", Method: "PUT", ContentType: "application/octet-stream",
 		MaxBytes: 200 << 20, UploadID: &uploadID, ExpiresAt: time.Now().Add(15 * time.Minute),
 	})
@@ -92,7 +93,7 @@ func TestArtifactGrantRepositoryUploadIDRoundTripsAndGetByIDIsUnscopedAgainstRea
 		t.Fatalf("created.UploadID = %v, want %q", created.UploadID, uploadID)
 	}
 
-	fetched, err := grants.GetTransferGrant(ctx, created.ID, projectID)
+	fetched, err := grants.GetTransferGrant(ctx, created.ID, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetTransferGrant: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestArtifactGrantRepositoryUploadIDRoundTripsAndGetByIDIsUnscopedAgainstRea
 	if err != nil {
 		t.Fatalf("GetTransferGrantByID: %v", err)
 	}
-	if byID.ProjectID != projectID || byID.UploadID == nil || *byID.UploadID != uploadID {
+	if byID.ProjectID.Int64() != projectID || byID.UploadID == nil || *byID.UploadID != uploadID {
 		t.Fatalf("byID = %+v, want ProjectID=%d UploadID=%q", byID, projectID, uploadID)
 	}
 
@@ -124,7 +125,7 @@ func TestArtifactGrantRepositoryGetIsScopedToProjectIDAgainstRealPostgres(t *tes
 
 	bucket := mustCreateArtifactBucket(t, buckets, projectID, "reports")
 	created, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-		ID: "22222222-2222-4222-8222-222222222222", ProjectID: projectID, BucketID: bucket.ID,
+		ID: "22222222-2222-4222-8222-222222222222", ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID,
 		Key: "22222222-2222-4222-8222-222222222222", Method: "PUT", ContentType: "image/png",
 		MaxBytes: 4096, ExpiresAt: time.Now().Add(15 * time.Minute),
 	})
@@ -132,10 +133,10 @@ func TestArtifactGrantRepositoryGetIsScopedToProjectIDAgainstRealPostgres(t *tes
 		t.Fatalf("CreateTransferGrant: %v", err)
 	}
 
-	if _, err := grants.GetTransferGrant(ctx, created.ID, otherProjectID); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := grants.GetTransferGrant(ctx, created.ID, objectids.ProjectID(otherProjectID)); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("GetTransferGrant under the wrong project: err = %v, want ErrNotFound", err)
 	}
-	if _, err := grants.GetTransferGrant(ctx, created.ID, projectID); err != nil {
+	if _, err := grants.GetTransferGrant(ctx, created.ID, objectids.ProjectID(projectID)); err != nil {
 		t.Fatalf("GetTransferGrant under the correct project: %v", err)
 	}
 }
@@ -158,7 +159,7 @@ func TestArtifactGrantRepositoryListsAndClearsExpiredStagingAgainstRealPostgres(
 	create := func(id, key string, expiresAt time.Time, consume bool) {
 		t.Helper()
 		if _, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-			ID: id, ProjectID: projectID, BucketID: bucket.ID, Key: key, Method: "PUT",
+			ID: id, ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID, Key: key, Method: "PUT",
 			ContentType: "text/plain", MaxBytes: 64, ExpiresAt: expiresAt,
 		}); err != nil {
 			t.Fatalf("CreateTransferGrant %s: %v", id, err)
@@ -185,7 +186,7 @@ func TestArtifactGrantRepositoryListsAndClearsExpiredStagingAgainstRealPostgres(
 		t.Fatalf("ListExpiredGrantStaging: %v", err)
 	}
 	if len(rows) != 1 || rows[0].ID != staged || rows[0].Key != staged+GrantStagingSuffix ||
-		rows[0].ProjectID != projectID || rows[0].BucketID != bucket.ID {
+		rows[0].ProjectID.Int64() != projectID || rows[0].BucketID != bucket.ID {
 		t.Fatalf("rows = %+v, want only %s", rows, staged)
 	}
 
@@ -195,7 +196,7 @@ func TestArtifactGrantRepositoryListsAndClearsExpiredStagingAgainstRealPostgres(
 	if rows, err := grants.ListExpiredGrantStaging(ctx, time.Now(), 100); err != nil || len(rows) != 0 {
 		t.Fatalf("after clear: rows = %+v, err = %v", rows, err)
 	}
-	fetched, err := grants.GetTransferGrant(ctx, staged, projectID)
+	fetched, err := grants.GetTransferGrant(ctx, staged, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetTransferGrant after clear: %v", err)
 	}
@@ -211,7 +212,7 @@ func TestArtifactGrantRepositoryMarkConsumedEnforcesSingleUseAgainstRealPostgres
 
 	bucket := mustCreateArtifactBucket(t, buckets, projectID, "reports")
 	created, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-		ID: "33333333-3333-4333-8333-333333333333", ProjectID: projectID, BucketID: bucket.ID,
+		ID: "33333333-3333-4333-8333-333333333333", ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID,
 		Key: "33333333-3333-4333-8333-333333333333", Method: "PUT", ContentType: "image/png",
 		MaxBytes: 4096, ExpiresAt: time.Now().Add(15 * time.Minute),
 	})
@@ -222,7 +223,7 @@ func TestArtifactGrantRepositoryMarkConsumedEnforcesSingleUseAgainstRealPostgres
 	if err := grants.MarkTransferGrantConsumed(ctx, created.ID); err != nil {
 		t.Fatalf("first MarkTransferGrantConsumed: %v", err)
 	}
-	fetched, err := grants.GetTransferGrant(ctx, created.ID, projectID)
+	fetched, err := grants.GetTransferGrant(ctx, created.ID, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetTransferGrant after consuming: %v", err)
 	}
@@ -245,7 +246,7 @@ func TestArtifactGrantRepositoryClaimHasOneWinnerAndReleasesOnlyItsOwnClaimAgain
 	bucket := mustCreateArtifactBucket(t, buckets, projectID, "reports")
 	const grantID = "21111111-1111-4111-8111-111111111111"
 	if _, err := grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-		ID: grantID, ProjectID: projectID, BucketID: bucket.ID, Key: grantID + GrantStagingSuffix,
+		ID: grantID, ProjectID: objectids.ProjectID(projectID), BucketID: bucket.ID, Key: grantID + GrantStagingSuffix,
 		Method: "PUT", ContentType: "text/plain", MaxBytes: 64, ExpiresAt: time.Now().Add(15 * time.Minute),
 	}); err != nil {
 		t.Fatalf("CreateTransferGrant: %v", err)
@@ -287,7 +288,7 @@ func TestArtifactGrantRepositoryClaimHasOneWinnerAndReleasesOnlyItsOwnClaimAgain
 	if released, err := grants.ReleaseTransferGrantClaim(ctx, grantID, claimedAt); err != nil || !released {
 		t.Fatalf("release own claim: released=%v err=%v, want true", released, err)
 	}
-	row, err := grants.GetTransferGrant(ctx, grantID, projectID)
+	row, err := grants.GetTransferGrant(ctx, grantID, objectids.ProjectID(projectID))
 	if err != nil {
 		t.Fatalf("GetTransferGrant: %v", err)
 	}

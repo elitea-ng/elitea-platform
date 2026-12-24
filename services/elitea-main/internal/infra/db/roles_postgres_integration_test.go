@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -250,7 +251,7 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test'
 	if !provisioner.HasTenantOwner() {
 		t.Fatal("the provisioner has no owner seam")
 	}
-	if err := provisioner.ProvisionTenantSchema(ctx, projectID); err != nil {
+	if err := provisioner.ProvisionTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
 		t.Fatalf("create the tenant schema through the owner seam: %v", err)
 	}
 
@@ -291,12 +292,12 @@ SELECT count(*) FROM centry.audit_events WHERE strpos(coalesce(entity_name, '') 
 INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 2', 1, false) RETURNING id`).Scan(&second); err != nil {
 		t.Fatalf("insert the second project row: %v", err)
 	}
-	if err := plain.ProvisionTenantSchema(ctx, second); err == nil {
+	if err := plain.ProvisionTenantSchema(ctx, objectids.ProjectID(second)); err == nil {
 		t.Error("the app role created a tenant schema without the owner seam")
 	}
 
 	// The drop goes through the seam too.
-	if err := provisioner.DropTenantSchema(ctx, projectID); err != nil {
+	if err := provisioner.DropTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
 		t.Fatalf("drop the tenant schema through the owner seam: %v", err)
 	}
 	var exists bool

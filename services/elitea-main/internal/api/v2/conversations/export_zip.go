@@ -9,10 +9,10 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -128,7 +128,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if h.store == nil || h.attachments == nil {
 		return nil, apierr.NotImplemented("chat attachments are not stored on this deployment")
 	}
-	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
+	projectID, err := objectids.ParseProjectID(projectIDText)
 	if err != nil || projectID <= 0 {
 		return nil, apierr.BadRequest("invalid project id")
 	}
@@ -180,7 +180,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 }
 
 // exportableFile applies the three read gates to one item and fills entry.
-func (h *Handler) exportableFile(r *http.Request, projectID int64, projectIDText, bucketName, prefix, itemBucket, itemName string, entry *exportAttachment) (exportFile, bool) {
+func (h *Handler) exportableFile(r *http.Request, projectID objectids.ProjectID, projectIDText, bucketName, prefix, itemBucket, itemName string, entry *exportAttachment) (exportFile, bool) {
 	if itemBucket != bucketName || !strings.HasPrefix(itemName, prefix) {
 		return exportFile{}, false
 	}

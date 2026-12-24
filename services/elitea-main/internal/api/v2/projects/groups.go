@@ -33,6 +33,7 @@ package projects
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -136,7 +137,7 @@ WHERE NOT EXISTS (
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, projectID, http.StatusCreated)
+	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusCreated)
 }
 
 // GroupDelete serves
@@ -290,7 +291,7 @@ WHERE grp.name = ANY($2::text[])
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
-	h.writeProject(w, r, projectID, http.StatusOK)
+	h.writeProject(w, r, objectids.ProjectIDFromInt64(int64(projectID)), http.StatusOK)
 }
 
 // groupWriteContext performs the two checks every group write shares and writes
@@ -316,9 +317,9 @@ func (h *Handler) groupWriteContext(w http.ResponseWriter, r *http.Request) (int
 // writeProject answers with the project and its groups — the body the legacy
 // three group writes all return, and the reason a client does not have to
 // re-fetch.
-func (h *Handler) writeProject(w http.ResponseWriter, r *http.Request, projectID int32, status int) {
+func (h *Handler) writeProject(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, status int) {
 	ctx := r.Context()
-	project := Project{ID: projectID, Groups: []Group{}, Plugins: []string{}}
+	project := Project{ID: int32(projectID.Int64()), Groups: []Group{}, Plugins: []string{}}
 	var keycloakGroups string
 	err := h.pool.QueryRow(ctx, `
 SELECT project.name, project.owner_id, COALESCE(project.plugins, '{}'),

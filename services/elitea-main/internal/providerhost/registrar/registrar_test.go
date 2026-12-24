@@ -2,6 +2,7 @@ package registrar_test
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -33,7 +34,7 @@ func (f *fakeStore) Register(_ context.Context, in providerhub.Registration) (pr
 	return providerhub.Admitted{RevisionID: "rev", ManifestDigest: providerhub.Digest(in.Manifest), Status: "inactive"}, nil
 }
 
-func (f *fakeStore) RecordHealth(_ context.Context, project int64, provider string, healthy bool, detail string) error {
+func (f *fakeStore) RecordHealth(_ context.Context, project objectids.ProjectID, provider string, healthy bool, detail string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.health = append(f.health, struct {
@@ -41,7 +42,7 @@ func (f *fakeStore) RecordHealth(_ context.Context, project int64, provider stri
 		provider string
 		healthy  bool
 		detail   string
-	}{project, provider, healthy, detail})
+	}{project.Int64(), provider, healthy, detail})
 	return nil
 }
 

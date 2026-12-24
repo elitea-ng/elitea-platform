@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -116,7 +117,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		return m.materializeAgentExecution(
 			ctx,
-			projectID,
+			objectids.ProjectIDFromInt64(int64(projectID)),
 			actorID,
 			authorization.CapabilityID,
 			source,
@@ -132,7 +133,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 			authorization.SemanticRole != executiondomain.ToolkitExecuteReadRequestRole {
 			return nil, ErrContentRejected
 		}
-		return m.materializeToolkitExecuteRead(ctx, projectID, source, maxBytes)
+		return m.materializeToolkitExecuteRead(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
 	}
 	if authorization.CapabilityID == executiondomain.ToolkitAvailableToolsCapability {
 		projectID, ok := positiveCurrentMaterializationID(authorization.ResourceProjectID)
@@ -145,7 +146,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		switch authorization.SemanticRole {
 		case executiondomain.ToolkitAvailableToolsSettingsRole:
-			return m.materializeToolkitDiscovery(ctx, projectID, actorID, authorization.ToolkitType, source, maxBytes)
+			return m.materializeToolkitDiscovery(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, authorization.ToolkitType, source, maxBytes)
 		case "toolkit.available_tools.runtime_context":
 			return m.materializeToolkitRuntimeContext(ctx, authorization, source, maxBytes)
 		default:
@@ -162,7 +163,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		}
 		switch authorization.SemanticRole {
 		case executiondomain.ToolkitCallToolSettingsRole:
-			return m.materializeToolkit(ctx, projectID, source, maxBytes)
+			return m.materializeToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
 		case executiondomain.ToolkitCallToolArgumentsRole:
 			return source, nil
 		case executiondomain.ToolkitCallToolRuntimeContextRole:
@@ -188,11 +189,11 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 
 	switch authorization.SemanticRole {
 	case executiondomain.IndexToolkitConfigurationRole:
-		return m.materializeToolkit(ctx, projectID, source, maxBytes)
+		return m.materializeToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
 	case executiondomain.IndexToolParametersRole,
 		executiondomain.IndexLLMConfigurationRole,
 		executiondomain.IndexMCPTokensRole:
-		return m.materializeProjectObject(ctx, projectID, source, maxBytes)
+		return m.materializeProjectObject(ctx, objectids.ProjectIDFromInt64(int64(projectID)), source, maxBytes)
 	case executiondomain.IndexLLMModelRole:
 		if !validCurrentMaterializationString(source) {
 			return nil, ErrContentRejected
@@ -210,7 +211,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 
 func (m *CurrentConfigurationsMaterializer) materializeToolkitExecuteRead(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	source []byte,
 	maxBytes int64,
 ) ([]byte, error) {
@@ -240,7 +241,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitExecuteRead(
 
 func (m *CurrentConfigurationsMaterializer) materializeAgentExecution(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorID int32,
 	capabilityID string,
 	source []byte,
@@ -329,7 +330,7 @@ const maxDelegatedCredentialReferences = 16
 //     materialized credential before returning to the Worker.
 func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	application map[string]any,
 	version map[string]any,
 	walker *currentFrozenConfigurationWalker,
@@ -371,7 +372,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 	if err := decoder.Decode(&decoded); err != nil {
 		return errInvalidCurrentFrozenConfiguration
 	}
-	if err := decoded.Verify(int64(projectID), appID, versionID); err != nil {
+	if err := decoded.Verify(objectids.ProjectIDFromInt64(int64(projectID)), objectids.ApplicationIDFromInt64(appID), objectids.ApplicationVersionIDFromInt64(versionID)); err != nil {
 		return errInvalidCurrentFrozenConfiguration
 	}
 
@@ -389,7 +390,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDBActionSnapshot(
 			return errInvalidCurrentFrozenConfiguration
 		}
 		ownerProjectID, marked, err := currentFrozenConfigurationOwner(sqlCfg)
-		if err != nil || !marked || ownerProjectID != projectID {
+		if err != nil || !marked || objectids.ProjectIDFromInt64(int64(ownerProjectID)) != projectID {
 			return errInvalidCurrentFrozenConfiguration
 		}
 		if cfgType, _ := sqlCfg["configuration_type"].(string); cfgType != "sql" {
@@ -476,7 +477,7 @@ func validFlatDBSnapshotSQLConfig(cfg map[string]any) bool {
 // ends that branch typed (graph.fanout.credential_unavailable) and never
 // resumes it "authorized". A malformed reference refuses the content.
 func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
-	ctx context.Context, projectID, actorID int32, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
+	ctx context.Context, projectID objectids.ProjectID, actorID int32, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
 ) error {
 	references := request.GetMcpTokenReferences()
 	if len(references) == 0 {
@@ -499,7 +500,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 		if _, duplicate := tokens[resource]; duplicate {
 			return ErrContentRejected
 		}
-		binding := mcpoauth.TokenBinding{ProjectID: projectID, ActorID: actorID, ToolkitID: int64(toolkitID), Resource: resource}
+		binding := mcpoauth.TokenBinding{ProjectID: int32(projectID.Int64()), ActorID: actorID, ToolkitID: int64(toolkitID), Resource: resource}
 		projected, err := m.resolveMCPTokenReference(ctx, binding, reference.GetReference(), int64(reference.GetRevision()))
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {
 			continue
@@ -520,7 +521,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 
 func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	actorID int32,
 	tools []any,
 	walker *currentFrozenConfigurationWalker,
@@ -555,7 +556,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 			}
 			materialized, ok, err = m.prebuilt.ResolveCurrentAgentPrebuiltMCP(
 				ctx,
-				projectID,
+				int32(projectID.Int64()),
 				actorID,
 				toolkitType,
 				settings,
@@ -588,7 +589,7 @@ func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 
 func (m *CurrentConfigurationsMaterializer) materializeToolkit(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	source []byte,
 	maxBytes int64,
 ) ([]byte, error) {
@@ -656,7 +657,7 @@ type currentFrozenConfigurationRestore struct {
 
 func (w *currentFrozenConfigurationWalker) materializeOwnedMap(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	object map[string]any,
 	depth int,
 	countRoot bool,
@@ -686,7 +687,7 @@ func (w *currentFrozenConfigurationWalker) materializeOwnedMap(
 		}
 	}
 
-	unsecreted, err := w.unsecreter.Unsecret(ctx, projectID, masked)
+	unsecreted, err := w.unsecreter.Unsecret(ctx, int32(projectID.Int64()), masked)
 	if err != nil {
 		return nil, err
 	}
@@ -727,7 +728,7 @@ func (w *currentFrozenConfigurationWalker) maskNestedConfigurations(
 				return nil, nil, errInvalidCurrentFrozenConfiguration
 			}
 			w.configurations++
-			materialized, err := w.materializeOwnedMap(ctx, projectID, value, depth, false)
+			materialized, err := w.materializeOwnedMap(ctx, objectids.ProjectIDFromInt64(int64(projectID)), value, depth, false)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -893,7 +894,7 @@ func currentFrozenConfigurationProjectID(value any) (int32, bool) {
 
 func (m *CurrentConfigurationsMaterializer) materializeProjectObject(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	source []byte,
 	maxBytes int64,
 ) ([]byte, error) {
@@ -901,7 +902,7 @@ func (m *CurrentConfigurationsMaterializer) materializeProjectObject(
 	if err != nil {
 		return nil, ErrContentRejected
 	}
-	materialized, err := m.unsecreter.Unsecret(ctx, projectID, object)
+	materialized, err := m.unsecreter.Unsecret(ctx, int32(projectID.Int64()), object)
 	if err != nil {
 		return nil, currentMaterializationError(ctx, err)
 	}
@@ -995,8 +996,8 @@ var _ ContentMaterializer = (*CurrentConfigurationsMaterializer)(nil)
 // after RuntimeApplicationVersionService has authorized its parent claim.
 func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion(
 	ctx context.Context,
-	projectID, actorID int32,
-	applicationID, versionID int64,
+	projectID objectids.ProjectID, actorID int32,
+	applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	source json.RawMessage,
 ) (json.RawMessage, error) {
 	if m == nil || projectID <= 0 || actorID <= 0 || applicationID <= 0 || versionID <= 0 || ctx == nil {
@@ -1017,7 +1018,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion
 	if err := m.materializeDBActionSnapshot(
 		ctx,
 		projectID,
-		map[string]any{"id": applicationID, "version_id": versionID},
+		map[string]any{"id": applicationID.Int64(), "version_id": versionID.Int64()},
 		version,
 		&walker,
 	); err != nil {

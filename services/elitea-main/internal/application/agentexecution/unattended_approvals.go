@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"time"
 
@@ -28,7 +29,7 @@ const (
 // UnattendedSkipTarget is one paused unattended run whose action is skip:
 // every pending pause of the run, each with its refusal.
 type UnattendedSkipTarget struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	OwnerUserID       int64
 	ConversationUUID  string
 	ResponseMessageID string

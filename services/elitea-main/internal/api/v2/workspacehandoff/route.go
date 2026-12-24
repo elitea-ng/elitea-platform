@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"mime"
@@ -85,19 +86,19 @@ type Handoff interface {
 	Release(context.Context, handoffapp.ReleaseRequest) (handoffapp.Handoff, error)
 	State(context.Context, handoffapp.Thread) (handoffapp.View, error)
 	Erase(context.Context, handoffapp.EraseRequest) (handoffapp.Handoff, error)
-	EffectivePolicy(context.Context, int64) (handoffapp.Policy, error)
+	EffectivePolicy(context.Context, objectids.ProjectID) (handoffapp.Policy, error)
 }
 
 // Store is *workspacestore.Service.
 type Store interface {
 	RequestUpload(context.Context, workspacestore.UploadRequest) (workspacestore.UploadGrant, error)
-	CompleteUpload(context.Context, int64, workspacestore.Caller, string, string, []workspacestore.CompletedPart) error
+	CompleteUpload(context.Context, objectids.ProjectID, workspacestore.Caller, string, string, []workspacestore.CompletedPart) error
 	Publish(context.Context, workspacestore.PublishRequest) (workspacestore.PublishResult, error)
 	Plan(context.Context, workspacestore.Thread, workspacestore.Caller, int64) (workspacestore.FetchPlan, error)
 	PutObject(context.Context, workspacestore.Thread, workspacestore.Caller, string, io.Reader) error
 	OpenObject(context.Context, workspacestore.Thread, workspacestore.Caller, string) (io.ReadCloser, int64, error)
 	ThreadBytes(context.Context, workspacestore.Thread) (int64, error)
-	ProjectBytes(context.Context, int64) (int64, error)
+	ProjectBytes(context.Context, objectids.ProjectID) (int64, error)
 }
 
 // ConversationReader authorizes reading a conversation
@@ -202,7 +203,7 @@ func thread(writer http.ResponseWriter, request *http.Request) (workspacestore.T
 		desktopwire.WriteError(writer, http.StatusBadRequest, "invalid_handoff", "Invalid handoff request")
 		return workspacestore.Thread{}, false
 	}
-	return workspacestore.Thread{ProjectID: projectID, ConversationUUID: conversation}, true
+	return workspacestore.Thread{ProjectID: objectids.ProjectIDFromInt64(projectID), ConversationUUID: conversation}, true
 }
 
 func decodeBody(writer http.ResponseWriter, request *http.Request, into any) bool {
@@ -310,7 +311,7 @@ func (h *handler) state(writer http.ResponseWriter, request *http.Request) {
 	}
 	// The banner is for whoever may read the conversation.
 	if err := h.conversations.AuthorizeChatResource(request.Context(),
-		strconv.FormatInt(target.ProjectID, 10), "conversation", target.ConversationUUID); err != nil {
+		strconv.FormatInt(target.ProjectID.Int64(), 10), "conversation", target.ConversationUUID); err != nil {
 		desktopwire.WriteError(writer, http.StatusNotFound, "handoff_not_found", "The conversation was not found.")
 		return
 	}
@@ -396,7 +397,7 @@ func (h *handler) erase(writer http.ResponseWriter, request *http.Request) {
 	if !ok {
 		return
 	}
-	permissions, _ := apimw.ResolvedProjectPermissions(request.Context(), Mode, strconv.FormatInt(target.ProjectID, 10))
+	permissions, _ := apimw.ResolvedProjectPermissions(request.Context(), Mode, strconv.FormatInt(target.ProjectID.Int64(), 10))
 	handoff, err := h.handoff.Erase(request.Context(), handoffapp.EraseRequest{
 		Thread: target, ActorUserID: actor, Manager: slices.Contains(permissions, ManagePermission),
 		AuditRoute: HandoffPath,
@@ -464,7 +465,7 @@ func (h *handler) complete(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	handoff, err := h.handoff.Complete(request.Context(), handoffapp.CompleteRequest{
-		ProjectID: projectID, HandoffID: chi.URLParam(request, "handoffID"), ActorUserID: actor,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), HandoffID: chi.URLParam(request, "handoffID"), ActorUserID: actor,
 		Epoch: body.Epoch, HandoffRef: body.HandoffRef, SHA: body.SHA, AuditRoute: CompletePath,
 		TakeBackWhenDone: body.TakeBackWhenDone, Continue: body.Continue.request(),
 		StoppedChainRootExecutionID: body.StoppedChainRootExecutionID,
@@ -680,7 +681,7 @@ func (h *handler) uploadComplete(writer http.ResponseWriter, request *http.Reque
 	for _, part := range body.Parts {
 		parts = append(parts, workspacestore.CompletedPart{Number: part.PartNumber, ETag: part.ETag})
 	}
-	if err := h.store.CompleteUpload(request.Context(), projectID, desktopCaller(actor),
+	if err := h.store.CompleteUpload(request.Context(), objectids.ProjectIDFromInt64(projectID), desktopCaller(actor),
 		chi.URLParam(request, "grantID"), body.UploadID, parts); err != nil {
 		writeError(request.Context(), writer, "upload_complete", err)
 		return
@@ -826,12 +827,12 @@ func (h *handler) policy(writer http.ResponseWriter, request *http.Request) {
 	if _, _, ok := caller(writer, request, false); !ok {
 		return
 	}
-	policy, err := h.handoff.EffectivePolicy(request.Context(), projectID)
+	policy, err := h.handoff.EffectivePolicy(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(request.Context(), writer, "policy", err)
 		return
 	}
-	used, err := h.store.ProjectBytes(request.Context(), projectID)
+	used, err := h.store.ProjectBytes(request.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		writeError(request.Context(), writer, "policy", err)
 		return

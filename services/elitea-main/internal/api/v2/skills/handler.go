@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	posixpath "path"
@@ -103,8 +104,8 @@ type SkillTrust struct {
 	// Foreign is true when the skill was written in another project.
 	Foreign bool `json:"foreign"`
 	// State is `not_required` (not foreign), `trusted` or `untrusted`.
-	State              string `json:"state"`
-	PublisherProjectID *int64 `json:"publisher_project_id,omitempty"`
+	State              string               `json:"state"`
+	PublisherProjectID *objectids.ProjectID `json:"publisher_project_id,omitempty"`
 	// PublisherTrusted is true when the state is `trusted` because an
 	// administrator trusts the publisher project, not because this project
 	// reviewed the text.
@@ -335,10 +336,10 @@ type SkillRelation struct {
 // (legacy/plugins/elitea_core/utils/skill_utils.py:1228-1233). The ids are
 // numbers there, so they are numbers here.
 type SkillAttachment struct {
-	SkillID        int    `json:"skill_id"`
-	SkillVersionID int    `json:"skill_version_id"`
-	SkillName      string `json:"skill_name"`
-	VersionName    string `json:"version_name"`
+	SkillID        objectids.SkillID        `json:"skill_id"`
+	SkillVersionID objectids.SkillVersionID `json:"skill_version_id"`
+	SkillName      string                   `json:"skill_name"`
+	VersionName    string                   `json:"version_name"`
 }
 
 type Repository interface {

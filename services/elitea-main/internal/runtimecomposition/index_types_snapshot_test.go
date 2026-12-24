@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"sync"
@@ -106,7 +107,7 @@ func TestCurrentIndexTypesSnapshotReturnsDetachedConcurrentResponses(
 			defer wait.Done()
 			result, getErr := snapshot.GetCurrentIndexTypes(
 				context.Background(),
-				projectID,
+				objectids.ProjectIDFromInt64(int64(projectID)),
 			)
 			if getErr != nil {
 				t.Errorf("project %d: %v", projectID, getErr)
@@ -252,7 +253,7 @@ func TestCurrentIndexTypesSnapshotRejectsInvalidOrCanceledRequests(t *testing.T)
 	} {
 		if _, err := snapshot.GetCurrentIndexTypes(
 			request.ctx,
-			request.projectID,
+			objectids.ProjectIDFromInt64(int64(request.projectID)),
 		); !errors.Is(err, ErrCurrentIndexTypesSnapshotInvalid) {
 			t.Fatalf("request=%+v error=%v", request, err)
 		}

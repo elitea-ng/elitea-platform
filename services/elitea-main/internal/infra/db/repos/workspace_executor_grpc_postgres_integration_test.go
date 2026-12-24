@@ -38,6 +38,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceexecutor"
@@ -649,10 +650,10 @@ type recordingStateEvents struct {
 	events []recordedStateEvent
 }
 
-func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID int64, audience []int64, event workspacehandoff.StateEvent) {
+func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, recordedStateEvent{projectID, audience, event})
+	r.events = append(r.events, recordedStateEvent{projectID.Int64(), audience, event})
 }
 
 // Scope B: every committed transition, request-driven or the sweeper's, is

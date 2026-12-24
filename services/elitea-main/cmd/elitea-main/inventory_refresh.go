@@ -47,6 +47,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
@@ -181,7 +182,7 @@ func startInventoryRefreshRunner(ctx context.Context, deps inventoryRefreshDeps)
 // refreshGitHub adapts the guarded client to the poller's sessions.
 type refreshGitHub struct{ client *githubci.Client }
 
-func (g refreshGitHub) Open(ctx context.Context, projectID int64, source githubci.Source, repository string) (refreshapp.Session, error) {
+func (g refreshGitHub) Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (refreshapp.Session, error) {
 	session, err := g.client.Open(ctx, projectID, source, repository)
 	if err != nil {
 		return nil, err
@@ -193,7 +194,7 @@ func (g refreshGitHub) Open(ctx context.Context, projectID int64, source githubc
 // toolkit repository and the settings resolver, so a test can count the opens
 // of the vault.
 type refreshToolkitReader interface {
-	GetMCPVisible(ctx context.Context, project, user, toolkit int32) (dbrepos.CurrentToolkit, error)
+	GetMCPVisible(ctx context.Context, project objectids.ProjectID, user int32, toolkit objectids.ToolkitID) (dbrepos.CurrentToolkit, error)
 }
 
 type refreshSettings interface {
@@ -216,11 +217,11 @@ type refreshToolkits struct {
 
 func (t refreshToolkits) Toolkit(ctx context.Context, key refreshapp.Key, actorUserID int64, fingerprint string) (refreshapp.SourceToolkit, error) {
 	const max = 1<<31 - 1
-	if key.ProjectID <= 0 || key.ProjectID > max || key.SourceID <= 0 || key.SourceID > max || actorUserID <= 0 || actorUserID > max {
+	if !key.ProjectID.Valid() || key.ProjectID.Int64() > max || !key.SourceID.Valid() || key.SourceID.Int64() > max || actorUserID <= 0 || actorUserID > max {
 		return refreshapp.SourceToolkit{}, refreshapp.ErrToolkitNotFound
 	}
 	project, actor := int32(key.ProjectID), int32(actorUserID)
-	row, err := t.reader.GetMCPVisible(ctx, project, actor, int32(key.SourceID))
+	row, err := t.reader.GetMCPVisible(ctx, key.ProjectID, actor, key.SourceID)
 	switch {
 	case errors.Is(err, dbrepos.ErrCurrentToolkitNotFound), errors.Is(err, dbrepos.ErrInvalidCurrentToolkitRequest):
 		return refreshapp.SourceToolkit{}, refreshapp.ErrToolkitNotFound
@@ -490,7 +491,7 @@ func (c *refreshInventory) Status(ctx context.Context, source refreshapp.Source)
 }
 
 // indexStatusOf reads one source's row out of the get_index_status document.
-func indexStatusOf(text string, sourceID int64) (refreshapp.IndexStatus, error) {
+func indexStatusOf(text string, sourceID objectids.ToolkitID) (refreshapp.IndexStatus, error) {
 	var document struct {
 		Sources []struct {
 			ToolkitID any     `json:"toolkit_id"`
@@ -501,7 +502,7 @@ func indexStatusOf(text string, sourceID int64) (refreshapp.IndexStatus, error) 
 	if json.Unmarshal([]byte(text), &document) != nil {
 		return refreshapp.IndexStatus{}, refreshapp.ErrUnavailable
 	}
-	want := strconv.FormatInt(sourceID, 10)
+	want := sourceID.String()
 	for _, row := range document.Sources {
 		if fmt.Sprint(row.ToolkitID) != want {
 			continue
@@ -522,12 +523,12 @@ func indexStatusOf(text string, sourceID int64) (refreshapp.IndexStatus, error) 
 func (c *refreshInventory) Admit(ctx context.Context, source refreshapp.Source) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, refreshReadBudget)
 	defer cancel()
-	id, err := c.invoke(ctx, source, refreshOwnerFamily, "run_ingestion", map[string]any{"toolkit_id": source.Key.SourceID})
+	id, err := c.invoke(ctx, source, refreshOwnerFamily, "run_ingestion", map[string]any{"toolkit_id": source.Key.SourceID.Int64()})
 	if err != nil {
 		return "", err
 	}
 	if c.audit != nil {
-		person, project, toolkit := source.ActorUserID, source.Key.ProjectID, source.Key.ToolkitID
+		person, project, toolkit := source.ActorUserID, source.Key.ProjectID, source.Key.ToolkitID.Int64()
 		c.audit.Record(ctx, audit.Event{
 			Timestamp: time.Now().UTC(), UserID: &person, ProjectID: &project, EventType: audit.EventTypeSchedule,
 			Action: "inventory.refresh.admitted", HTTPMethod: http.MethodPost,
@@ -535,7 +536,7 @@ func (c *refreshInventory) Admit(ctx context.Context, source refreshapp.Source) 
 			EntityType: "inventory_toolkit", EntityID: &toolkit,
 			// The person it ran as, and that the scheduler started it: no person
 			// clicked anything.
-			EntityName: "source=" + strconv.FormatInt(source.Key.SourceID, 10) +
+			EntityName: "source=" + source.Key.SourceID.String() +
 				" run_as_user=" + strconv.FormatInt(person, 10) + " started_by=scheduler:" + refreshapp.JobID,
 		})
 	}

@@ -2,6 +2,7 @@ package runevidence
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -12,7 +13,7 @@ type waitSpy struct {
 	waits []ExportWait
 }
 
-func (s *waitSpy) ExpiredRuns(_ context.Context, _ int64, _ time.Time, wait ExportWait, _ int) ([]string, error) {
+func (s *waitSpy) ExpiredRuns(_ context.Context, _ objectids.ProjectID, _ time.Time, wait ExportWait, _ int) ([]string, error) {
 	s.waits = append(s.waits, wait)
 	return nil, nil
 }

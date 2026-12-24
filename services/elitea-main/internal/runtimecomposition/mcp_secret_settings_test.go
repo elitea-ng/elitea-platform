@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func (mcpSecretNoConfigurations) Expand(_ context.Context, request configuration
 
 type mcpSecretNoModels struct{}
 
-func (mcpSecretNoModels) IsCurrentModelVisible(context.Context, int32, string, string) (bool, error) {
+func (mcpSecretNoModels) IsCurrentModelVisible(context.Context, objectids.ProjectID, string, string) (bool, error) {
 	return true, nil
 }
 
@@ -152,7 +153,7 @@ type mcpSecretToolkitReader struct {
 	snapshot toolkitexecution.CurrentMCPToolkitSnapshot
 }
 
-func (r mcpSecretToolkitReader) GetCurrentMCPToolkit(context.Context, int32, int32, int32) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (r mcpSecretToolkitReader) GetCurrentMCPToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	return r.snapshot, true, nil
 }
 

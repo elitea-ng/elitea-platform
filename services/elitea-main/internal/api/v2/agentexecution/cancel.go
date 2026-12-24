@@ -76,7 +76,7 @@ type currentAgentCancelHandler struct {
 }
 
 func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, request *http.Request) {
-	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
+	projectID, validProject := positiveProjectID(chi.URLParam(request, "projectID"))
 	user, authenticated := auth.UserFromContext(request.Context())
 	if !authenticated {
 		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
@@ -105,7 +105,7 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 		return
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution cancel request",
-		slog.Int64("project_id", projectID),
+		slog.Int64("project_id", projectID.Int64()),
 		slog.String("response_message_id", responseMessageID),
 		slog.Bool("deleted", outcome.Deleted),
 		slog.Bool("salvaged", outcome.Salvaged),

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"testing"
 
@@ -22,7 +23,7 @@ type stubDBRuleLoader struct {
 	calls int
 }
 
-func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID, _ int64, ruleName string) (dbaction.FrozenRule, error) {
+func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID objectids.ProjectID, _ int64, ruleName string) (dbaction.FrozenRule, error) {
 	l.calls++
 	if l.err != nil {
 		return dbaction.FrozenRule{}, l.err
@@ -38,7 +39,7 @@ func (l *stubDBRuleLoader) LoadFrozenRule(_ context.Context, projectID, _ int64,
 func makeTestDBRule(projectID int64, name, dialect, mode, marker string) dbaction.FrozenRule {
 	r := dbaction.Rule{
 		ID:              10,
-		ProjectID:       projectID,
+		ProjectID:       objectids.ProjectIDFromInt64(projectID),
 		Revision:        2,
 		SchemaVersion:   dbaction.RuleSchema,
 		Name:            name,

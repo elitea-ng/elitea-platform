@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -38,8 +39,8 @@ type versionReaderStub struct {
 	asked  [3]int64
 }
 
-func (s *versionReaderStub) ReadCurrentApplicationVersion(_ context.Context, project, application, version int64) (storage.CurrentApplicationVersionRecord, error) {
-	s.asked = [3]int64{project, application, version}
+func (s *versionReaderStub) ReadCurrentApplicationVersion(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.CurrentApplicationVersionRecord, error) {
+	s.asked = [3]int64{project.Int64(), application.Int64(), version.Int64()}
 	return s.record, s.err
 }
 

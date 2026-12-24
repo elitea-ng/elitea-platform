@@ -19,6 +19,7 @@ package workspacestore
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
 
@@ -108,7 +109,7 @@ type Limits struct {
 
 // Thread names one Local work thread.
 type Thread struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ConversationUUID string
 }
 

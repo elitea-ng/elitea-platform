@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codeplatform"
 	"github.com/jackc/pgx/v5"
@@ -25,14 +26,14 @@ func lockCodeToolkitParent(ctx context.Context, tx pgx.Tx, admission toolkit.Adm
 	if p == nil {
 		return nil
 	}
-	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != strconv.FormatInt(p.Admission.Job.ProjectID, 10) || admission.Record.Job.ActorID != strconv.FormatInt(p.Admission.Job.ActorID, 10) || admission.Binding.ToolkitVersion == "" {
+	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != strconv.FormatInt(p.Admission.Job.ProjectID.Int64(), 10) || admission.Record.Job.ActorID != strconv.FormatInt(p.Admission.Job.ActorID, 10) || admission.Binding.ToolkitVersion == "" {
 		return domain.ErrUnauthorized
 	}
 	version := admission.Binding.ToolkitVersion
 	if len(version) != 72 || version[:8] != "code-v1:" {
 		return domain.ErrConflict
 	}
-	resource, err := json.Marshal(map[string]string{"kind": "toolkit", "id": strconv.FormatInt(admission.Binding.ToolkitID, 10), "revision": version[8:], "tool": admission.Binding.ToolName})
+	resource, err := json.Marshal(map[string]string{"kind": "toolkit", "id": strconv.FormatInt(admission.Binding.ToolkitID.Int64(), 10), "revision": version[8:], "tool": admission.Binding.ToolName})
 	if err != nil || sha256.Sum256(resource) != p.Intent.Resource {
 		return domain.ErrConflict
 	}
@@ -191,7 +192,7 @@ func verifyCodeToolkitReplay(ctx context.Context, query codeToolkitQuerier, admi
 	}
 	var actual string
 	var arguments []byte
-	var toolkitID int64
+	var toolkitID objectids.ToolkitID
 	var revision string
 	err := query.QueryRow(ctx, `SELECT child_execution_id,toolkit_id,toolkit_revision,arguments_sha256 FROM elitea_runtime.code_platform_toolkit_children WHERE effect_id=$1`, p.EffectID).Scan(&actual, &toolkitID, &revision, &arguments)
 	if err != nil || actual != child || toolkitID != admission.Binding.ToolkitID || admission.Binding.ToolkitVersion != "code-v1:"+revision || !bytes.Equal(arguments, p.Intent.Arguments[:]) {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/inventory"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
@@ -27,8 +28,8 @@ func confirmationOf(fk *fakeToolkits, sourceID int32) refreshapp.Confirmation {
 	owner := material.ObjectOf(fk.rows[inventoryRow].Settings)
 	source := fk.rows[sourceID]
 	return refreshapp.Confirmation{
-		SourceID:    int64(sourceID),
-		ScopeHash:   refreshapp.ScopeHash(owner, int64(sourceID)),
+		SourceID:    objectids.ToolkitIDFromInt64(int64(sourceID)),
+		ScopeHash:   refreshapp.ScopeHash(owner, objectids.ToolkitIDFromInt64(int64(sourceID))),
 		Fingerprint: refreshapp.Fingerprint(source.Type, material.ObjectOf(source.Settings)),
 	}
 }

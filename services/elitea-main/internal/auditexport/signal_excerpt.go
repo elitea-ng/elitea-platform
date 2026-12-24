@@ -27,6 +27,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync/atomic"
 
@@ -117,7 +118,7 @@ func (x SignalExcerpter) Apply(ctx context.Context, ceiling, sink string, events
 			continue
 		}
 		level := securitysignal.EffectiveContentLevel(securitysignal.ContentLevelInputs{
-			Ceiling: ceiling, Sink: sink, ProjectID: projectOf(e), ExcerptEnabled: switches[projectOf(e)],
+			Ceiling: ceiling, Sink: sink, ProjectID: objectids.ProjectIDFromInt64(projectOf(e)), ExcerptEnabled: switches[projectOf(e)],
 		})
 		if level != securitysignal.ContentLevelExcerpt || neverExcerpted(e.Signal.Type) {
 			continue
@@ -306,7 +307,7 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 	runs := map[runKey][]uuid.UUID{}
 	var order []runKey
 	for _, k := range keys {
-		r := runKey{k.ProjectID, k.RunID}
+		r := runKey{k.ProjectID.Int64(), k.RunID}
 		if _, seen := runs[r]; !seen {
 			order = append(order, r)
 		}
@@ -339,7 +340,7 @@ func (s PostgresExcerptSteps) ExcerptStepMetas(ctx context.Context, keys []secur
 				if size != nil {
 					m.Size = *size
 				}
-				out[securitysignal.StepKey{ProjectID: r.project, RunID: r.run, StepID: id, Side: side}] = m
+				out[securitysignal.StepKey{ProjectID: objectids.ProjectIDFromInt64(r.project), RunID: r.run, StepID: id, Side: side}] = m
 			}
 			put(securitysignal.SideInputs, inKey, inDigest, inSize, inTrunc, inFiltered)
 			put(securitysignal.SideOutputs, outKey, outDigest, outSize, outTrunc, outFiltered)

@@ -41,6 +41,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strconv"
 	"time"
@@ -91,14 +92,14 @@ type EpochLink struct {
 // LinkCanonical is the chained form of a link row. Field order is the JSON
 // order and is part of the form.
 type LinkCanonical struct {
-	Form         string    `json:"form"`
-	Partition    string    `json:"partition"`
-	Epoch        int64     `json:"epoch"`
-	PartitionSeq int64     `json:"partition_seq"`
-	EventID      string    `json:"event_id"`
-	Time         string    `json:"time"`
-	ProjectID    int64     `json:"project_id"`
-	Link         EpochLink `json:"link"`
+	Form         string              `json:"form"`
+	Partition    string              `json:"partition"`
+	Epoch        int64               `json:"epoch"`
+	PartitionSeq int64               `json:"partition_seq"`
+	EventID      string              `json:"event_id"`
+	Time         string              `json:"time"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	Link         EpochLink           `json:"link"`
 }
 
 // LinkSignature is a signature with the id of the key that made it.
@@ -191,7 +192,7 @@ func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) 
 	raw, err := json.Marshal(LinkCanonical{
 		Form: EpochLinkForm, Partition: partition, Epoch: epoch, PartitionSeq: 1,
 		EventID: eventID, Time: at.UTC().Truncate(time.Microsecond).Format(timeLayout),
-		ProjectID: projectID, Link: link,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), Link: link,
 	})
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: link form: %w", ErrInvalidEntry, err)

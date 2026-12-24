@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -15,7 +16,7 @@ var (
 
 type SnapshotScope struct {
 	TenantID  string
-	ProjectID int32
+	ProjectID objectids.ProjectID
 }
 
 func (s SnapshotScope) Validate() error {

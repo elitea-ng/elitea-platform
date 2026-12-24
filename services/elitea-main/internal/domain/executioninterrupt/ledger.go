@@ -1,6 +1,9 @@
 package executioninterrupt
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // Permissions the ledger rechecks inside its transactions (contract §6).
 const (
@@ -12,7 +15,7 @@ const (
 // from the authenticated request; the response id only selects a row after
 // authorization.
 type Selector struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 }
@@ -24,7 +27,7 @@ func (s Selector) Valid() bool {
 // RaiseInput is one accepted agent_interrupt_pending card (Wave 2 caller:
 // the NodeEvent projection, inside the frame-accept transaction).
 type RaiseInput struct {
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	RootResponseID string
 	ExecutionID    string
 	Generation     int64

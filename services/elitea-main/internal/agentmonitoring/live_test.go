@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -16,14 +17,14 @@ type fakeEvals struct {
 	outcome  EvalOutcome
 }
 
-func (e *fakeEvals) Source(context.Context, int64, int64, int64, []string) (string, error) {
+func (e *fakeEvals) Source(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID, []string) (string, error) {
 	return e.dataset, e.srcErr
 }
 func (e *fakeEvals) Start(_ context.Context, s LiveStart) (string, error) {
 	e.started = append(e.started, s)
 	return "55", e.startErr
 }
-func (e *fakeEvals) Outcome(context.Context, int64, string) (EvalOutcome, error) {
+func (e *fakeEvals) Outcome(context.Context, objectids.ProjectID, string) (EvalOutcome, error) {
 	return e.outcome, nil
 }
 
@@ -45,15 +46,17 @@ func (s *fakeLiveStore) StartLive(_ context.Context, r NewLiveRun) (LiveRow, err
 	s.rows = append(s.rows, r)
 	return LiveRow{ID: int64(len(s.rows)), UUID: "uuid-1"}, nil
 }
-func (s *fakeLiveStore) Link(_ context.Context, _, _ int64, e string) error {
+func (s *fakeLiveStore) Link(_ context.Context, _ objectids.ProjectID, _ int64, e string) error {
 	s.linked = append(s.linked, e)
 	return nil
 }
-func (s *fakeLiveStore) Pending(context.Context, int64) ([]PendingLive, error) { return s.pending, nil }
-func (s *fakeLiveStore) PreviousHeadline(context.Context, int64, int64, string) (*float64, error) {
+func (s *fakeLiveStore) Pending(context.Context, objectids.ProjectID) ([]PendingLive, error) {
+	return s.pending, nil
+}
+func (s *fakeLiveStore) PreviousHeadline(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*float64, error) {
 	return s.previous, nil
 }
-func (s *fakeLiveStore) FinishRun(_ context.Context, _, id int64, end RunEnd) error {
+func (s *fakeLiveStore) FinishRun(_ context.Context, _ objectids.ProjectID, id int64, end RunEnd) error {
 	if err := s.finishErr[id]; err != nil {
 		return err
 	}

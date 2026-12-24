@@ -5,11 +5,11 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubci"
 )
@@ -183,7 +183,7 @@ func (s *Service) release(ctx context.Context, states []State) {
 // projects at the end of the list are reached on a later pass. A project that
 // fails does not hold the cursor: it is passed over and tried again in the
 // next round. A project has at most MaxSourcesPerProject sources followed.
-func (s *Service) scan(ctx context.Context, now time.Time, after int64) {
+func (s *Service) scan(ctx context.Context, now time.Time, after objectids.ProjectID) {
 	for {
 		if ctx.Err() != nil || outOfTime(ctx) {
 			s.logger.WarnContext(ctx, "inventory refresh scan goes on later", "after", after)
@@ -499,7 +499,7 @@ func credentialKey(key Key, source githubci.Source) string {
 	if source.Credential.IsApp() {
 		return "app:" + source.Host() + ":" + source.Credential.AppID() + ":" + strings.ToLower(source.Repository)
 	}
-	return "toolkit:" + strconv.FormatInt(key.ProjectID, 10) + ":" + strconv.FormatInt(key.SourceID, 10)
+	return "toolkit:" + key.ProjectID.String() + ":" + key.SourceID.String()
 }
 
 func firstNonEmpty(values ...string) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -113,7 +114,7 @@ func (a claimAuthorizerAdapter) AuthorizeClaim(
 		return indexregistryapp.ClaimPrincipal{}, fmt.Errorf("%w: %w", indexregistryapp.ErrClaimRemovalUnavailable, err)
 	}
 	return indexregistryapp.ClaimPrincipal{
-		ProjectID: authorization.ResourceProjectID,
+		ProjectID: authorization.ResourceProjectID.Int64(),
 		ActorID:   authorization.ActorID,
 		Initiator: authorization.Initiator,
 	}, nil
@@ -129,7 +130,8 @@ type permissionCheckerAdapter struct {
 
 func (a permissionCheckerAdapter) HasProjectPermission(
 	ctx context.Context,
-	userID, projectID int64,
+	userID int64,
+	projectID objectids.ProjectID,
 	permission string,
 ) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
@@ -137,7 +139,7 @@ func (a permissionCheckerAdapter) HasProjectPermission(
 		ctx,
 		auth.User{ID: id, UserID: id},
 		auth.PermissionModeDefault,
-		strconv.FormatInt(projectID, 10),
+		strconv.FormatInt(projectID.Int64(), 10),
 	)
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) {

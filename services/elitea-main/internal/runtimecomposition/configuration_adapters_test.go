@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -31,17 +32,12 @@ func (s *currentToolkitStoreStub) Get(
 	return s.get(ctx, projectID, toolkitID)
 }
 
-func (s *currentToolkitStoreStub) GetMCPVisible(
-	ctx context.Context,
-	projectID int32,
-	actorID int32,
-	toolkitID int32,
-) (repos.CurrentToolkit, error) {
+func (s *currentToolkitStoreStub) GetMCPVisible(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (repos.CurrentToolkit, error) {
 	s.mcpCalls++
-	s.projectID = projectID
+	s.projectID = int32(projectID.Int64())
 	s.actorID = actorID
-	s.toolkitID = toolkitID
-	return s.get(ctx, projectID, toolkitID)
+	s.toolkitID = int32(toolkitID.Int64())
+	return s.get(ctx, int32(projectID.Int64()), int32(toolkitID.Int64()))
 }
 
 func TestCurrentToolkitReaderAdapterProjectsCurrentRow(t *testing.T) {

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -100,7 +101,7 @@ func (s *ContextViews) MessageContextView(ctx context.Context, projectID, messag
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var view ContextView
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	var compaction []byte
 	var storedEntries []byte
 	var frameID *int64

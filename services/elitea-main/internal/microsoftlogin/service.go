@@ -35,6 +35,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -173,7 +174,7 @@ func (s *Service) token(n int) (string, error) {
 // StartRequest is one sign-in start. UserID is the authenticated caller.
 type StartRequest struct {
 	UserID       int64
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	CredentialID string
 	ClientKind   string
 	// ClientChallenge is base64url(SHA-256(verifier)) for desktop and mobile; the
@@ -297,7 +298,7 @@ func (s *Service) Start(ctx context.Context, r StartRequest) (StartResult, error
 // RedeemRequest is a handoff redemption. UserID is the authenticated caller.
 type RedeemRequest struct {
 	UserID    int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Handoff   string
 	State     string
 	// ClientVerifier proves a desktop or mobile client is the starter; a web

@@ -10,6 +10,7 @@ package eliteacore_test
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"testing"
@@ -35,7 +36,7 @@ func (h *marketplaceHarness) seedTeam(name string, agents ...seededAgent) int64 
 	team := agentteams.Team{Name: name, Description: "seeded team", Policy: turntaking.PolicyLead, Lead: len(agents)}
 	for index, agent := range agents {
 		team.Members = append(team.Members, agentteams.Member{
-			ApplicationID: int64(agent.appID), ProjectID: int64(agent.projectID), VersionID: int64(agent.versionID),
+			ApplicationID: objectids.ApplicationIDFromInt64(int64(agent.appID)), ProjectID: objectids.ProjectIDFromInt64(int64(agent.projectID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(agent.versionID)),
 			Name: fmt.Sprintf("member %d", index+1),
 		})
 	}
@@ -200,7 +201,7 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	if _, err := h.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '2 days'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := repos.NewAgentTeams(h.pool).DeleteTeam(ctx, 2, forkTeam); err != nil {
+	if err := repos.NewAgentTeams(h.pool).DeleteTeam(ctx, 2, objectids.AgentTeamIDFromInt64(forkTeam)); err != nil {
 		t.Fatalf("delete the forked team: %v", err)
 	}
 	if _, err := marketplace.ReconcileDismissals(ctx, h.pool); err != nil {
@@ -224,7 +225,7 @@ func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, li
 	if err != nil || body["name"] != name || body["mode"] != mode {
 		h.t.Fatalf("team hire answer = %v", body)
 	}
-	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, 2, teamID)
+	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, 2, objectids.AgentTeamIDFromInt64(teamID))
 	if err != nil {
 		h.t.Fatalf("read the hired team: %v", err)
 	}
@@ -234,8 +235,8 @@ func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, li
 	hired := body["members"].([]any)
 	for index, member := range team.Members {
 		answer := hired[index].(map[string]any)
-		if strconv.FormatInt(member.ApplicationID, 10) != answer["application_id"] ||
-			strconv.FormatInt(member.VersionID, 10) != answer["version_id"] || member.ProjectID != 2 {
+		if strconv.FormatInt(member.ApplicationID.Int64(), 10) != answer["application_id"] ||
+			strconv.FormatInt(member.VersionID.Int64(), 10) != answer["version_id"] || member.ProjectID != 2 {
 			h.t.Errorf("team member %d = %+v, want the hired agent %v", index+1, member, answer)
 		}
 		var exists bool

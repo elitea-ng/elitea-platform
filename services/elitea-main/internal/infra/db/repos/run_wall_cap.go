@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
 )
@@ -96,7 +97,7 @@ func (r *RunWallCapRepository) EnforceWallCap(
 		return false, fmt.Errorf("enforce the run wall cap: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	var projectID int64
+	var projectID objectids.ProjectID
 	err = tx.QueryRow(ctx, enforceWallCapSQL, executionID, int64(generation), limit.Milliseconds()).Scan(&projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

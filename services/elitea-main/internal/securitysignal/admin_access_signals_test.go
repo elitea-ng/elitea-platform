@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ const testAuditEventID = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c"
 
 func accessEvent(subjectType, subjectID string, project int64, c securityaudit.AccessChange) securityaudit.SecurityEvent {
 	e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
-		ActorUserID: 7, SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: project, Change: c,
+		ActorUserID: 7, SubjectType: subjectType, SubjectID: subjectID, TenantProjectID: objectids.ProjectIDFromInt64(project), Change: c,
 	})
 	e.ID, e.Time = testAuditEventID, time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	return e
@@ -117,7 +118,7 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 			if !ok {
 				t.Fatal("no signal")
 			}
-			if in.Type != tc.typ || in.AttributeValue != tc.rating || in.ProjectID != tc.project {
+			if in.Type != tc.typ || in.AttributeValue != tc.rating || in.ProjectID.Int64() != tc.project {
 				t.Fatalf("got %s/%s/project %d, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
 			}
 			if _, err := Builtin().DefaultSeverity(in.Type, in.Disposition, in.AttributeValue); err != nil {

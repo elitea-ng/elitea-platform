@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 )
 
@@ -67,7 +68,7 @@ func edgeRows(t *testing.T, store *DelegationGrants) map[[2]int64]dg.Grant {
 	t.Helper()
 	out := map[[2]int64]dg.Grant{}
 	for _, caller := range []int64{32, 33, 34, 35, 36} {
-		grants, err := store.ListForCaller(t.Context(), 1, caller, true)
+		grants, err := store.ListForCaller(t.Context(), 1, objectids.ApplicationIDFromInt64(caller), true)
 		if err != nil {
 			t.Fatal(err)
 		}

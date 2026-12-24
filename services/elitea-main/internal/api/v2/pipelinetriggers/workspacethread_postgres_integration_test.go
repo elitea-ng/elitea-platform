@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"sync"
@@ -37,11 +38,11 @@ type fakeThreadRuns struct {
 	turns     []handoffcontinue.ThreadTurn
 }
 
-func (f *fakeThreadRuns) HandedOffThread(context.Context, int64, string) (handoffcontinue.ThreadTarget, bool, error) {
+func (f *fakeThreadRuns) HandedOffThread(context.Context, objectids.ProjectID, string) (handoffcontinue.ThreadTarget, bool, error) {
 	return f.thread, f.handedOff, nil
 }
 
-func (f *fakeThreadRuns) RunActive(_ context.Context, _ int64, executionID string) (bool, error) {
+func (f *fakeThreadRuns) RunActive(_ context.Context, _ objectids.ProjectID, executionID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.activeIDs = append(f.activeIDs, executionID)
@@ -309,7 +310,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	// to write behind the CLOUD_IDLE fence: the schedule's own action.
 	if run := turn.Run; run == nil || run.ScheduleID == 0 || run.TriggerID != 0 || run.Policy == nil ||
 		run.Policy.OnApprovalRequired != "skip" || run.Policy.OwnerUserID != ownerUserID ||
-		run.Policy.VersionID != versionID {
+		run.Policy.VersionID.Int64() != versionID {
 		t.Fatalf("run = %+v", turn.Run)
 	}
 	var policies int
@@ -571,7 +572,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 
 	for name, participant := range map[string]handoffcontinue.ThreadTarget{
 		"model thread":  {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3}},
-		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID + 1},
+		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: objectids.ApplicationVersionIDFromInt64(versionID + 1)},
 	} {
 		threads.thread = participant
 		for route, payload := range map[string]string{scheduleRoute(versionID): body} {
@@ -590,7 +591,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	}
 
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: objectids.ApplicationVersionIDFromInt64(versionID),
 	}
 	if response := h.do(t, http.MethodPut, scheduleRoute(versionID), body, nil); response.Code != http.StatusOK {
 		t.Fatalf("the version's agent: status = %d, body = %s", response.Code, response.Body.String())
@@ -740,7 +741,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	versionID := seedPipeline(t, g.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, g.harness, ownerUserID)
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: objectids.ApplicationVersionIDFromInt64(versionID),
 	}
 	if response := g.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
 		"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",
@@ -748,7 +749,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	}), nil); response.Code != http.StatusOK {
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
 	}
-	g.mandates.PutBinding("binding-1", 1, versionID)
+	g.mandates.PutBinding("binding-1", 1, objectids.ApplicationVersionIDFromInt64(versionID))
 	g.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 	g.attachSchedule(t, versionID, "auto")
 	return g, threads, versionID

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
@@ -19,7 +20,7 @@ type fakeHandFloorSink struct {
 	applyErr error
 }
 
-func (f *fakeHandFloorSink) ResolveHandFloorRun(context.Context, int64, string, uint64) (HandFloorRun, error) {
+func (f *fakeHandFloorSink) ResolveHandFloorRun(context.Context, objectids.ProjectID, string, uint64) (HandFloorRun, error) {
 	return f.run, f.runErr
 }
 

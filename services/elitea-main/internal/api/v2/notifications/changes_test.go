@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,7 +33,7 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 		currentNotificationStoreStub: currentNotificationStoreStub{count: 4},
 		page: notificationapp.Changes{
 			Rows: []notificationapp.Notification{{
-				ID: 15, UUID: uuid, ProjectID: testProjectRef(2), UserID: 42, Meta: json.RawMessage(`{}`),
+				ID: 15, UUID: uuid, ProjectID: testProjectRef(objectids.ProjectIDFromInt64(2)), UserID: 42, Meta: json.RawMessage(`{}`),
 				EventType: "x", CreatedAt: time.Date(2026, 7, 31, 17, 50, 0, 0, time.UTC),
 			}},
 			Tombstones: []changesync.Tombstone{{ID: 9, UUID: &uuid, Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},
@@ -88,4 +89,4 @@ func TestCurrentNotificationDeltaRefusals(t *testing.T) {
 }
 
 // testProjectRef is a notification's project in a fixture.
-func testProjectRef(id int32) *int32 { return &id }
+func testProjectRef(id objectids.ProjectID) *objectids.ProjectID { return &id }

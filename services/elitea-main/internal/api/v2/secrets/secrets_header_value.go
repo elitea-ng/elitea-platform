@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -120,11 +121,11 @@ func (h *Handler) EnsureProjectSecretsHeaderValue(ctx context.Context, projectID
 // It refuses a non-positive id rather than building a vault name from it. The
 // caller is the runtime, whose project id comes from an authorized claim, so a
 // zero here is a fault in that path and not a project.
-func (h *Handler) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID int64) (string, error) {
+func (h *Handler) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error) {
 	if h == nil || projectID < 1 {
 		return "", fmt.Errorf("resolve the secrets header value: the project id %d is not valid", projectID)
 	}
-	value, err := h.ResolveSecretValue(ctx, strconv.FormatInt(projectID, 10), SecretsHeaderValueName)
+	value, err := h.ResolveSecretValue(ctx, strconv.FormatInt(projectID.Int64(), 10), SecretsHeaderValueName)
 	if err != nil {
 		return "", fmt.Errorf("resolve the secrets header value of project %d: %w", projectID, err)
 	}

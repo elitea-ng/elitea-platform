@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 	"time"
@@ -40,7 +41,7 @@ const (
 
 // GrantKey names one grant. Every field is required.
 type GrantKey struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	Provider        string
 	TargetBindingID string
 	SubjectUserID   int64

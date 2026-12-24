@@ -13,6 +13,7 @@ package securitysignal
 // chained form, so a row cannot hide from a hold by its columns alone.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 )
@@ -28,9 +29,9 @@ type HoldKeys struct {
 	// AuthorSurrogate is signal.provenance.author.
 	AuthorSurrogate string
 	// AgentID is target.id when the target is an application (agent).
-	AgentID int64
+	AgentID objectids.ApplicationID
 	// ActorAgentID is actor.id when the actor is an agent.
-	ActorAgentID int64
+	ActorAgentID objectids.ApplicationID
 }
 
 // agentIDPattern is the id form the hold columns accept, the same as the
@@ -55,14 +56,14 @@ func holdKeysOf(actor Actor, target *Target, provenance *SignalProvenance) HoldK
 		k.ActorSurrogate = actor.ID
 	}
 	if actor.Type == "agent" {
-		k.ActorAgentID = holdAgentID(actor.ID)
+		k.ActorAgentID = objectids.ApplicationIDFromInt64(holdAgentID(actor.ID))
 	}
 	if target != nil {
 		if personActor(target.Type) && surrogateForm(target.ID) {
 			k.TargetSurrogate = target.ID
 		}
 		if target.Type == "application" {
-			k.AgentID = holdAgentID(target.ID)
+			k.AgentID = objectids.ApplicationIDFromInt64(holdAgentID(target.ID))
 		}
 	}
 	if provenance != nil && surrogateForm(provenance.Author) {
@@ -85,5 +86,5 @@ func (k HoldKeys) args() []any {
 		}
 		return &n
 	}
-	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), id(k.AgentID), id(k.ActorAgentID)}
+	return []any{text(k.ActorSurrogate), text(k.TargetSurrogate), text(k.AuthorSurrogate), id(k.AgentID.Int64()), id(k.ActorAgentID.Int64())}
 }

@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,12 +42,8 @@ func (s stubProvisioner) Provision(
 	return s.provision(ctx, request)
 }
 
-func (s stubProvisioner) Deprovision(
-	ctx context.Context,
-	projectID int64,
-	_ ...projectprovisioning.DeprovisionOption,
-) (projectprovisioning.Result, error) {
-	return s.deprovision(ctx, projectID)
+func (s stubProvisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, _ ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
+	return s.deprovision(ctx, projectID.Int64())
 }
 
 // provisionerFunc builds a stub whose Provision is the given function and whose
@@ -441,7 +438,7 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 			if projectID != 42 {
 				t.Errorf("project id = %d, want 42", projectID)
 			}
-			return projectprovisioning.Result{ProjectID: projectID},
+			return projectprovisioning.Result{ProjectID: objectids.ProjectIDFromInt64(projectID)},
 				projectprovisioning.ErrProjectNotRemoved
 		},
 	}

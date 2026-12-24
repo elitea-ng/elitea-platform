@@ -3,6 +3,7 @@ package agentidentity_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"time"
 
@@ -63,7 +64,7 @@ func (m *memStore) Get(_ context.Context, id string) (identity.AgentIdentityBind
 	return b, nil
 }
 
-func (m *memStore) ActiveForDefinition(context.Context, int64, int64, [32]byte) (identity.AgentIdentityBinding, error) {
+func (m *memStore) ActiveForDefinition(context.Context, objectids.ProjectID, objectids.ApplicationVersionID, [32]byte) (identity.AgentIdentityBinding, error) {
 	return identity.AgentIdentityBinding{}, identity.ErrBindingNotFound
 }
 
@@ -106,17 +107,17 @@ func (m *memStore) ListExternalIdentities(context.Context, identity.ExternalList
 func (m *memStore) activeBindingsLocked(tenant int64, id string) int {
 	n := 0
 	for _, b := range m.bindings {
-		if b.TenantProjectID == tenant && b.ExternalAgentIdentityID == id && b.State == identity.BindingActive {
+		if b.TenantProjectID.Int64() == tenant && b.ExternalAgentIdentityID == id && b.State == identity.BindingActive {
 			n++
 		}
 	}
 	return n
 }
 
-func (m *memStore) ActiveBindingCount(_ context.Context, tenant int64, id string) (int, error) {
+func (m *memStore) ActiveBindingCount(_ context.Context, tenant objectids.ProjectID, id string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.activeBindingsLocked(tenant, id), nil
+	return m.activeBindingsLocked(tenant.Int64(), id), nil
 }
 
 func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, apply func(identity.ExternalAgentIdentity, int) (identity.ExternalAgentIdentity, error)) (identity.ExternalAgentIdentity, error) {
@@ -126,7 +127,7 @@ func (m *memStore) TransitionExternalIdentity(_ context.Context, id string, appl
 	if !ok {
 		return identity.ExternalAgentIdentity{}, identity.ErrExternalIdentityNotFound
 	}
-	next, err := apply(current, m.activeBindingsLocked(current.TenantProjectID, id))
+	next, err := apply(current, m.activeBindingsLocked(current.TenantProjectID.Int64(), id))
 	if err != nil {
 		return identity.ExternalAgentIdentity{}, err
 	}

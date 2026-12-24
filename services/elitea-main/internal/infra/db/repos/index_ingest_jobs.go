@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -141,7 +142,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	// A same-target rejection rolls back the allocation with the transaction.
 	indexGeneration, err := txQueries.AllocateIndexGeneration(ctx, sqlcgen.AllocateIndexGenerationParams{
 		ResourceProjectID: int32(resourceProject),
-		ToolkitID:         admission.Binding.ToolkitID,
+		ToolkitID:         int32(admission.Binding.ToolkitID.Int64()),
 		IndexName:         admission.Binding.IndexName,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -160,7 +161,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 			TenantID:            admission.Record.Job.TenantID,
 			ResourceProjectID:   int32(resourceProject),
 			ProjectionProjectID: int32(projectionProject),
-			ToolkitID:           admission.Binding.ToolkitID,
+			ToolkitID:           int32(admission.Binding.ToolkitID.Int64()),
 			IndexName:           admission.Binding.IndexName,
 		},
 	)
@@ -203,7 +204,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	if err != nil {
 		return indexingapp.AdmissionOutcome{}, err
 	}
-	if err := insertRuntimeInputBundle(ctx, txQueries, int32(resourceProject), admission.Record, timing.AdmittedAt); err != nil {
+	if err := insertRuntimeInputBundle(ctx, txQueries, objectids.ProjectIDFromInt64(int64(int32(resourceProject))), admission.Record, timing.AdmittedAt); err != nil {
 		return indexingapp.AdmissionOutcome{}, err
 	}
 	createdID, err := txQueries.InsertIndexIngestExecutionJob(ctx, sqlcgen.InsertIndexIngestExecutionJobParams{
@@ -266,7 +267,7 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		IndexMetaID:                          admission.Binding.IndexMetaID,
 		IndexMetaCorrelationID:               admission.Binding.IndexMetaCorrelationID,
 		IndexMetaInitializationNextAttemptAt: timestamp(timing.AdmittedAt),
-		ToolkitID:                            admission.Binding.ToolkitID,
+		ToolkitID:                            int32(admission.Binding.ToolkitID.Int64()),
 		IndexName:                            admission.Binding.IndexName,
 		Initiator:                            string(admission.Binding.Initiator),
 	}); err != nil {
@@ -746,13 +747,13 @@ func decodeAdmissionTiming(row sqlcgen.LoadRuntimeAdmissionTimingRow, deadlineTT
 	return admissionTiming{AdmittedAt: admittedAt, Deadline: deadline}, nil
 }
 
-func insertRuntimeInputBundle(ctx context.Context, queries *sqlcgen.Queries, resourceProjectID int32, record executiondomain.Admission, admittedAt time.Time) error {
+func insertRuntimeInputBundle(ctx context.Context, queries *sqlcgen.Queries, resourceProjectID objectids.ProjectID, record executiondomain.Admission, admittedAt time.Time) error {
 	bundle := record.InputBundle
 	if err := queries.InsertRuntimeInputBundle(ctx, sqlcgen.InsertRuntimeInputBundleParams{
 		InputBundleID:     bundle.ID,
 		ImmutableVersion:  bundle.Version,
 		MediaType:         bundle.MediaType,
-		ResourceProjectID: resourceProjectID,
+		ResourceProjectID: int32(resourceProjectID.Int64()),
 		ManifestDigest:    append([]byte(nil), bundle.Digest[:]...),
 		ManifestSize:      int64(len(bundle.Manifest)),
 		ManifestBytes:     append([]byte(nil), bundle.Manifest...),

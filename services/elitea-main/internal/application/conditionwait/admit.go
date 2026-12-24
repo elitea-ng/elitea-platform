@@ -3,6 +3,7 @@ package conditionwait
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math/rand/v2"
 	"strings"
@@ -241,7 +242,7 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 	}
 	waitID := uuid.NewString()
 	refusal, err := s.store.InsertWait(ctx, NewWait{
-		WaitID: waitID, Run: run, ToolkitID: toolkit.ID, ToolkitType: toolkit.Type, ToolCallID: request.ToolCallID,
+		WaitID: waitID, Run: run, ToolkitID: objectids.ToolkitIDFromInt64(toolkit.ID), ToolkitType: toolkit.Type, ToolCallID: request.ToolCallID,
 		ConditionType: request.ConditionType, Spec: spec, WaitUntil: waitUntil, TimeoutLowered: lowered,
 		MaxPerProject: settings.MaxParkedPerProject,
 		Target: NewTarget{
@@ -266,7 +267,7 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 // Main never reads for one project with another project's credential. A
 // governed run's target is its own.
 func credentialKey(run RunContext, toolkit Toolkit, repository string) string {
-	key := "toolkit:" + itoa(run.ProjectID) + ":" + itoa(toolkit.ID)
+	key := "toolkit:" + itoa(run.ProjectID.Int64()) + ":" + itoa(toolkit.ID)
 	if toolkit.Source.Credential.IsApp() {
 		key = "app:" + toolkit.Source.Host() + ":" + toolkit.Source.Credential.AppID() + ":" + strings.ToLower(repository)
 	}

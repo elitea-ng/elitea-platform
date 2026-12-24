@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentproposal"
 )
@@ -59,11 +60,11 @@ type RuntimeProposeAgentResult struct {
 
 // ProposeAgentRun is what the claimed execution says about a call.
 type ProposeAgentRun struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ExecutionID      string
 	ConversationUUID string
 	// ApplicationID is the proposing agent; 0 for an ad hoc run.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	ActorID       int64
 	// CanPropose is the frozen version's capability.
 	CanPropose bool
@@ -84,7 +85,7 @@ type ProposalOutcome struct {
 
 // ProposeAgentSink is the shared side (repos.AgentProposals).
 type ProposeAgentSink interface {
-	ResolveProposeAgentRun(ctx context.Context, projectID int64, executionID string, generation uint64) (ProposeAgentRun, error)
+	ResolveProposeAgentRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64) (ProposeAgentRun, error)
 	// Propose stores the proposal under the limits and answers the outcome.
 	Propose(ctx context.Context, run ProposeAgentRun, write ProposalWrite) (ProposalOutcome, error)
 }
@@ -176,7 +177,7 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 func (service *RuntimeProposeAgentService) holdsCreate(ctx context.Context, run ProposeAgentRun) (bool, error) {
 	actor := strconv.FormatInt(run.ActorID, 10)
 	resolution, err := service.permissions.ResolvePermissions(ctx, auth.User{ID: actor, UserID: actor},
-		auth.PermissionModeDefault, strconv.FormatInt(run.ProjectID, 10))
+		auth.PermissionModeDefault, strconv.FormatInt(run.ProjectID.Int64(), 10))
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return false, nil
 	}

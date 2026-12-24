@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -461,7 +462,7 @@ func TestEvaluationRunAnalyticsSplitsAgentAndJudgePerCase(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.NotNil(t, result.ApplicationID)
-	require.Equal(t, 4001, *result.ApplicationID)
+	require.Equal(t, objectids.ApplicationID(4001), *result.ApplicationID)
 
 	require.EqualValues(t, 4, result.Totals.LLMCalls, "run 11's call must not leak into run 1")
 	require.EqualValues(t, 360, result.Totals.PromptTokens)

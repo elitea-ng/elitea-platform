@@ -28,6 +28,7 @@ package admission
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -65,7 +66,7 @@ type Store interface {
 	Present(ctx context.Context) bool
 	// Latest is the newest revision for one (project, provider); false when
 	// nobody has admitted one.
-	Latest(ctx context.Context, projectID int64, providerID string) (providerhub.Admitted, bool, error)
+	Latest(ctx context.Context, projectID objectids.ProjectID, providerID string) (providerhub.Admitted, bool, error)
 }
 
 // PoolStore reads the plane over a pgx pool. A nil pool is a deployment
@@ -82,7 +83,7 @@ func (s PoolStore) Present(ctx context.Context) bool {
 }
 
 // Latest reads the newest admitted revision.
-func (s PoolStore) Latest(ctx context.Context, projectID int64, providerID string) (providerhub.Admitted, bool, error) {
+func (s PoolStore) Latest(ctx context.Context, projectID objectids.ProjectID, providerID string) (providerhub.Admitted, bool, error) {
 	if s.Pool == nil {
 		return providerhub.Admitted{}, false, nil
 	}
@@ -102,7 +103,7 @@ type Config struct {
 	// gate on the caller's project would look up a row that is never written
 	// and allow everything. Zero or less means no public project, which is
 	// the E2E stack, and allows.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ProviderID is the provider's own name from its descriptor — read
 	// lazily, because the facade does not know it until the registrar has
 	// fetched the descriptor, which happens after composition. Empty (nothing
@@ -172,7 +173,7 @@ func (g *Gate) Allow(r *http.Request) (bool, string) {
 	if g.cfg.Store == nil || g.cfg.ProjectID <= 0 || providerID == "" {
 		return true, ""
 	}
-	key := strconv.FormatInt(g.cfg.ProjectID, 10) + "/" + providerID
+	key := strconv.FormatInt(g.cfg.ProjectID.Int64(), 10) + "/" + providerID
 	now := g.cfg.Clock()
 
 	g.mu.Lock()

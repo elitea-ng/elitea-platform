@@ -3,6 +3,7 @@ package conversationactivity
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ type fakeStore struct {
 	err      error
 }
 
-func (s fakeStore) ConversationByUUID(context.Context, int64, string) (Snapshot, bool, error) {
+func (s fakeStore) ConversationByUUID(context.Context, objectids.ProjectID, string) (Snapshot, bool, error) {
 	return s.snapshot, s.found, s.err
 }
 
@@ -22,7 +23,7 @@ func (s fakeStore) ConversationByExecution(context.Context, string) (Snapshot, b
 	return s.snapshot, s.found, s.err
 }
 
-func (s fakeStore) ConversationByMessage(context.Context, int64, string) (Snapshot, bool, error) {
+func (s fakeStore) ConversationByMessage(context.Context, objectids.ProjectID, string) (Snapshot, bool, error) {
 	return s.snapshot, s.found, s.err
 }
 
@@ -32,7 +33,7 @@ type fakeBus struct {
 	done   chan struct{}
 }
 
-func (b *fakeBus) Publish(_ context.Context, _ int64, _ Audience, frame Frame) error {
+func (b *fakeBus) Publish(_ context.Context, _ objectids.ProjectID, _ Audience, frame Frame) error {
 	b.mu.Lock()
 	b.frames = append(b.frames, frame)
 	b.mu.Unlock()
@@ -128,7 +129,7 @@ func TestNotifierSendsEachTransitionOnce(t *testing.T) {
 
 type switchingStore struct{ snapshot Snapshot }
 
-func (s *switchingStore) ConversationByUUID(context.Context, int64, string) (Snapshot, bool, error) {
+func (s *switchingStore) ConversationByUUID(context.Context, objectids.ProjectID, string) (Snapshot, bool, error) {
 	return s.snapshot, true, nil
 }
 
@@ -136,13 +137,13 @@ func (s *switchingStore) ConversationByExecution(context.Context, string) (Snaps
 	return s.snapshot, true, nil
 }
 
-func (s *switchingStore) ConversationByMessage(context.Context, int64, string) (Snapshot, bool, error) {
+func (s *switchingStore) ConversationByMessage(context.Context, objectids.ProjectID, string) (Snapshot, bool, error) {
 	return s.snapshot, true, nil
 }
 
 type failingBus struct{ calls int }
 
-func (b *failingBus) Publish(context.Context, int64, Audience, Frame) error {
+func (b *failingBus) Publish(context.Context, objectids.ProjectID, Audience, Frame) error {
 	b.calls++
 	return errors.New("bus down")
 }

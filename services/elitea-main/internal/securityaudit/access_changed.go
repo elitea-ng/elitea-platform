@@ -2,6 +2,7 @@ package securityaudit
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 )
 
@@ -302,7 +303,7 @@ type AdminAccessChanged struct {
 	SubjectID   string
 	// TenantProjectID is the chain partition: 0 (the platform) for every
 	// kind but a project membership, which is the project's.
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	// AuthenticationRef is the session or token row behind the change, never
 	// the credential value.
 	AuthenticationRef string

@@ -2,6 +2,7 @@ package projectprovisioning
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -87,7 +88,7 @@ func (p *Provisioner) tenantMigrator() TenantMigrator {
 // ownerDDL runs one owner operation. With an owner pool it runs there and
 // writes the operation's audit event; without one it runs on the app pool and
 // writes none (there is no separate privilege to account for).
-func (p *Provisioner) ownerDDL(ctx context.Context, projectID int64, operation string, run func(*pgxpool.Pool) error) error {
+func (p *Provisioner) ownerDDL(ctx context.Context, projectID objectids.ProjectID, operation string, run func(*pgxpool.Pool) error) error {
 	if p.tenantOwner == nil {
 		return run(p.pool)
 	}
@@ -100,14 +101,14 @@ func (p *Provisioner) ownerDDL(ctx context.Context, projectID int64, operation s
 // recorder never blocks and never fails the caller; the DDL has already
 // committed or failed on its own connection. The log line carries the same
 // facts.
-func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64, operation string, opErr error) {
+func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID objectids.ProjectID, operation string, opErr error) {
 	status, isError := int32(200), false
 	if opErr != nil {
 		status, isError = 500, true
 	}
 	if recorder := p.tenantOwner.recorder; recorder != nil {
 		project := projectID
-		schema, _ := tenantschema.NameInt(projectID)
+		schema, _ := tenantschema.NameInt(projectID.Int64())
 		// WithoutCancel: a compensation or a client that hung up must still
 		// leave the record of DDL that ran.
 		recorder.Record(context.WithoutCancel(ctx), audit.Event{
@@ -117,7 +118,7 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64,
 			IsError:        isError,
 			ProjectID:      &project,
 			EntityType:     "project",
-			EntityID:       &project,
+			EntityID:       audit.ID(project.Int64()),
 			EntityName:     schema,
 			CredentialKind: audit.CredentialKindSystem,
 		})
@@ -141,12 +142,12 @@ func (p *Provisioner) recordOwnerOperation(ctx context.Context, projectID int64,
 // corpus, through the owner seam. The roles integration test
 // (internal/infra/db) proves the seam with it; the pipeline itself calls the
 // step through Provision.
-func (p *Provisioner) ProvisionTenantSchema(ctx context.Context, projectID int64) error {
+func (p *Provisioner) ProvisionTenantSchema(ctx context.Context, projectID objectids.ProjectID) error {
 	return createProjectSchema(ctx, p, &provisionState{projectID: projectID})
 }
 
 // DropTenantSchema drops a project's tenant schema through the owner seam, as
 // the delete journal does.
-func (p *Provisioner) DropTenantSchema(ctx context.Context, projectID int64) error {
+func (p *Provisioner) DropTenantSchema(ctx context.Context, projectID objectids.ProjectID) error {
 	return p.dropTenantSchema(ctx, projectID)
 }

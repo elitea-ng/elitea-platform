@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -49,7 +50,7 @@ func setProjectOverride(t *testing.T, pool *pgxpool.Pool, projectID int64, entry
 		t.Fatal(err)
 	}
 	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, projectID, o, 7)
+		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.ProjectIDFromInt64(projectID), o, 7)
 	})
 }
 

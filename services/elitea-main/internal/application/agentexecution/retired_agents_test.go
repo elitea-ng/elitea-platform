@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -13,13 +14,13 @@ import (
 
 type retiredSet map[int64]bool
 
-func (r retiredSet) RetiredAgents(_ context.Context, project int64, ids []int64) (map[int64]bool, error) {
+func (r retiredSet) RetiredAgents(_ context.Context, project objectids.ProjectID, ids []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 	if project != 7 {
 		return nil, errors.New("wrong project")
 	}
-	out := map[int64]bool{}
+	out := map[objectids.ApplicationID]bool{}
 	for _, id := range ids {
-		if r[id] {
+		if r[id.Int64()] {
 			out[id] = true
 		}
 	}
@@ -35,7 +36,7 @@ func TestAdmissionRefusesRetiredAndNestedRetiredAgents(t *testing.T) {
 		return SubmitRequest{
 			Identity:     executionapp.AdmissionIdentity{ResourceProjectID: "7"},
 			CapabilityID: executiondomain.AgentApplicationCapability,
-			CurrentTurn:  &CurrentApplicationTurn{ApplicationID: own},
+			CurrentTurn:  &CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromInt64(own)},
 			Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 			    {"id":40,"type":"application","settings":{"application_id":31,"application_version_id":41}}]}}`)},
 		}

@@ -16,6 +16,7 @@ import (
 	s3sdk "github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -289,7 +290,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 	})
 
 	t.Run("CommitArtifact rejects a GET grant laundered from S15's own grant table", func(t *testing.T) {
-		bucketRow, err := writer.requireBucket(ctx, mustParseProjectID(t, expected.ResourceProjectID))
+		bucketRow, err := writer.requireBucket(ctx, objectids.ProjectID(mustParseProjectID(t, expected.ResourceProjectID)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -302,7 +303,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 		digestAlg := "sha256"
 		digest := getRequest.Artifact.Digest
 		if _, err := writer.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-			ID: getGrantID, ProjectID: mustParseProjectID(t, expected.ResourceProjectID), BucketID: bucketRow.ID,
+			ID: getGrantID, ProjectID: objectids.ProjectID(mustParseProjectID(t, expected.ResourceProjectID)), BucketID: bucketRow.ID,
 			Key: getGrantID, Method: "GET", ContentType: getRequest.Artifact.MediaType,
 			MaxBytes: int64(getRequest.Artifact.ByteLength), DigestAlg: &digestAlg, Digest: digest[:],
 			ExpiresAt: time.Now().Add(indexArtifactGrantTTL),
@@ -317,7 +318,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 	t.Run("CommitArtifact rejects a grant minted for a different bucket", func(t *testing.T) {
 		projectID := mustParseProjectID(t, expected.ResourceProjectID)
 		foreignBucket, err := writer.buckets.CreateBucket(ctx, NewBucketInput{
-			ProjectID: projectID, Name: "foreign-bucket-not-index-artifacts", DisplayName: "foreign", BucketType: "system",
+			ProjectID: objectids.ProjectID(projectID), Name: "foreign-bucket-not-index-artifacts", DisplayName: "foreign", BucketType: "system",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -331,7 +332,7 @@ func TestIndexIngestArtifactGrantCommitResolveAndIngestRoundTrip(t *testing.T) {
 		digestAlg := "sha256"
 		digest := foreignRequest.Artifact.Digest
 		if _, err := writer.grants.CreateTransferGrant(ctx, NewTransferGrantInput{
-			ID: foreignGrantID, ProjectID: projectID, BucketID: foreignBucket.ID,
+			ID: foreignGrantID, ProjectID: objectids.ProjectID(projectID), BucketID: foreignBucket.ID,
 			Key: foreignGrantID, Method: "PUT", ContentType: foreignRequest.Artifact.MediaType,
 			MaxBytes: int64(foreignRequest.Artifact.ByteLength), DigestAlg: &digestAlg, Digest: digest[:],
 			ExpiresAt: time.Now().Add(indexArtifactGrantTTL),

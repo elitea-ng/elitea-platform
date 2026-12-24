@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strings"
@@ -43,8 +44,8 @@ import (
 // step is the LAST of a run, so the base steps before it finish first.
 type scriptedRemoverFunc func(ctx context.Context, projectID int64) (string, error)
 
-func (f scriptedRemoverFunc) DeleteProjectData(ctx context.Context, projectID int64) (string, error) {
-	return f(ctx, projectID)
+func (f scriptedRemoverFunc) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	return f(ctx, projectID.Int64())
 }
 
 func newScriptedProvisioner(t *testing.T, pool *pgxpool.Pool, remover projectprovisioning.ApplicationDataRemover, logger *slog.Logger) *projectprovisioning.Provisioner {
@@ -64,7 +65,7 @@ func provisionPlain(ctx context.Context, t *testing.T, provisioner *projectprovi
 	if err != nil {
 		t.Fatalf("provision %q: %v (steps=%+v)", name, err, result.Steps)
 	}
-	return result.ProjectID
+	return result.ProjectID.Int64()
 }
 
 // The credentials die atomically with the row. HandOffCleanup stops Deprovision
@@ -139,7 +140,7 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 			tokens, users, memberships, roles, bindings, vault)
 	}
 
-	result, err := provisioner.Deprovision(ctx, projectID, projectprovisioning.HandOffCleanup())
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID), projectprovisioning.HandOffCleanup())
 	if err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
@@ -231,7 +232,7 @@ func TestBookkeepingSurvivesTheCleanupDeadline(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Deadline Bookkeeping")
 	projectprovisioning.SetCleanupTimeoutForTest(t, 1500*time.Millisecond)
 
-	result, err := provisioner.Deprovision(ctx, projectID)
+	result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 	if !errors.Is(err, projectprovisioning.ErrApplicationDataNotRemoved) {
 		t.Fatalf("err = %v, want ErrApplicationDataNotRemoved from the run that hit its deadline", err)
 	}
@@ -363,7 +364,7 @@ func TestAmbiguousCommit(t *testing.T) {
 			}
 			return errors.New("connection reset after commit")
 		})
-		result, err := provisioner.Deprovision(ctx, projectID)
+		result, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 		if err != nil {
 			t.Fatalf("a commit that was applied was reported as a failure: %v", err)
 		}
@@ -384,7 +385,7 @@ func TestAmbiguousCommit(t *testing.T) {
 		projectprovisioning.SetCommitForTest(provisioner, func(context.Context, pgx.Tx) error {
 			return errors.New("connection reset before commit")
 		})
-		_, err := provisioner.Deprovision(ctx, projectID)
+		_, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(projectID))
 		if !errors.Is(err, projectprovisioning.ErrProjectNotRemoved) {
 			t.Fatalf("err = %v, want ErrProjectNotRemoved", err)
 		}
