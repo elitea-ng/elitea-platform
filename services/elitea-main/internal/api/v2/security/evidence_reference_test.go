@@ -175,7 +175,7 @@ func TestEachSurfaceChecksItsOwnScope(t *testing.T) {
 	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+w.row.EventID)) != "" {
 		t.Fatal("a central evidence reader got a reference on the project surface without the project grant")
 	}
-	if len(w.project.asked) != 1 || w.project.asked[0] != "7" || len(w.central.asked) != 0 {
+	if len(w.project.asked) != 1 || w.project.asked[0] != objectids.ProjectIDFromTestNumber(7).String() || len(w.central.asked) != 0 {
 		t.Fatalf("project surface asked central %v, project %v", w.central.asked, w.project.asked)
 	}
 	w.central.held, w.project.held = false, true

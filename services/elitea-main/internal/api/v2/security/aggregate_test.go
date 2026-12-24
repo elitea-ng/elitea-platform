@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -51,7 +50,7 @@ func (a *aggregateStore) Aggregate(_ context.Context, q AggregateQuery) (Aggrega
 		}
 	}
 	for project, n := range byProject {
-		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: uuid.UUID(objectids.ProjectIDFromTestNumber(uint64(project))), Count: n})
+		out.TopProjects = append(out.TopProjects, ProjectCount{ProjectID: projectOrNull(objectids.ProjectIDFromTestNumber(uint64(project))), Count: n})
 	}
 	return out, nil
 }
@@ -66,7 +65,7 @@ func aggregateRouter(h *Handler) chi.Router {
 func projectsOf(a Aggregates) map[int64]int64 {
 	out := map[int64]int64{}
 	for _, p := range a.TopProjects {
-		out[numberOfTestProject(objectids.ProjectID(p.ProjectID))] = p.Count
+		out[numberOfTestProjectOrNull(p.ProjectID)] = p.Count
 	}
 	return out
 }

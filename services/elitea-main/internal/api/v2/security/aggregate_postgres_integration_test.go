@@ -77,7 +77,7 @@ func TestTheAggregatesNeverCountAnEpochLink(t *testing.T) {
 	if series != 2 || got.OpenHighSeverity != 2 {
 		t.Fatalf("series %d, open high %d: want the 2 signals and not the link", series, got.OpenHighSeverity)
 	}
-	if len(got.TopProjects) != 1 || got.TopProjects[0].ProjectID != uuid.Nil || got.TopProjects[0].Count != 2 {
+	if len(got.TopProjects) != 1 || got.TopProjects[0].ProjectID != nil || got.TopProjects[0].Count != 2 {
 		t.Fatalf("top projects %+v, want the platform partition with 2", got.TopProjects)
 	}
 }
