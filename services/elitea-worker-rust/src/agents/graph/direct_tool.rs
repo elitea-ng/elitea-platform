@@ -2880,6 +2880,6 @@ pub(crate) fn with_pause_toolkit_id(
     requirement: &DelegatedAuthorizationRequirement,
 ) {
     if let (Some(id), Some(object)) = (requirement.toolkit_id(), data.as_object_mut()) {
-        object.insert("toolkit_id".to_owned(), Value::from(id));
+        object.insert("toolkit_id".to_owned(), Value::String(id.to_string()));
     }
 }

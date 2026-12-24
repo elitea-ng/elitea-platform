@@ -313,7 +313,7 @@ pub(crate) const PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY: &str =
 pub(crate) const PIPELINE_APPLICATION_NODE_METADATA_KEY: &str =
     "elitea.pipeline.application_node.v1";
 
-type ApplicationIdentity = (u64, u64);
+type ApplicationIdentity = (ApplicationId, ApplicationVersionId);
 type ApplicationFuture<'a> = Pin<
     Box<dyn Future<Output = Result<AssembledApplication, NativeAgentAssemblyError>> + Send + 'a>,
 >;
@@ -4037,8 +4037,8 @@ async fn materialize_pipeline_children(
             }
             Err(error) => {
                 tracing::warn!(
-                    application_id = reference.identity.0,
-                    version_id = reference.identity.1,
+                    application_id = %reference.identity.0,
+                    version_id = %reference.identity.1,
                     error_code = error.code().as_str(),
                     cause = error
                         .cause()
@@ -4269,8 +4269,8 @@ impl ApplicationAssemblyState<'_> {
             let identity = reference.identity;
             let span = tracing::info_span!(
                 "agent.nested_application.assemble",
-                application_id = identity.0,
-                version_id = identity.1,
+                application_id = %identity.0,
+                version_id = %identity.1,
                 tier,
                 cache_hit = tracing::field::Empty,
                 stage = tracing::field::Empty,
@@ -4780,7 +4780,7 @@ impl ApplicationAssemblyState<'_> {
                 .map_err(|_| invalid_configuration())?;
             tools.push(entry.tool);
         }
-        let name = format!("elitea_nested_{}_{}", parent_identity.0, parent_identity.1);
+        let name = format!("elitea_nested_{}", application_key(parent_identity));
         Ok((
             Some(Arc::new(BasicToolset::new(name, tools))),
             presentations,
@@ -4900,7 +4900,7 @@ pub(in crate::agents) fn narrow_version(
     version: &mut Map<String, Value>,
     data_classes: &BTreeSet<String>,
     egress: &elitea_agent_runtime::egress::RunEgress,
-    target_id: Option<u64>,
+    target_id: Option<ApplicationId>,
 ) -> Result<Result<Delegation, RefusedDelegation>, NativeAgentAssemblyError> {
     let tools = version
         .get_mut("tools")
@@ -5003,8 +5003,8 @@ fn refused_application(
 ) -> Result<AssembledApplication, NativeAgentAssemblyError> {
     tracing::warn!(
         event = "delegation_refused",
-        application_id = reference.identity.0,
-        version_id = reference.identity.1,
+        application_id = %reference.identity.0,
+        version_id = %reference.identity.1,
         code = refused.refusal.code(),
         "a delegated saved agent needs a grant its caller does not hold, or is past the depth"
     );
@@ -5059,8 +5059,8 @@ fn refused_pipeline_tool(
 ) -> MaterializedApplicationTool {
     tracing::warn!(
         event = "delegation_refused",
-        application_id = reference.identity.0,
-        version_id = reference.identity.1,
+        application_id = %reference.identity.0,
+        version_id = %reference.identity.1,
         code = refused.refusal.code(),
         "a delegated saved pipeline needs a grant its caller does not hold, or is past the depth"
     );
@@ -5218,7 +5218,7 @@ struct ApplicationReference {
     name: String,
     description: Option<String>,
     agent_type: String,
-    project_id: Option<u64>,
+    project_id: Option<ProjectId>,
 }
 
 /// One attached application child this worker cannot build, kept so the run
@@ -5383,8 +5383,29 @@ fn configured_capabilities(snapshot: &AdmittedToolSnapshot<'_>) -> Vec<String> {
         .collect()
 }
 
+/// A short, stable key of one saved application version. The two GUIDs are
+/// 72 characters of text, which does not fit the 64 characters that model
+/// providers allow in a tool name, so the key is the head of a SHA-256 over
+/// their canonical text (96 bits).
+fn application_key(identity: ApplicationIdentity) -> String {
+    let mut context = ring::digest::Context::new(&ring::digest::SHA256);
+    context.update(b"elitea.application-tool-key.v1\0");
+    context.update(identity.0.to_string().as_bytes());
+    context.update(identity.1.to_string().as_bytes());
+    context
+        .finish()
+        .as_ref()
+        .iter()
+        .take(12)
+        .fold(String::with_capacity(24), |mut key, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(key, "{byte:02x}");
+            key
+        })
+}
+
 pub(crate) fn application_tool_name(identity: ApplicationIdentity) -> String {
-    format!("elitea_agent_{}_v_{}", identity.0, identity.1)
+    format!("elitea_agent_{}", application_key(identity))
 }
 
 fn application_description(reference: &ApplicationReference, capabilities: &[String]) -> String {
@@ -5909,8 +5930,8 @@ impl Tool for ApplicationAgentTool {
     ) -> adk_rust::Result<Value> {
         let span = tracing::info_span!(
             "agent.nested_application.invoke",
-            application_id = self.identity.0,
-            version_id = self.identity.1,
+            application_id = %self.identity.0,
+            version_id = %self.identity.1,
             invocation_id = %ctx.invocation_id(),
             function_call_id = %ctx.function_call_id(),
             outcome = tracing::field::Empty,
@@ -6169,8 +6190,8 @@ impl ApplicationAgentTool {
                     ) {
                         tracing::error!(
                             event = "nested_application_failed",
-                            application_id = self.identity.0,
-                            version_id = self.identity.1,
+                            application_id = %self.identity.0,
+                            version_id = %self.identity.1,
                             invocation_id = %ctx.invocation_id(),
                             function_call_id = %ctx.function_call_id(),
                             error_code = error.code,

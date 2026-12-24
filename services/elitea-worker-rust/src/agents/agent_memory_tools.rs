@@ -254,7 +254,7 @@ pub(crate) struct AgentMemoryAuthority {
     recalled: Arc<RecalledEntries>,
     /// FU-353 D2(a1): when set, every memory call targets this nested saved
     /// agent `(application_id, version_id)` rather than the claim's root agent.
-    nested_target: Option<(u64, u64)>,
+    nested_target: Option<(ApplicationId, ApplicationVersionId)>,
 }
 
 impl AgentMemoryAuthority {
@@ -284,7 +284,11 @@ impl AgentMemoryAuthority {
     /// isolated [`RecalledEntries`] recorder while sharing the run's
     /// [`UntrustedReads`] taint tracker.
     #[must_use]
-    pub(crate) fn for_nested_target(&self, application_id: u64, version_id: u64) -> Self {
+    pub(crate) fn for_nested_target(
+        &self,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
+    ) -> Self {
         Self {
             platform: Arc::clone(&self.platform),
             authority: Arc::clone(&self.authority),

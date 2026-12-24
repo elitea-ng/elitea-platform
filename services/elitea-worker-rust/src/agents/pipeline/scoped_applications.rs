@@ -75,8 +75,8 @@ impl PipelineApplicationScope {
             || !valid_path(&self.graph_path, true)
             || self.definition_digest == [0; 32]
             || self.saved_revision.as_ref().is_some_and(|revision| {
-                revision.application_id == 0
-                    || revision.version_id == 0
+                !revision.application_id.is_valid()
+                    || !revision.version_id.is_valid()
                     || revision.definition_digest != self.definition_digest
             })
             || (!self.graph_path.is_empty() && self.saved_revision.is_none())
@@ -1746,8 +1746,9 @@ fn scoped_call_id(
     }
     if let Some(revision) = &scope.saved_revision {
         value.update(b"saved");
-        value.update(&revision.application_id.to_be_bytes());
-        value.update(&revision.version_id.to_be_bytes());
+        // The canonical GUID text, 36 bytes each.
+        value.update(revision.application_id.to_string().as_bytes());
+        value.update(revision.version_id.to_string().as_bytes());
     } else {
         value.update(b"root");
     }

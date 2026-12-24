@@ -237,7 +237,7 @@ pub(crate) struct CardDisplay {
     /// FU-250: the frozen toolkit of a `delegated_auth` card whose pause
     /// stored it; Main accepts `authorize` only on a card that carries it.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) toolkit_id: Option<u64>,
+    pub(crate) toolkit_id: Option<ToolkitId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) toolkit_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

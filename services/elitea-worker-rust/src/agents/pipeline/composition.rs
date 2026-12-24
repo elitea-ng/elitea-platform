@@ -29,8 +29,8 @@ const MAX_COMPOSITION_VERSION_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PipelineCheckpointRevision {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) definition_digest: [u8; 32],
 }
 
@@ -67,8 +67,8 @@ type LoadedVersion = (Map<String, Value>, BTreeSet<String>, Option<[u8; 32]>);
 /// Cache key isolating admitted diamond subgraphs by `(application_id, version_id, effective_grant_digest)`.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct AdmittedSubgraphKey {
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     effective_grant_digest: String,
 }
 
@@ -104,12 +104,12 @@ fn admitted_subtree_depth(children: &BTreeMap<String, Arc<AdmittedSavedPipeline>
 struct CompositionAdmission<'a> {
     platform: &'a PlatformClient,
     authority: &'a ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &'a ToolAdmissionPolicy,
-    resolving: BTreeSet<(u64, u64)>,
-    versions: BTreeMap<(u64, u64), LoadedVersion>,
+    resolving: BTreeSet<(ApplicationId, ApplicationVersionId)>,
+    versions: BTreeMap<(ApplicationId, ApplicationVersionId), LoadedVersion>,
     subgraphs: AdmittedSubgraphCache,
-    counted_hops: BTreeSet<(u64, u64)>,
+    counted_hops: BTreeSet<(ApplicationId, ApplicationVersionId)>,
     hops: usize,
     edges: usize,
     version_bytes: usize,
@@ -126,7 +126,7 @@ type AdmissionFuture<'a> = Pin<
 impl CompositionAdmission<'_> {
     async fn load_or_cached_version(
         &mut self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
     ) -> Result<LoadedVersion, NativeAgentAssemblyError> {
         if let Some(loaded) = self.versions.get(&identity) {
             return Ok(loaded.clone());
@@ -161,7 +161,7 @@ impl CompositionAdmission<'_> {
 
     async fn admit_uncached_saved(
         &mut self,
-        identity: (u64, u64),
+        identity: (ApplicationId, ApplicationVersionId),
         loaded: LoadedVersion,
         fallback: &OrdinaryNoToolProfile,
         depth: usize,
@@ -174,9 +174,7 @@ impl CompositionAdmission<'_> {
         // AdmittedSavedPipeline.version JSON immediately after parsing
         // it into profile.db_action_snapshot (Zeroizing<String>).
         version.remove("db_action_snapshot");
-        let project_id = ProjectId::from_i64(
-            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?,
-        );
+        let project_id = self.project_id;
         profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
         let frozen = FrozenToolSnapshot::from_version_details(&version)
             .map_err(|_| invalid_pipeline_tool_scope())?;
@@ -213,8 +211,8 @@ impl CompositionAdmission<'_> {
 
     fn saved<'a>(
         &'a mut self,
-        identity: (u64, u64),
-        project_id: Option<u64>,
+        identity: (ApplicationId, ApplicationVersionId),
+        project_id: Option<ProjectId>,
         fallback: &'a OrdinaryNoToolProfile,
         depth: usize,
         caller_scope: &'a DelegationScope,
@@ -344,7 +342,7 @@ impl CompositionAdmission<'_> {
 pub(super) async fn admit_root_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &ToolAdmissionPolicy,
     profile: &PipelineExecutionProfile,
     snapshot: &AdmittedToolSnapshot<'_>,
@@ -375,10 +373,10 @@ pub(super) async fn admit_root_composition(
 pub(super) async fn admit_tool_composition(
     platform: &PlatformClient,
     authority: &ClaimBoundRuntimeContextAuthority,
-    project_id: u64,
+    project_id: ProjectId,
     policy: &ToolAdmissionPolicy,
-    identity: (u64, u64),
-    selected_project_id: Option<u64>,
+    identity: (ApplicationId, ApplicationVersionId),
+    selected_project_id: Option<ProjectId>,
     fallback: &OrdinaryNoToolProfile,
     delegation: &DelegationScope,
 ) -> Result<Arc<AdmittedSavedPipeline>, NativeAgentAssemblyError> {

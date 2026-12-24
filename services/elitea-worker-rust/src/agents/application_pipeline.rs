@@ -906,8 +906,8 @@ pub(crate) fn static_pipeline_tool_resume(
 
 fn validate_family_catalog(catalog: &PipelineCheckpointCatalog) -> Result<(), PipelinePauseError> {
     let root = catalog.root.as_ref().ok_or(PipelinePauseError::Corrupt)?;
-    if root.application_id == 0
-        || root.version_id == 0
+    if !root.application_id.is_valid()
+        || !root.version_id.is_valid()
         || root.definition_digest == [0; 32]
         || catalog.descendants.len() > MAX_PIPELINE_CHECKPOINT_PATHS
     {
@@ -924,8 +924,8 @@ fn validate_family_catalog(catalog: &PipelineCheckpointCatalog) -> Result<(), Pi
                         byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
                     })
             })
-            || revision.application_id == 0
-            || revision.version_id == 0
+            || !revision.application_id.is_valid()
+            || !revision.version_id.is_valid()
             || revision.definition_digest == [0; 32]
         {
             return Err(PipelinePauseError::Corrupt);
@@ -2763,7 +2763,7 @@ fn event_text(event: &Event) -> Option<String> {
 /// One resolved pipeline child ready to be presented beside the agent children.
 pub(crate) struct MaterializedPipelineChild {
     pub(crate) alias: String,
-    pub(crate) identity: (u64, u64),
+    pub(crate) identity: (ApplicationId, ApplicationVersionId),
     pub(crate) tool: Arc<dyn Tool>,
 }
 
@@ -2810,10 +2810,10 @@ pub(crate) fn pipeline_child_references(
 
 /// One attached pipeline child, before its version is resolved.
 pub(crate) struct PipelineChildReference {
-    pub(crate) identity: (u64, u64),
+    pub(crate) identity: (ApplicationId, ApplicationVersionId),
     pub(crate) alias: String,
     pub(crate) description: Option<String>,
-    pub(crate) project_id: Option<u64>,
+    pub(crate) project_id: Option<ProjectId>,
 }
 
 #[cfg(test)]
@@ -2962,7 +2962,7 @@ mod family_tests {
         );
     }
 
-    fn revision(application_id: u64) -> PipelineCheckpointRevision {
+    fn revision(application_id: ApplicationId) -> PipelineCheckpointRevision {
         PipelineCheckpointRevision {
             application_id,
             version_id: 7,

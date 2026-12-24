@@ -26,16 +26,16 @@ pub(crate) const SAVED_CODE_CHILD_SCOPE_SCHEMA: &str = "elitea.runtime.saved-cod
 /// the Code nodes it declares.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SavedCodeOwner {
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     definition_sha256: String,
     code_nodes: BTreeSet<String>,
 }
 
 impl SavedCodeOwner {
     pub(crate) fn new(
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         definition_sha256: &[u8; 32],
         code_nodes: BTreeSet<String>,
     ) -> Self {
@@ -103,8 +103,8 @@ impl SavedCodeFanoutMember {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct SavedCodeChildScope {
     schema: &'static str,
-    application_id: u64,
-    version_id: u64,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
     definition_sha256: String,
     agent_node_id: String,
     fanout: Option<SavedCodeFanoutMember>,

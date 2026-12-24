@@ -57,7 +57,7 @@ pub(crate) const EXTERNAL_CONDITION_EVENT_TEXT: &str = "Waiting for CI to finish
 pub(crate) struct ExternalWaitPause {
     pub(crate) wait_id: String,
     pub(crate) toolkit_name: String,
-    pub(crate) toolkit_id: u64,
+    pub(crate) toolkit_id: ToolkitId,
 }
 
 /// The event without the function response of `call_id`, or `None` when

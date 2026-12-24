@@ -340,8 +340,8 @@ fn validate_definition_revision(
         catalog.descendants.get(path)
     }
     .ok_or(StaticToolPauseError::Stale)?;
-    if revision.application_id == 0
-        || revision.version_id == 0
+    if !revision.application_id.is_valid()
+        || !revision.version_id.is_valid()
         || revision.definition_digest != definition.definition_digest()
     {
         return Err(StaticToolPauseError::Stale);

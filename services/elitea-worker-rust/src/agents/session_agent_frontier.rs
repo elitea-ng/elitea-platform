@@ -28,14 +28,14 @@ use crate::agents::pipeline::scoped_applications::PipelineApplicationScope;
 
 /// The frozen saved Agent an admitted root Agent node runs: its alias and the
 /// application version Main froze into the command (`(application, version)`).
-pub(crate) type FrozenAgents = BTreeMap<String, (u64, u64)>;
+pub(crate) type FrozenAgents = BTreeMap<String, (ApplicationId, ApplicationVersionId)>;
 
 /// Where one root saved-Agent node stopped, as the inspect step proved it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct AgentFrontierProof {
     node: String,
     alias: String,
-    application: (u64, u64),
+    application: (ApplicationId, ApplicationVersionId),
     step: usize,
     /// The receipt's activation call id; `None` before the node prepared its
     /// call at this step.

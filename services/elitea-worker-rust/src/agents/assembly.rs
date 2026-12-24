@@ -54,7 +54,7 @@ pub(crate) struct OrdinaryNoToolProfile {
     instructions: String,
     model_name: String,
     model_provider: OrdinaryModelProvider,
-    model_project_id: u32,
+    model_project_id: ProjectId,
     max_tokens: Option<u32>,
     reasoning_effort: Option<ReasoningEffort>,
     /// The model's thinking control from the catalogue (ADR-0038).
@@ -163,7 +163,7 @@ impl SubAgentModels {
 #[derive(Clone, Debug)]
 pub(crate) struct SummaryModelProfile {
     pub(crate) model_name: String,
-    pub(crate) model_project_id: u32,
+    pub(crate) model_project_id: ProjectId,
     pub(crate) model_provider: OrdinaryModelProvider,
     pub(crate) max_tokens: u32,
     pub(crate) temperature: Option<f32>,
@@ -1809,7 +1809,7 @@ struct ValidatedModel {
     instructions: String,
     model_name: String,
     model_provider: OrdinaryModelProvider,
-    model_project_id: u32,
+    model_project_id: ProjectId,
     max_tokens: Option<u32>,
     reasoning_effort: Option<ReasoningEffort>,
     temperature: Option<f32>,

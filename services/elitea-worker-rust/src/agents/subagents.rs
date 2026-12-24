@@ -300,7 +300,7 @@ pub(crate) struct WorkerSubAgents {
     pub(crate) facade: Arc<ModelFacade>,
     pub(crate) context: Arc<ClaimScopedEliteaContext>,
     pub(crate) adapter: ModelAdapterKind,
-    pub(crate) model_project_id: u32,
+    pub(crate) model_project_id: ProjectId,
     /// The agent's own invocation; a child replaces its system prompt and
     /// its turns.
     pub(crate) invocation: ModelInvocation,
@@ -1121,7 +1121,7 @@ fn updated_wait_response(
 pub(crate) fn child_invocation(
     agent: &ModelInvocation,
     adapter: ModelAdapterKind,
-    model_project_id: u32,
+    model_project_id: ProjectId,
     models: &[SummaryModelProfile],
     model: Option<&str>,
 ) -> Option<(ModelAdapterKind, u32, ModelInvocation)> {

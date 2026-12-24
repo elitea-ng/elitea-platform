@@ -76,19 +76,28 @@ pub(crate) trait SavedChildScopeProvider: Send + Sync {
 /// `request.payload.application["source_definition"]`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SavedChildRootIdentity {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
 }
 
 impl SavedChildRootIdentity {
     pub(crate) fn from_source_definition(value: Option<&serde_json::Value>) -> Option<Self> {
         let obj = value?.as_object()?;
-        let application_id = obj.get("application_id")?.as_u64()?;
-        let version_id = obj.get("version_id")?.as_u64()?;
+        let application_id = obj
+            .get("application_id")?
+            .as_str()?
+            .parse::<ApplicationId>()
+            .ok()
+            .filter(|id| id.is_valid())?;
+        let version_id = obj
+            .get("version_id")?
+            .as_str()?
+            .parse::<ApplicationVersionId>()
+            .ok()
+            .filter(|id| id.is_valid())?;
         let frozen_definition_sha256 = obj.get("source_definition_sha256")?.as_str()?.to_owned();
-        if application_id == 0 || version_id == 0 || !is_valid_sha256_hex(&frozen_definition_sha256)
-        {
+        if !is_valid_sha256_hex(&frozen_definition_sha256) {
             return None;
         }
         Some(Self {
@@ -113,8 +122,8 @@ pub(crate) struct SavedChildMemberSpec {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
 pub(crate) struct SavedChildHttpOwner {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
     /// Relative member path (`""` for this saved pipeline, `"sub"` for a nested
     /// saved pipeline beneath an Agent node `sub`) -> member spec.
@@ -137,8 +146,8 @@ pub(crate) struct SavedChildHttpOwner {
 
 impl SavedChildHttpOwner {
     pub(crate) fn new(
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
         frozen_definition_sha256: &[u8; 32],
         allowed_node_ids: BTreeSet<String>,
     ) -> Self {
@@ -269,8 +278,8 @@ pub(crate) struct SavedChildFamilyWire {
 /// Wire mirror of Go `executionchildscope.SavedSelector`.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct SavedChildSelectedWire {
-    pub(crate) application_id: u64,
-    pub(crate) version_id: u64,
+    pub(crate) application_id: ApplicationId,
+    pub(crate) version_id: ApplicationVersionId,
     pub(crate) frozen_definition_sha256: String,
     pub(crate) member_path: String,
 }

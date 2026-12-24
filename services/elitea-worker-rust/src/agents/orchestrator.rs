@@ -32,7 +32,7 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, FrozenToolSnapshot, IndexToolAuthority, IndexToolsWithheld,
     ToolAdmissionPolicy,
 };
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
     AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
@@ -1474,8 +1474,7 @@ pub(crate) fn build_synthetic_capability_version_details(
     version_details.insert(
         "tools".to_owned(),
         Value::Array(vec![json!({
-            // A fixed toolkit id for this synthetic entry; it names no stored toolkit.
-            "id": ToolkitId::from_uuid(uuid::Uuid::from_u128(1)).to_string(),
+            "id": crate::toolkits::SYNTHETIC_TOOLKIT_ID.to_string(),
             "type": "application",
             "name": alias,
             "toolkit_name": alias,

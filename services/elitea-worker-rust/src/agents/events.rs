@@ -464,7 +464,7 @@ struct LazyAttribution {
 
 #[derive(Clone)]
 struct ToolkitAttribution {
-    id: Option<u64>,
+    id: Option<ToolkitId>,
     name: String,
     kind: String,
 }
@@ -476,7 +476,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn insert(
         &mut self,
         provider_tool_name: &str,
-        toolkit_id: Option<u64>,
+        toolkit_id: Option<ToolkitId>,
         toolkit_name: &str,
         toolkit_type: &str,
     ) {
@@ -491,7 +491,7 @@ impl ToolkitAttributionCatalog {
         self.by_tool_name.insert(
             provider_tool_name.to_owned(),
             ToolkitAttribution {
-                id: toolkit_id.filter(|id| *id > 0),
+                id: toolkit_id.filter(|id| id.is_valid()),
                 name: toolkit_name.to_owned(),
                 kind: toolkit_type.to_owned(),
             },
@@ -503,10 +503,10 @@ impl ToolkitAttributionCatalog {
     /// provider-visible name). A toolset with no frozen reference (an internal
     /// toolset such as `ask_user` or the skill loader) gets no attribution.
     pub(crate) fn from_bindings<'a>(
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
         bindings: impl IntoIterator<Item = (&'a str, &'a str, &'a str)>,
     ) -> Self {
-        let toolkits: BTreeMap<&str, (Option<u64>, &str)> = references
+        let toolkits: BTreeMap<&str, (Option<ToolkitId>, &str)> = references
             .into_iter()
             .map(|(name, id, kind)| (name, (id, kind)))
             .collect();
@@ -529,7 +529,7 @@ impl ToolkitAttributionCatalog {
     pub(crate) fn with_lazy_tools<'a>(
         mut self,
         directory: elitea_agent_runtime::lazy_tools::Directory,
-        references: impl IntoIterator<Item = (&'a str, Option<u64>, &'a str)>,
+        references: impl IntoIterator<Item = (&'a str, Option<ToolkitId>, &'a str)>,
     ) -> Self {
         let mut toolkits = BTreeMap::new();
         for (name, id, kind) in references {
@@ -5209,7 +5209,7 @@ struct PipelineMcpAuthData {
     /// FU-250: the frozen toolkit the sign-in is for (absent on a pause
     /// stored by an earlier Worker).
     #[serde(default)]
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
 }
 
 impl PipelineMcpAuthData {
@@ -5247,7 +5247,7 @@ impl PipelineMcpAuthData {
             })
             || self
                 .toolkit_id
-                .is_some_and(|id| id == 0 || i64::try_from(id).is_err())
+                .is_some_and(|id| !id.is_valid())
         {
             return Err(AgentEventProjectionError::invalid_state());
         }

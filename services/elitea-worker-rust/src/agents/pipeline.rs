@@ -94,9 +94,9 @@ type PipelineApplicationBinding = (
 
 struct SavedPipelineParticipantReference<'a> {
     alias: &'a str,
-    project_id: Option<u64>,
-    application_id: u64,
-    version_id: u64,
+    project_id: Option<ProjectId>,
+    application_id: ApplicationId,
+    version_id: ApplicationVersionId,
 }
 
 /// FU-353: claim-bound capabilities lent into a saved pipeline child (pinned
@@ -260,19 +260,9 @@ fn parse_http_action_snapshot(
     Ok(Some(Arc::new(snapshot)))
 }
 
-fn positive_decimal_identity(value: Option<&Value>) -> Option<String> {
-    match value {
-        Some(Value::Number(n)) => n
-            .as_u64()
-            .filter(|v| *v > 0 && *v <= i64::MAX.cast_unsigned())
-            .map(|v| v.to_string()),
-        Some(Value::String(s)) => s
-            .parse::<i64>()
-            .ok()
-            .filter(|v| *v > 0)
-            .map(|v| v.to_string()),
-        _ => None,
-    }
+/// The canonical GUID text of an id in the frozen JSON, or nothing.
+fn guid_identity(value: Option<&Value>) -> Option<String> {
+    value.and_then(super::protocol::guid_value).map(str::to_owned)
 }
 
 fn db_action_snapshot_invalid_error() -> NativeAgentAssemblyError {
@@ -303,21 +293,21 @@ fn parse_db_action_snapshot(
         })?;
     let snapshot = super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw)
         .map_err(|_| db_action_snapshot_invalid_error())?;
-    let expected_app_id = positive_decimal_identity(application.get("id"))
+    let expected_app_id = guid_identity(application.get("id"))
+        .and_then(|text| text.parse::<ApplicationId>().ok())
         .ok_or_else(db_action_snapshot_invalid_error)?;
-    let expected_version_id = positive_decimal_identity(application.get("version_id"))
-        .or_else(|| {
-            positive_decimal_identity(version_details.and_then(|details| details.get("id")))
-        })
+    let expected_version_id = guid_identity(application.get("version_id"))
+        .or_else(|| guid_identity(version_details.and_then(|details| details.get("id"))))
+        .and_then(|text| text.parse::<ApplicationVersionId>().ok())
         .ok_or_else(db_action_snapshot_invalid_error)?;
     let expected_project_id = match application.get("project_id") {
         None | Some(Value::Null) => snapshot.project_id(),
-        Some(raw_proj) => positive_decimal_identity(Some(raw_proj))
+        Some(raw_proj) => guid_identity(Some(raw_proj))
             .and_then(|s| s.parse::<ProjectId>().ok())
             .ok_or_else(db_action_snapshot_invalid_error)?,
     };
     snapshot
-        .verify_scope(expected_project_id, &expected_app_id, &expected_version_id)
+        .verify_scope(expected_project_id, expected_app_id, expected_version_id)
         .map_err(|_| db_action_snapshot_invalid_error())?;
     Ok(Some(Arc::new(snapshot)))
 }
@@ -453,16 +443,12 @@ impl PipelineExecutionProfile {
     pub(super) fn verify_db_action_snapshot_scope(
         &self,
         project_id: ProjectId,
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<(), NativeAgentAssemblyError> {
         if let Some(snapshot) = self.db_action_snapshot.as_ref() {
             snapshot
-                .verify_scope(
-                    project_id,
-                    &application_id.to_string(),
-                    &version_id.to_string(),
-                )
+                .verify_scope(project_id, application_id, version_id)
                 .map_err(|_| db_action_snapshot_invalid_error())?;
         }
         Ok(())
@@ -2047,8 +2033,10 @@ impl PipelineNativeAgentAssembler {
                     platform,
                     &runtime_context,
                     plan.resource_project_id()
-                        .parse::<u64>()
-                        .map_err(|_| invalid_pipeline_tool_scope())?,
+                        .parse::<ProjectId>()
+                        .ok()
+                        .filter(|id| id.is_valid())
+                        .ok_or_else(invalid_pipeline_tool_scope)?,
                     tool_policy.as_ref(),
                     &profile,
                     &toolsets,
@@ -2943,7 +2931,7 @@ pub(super) async fn materialize_saved_pipeline_tool(
     fallback: &OrdinaryNoToolProfile,
     node_events: PipelineNodeEventSender,
     identity: (u64, u64),
-    project_id: Option<u64>,
+    project_id: Option<ProjectId>,
     model_scopes: ModelScopeSessions,
     code: Option<Arc<dyn super::graph::CodeSandboxRuntime>>,
     conversation_thread_id: String,
@@ -3275,7 +3263,7 @@ async fn admit_saved_pipeline_child(
     runtime: &PipelineApplicationRuntime<'_>,
     fallback: &OrdinaryNoToolProfile,
     identity: (u64, u64),
-    project_id: Option<u64>,
+    project_id: Option<ProjectId>,
 ) -> Result<
     Result<(PipelineDefinition, BoundSavedPipeline, Option<[u8; 32]>), RefusedDelegation>,
     NativeAgentAssemblyError,
@@ -3945,10 +3933,8 @@ fn bind_saved_pipeline_actions(
             .map_err(|_| db_action_snapshot_invalid_error())?;
         let (child_application_id, child_version_id) =
             expected_identity.ok_or_else(db_action_snapshot_invalid_error)?;
-        let child_application_id = child_application_id.to_string();
-        let child_version_id = child_version_id.to_string();
         snapshot
-            .verify_scope(claimed_project_id, &child_application_id, &child_version_id)
+            .verify_scope(claimed_project_id, child_application_id, child_version_id)
             .map_err(|_| db_action_snapshot_invalid_error())?;
         runtimes = runtimes.with_db_action(executor, session_journal, snapshot);
     }
