@@ -810,7 +810,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	}
 	for _, id := range ids {
 		w := windowByID(t, pool, id)
-		project, _ := strconv.ParseInt(w.partition, 10, 64)
+		project := numberOfTestGUID(w.partition)
 		for _, folded := range append(append([]string{w.firstEvent}, w.foldedEvents...), w.foldedConvs...) {
 			if !slices.Contains(byProject[project], folded) {
 				t.Fatalf("window %d of partition %s carries %s of another project", id, w.partition, folded)
@@ -894,7 +894,7 @@ func TestCoalesceWithheldFoldIsLoggedAndCountedAsWithheld(t *testing.T) {
 	if _, out := mustIngest(t, pool, ing, second); !out.Coalesced || !out.Withheld {
 		t.Fatalf("the second withheld signal: %+v", out)
 	}
-	if !bytes.Contains(logs.Bytes(), []byte(`"event_id":"`+second.EventID+`","partition":"7"`)) {
+	if !bytes.Contains(logs.Bytes(), []byte(`"event_id":"`+second.EventID+`","partition":"`+testProjectOf(7).String()+`"`)) {
 		t.Fatalf("the folded withheld signal is not logged with its ids: %s", logs.String())
 	}
 	if got := ingestCounts(t, reader); got["subject_withheld/"] != 2 || got["coalesced/"] != 0 {

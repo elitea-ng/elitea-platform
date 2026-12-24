@@ -37,13 +37,13 @@ func seedStep(t *testing.T, pool *pgxpool.Pool, project int64, run string, seq i
 		expiredAt, policy = "2026-12-01T00:00:00Z", "step_content:30d"
 	}
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_media_type, inputs_object_key,
                                       content_expired_at, content_expired_policy, prev_hash, hash)
 VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         decode(repeat('ab', 32), 'hex'), 4, 4, 'application/json', $5,
         $6::timestamptz, $7, decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, project, "k/"+step.String(), expiredAt, policy); err != nil {
+		run, seq, step, testProjectOf(project), "k/"+step.String(), expiredAt, policy); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
 	return step

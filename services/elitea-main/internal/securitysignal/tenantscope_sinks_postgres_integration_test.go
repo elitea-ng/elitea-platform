@@ -147,7 +147,7 @@ func (f *tsFixture) exportEvents(t *testing.T) []auditexport.Event {
 		if err != nil {
 			t.Fatalf("seed %d: map row %s: %v", f.seed, r.eventID, err)
 		}
-		if e.EventID != r.eventID || e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != tsID(r.partition) {
+		if e.EventID != r.eventID || (r.partition == 0) != (e.Tenant.ProjectID == nil) || (r.partition != 0 && *e.Tenant.ProjectID != tsID(r.partition)) {
 			t.Fatalf("seed %d: row %s of partition %d maps to event %s of tenant %v", f.seed, r.eventID, r.partition, e.EventID, e.Tenant.ProjectID)
 		}
 		out[i] = e
@@ -482,7 +482,7 @@ SELECT c.last_txid, c.last_id
   FROM elitea_runtime.audit_export_cursors AS c
   JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id
  WHERE k.name = $1 AND c.stream = $2 AND c.partition_key = $3`,
-				s.name, auditexport.StreamSecuritySignals, strconv.FormatInt(partition, 10)).Scan(&epoch, &seq)
+				s.name, auditexport.StreamSecuritySignals, part(strconv.FormatInt(partition, 10))).Scan(&epoch, &seq)
 			switch {
 			case err != nil:
 				out = append(out, fmt.Sprintf("%s holds no position in partition %d (%v)", s.name, partition, err))

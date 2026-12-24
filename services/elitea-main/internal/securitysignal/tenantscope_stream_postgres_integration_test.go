@@ -25,6 +25,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -202,5 +203,5 @@ func tsOwnWindow(in *securitysignal.Input) {
 		in.ClientKey = fmt.Sprintf("10.0.%d.%d", n/256%256, n%256)
 		return
 	}
-	in.Target = &securitysignal.Target{Type: "application", ID: strconv.FormatInt(1_000_000_000+n, 10)}
+	in.Target = &securitysignal.Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(uint64(1_000_000_000 + n)).String()}
 }

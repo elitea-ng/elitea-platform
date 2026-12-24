@@ -44,11 +44,11 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 			Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held"}, PlatformPartition, SeverityLow},
 		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(77)),
 			Route: "/api/v2/projects/{projectID}/apps", Mode: "default",
-			Permissions: []string{"models.applications.edit"}, Code: "permission_not_held"}, "77", SeverityLow},
+			Permissions: []string{"models.applications.edit"}, Code: "permission_not_held"}, part("77"), SeverityLow},
 		{"administration plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID,
 			Code: "role_self_escalation", Role: "editor", Permissions: []string{"admin.auth.users"}}, PlatformPartition, SeverityHigh},
 		{"project plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(78)),
-			Code: "role_permission_not_held", Role: "admin", Permissions: []string{"projects.members.manage"}}, "78", SeverityMedium},
+			Code: "role_permission_not_held", Role: "admin", Permissions: []string{"projects.members.manage"}}, part("78"), SeverityMedium},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

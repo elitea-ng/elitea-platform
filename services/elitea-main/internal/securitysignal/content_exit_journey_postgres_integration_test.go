@@ -68,6 +68,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -201,11 +202,8 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 		journeyUploader, journeyReader); err != nil {
 		t.Fatalf("seed the accounts: %v", err)
 	}
-	name := fmt.Sprintf("p_%d", journeyProjectID)
-	schema := pgx.Identifier{name}.Sanitize()
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, name); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
+	dbtest.On(pool).CreateProject(t, testProjectOf(journeyProjectID), fmt.Sprintf("journey-%d", journeyProjectID))
+	schema := dbtest.On(pool).Schema(testProjectOf(journeyProjectID))
 	participant := map[int64]int64{}
 	for _, user := range []int64{journeyUploader, journeyReader} {
 		var id int64
@@ -445,7 +443,7 @@ func TestContentExitLeg1BlockedAttackReachesTheSIEMAndAlerts(t *testing.T) {
 		if e == nil {
 			t.Fatalf("%s: the event is missing", sink)
 		}
-		if p := field(e, "tenant", "project_id"); fmt.Sprint(p) != strconv.FormatInt(journeyProjectID, 10) {
+		if p := field(e, "tenant", "project_id"); fmt.Sprint(p) != testProjectOf(journeyProjectID).String() {
 			t.Errorf("%s: project %v, want %d", sink, p, journeyProjectID)
 		}
 		if typ, id := field(e, "target", "type"), field(e, "target", "id"); typ != "application" || id != journeyAgentID {

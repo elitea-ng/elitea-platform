@@ -36,3 +36,17 @@ func testProjectGUID(n uint64) uuid.UUID { return uuid.UUID(objectids.ProjectIDF
 func testProjectOf[N ~int | ~int64](n N) objectids.ProjectID {
 	return objectids.ProjectIDFromTestNumber(uint64(n))
 }
+
+// part is the ledger partition a test names by a small number: the GUID text
+// of that test project (objectids.ProjectIDFromTestNumber), and the platform
+// partition for "0". Anything else is a partition already.
+func part(partition string) string {
+	if partition == "0" {
+		return PlatformPartition
+	}
+	n, err := strconv.ParseUint(partition, 10, 64)
+	if err != nil {
+		return partition
+	}
+	return objectids.ProjectIDFromTestNumber(n).String()
+}

@@ -45,7 +45,7 @@ func TestEgressRefusalsLandInTheirPartition(t *testing.T) {
 		labels    string
 		host      string
 	}{
-		{got[0], "77", "reason:address-not-public,surface:webhook", "169.254.169.254:80"},
+		{got[0], part("77"), "reason:address-not-public,surface:webhook", "169.254.169.254:80"},
 		{got[1], PlatformPartition, "reason:address-not-public,surface:audit_export", "127.0.0.1:9"},
 	}
 	for _, tc := range cases {

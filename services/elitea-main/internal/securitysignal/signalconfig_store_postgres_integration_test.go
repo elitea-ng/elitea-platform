@@ -91,15 +91,15 @@ func TestSecuritySignalProjectOverridesRoundTripAndOnlyRaise(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		rows, err := signalconfig.ListSecuritySignalProjectOverridesTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31))
 		for _, r := range rows {
-			got = append(got, fmt.Sprintf("%d %s by %s", r.ProjectID, r.SeverityOverride, r.UpdatedBy))
+			got = append(got, fmt.Sprintf("%s %s by %s", r.ProjectID, r.SeverityOverride, r.UpdatedBy))
 		}
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
-		"31 access.authz_denied=medium by 7",
-		"31 access.escalation_refused:rejected:role_self_escalation=critical by 7",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.authz_denied=medium by 7",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.escalation_refused:rejected:role_self_escalation=critical by 7",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows = %q, want %q", got, want)

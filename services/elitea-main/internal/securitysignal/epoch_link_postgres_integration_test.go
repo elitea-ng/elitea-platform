@@ -75,6 +75,7 @@ type storedLink struct {
 }
 
 func linkRowOf(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) storedLink {
+	partition = part(partition)
 	t.Helper()
 	var (
 		l   storedLink
@@ -93,6 +94,7 @@ SELECT id, recorded_at, canonical FROM elitea_runtime.security_signals
 }
 
 func countLinks(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) int {
+	partition = part(partition)
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `
@@ -104,6 +106,7 @@ SELECT count(*) FROM elitea_runtime.security_signals
 }
 
 func verifyPartition(t *testing.T, pool *pgxpool.Pool, partition string, keys LinkKeySource) PartitionReport {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -141,6 +144,7 @@ func sameStarts(got []EpochStart, want ...EpochStart) bool {
 // backdate moves recorded_at of an epoch back by days, with the triggers
 // off: recorded_at is outside the chained form, so the chain is unchanged.
 func backdate(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, days int) {
+	partition = part(partition)
 	t.Helper()
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals
    SET recorded_at = recorded_at - make_interval(days => $3)
@@ -153,6 +157,7 @@ func backdate(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, d
 // the sweeper it keeps an epoch's link while the epoch before it still
 // holds a signal (a legal hold keeps it).
 func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, batch int) int64 {
+	partition = part(partition)
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 	WITH doomed AS (
@@ -181,6 +186,7 @@ func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64
 // with the triggers off: what a party holding the database credential who
 // rewrites a whole epoch consistently does.
 func rechain(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) {
+	partition = part(partition)
 	t.Helper()
 	ctx := context.Background()
 	rows, err := pool.Query(ctx, `SELECT id, canonical FROM elitea_runtime.security_signals
@@ -214,6 +220,7 @@ func rechain(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64) {
 // rewriteLink replaces the chained form of a link row and rechains its
 // epoch.
 func rewriteLink(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, mutate func(*LinkCanonical)) storedLink {
+	partition = part(partition)
 	t.Helper()
 	l := linkRowOf(t, pool, partition, epoch)
 	mutate(&l.canonical)
@@ -303,7 +310,7 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 				rewriteLink(t, pool, "42", 2, func(c *LinkCanonical) {
 					sig, _ := other.SignEpochLink(func(keyID string) []byte {
 						h := testPrevHash()
-						return LinkSignedBytes("42", 1, 2, h, 3, keyID)
+						return LinkSignedBytes(part("42"), 1, 2, h, 3, keyID)
 					})
 					c.Link.Signature = base64.StdEncoding.EncodeToString(sig.Bytes)
 				})
@@ -386,7 +393,7 @@ func TestEpochLinkWithoutASigningKey(t *testing.T) {
 	first := linkedAppend(t, pool, nil, 44, 0, time.Now())
 	appender := NewAppenderWith(AppenderConfig{
 		Meter: meter, Signer: failingSigner{},
-		Now: func() time.Time { return EpochBoundary("44", first.RecordedAt) },
+		Now: func() time.Time { return EpochBoundary(part("44"), first.RecordedAt) },
 	})
 	var row Row
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -443,7 +450,7 @@ func TestLegacyEpochsVerify(t *testing.T) {
  WHERE partition = '00000000-0000-0000-0000-000000000045' AND epoch = 2 AND partition_seq = 1`).Scan(&start); err != nil {
 		t.Fatal(err)
 	}
-	linkedAppend(t, pool, linkKey, 45, 10, EpochBoundary("45", start))
+	linkedAppend(t, pool, linkKey, 45, 10, EpochBoundary(part("45"), start))
 	report := verifyPartition(t, pool, "45", linkKey)
 	if !report.Verified() || !sameStarts(starts(report), StartGenesis, StartLegacy, LinkSigned) {
 		t.Fatalf("legacy then linked: %+v", report)
@@ -468,7 +475,7 @@ func TestLegacyEpochsVerify(t *testing.T) {
 func TestConcurrentAppendsRotateOnce(t *testing.T) {
 	pool := newLedgerPool(t, 8)
 	first := linkedAppend(t, pool, linkKey, 46, 0, time.Now())
-	at := EpochBoundary("46", first.RecordedAt)
+	at := EpochBoundary(part("46"), first.RecordedAt)
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for i := range 8 {
