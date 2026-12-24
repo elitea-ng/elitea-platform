@@ -65,7 +65,7 @@ func agentCommand() *runtimev1.WorkerCommandV1 {
 	return &runtimev1.WorkerCommandV1{
 		ExecutionId:       "exec-1",
 		Generation:        1,
-		ResourceProjectId: "17",
+		ResourceProjectId: "00000000-0000-0000-0000-000000000017",
 		InputBundleRef:    &runtimev1.ExecutionInputBundleReferenceV1{InputBundleId: "bundle-1"},
 		CapabilityCommand: &runtimev1.WorkerCommandV1_AgentExecution{
 			AgentExecution: &runtimev1.AgentExecutionCommandV1{RequestEntryId: "request"},
@@ -88,7 +88,7 @@ func TestResolverSendsNothingUntilSaved(t *testing.T) {
 	t.Parallel()
 	binder := &binderStub{}
 	resolver, err := NewResolver(settingsStub{caps: platformconfig.RunCapsFromValues(nil)},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tierStub{{17, 5}: "high"}, binder)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestResolverSendsNothingUntilSaved(t *testing.T) {
 func TestResolverLowersTheTierCapsByTheAuthorCaps(t *testing.T) {
 	t.Parallel()
 	binder := &binderStub{}
-	application := `{"id":5,"version_details":{"meta":{"run_caps":{"max_tool_calls":20,"max_model_turns":90,"max_spend":1.5}}}}`
+	application := `{"id":"00000000-0000-0000-0000-000000000005","version_details":{"meta":{"run_caps":{"max_tool_calls":20,"max_model_turns":90,"max_spend":1.5}}}}`
 	resolver, err := NewResolver(settingsStub{caps: savedCaps()},
 		inputStub{"request": agentInput(t, application)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
@@ -135,7 +135,7 @@ func TestResolverSendsTheBoundCaps(t *testing.T) {
 		return b.Caps.Raised(platformconfig.RunCapMaxToolCalls)
 	}}
 	resolver, err := NewResolver(settingsStub{caps: savedCaps()},
-		inputStub{"request": agentInput(t, `{"id":5}`)}, tierStub{{17, 5}: "high"}, binder)
+		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tierStub{{17, 5}: "high"}, binder)
 	if err != nil {
 		t.Fatal(err)
 	}

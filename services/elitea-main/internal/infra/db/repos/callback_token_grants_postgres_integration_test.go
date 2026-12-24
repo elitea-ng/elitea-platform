@@ -53,7 +53,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	}
 	record := func(uuid string, tool string, sources ...objectids.ToolkitID) {
 		require.NoError(t, grants.Record(ctx, CallbackTokenGrant{
-			TokenUUID: uuid, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
+			TokenUUID: uuid, OwnerID: owner, ProjectID: project,
 			Provider: "inventory", Tool: tool, OwnerToolkitID: objectids.ToolkitIDFromTestNumber(7), SourceToolkitIDs: sources,
 		}))
 	}
@@ -70,9 +70,9 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	elsewhere := "a5555555-5555-4555-8555-555555555555"
 	token(elsewhere, &later, otherProject)
 	for name, grant := range map[string]CallbackTokenGrant{
-		"bound to another project": {TokenUUID: elsewhere, OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project))},
-		"another owner":            {TokenUUID: "a1111111-1111-4111-8111-111111111111", OwnerID: stranger, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project))},
-		"no such token":            {TokenUUID: "a9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project))},
+		"bound to another project": {TokenUUID: elsewhere, OwnerID: owner, ProjectID: project},
+		"another owner":            {TokenUUID: "a1111111-1111-4111-8111-111111111111", OwnerID: stranger, ProjectID: project},
+		"no such token":            {TokenUUID: "a9999999-9999-4999-8999-999999999999", OwnerID: owner, ProjectID: project},
 	} {
 		grant.Provider, grant.Tool, grant.OwnerToolkitID = "inventory", "investigate", objectids.ToolkitIDFromTestNumber(7)
 		require.True(t, errors.Is(grants.Record(ctx, grant), ErrCallbackGrantNotRecorded), name)
@@ -103,7 +103,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	// A deleted grant (a revoked token cascades to it) admits nothing.
 	_, err = pool.Exec(ctx, `DELETE FROM elitea_identity.callback_token_grant WHERE token_id = $1`, live)
 	require.NoError(t, err)
-	got, err := grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), owner, live, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
+	got, err := grants.AdmitsSourceTool(ctx, project, owner, live, objectids.ToolkitIDFromTestNumber(101), "inventory", "investigate")
 	require.NoError(t, err)
 	require.False(t, got, "a deleted grant still admits")
 }

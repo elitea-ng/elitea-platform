@@ -274,7 +274,7 @@ func TestAdmitParksAPendingCIAndLowersTheTimeout(t *testing.T) {
 	}
 	wait := h.store.inserted[0]
 	if !wait.TimeoutLowered || !wait.WaitUntil.Equal(h.now.Add(360*time.Minute)) || wait.Target.SHA != shaA ||
-		wait.Target.CredentialKey != "toolkit:3:7" || !wait.Target.NextPollAt.Equal(h.now.Add(time.Minute)) {
+		wait.Target.CredentialKey != "toolkit:"+objectids.ProjectIDFromTestNumber(3).String()+":"+objectids.ToolkitIDFromTestNumber(7).String() || !wait.Target.NextPollAt.Equal(h.now.Add(time.Minute)) {
 		t.Fatalf("wait = %+v", wait)
 	}
 }

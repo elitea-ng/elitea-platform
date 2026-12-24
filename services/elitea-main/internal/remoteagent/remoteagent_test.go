@@ -130,7 +130,7 @@ func agentRun(governed bool) remoteagent.Run {
 	run := remoteagent.Run{
 		ExecutionID: "exec-1", Generation: 1, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: "42", ApplicationID: objectids.ApplicationIDFromTestNumber(3),
 		Tools: json.RawMessage(`[{"type":"mcp","name":"partner","settings":{"url":"https://Partner.example/app/9/mcp/"}},
-			{"type":"application","settings":{"application_id":11,"application_version_id":12}}]`),
+			{"type":"application","settings":{"application_id":"00000000-0000-0000-0000-000000000011","application_version_id":"00000000-0000-0000-0000-000000000012"}}]`),
 		ToolkitTypes: []string{"mcp", "github"},
 	}
 	if governed {

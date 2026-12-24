@@ -78,7 +78,7 @@ func workerReport(executionID string, projectID int64, hosts ...app.HostReached)
 }
 
 func workerCommandReport(executionID, commandID string, projectID int64, hosts ...app.HostReached) app.Report {
-	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(projectID)), HostsReached: hosts}
+	return app.Report{ReplicaID: app.WorkerReplicaFor(commandID), ExecutionID: executionID, ProjectID: projectID, HostsReached: hosts}
 }
 
 // A command's worker row is replaced by each snapshot of that command, stays

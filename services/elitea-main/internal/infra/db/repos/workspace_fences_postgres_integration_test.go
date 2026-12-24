@@ -87,7 +87,7 @@ func TestPostgresLocalWorkFenceAndRegenerationCheckSQL(t *testing.T) {
 	fence := func(thread workspacestore.Thread, project int64) (bool, string) {
 		t.Helper()
 		id, _ := currentPGUUID(thread.ConversationUUID)
-		localWork, state, err := executor.LocalWorkThreadFence(ctx, objectids.ProjectIDFromTestNumber(uint64(project)), id)
+		localWork, state, err := executor.LocalWorkThreadFence(ctx, project, id)
 		if err != nil {
 			t.Fatal(err)
 		}
