@@ -278,12 +278,12 @@ func TestTheProjectRolesRouteAnswersWhatTheProjectHas(t *testing.T) {
 	store := &stubBindingStore{roles: []string{"admin", "editor", "viewer", "system"}}
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))
 
-	recorder := serveBinding(t, handler, http.MethodGet, "/bindings/project_roles/12", "")
+	recorder := serveBinding(t, handler, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(12).String(), "")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []any{"admin", "editor", "viewer", "system"}, bindingBody(t, recorder)["roles"])
 
 	empty := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{}))
-	recorder = serveBinding(t, empty, http.MethodGet, "/bindings/project_roles/12", "")
+	recorder = serveBinding(t, empty, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(12).String(), "")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Empty(t, bindingBody(t, recorder)["roles"],
 		"a project with no roles answers an empty list, never a default set")
@@ -291,7 +291,10 @@ func TestTheProjectRolesRouteAnswersWhatTheProjectHas(t *testing.T) {
 
 func TestTheProjectRolesRouteRefusesAnUnusableProjectId(t *testing.T) {
 	handler := NewHandler(nil, WithSCIMGroupBindings(&stubBindingStore{}))
-	for _, target := range []string{"/bindings/project_roles/0", "/bindings/project_roles/-1"} {
+	for _, target := range []string{
+		"/bindings/project_roles/0", "/bindings/project_roles/-1", "/bindings/project_roles/42",
+		"/bindings/project_roles/00000000-0000-0000-0000-000000000000",
+	} {
 		require.Equal(t, http.StatusNotFound,
 			serveBinding(t, handler, http.MethodGet, target, "").Code, target)
 	}
@@ -299,5 +302,5 @@ func TestTheProjectRolesRouteRefusesAnUnusableProjectId(t *testing.T) {
 	unknown := NewHandler(nil, WithSCIMGroupBindings(
 		&stubBindingStore{err: scimdirectory.UnknownProjectError{ProjectID: objectids.ProjectIDFromTestNumber(42)}}))
 	require.Equal(t, http.StatusNotFound,
-		serveBinding(t, unknown, http.MethodGet, "/bindings/project_roles/42", "").Code)
+		serveBinding(t, unknown, http.MethodGet, "/bindings/project_roles/"+objectids.ProjectIDFromTestNumber(42).String(), "").Code)
 }

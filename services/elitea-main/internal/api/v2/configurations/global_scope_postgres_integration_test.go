@@ -34,21 +34,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // globalScopeProject is the public project this harness publishes into.
@@ -69,86 +65,9 @@ func schemaOf(project objectids.ProjectID) string {
 // DROP another package's flake.
 func newGlobalScopePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_globalscope_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(),
-			"DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop database after pool open failure: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		// 120 s for the reason the admin harness gives: this DROP queues behind
-		// the CREATE DATABASE of every package `go test ./...` runs at once, so
-		// the wait is server load rather than a hang.
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	applyTenantSchema(t, ctx, pool)
-	applySecurityAuditOutbox(t, ctx, pool)
-	return pool
-}
-
-// applyTenantSchema creates `p_1` and the tenant configuration table inside it,
-// from the canonical projection.
-func applyTenantSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
-	t.Helper()
-	baseline, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "db", "schema", "configuration_baseline.sql"))
-	if err != nil {
-		t.Fatalf("read configuration_baseline.sql: %v", err)
-	}
-
-	schema := schemaOf(globalScopeProject)
-	if _, err := pool.Exec(ctx, "CREATE SCHEMA "+pgx.Identifier{schema}.Sanitize()); err != nil {
-		t.Fatalf("create tenant schema: %v", err)
-	}
-	// The projection declares an unqualified `configuration`, so the table
-	// lands in the tenant schema by setting the search path for this statement
-	// rather than by rewriting the file's text.
-	if _, err := pool.Exec(ctx,
-		"SET LOCAL search_path TO "+pgx.Identifier{schema}.Sanitize()+"; "+string(baseline)); err != nil {
-		t.Fatalf("apply configuration_baseline.sql into %s: %v", schema, err)
-	}
+	database := dbtest.New(t)
+	database.CreateProject(t, globalScopeProject, "public")
+	return database.Pool
 }
 
 // seedRow inserts one configuration row and returns its id and uuid.

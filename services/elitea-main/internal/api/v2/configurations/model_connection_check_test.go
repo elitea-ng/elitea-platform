@@ -90,7 +90,7 @@ func modelCheckHandler(stub *gatewayStub, resolver StoredConfigurationResolver) 
 
 func postModelCheck(t *testing.T, handler *Handler, body string) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, "/check_connection/7/llm_model", strings.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/check_connection/00000000-0000-0000-0000-000000000007/llm_model", strings.NewReader(body))
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	routeContext.URLParams.Add("configType", "llm_model")

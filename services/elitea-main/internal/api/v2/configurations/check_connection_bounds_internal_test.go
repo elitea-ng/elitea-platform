@@ -75,7 +75,7 @@ func batchItems(count int) []byte {
 func postBatch(t *testing.T, checker ConnectionChecker, body []byte) []map[string]any {
 	t.Helper()
 	handler := NewHandler(nil, WithConnectionChecker(checker))
-	request := httptest.NewRequest(http.MethodPost, "/check_connections/7", bytes.NewReader(body))
+	request := httptest.NewRequest(http.MethodPost, "/check_connections/00000000-0000-0000-0000-000000000007", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 
@@ -161,7 +161,7 @@ func TestCheckBatchItemSpendsNoCallOnAnEndedBudget(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	result := handler.checkBatchItem(ctx, "7", map[string]any{
+	result := handler.checkBatchItem(ctx, "00000000-0000-0000-0000-000000000007", map[string]any{
 		"id":   "cfg-1",
 		"type": "open_ai",
 		"data": map[string]any{"api_base": "https://api.openai.com/v1"},

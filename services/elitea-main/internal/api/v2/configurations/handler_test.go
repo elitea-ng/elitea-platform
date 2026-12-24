@@ -1190,8 +1190,8 @@ func TestTTSVoicesNoLongerRefuses(t *testing.T) {
 	r := setupConfigRouter()
 
 	for _, path := range []string{
-		"/api/v2/tts_voices/1",
-		"/api/v2/tts_voices/default/1",
+		"/api/v2/tts_voices/00000000-0000-0000-0000-000000000001",
+		"/api/v2/tts_voices/default/00000000-0000-0000-0000-000000000001",
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		rec := httptest.NewRecorder()
@@ -1225,14 +1225,15 @@ func TestTTSVoicesNoLongerRefuses(t *testing.T) {
 
 // TestTTSVoicesRefusesAnInvalidProjectID — the route now reads a project
 // schema, so a project id that cannot name one is refused rather than silently
-// answered. Every other read on this router does the same.
+// answered. It answers like an unknown project, 404, as every other read on this
+// router does for an id that is no GUID (ADR-0068, decision 14.4).
 func TestTTSVoicesRefusesAnInvalidProjectID(t *testing.T) {
 	r := setupConfigRouter()
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/tts_voices/proj-1?model_name=tts-1", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("an unusable project id answered %d, want 400; body: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("an unusable project id answered %d, want 404; body: %s", rec.Code, rec.Body.String())
 	}
 }
 

@@ -172,7 +172,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	route := newCurrentConfigurationMutationRoute(t, mutator, permissions)
 	request := currentMutationRequest(
 		http.MethodPost,
-		"/api/v2/configurations/configurations/007",
+		"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 		`{"elitea_title":"team_github","label":"Team GitHub","type":"github","shared":true,"data":{"username":"octocat","password":"RAW_TEST_SECRET"}}`,
 	)
 	response := httptest.NewRecorder()
@@ -182,7 +182,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 		t.Fatalf("status=%d mutator_calls=%d permission_calls=%d body=%s", response.Code, mutator.calls, permissionCalls, response.Body.String())
 	}
 	for _, fragment := range []string{
-		`"id":9`, `"project_id":7`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
+		`"id":9`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
 		`"type":"github"`, `"section":"credentials"`, `"password":"{{secret.configuration.9.password}}"`,
 		`"status_ok":true`, `"source":"user"`, `"author_id":42`, `"is_pinned":false`,
 	} {

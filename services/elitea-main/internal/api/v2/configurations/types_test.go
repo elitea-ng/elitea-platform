@@ -81,9 +81,9 @@ func TestCurrentConfigurationTypesRoutePreservesSectionSelectionAndExactDTO(t *t
 		path        string
 		wantSection string
 	}{
-		{name: "absent defaults to credentials", path: "/api/v2/configurations/types/007", wantSection: "credentials"},
-		{name: "explicit empty means all", path: "/api/v2/configurations/types/007?section=", wantSection: ""},
-		{name: "explicit section is unchanged", path: "/api/v2/configurations/types/007?section=AI_credentials", wantSection: "AI_credentials"},
+		{name: "absent defaults to credentials", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", wantSection: "credentials"},
+		{name: "explicit empty means all", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=", wantSection: ""},
+		{name: "explicit section is unchanged", path: "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007?section=AI_credentials", wantSection: "AI_credentials"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

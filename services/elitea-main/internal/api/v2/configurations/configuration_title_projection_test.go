@@ -31,7 +31,7 @@ func TestConfigurationJSONCarriesEliteaTitleAndName(t *testing.T) {
 		`"elitea_title":"internal-key-v1"`,
 		`"name":"internal-key-v1"`,
 		`"label":"My Prod Key"`,
-		`"project_id":7`,
+		`"project_id":"00000000-0000-0000-0000-000000000007"`,
 	} {
 		if !strings.Contains(text, field) {
 			t.Fatalf("payload %s does not contain %s", text, field)

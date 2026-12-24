@@ -42,18 +42,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
@@ -84,88 +80,15 @@ const storedCheckDeadline = 120 * time.Second
 // as a broken credential is a defect this repository has already met.
 func newStoredCheckPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the stored-check PostgreSQL integration test", environment)
-	}
 	// One key source for BOTH the vault creator and the reader composed below.
 	// Two key sources compose without an error and leave a vault one path
-	// cannot decrypt (#399), which would fail this file with a message about
-	// the credential rather than about the key.
+	// cannot decrypt (#399).
 	t.Setenv(v2secrets.MasterKeyEnvVar, "")
-
-	ctx, cancel := context.WithTimeout(context.Background(), storedCheckDeadline)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_storedcheck_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create the isolated integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 6
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		if _, dropErr := adminPool.Exec(context.Background(),
-			"DROP DATABASE "+quoted+" WITH (FORCE)"); dropErr != nil {
-			t.Errorf("drop the database after a failed pool open: %v", dropErr)
-		}
-		adminPool.Close()
-		t.Fatalf("open the isolated integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), storedCheckDeadline)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop the isolated integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	source := filepath.Join("..", "..", "..", "infra", "db", "migrations", "001_initial.sql")
-	initial, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("read %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply %s: %v", source, err)
-	}
-	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES (%s, 'public', 1, true), (%s, 'other-tenant', 1, true)
-ON CONFLICT (id) DO NOTHING;
-SELECT create_tenant_schema('%s');
-SELECT create_tenant_schema('%s');`,
-		storedCheckProject.String(), storedCheckOther.String(), schemaOf(storedCheckProject), schemaOf(storedCheckOther))); err != nil {
-		t.Fatalf("create the tenant schemas: %v", err)
-	}
-	applySecurityAuditOutbox(t, ctx, pool)
-	// The naive-clock probe the dbtest template installs, after the last
-	// schema statement: a writer that stores the session-local clock in a
-	// `timestamp` WITHOUT time zone column fails instead of passing unread.
-	if err := dbtest.InstallNaiveClockProbe(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	database := dbtest.New(t)
+	// The public project is DefaultProject; the second is the other tenant.
+	database.CreateProject(t, storedCheckProject, "public")
+	database.CreateProject(t, storedCheckOther, "other-tenant")
+	return database.Pool
 }
 
 // storedCheckRouter mounts the routes exactly as router.go composes them: one

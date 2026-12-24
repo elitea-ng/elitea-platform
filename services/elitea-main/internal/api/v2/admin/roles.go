@@ -1270,6 +1270,7 @@ func writeMatrixError(w http.ResponseWriter, err error) {
 		writeJSON(w, typed.status, map[string]any{"error": typed.message})
 		return
 	}
+	slog.Error("admin: the permission matrix could not be read or written", "err", err)
 	apierr.WriteStatus(w, http.StatusInternalServerError, "the permission matrix could not be read or written")
 }
 

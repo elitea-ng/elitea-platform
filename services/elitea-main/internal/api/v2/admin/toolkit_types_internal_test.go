@@ -400,12 +400,12 @@ func TestGrantWithNoDecisionAnswersConflict(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), "decide about this toolkit type first")
 }
 
-// A number, upper case, the nil GUID or other text names no project, as a GUID
+// A number, upper case (a GUID with letters, so that upper case differs), the nil GUID or other text names no project, as a GUID
 // nobody has does: 404, never a separate 400.
 func TestGrantAnswersNotFoundForABadProjectID(t *testing.T) {
 	store := &recordingPolicyStore{}
 	handler := NewHandler(nil, WithToolkitTypePolicy(store))
-	for _, projectID := range []string{"", "0", "-3", "seven", "7", strings.ToUpper(objectids.ProjectIDFromTestNumber(7).String()), "00000000-0000-0000-0000-000000000000"} {
+	for _, projectID := range []string{"", "0", "-3", "seven", "7", "00000000-0000-4000-8000-00000000ABCD", "00000000-0000-0000-0000-000000000000"} {
 		recorder := httptest.NewRecorder()
 		handler.ToolkitTypeGrantSave(recorder, toolkitTypeRequest(
 			http.MethodPut, "/toolkit_types/administration/sql/projects/x",

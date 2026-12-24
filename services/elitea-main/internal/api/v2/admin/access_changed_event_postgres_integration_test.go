@@ -105,15 +105,15 @@ func requireOneAccessEvent(t *testing.T, pool *pgxpool.Pool) accessEventRow {
 }
 
 // requireChainsVerify runs the security audit verifier over each partition.
-func requireChainsVerify(t *testing.T, pool *pgxpool.Pool, partitions ...int64) {
+func requireChainsVerify(t *testing.T, pool *pgxpool.Pool, partitions ...string) {
 	t.Helper()
 	for _, partition := range partitions {
-		report, err := securityaudit.Verify(context.Background(), pool, securityaudit.SourceOutbox, partition, 1)
+		report, err := securityaudit.VerifyPartitionAcknowledging(context.Background(), pool, securityaudit.SourceOutbox, partition, 1, nil)
 		if err != nil {
-			t.Fatalf("verify partition %d: %v", partition, err)
+			t.Fatalf("verify partition %s: %v", partition, err)
 		}
 		if report.Break != nil || report.Checked == 0 {
-			t.Fatalf("partition %d: report %+v, want an unbroken non-empty chain", partition, report)
+			t.Fatalf("partition %s: report %+v, want an unbroken non-empty chain", partition, report)
 		}
 	}
 }
@@ -132,7 +132,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 
 	event := requireOneAccessEvent(t, env.pool)
-	if event.Action != "admin.access.role_assignment" || event.Partition != "0" ||
+	if event.Action != "admin.access.role_assignment" || event.Partition != securityaudit.PlatformPartitionGUID ||
 		event.Principal != fmt.Sprintf("user:%d", actor) || event.Subject != fmt.Sprintf("user/%d", plain) {
 		t.Fatalf("event = %+v", event)
 	}
@@ -150,7 +150,7 @@ func TestARoleAssignmentAppendsOneAccessChangedEvent(t *testing.T) {
 	if len(events) != 2 || setOf(events[1].Access.Before...) != "editor" || len(events[1].Access.After) != 0 {
 		t.Fatalf("events = %+v, want the removal second", events)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // Assigning a role the person already holds changes nothing and appends
@@ -181,7 +181,7 @@ func TestARolePermissionEditAppendsOneAccessChangedEvent(t *testing.T) {
 		setOf(event.Access.After...) != setOf(append(before, "models.alpha.view")...) {
 		t.Fatalf("access = %+v, before %v", event.Access, before)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The event names the locked roles a change touched, read in the change's
@@ -215,7 +215,7 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 	if setOf(events[2].Access.Before...) != "matrix_editor" || events[2].Access.LockedRoles != nil {
 		t.Fatalf("changing custom roles: %+v, want no locked_roles", events[2].Access)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 // The roles API refuses to edit a locked set, so a locked role_permissions
@@ -279,7 +279,7 @@ func TestACustomRolePermissionEditCarriesTheAddedPermission(t *testing.T) {
 	if setOf(added...) != "models.alpha.view" {
 		t.Fatalf("after minus before = %v, want the permission added", added)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 func TestARoleCreateAndDeleteAppendOneEventEach(t *testing.T) {
@@ -311,7 +311,7 @@ SELECT id, 'models.alpha.view' FROM public.auth_core__role WHERE mode = 'adminis
 		setOf(deleted.Access.Before...) != "models.alpha.view" || len(deleted.Access.After) != 0 {
 		t.Fatalf("deleted = %+v", deleted)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }
 
 func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
@@ -322,7 +322,7 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/b/admin/invites_bulk/administration",
 		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	event := requireOneAccessEvent(t, env.pool)
-	if event.Action != "admin.access.project_membership" || event.Partition != "2" ||
+	if event.Action != "admin.access.project_membership" || event.Partition != projectOf(2).String() ||
 		event.Subject != fmt.Sprintf("user/%d", plain) || len(event.Access.Before) != 0 ||
 		setOf(event.Access.After...) != "viewer" || event.Access.Membership == nil {
 		t.Fatalf("event = %+v", event)
@@ -338,7 +338,7 @@ func TestACentralMembershipWriteAppendsOneEventWithItsFacts(t *testing.T) {
 	if len(events) != 2 || events[1].Access.Membership == nil || !events[1].Access.Membership.MemberHoldsAdminRole {
 		t.Fatalf("events = %+v, want the second to name an administration role holder", events)
 	}
-	requireChainsVerify(t, env.pool, 2)
+	requireChainsVerify(t, env.pool, projectOf(2).String())
 }
 
 // A failed append rolls the change back: the role is not assigned, no grant
@@ -413,5 +413,5 @@ func TestADefaultRoleDeleteRecordsTheProjectCopiesItRemoved(t *testing.T) {
 		strings.Join(deleted.Access.Fields, ",") != "project_role_copies" {
 		t.Fatalf("deleted = %+v, want fields [project_role_copies]", deleted)
 	}
-	requireChainsVerify(t, env.pool, 0)
+	requireChainsVerify(t, env.pool, securityaudit.PlatformPartitionGUID)
 }

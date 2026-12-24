@@ -39,6 +39,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -1025,6 +1027,71 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 
 /* ── audit email erasure (ADR-0058 E11.1c, issue 2710) ───────────────────── */
 
+// newLegacyHistoryPool is an isolated database built the way a deployment
+// before the switch was: the bootstrap schema and the whole shared migration
+// history, with number-keyed tables and no conversion. The tests of the chain
+// forms v1 to v3 of the audit trail replay the single migrations that made them
+// (0206, 0276, 0336, 0345) and so need that history; a converted database has
+// them applied already and its chain is the v5 form (guide: tests of history
+// stay legacy).
+func newLegacyHistoryPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	const environment = "ELITEA_TEST_DATABASE_URL"
+	databaseURL := testpg.DSN(os.Getenv(environment))
+	if databaseURL == "" {
+		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	adminConfig, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatalf("parse %s: %v", environment, err)
+	}
+	adminConfig.MaxConns = 2
+	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
+	if err != nil {
+		t.Fatalf("open PostgreSQL admin pool: %v", err)
+	}
+
+	databaseName := fmt.Sprintf("elitea_admin_history_it_%d_%d", os.Getpid(), time.Now().UnixNano())
+	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
+	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
+		adminPool.Close()
+		t.Fatalf("create isolated integration database: %v", err)
+	}
+
+	testConfig := adminConfig.Copy()
+	testConfig.ConnConfig.Database = databaseName
+	testConfig.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
+	if err != nil {
+		if _, dropErr := adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); dropErr != nil {
+			t.Errorf("drop database after pool open failure: %v", dropErr)
+		}
+		adminPool.Close()
+		t.Fatalf("open isolated integration database: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer dropCancel()
+		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop isolated integration database: %v", err)
+		}
+		adminPool.Close()
+	})
+
+	if err := db.RunMigrations(ctx, pool); err != nil {
+		t.Fatalf("apply the bootstrap schema: %v", err)
+	}
+	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
+		t.Fatalf("apply shared migrations: %v", err)
+	}
+	return pool
+}
+
 // applyCorpusFile runs one embedded shared migration file again.
 func applyCorpusFile(t *testing.T, pool *pgxpool.Pool, file string) {
 	t.Helper()
@@ -1106,7 +1173,7 @@ func verifyAuditChainSQL(t *testing.T, pool *pgxpool.Pool) audit.ChainReport {
 // of every chain form, including the rows where the user is the target, and
 // the chain still verifies with the erased rows counted apart.
 func TestAuthUsersDeleteErasesTheEmailFromTheAuditTrail(t *testing.T) {
-	pool := newPATExpiryCorpusPool(t)
+	pool := newLegacyHistoryPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1154,7 +1221,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 // rows keep the email; releasing the last hold that names the person
 // performs the erasure.
 func TestAuthUsersDeleteUnderAUserHoldErasesOnRelease(t *testing.T) {
-	pool := newPATExpiryCorpusPool(t)
+	pool := newLegacyHistoryPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1222,7 +1289,7 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 // path, so the chain records the erasure; a person an active `user` hold
 // names is skipped; a second run finds nothing.
 func TestTheErasureCatchUpErasesAnAccountDeletedTheOldWay(t *testing.T) {
-	pool := newPATExpiryCorpusPool(t)
+	pool := newLegacyHistoryPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"
@@ -1303,7 +1370,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 // rows by id, and matches the address by value nowhere, so the new
 // account's trail keeps it.
 func TestTheErasureCatchUpLeavesAReRegisteredAddressAlone(t *testing.T) {
-	pool := newPATExpiryCorpusPool(t)
+	pool := newLegacyHistoryPool(t)
 	ctx := context.Background()
 	const (
 		keep   = "a14-admin@autotest.local"

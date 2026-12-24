@@ -98,7 +98,7 @@ func settingsDo(t *testing.T, router http.Handler, method, path string, body any
 
 var (
 	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%s", globalScopeProject.String())
-	settingsRowFmt = "/api/v2/configurations/configuration/%d/%d"
+	settingsRowFmt = "/api/v2/configurations/configuration/%s/%d"
 )
 
 func cloudExecutorBody(enabled bool) map[string]any {
