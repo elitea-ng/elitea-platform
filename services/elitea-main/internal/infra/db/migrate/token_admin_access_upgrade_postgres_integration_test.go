@@ -40,6 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -468,9 +469,13 @@ func TestTokenAdminAccessBackfillLeavesNativeSessionsAndSystemTokensNone(t *test
 // (the token route's query, a native device anchor, the platform's purpose
 // token mint),
 // has `none` and no scopes, whoever its owner is.
+//
+// It runs on the converted (GUID) catalog and not on the corpus before 0265: the
+// three insert sites are server code (nativeauth, the provisioner, the minter),
+// which reads and writes GUIDs, and the default is a column default that the
+// converted catalog carries as the upgraded one does.
 func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
-	pool := newDatabaseBefore0265(t)
-	upgrade(t, pool)
+	pool := dbtest.New(t).Pool
 	ctx := context.Background()
 
 	administrator := newUser(t, pool, "new-administrator@example.test", "admin")
@@ -500,11 +505,11 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	// run's token is minted for it. That mint is the third insert site.
 	system, err := authsvc.NewPurposeTokenMinter(pool).MintProjectSystemToken(ctx, result.ProjectID)
 	if err != nil {
-		t.Fatalf("mint a system token of project %d: %v", result.ProjectID, err)
+		t.Fatalf("mint a system token of project %s: %v", result.ProjectID, err)
 	}
 	principal, err := authsvc.NewLocalValidator(pool, "unused-legacy-key").ValidateToken(ctx, system.Token())
 	if err != nil {
-		t.Fatalf("validate the system token of project %d: %v", result.ProjectID, err)
+		t.Fatalf("validate the system token of project %s: %v", result.ProjectID, err)
 	}
 	systemTokenID, err := strconv.Atoi(principal.TokenID)
 	if err != nil {

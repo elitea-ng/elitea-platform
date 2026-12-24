@@ -111,8 +111,9 @@ func convert(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger) error {
 	digestBefore, digestAfter := guidswitch.DigestSteps(guidswitch.DigestReaders{Old: guidswitch.LegacyVersionReader(pool)})
 	runtime := guidswitch.RuntimeOptions{CancelReason: repos.UpgradeCancelReason, AgentState: pool}
 	before := append(guidswitch.RuntimeSteps(runtime), digestBefore)
-	after := append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
-		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)}}, guidswitch.AuditEvidenceSteps()...)
+	after := append(guidswitch.RuntimeAfterSteps(), secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
+		guidswitch.CountersStep{Tolerance: int64(guidswitch.DefaultBudgetTolerance)})
+	after = append(after, guidswitch.AuditEvidenceSteps()...)
 	rules := guidswitch.DefaultRules()
 	// The scope lists of the gateway's governance rows (id_columns.json, 7b1408e0ac)
 	// have no rule of their own yet, and the check refuses the list without one. A

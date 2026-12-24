@@ -19,14 +19,16 @@ import (
 func TestTheIconAndContextOfAProjectFollowItsGUID(t *testing.T) {
 	pool, _, _, _ := runtimeDatabases(t)
 	ctx := context.Background()
+	// realRows has put configurations 3 and 5 into project 1 with ids of their own, so these
+	// rows take explicit ids above them.
 	for _, n := range []int{1, 2} {
-		for _, kind := range []string{"icon", "context"} {
-			exec(t, pool, `INSERT INTO p_`+strconv.Itoa(n)+`.configuration (project_id, label, elitea_title, type, section, data, status_ok)
-VALUES (`+strconv.Itoa(n)+`, 'x', 'project_`+kind+`_`+strconv.Itoa(n)+`', 'project_`+kind+`', 'project_`+kind+`', '{"n": `+strconv.Itoa(n)+`}', true)`)
+		for i, kind := range []string{"icon", "context"} {
+			exec(t, pool, `INSERT INTO p_`+strconv.Itoa(n)+`.configuration (id, project_id, label, elitea_title, type, section, data, status_ok)
+VALUES (`+strconv.Itoa(100+10*n+i)+`, `+strconv.Itoa(n)+`, 'x', 'project_`+kind+`_`+strconv.Itoa(n)+`', 'project_`+kind+`', 'project_`+kind+`', '{"n": `+strconv.Itoa(n)+`}', true)`)
 		}
 	}
 	// A title that has the shape but names another thing stays as it is.
-	exec(t, pool, `INSERT INTO p_1.configuration (project_id, label, elitea_title, type, section, data, status_ok) VALUES (1, 'y', 'project_icon_backup', 'project_icon', 'project_icon', '{}', true)`)
+	exec(t, pool, `INSERT INTO p_1.configuration (id, project_id, label, elitea_title, type, section, data, status_ok) VALUES (200, 1, 'y', 'project_icon_backup', 'project_icon', 'project_icon', '{}', true)`)
 
 	o := runtimeOptions(pool, nil)
 	o.Before = nil

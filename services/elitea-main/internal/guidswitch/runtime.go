@@ -121,6 +121,12 @@ type RuntimeOptions struct {
 	AgentState *pgxpool.Pool
 }
 
+// RuntimeAfterSteps returns the steps for Options.After that belong to the
+// runtime: the waits of the runs that RuntimeSteps ended. They must be in the
+// After list, because they use the server code on the converted database. Put
+// them first, before the steps that read the converted tables.
+func RuntimeAfterSteps() []Step { return []Step{endedRunWaitsStep{}} }
+
 // RuntimeSteps returns the steps for Options.Before, in the order they must run.
 func RuntimeSteps(o RuntimeOptions) []Step {
 	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}}
@@ -168,18 +174,72 @@ func (signalCountersStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 // becomes CANCELLED by the same update as the kill switch
 // (execution_suspensions.go, cancellableJobPredicate), and the worker settles
 // it as it does for any cancel. A run that is paused (SUSPENDED) or being handed
-// over (DRAINING) is open too. In the same unit the waits of every such run end
-// by the close path of a stop (repos.CloseWaitsOfEndedRun): open approval and
-// question cards, their wakes and external waits, and approvals without a
-// decision. A job that is already CANCELLED but has not settled yet (its worker
-// was stopped) gets the same: its waits end here, and the worker settles it
-// after the switch as it does any cancel. A run that has ended keeps its frozen
-// input as a record.
+// over (DRAINING) is open too. A job that is already CANCELLED but has not
+// settled yet (its worker was stopped) is left as it is: the worker settles it
+// after the switch. A run that has ended keeps its frozen input as a record.
+//
+// This step runs BEFORE the conversion, on the numbers of the old database, and
+// only does what plain SQL on both forms can do. The waits of these runs end in
+// endedRunWaitsStep, after the conversion (see there).
 type cancelRunsStep struct{ reason string }
 
 func (cancelRunsStep) Name() string { return "runs" }
 
 const openStatesSQL = `('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')`
+
+// endedRunWaitsStep ends the waits of every run that the switch ended or that
+// was cancelled and has not settled: open approval and question cards, their
+// wakes and external waits, and approvals without a decision. It does this by
+// the close path of a stop (repos.CloseWaitsOfEndedRun), so the ledger and the
+// audit show the reason "run_ended".
+//
+// It is an After step on purpose. repos.CloseWaitsOfEndedRun is the server
+// code, written for the converted database: it reads project ids as GUIDs,
+// writes the approval ledger in its new form and names tenant schemas by GUID.
+// On the old numeric database it fails ("cannot read a int64 as an object id"),
+// and a number-form copy of it would write ledger rows the converted server
+// cannot verify. After the rename the database has the form that code expects.
+// A run is found by its state (CANCELLED and still open), not by a list kept
+// from the earlier step, so a run that stopped in the middle continues, and a
+// card that is already closed is not closed twice.
+type endedRunWaitsStep struct{}
+
+func (endedRunWaitsStep) Name() string { return "run-waits" }
+
+// endedRunsSQL lists the runs that wait to be settled after a cancel.
+const endedRunsSQL = `
+SELECT DISTINCT execution_id FROM elitea_runtime.execution_jobs
+ WHERE desired_state = 'CANCELLED' AND state IN ` + openStatesSQL
+
+func (endedRunWaitsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
+	return []Unit{{Key: "end-waits", Group: groupShared, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		if exists, err := tableExists(ctx, tx, "elitea_runtime.execution_jobs"); err != nil || !exists {
+			return map[string]any{"responses_closed": 0}, err
+		}
+		var executions []string
+		rows, err := tx.Query(ctx, endedRunsSQL)
+		if err != nil {
+			return nil, fmt.Errorf("read the cancelled runs: %w", err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			executions = append(executions, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("read the cancelled runs: %w", err)
+		}
+		closed, err := endWaits(ctx, tx, executions)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"responses_closed": closed}, nil
+	}}}, nil
+}
 
 // endedRunResponsesSQL lists the responses that still wait for something and
 // belong to one of the runs: a card that is open, or an approval pause without
@@ -199,25 +259,6 @@ func (s cancelRunsStep) Units(_ context.Context, _ *Env) ([]Unit, error) {
 		if exists, err := tableExists(ctx, tx, "elitea_runtime.execution_jobs"); err != nil || !exists {
 			return map[string]any{"cancelled": 0}, err
 		}
-		var executions []string
-		rows, err := tx.Query(ctx, `
-SELECT DISTINCT execution_id FROM elitea_runtime.execution_jobs
- WHERE desired_state IN ('RUNNING', 'SUSPENDED', 'DRAINING', 'CANCELLED') AND state IN `+openStatesSQL)
-		if err != nil {
-			return nil, fmt.Errorf("read the open runs: %w", err)
-		}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return nil, err
-			}
-			executions = append(executions, id)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("read the open runs: %w", err)
-		}
 		tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
    SET desired_state = 'CANCELLED', cancel_reason = NULLIF($1::text, '')
@@ -226,11 +267,7 @@ UPDATE elitea_runtime.execution_jobs
 		if err != nil {
 			return nil, fmt.Errorf("cancel the open runs: %w", err)
 		}
-		closed, err := endWaits(ctx, tx, executions)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"cancelled": tag.RowsAffected(), "responses_closed": closed}, nil
+		return map[string]any{"cancelled": tag.RowsAffected()}, nil
 	}}}, nil
 }
 

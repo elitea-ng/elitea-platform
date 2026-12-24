@@ -356,7 +356,7 @@
 //
 // # Queues, open runs, sessions and rule counters
 //
-// RuntimeSteps (Options.Before) and QueuesDrained (the preflight) cover the
+// RuntimeSteps (Options.Before), RuntimeAfterSteps (Options.After) and QueuesDrained (the preflight) cover the
 // data that is not in a table of ids. QueuesDrained refuses a start while a
 // command in the outbox belongs to a run that the switch does not end (the job is
 // missing or not open). A command of an open run is allowed, because the steps
@@ -368,12 +368,13 @@
 // The steps empty the counters of the security rules (their group key is a
 // digest of numbers; the window is short), cancel every open, paused or
 // draining run by the update of the kill switch, and delete the sessions of the
-// agent worker in the agent-state database. In the same unit as the cancel, the
-// waits of those runs end by the close path of a stop: open approval and
-// question cards, external waits, and approvals without a decision. A job that
-// was cancelled earlier and has not settled gets the same, and its worker
-// settles it after the switch. The steps are idempotent, and a unit that was
-// killed runs again from its start.
+// agent worker in the agent-state database. The waits of those runs end later,
+// in RuntimeAfterSteps (Options.After, first): open approval and question
+// cards, external waits, and approvals without a decision end by the close path
+// of a stop, which is server code for the converted database and so cannot run
+// on the old numbers. A job that was cancelled earlier and has not settled gets
+// the same, and its worker settles it after the switch. The steps are
+// idempotent, and a unit that was killed runs again from its start.
 //
 // The command needs the agent-state database while the list holds the columns
 // of the sessions (NeedsAgentState). There the sessions are deleted and the

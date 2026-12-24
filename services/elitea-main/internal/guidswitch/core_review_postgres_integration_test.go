@@ -50,6 +50,9 @@ func TestSwitchOfTheLifecycleColumnsOfTheMarketplace(t *testing.T) {
 	pool := realDatabase(t)
 	exec(t, pool, realRows)
 	exec(t, pool, marketplaceRows)
+	// marketplaceRows has an open hire of listing 1 in project 1 (the other test reads its
+	// evidence), and only one such hire may be open: this test brings its own.
+	exec(t, pool, `DELETE FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`)
 	exec(t, pool, lifecycleRows)
 	exec(t, pool, oldStateRows)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }

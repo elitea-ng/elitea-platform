@@ -18,6 +18,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitchstores"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultrotation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
@@ -51,8 +55,14 @@ func digestOf(b byte) []byte {
 // seeds is one live row for each real store, with every moving id set to a number
 // of an object that exists (project 1, toolkit 1 of project 1).
 func seeds(expires time.Time) []realSeed {
+	// The tables as the OLD release read them (numbers in the additional data).
+	// vaultrotation.Tables() is the list of the converted database (decision 7 of
+	// ADR-0068), so it cannot seal the old form.
 	tables := map[string]vaultseal.Table{}
-	for _, table := range vaultrotation.Tables() {
+	for _, table := range []vaultseal.Table{
+		mcpoauth.ClientsTable(), mcpoauth.TokensTable(), provideroauth.GrantsTable(), provideroauth.ConsentStatesTable(),
+		microsoftlogin.StatesTable(), microsoftlogin.HandoffsTable(), delegationstore.DelegationsTable(),
+	} {
 		tables[table.Name] = table
 	}
 	ref := strings.Repeat("r", 43)

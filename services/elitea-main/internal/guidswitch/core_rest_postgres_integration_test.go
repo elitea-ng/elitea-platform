@@ -28,12 +28,13 @@ import (
 const marketplaceRows = `
 INSERT INTO p_2.skills (name, description, owner_id, author_id) VALUES ('twin-skill', 'd', 1, 1);
 INSERT INTO p_2.skill_versions (skill_id, name, instructions, author_id) VALUES (1, 'base', 'i', 1);
+-- realRows already made team 1 (of project 2): these two are teams 2 and 3 of project 1.
 INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 't1', 1), (1, 't2', 1);
 
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES
   ('agent', 1, 1, 1, 'agent listing'),
   ('skill', 1, 1, 1, 'skill listing'),
-  ('team',  1, 1, NULL, 'team listing'),
+  ('team',  1, 2, NULL, 'team listing'),
   ('agent', 1, 77, NULL, 'a listing whose source is gone');
 INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES
   (1, 1, 'v1', decode(repeat('01', 32), 'hex'), '{}'),
@@ -44,7 +45,7 @@ INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, d
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by) VALUES
   (1, 'agent', 2, 1, 1, decode(repeat('01', 32), 'hex'), 'install', 1),
   (1, 'skill', 1, 2, 1, decode(repeat('02', 32), 'hex'), 'install', 1),
-  (1, 'team',  2, 3, 2, decode(repeat('04', 32), 'hex'), 'install', 1);
+  (1, 'team',  3, 3, 2, decode(repeat('04', 32), 'hex'), 'install', 1);
 INSERT INTO elitea_marketplace.listing_feedback (listing_id, version_id, kind, rating, author_kind, author_user_id, project_id) VALUES
   (1, 1, 'review', 5, 'person', 1, 1), (2, 1, 'review', 4, 'person', 1, 1), (3, 2, 'review', 3, 'person', 1, 1);
 -- Version 0 is the whole listing, and the column is in the primary key.
@@ -144,7 +145,7 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	app1p1, app2p1 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`)
 	twinApp, twinAppVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
 	twinSkill, twinSkillVersion := guid(`SELECT uuid::text FROM p_2.skills WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.skill_versions WHERE id = 1`)
-	skill1p1, team1, team2 := guid(`SELECT uuid::text FROM p_1.skills WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 2`)
+	skill1p1, team1, team2 := guid(`SELECT uuid::text FROM p_1.skills WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 2`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 3`)
 	tool1p1, tool1p2 := guid(`SELECT uuid::text FROM p_1.elitea_tools WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.elitea_tools WHERE id = 1`)
 	chat1 := guid(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = 1`)
 	hiredVersion := guid(`SELECT uuid::text FROM p_1.application_versions WHERE id = 2`)

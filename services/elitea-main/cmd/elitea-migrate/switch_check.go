@@ -22,8 +22,9 @@ func switchSteps(runtime guidswitch.RuntimeOptions, readers guidswitch.DigestRea
 	counters guidswitch.BudgetCounters, tolerance int64) (before, after, last []guidswitch.Step) {
 	digestBefore, digestAfter := guidswitch.DigestSteps(readers)
 	before = append(guidswitch.RuntimeSteps(runtime), digestBefore)
-	after = append([]guidswitch.Step{secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
-		guidswitch.CountersStep{Counters: counters, Tolerance: tolerance}}, guidswitch.AuditEvidenceSteps()...)
+	after = append(guidswitch.RuntimeAfterSteps(), secrets, digestAfter, guidswitch.ServiceAccountsStep{}, guidswitch.ProjectTitlesStep{},
+		guidswitch.CountersStep{Counters: counters, Tolerance: tolerance})
+	after = append(after, guidswitch.AuditEvidenceSteps()...)
 	return before, after, guidswitch.AuditClosingSteps()
 }
 

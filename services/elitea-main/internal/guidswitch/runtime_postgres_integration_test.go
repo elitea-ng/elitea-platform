@@ -111,6 +111,7 @@ func runtimeOptions(pool, agent *pgxpool.Pool) guidswitch.Options {
 		Confirm: true, Parallel: 4, AllowDeferred: true, NoMappingFile: true,
 		Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
 		Before: guidswitch.RuntimeSteps(guidswitch.RuntimeOptions{AgentState: agent}),
+		After:  guidswitch.RuntimeAfterSteps(),
 		Preflight: func(ctx context.Context, p *pgxpool.Pool) error {
 			return guidswitch.QueuesDrained(ctx, p, nil)
 		},
