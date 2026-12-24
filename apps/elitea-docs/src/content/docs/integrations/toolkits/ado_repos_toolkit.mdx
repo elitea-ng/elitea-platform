@@ -35,7 +35,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (21)">
+<Accordion title="Available tools (22)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -55,6 +55,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | List indexes | `read` |
 | List open pull requests | `read` |
 | List pull request files | `read` |
+| List repositories | `read` |
 | Read file | `read` |
 | Remove index | `delete` |
 | Search index | `read` |
@@ -88,7 +89,11 @@ Optional arguments:
 
 In the setting **Allowed Targets**, list a project (`Project`) to allow every repository of the project, or one repository (`Project/Repository`). Leave the list empty for no limit.
 
-When the list is not empty, the toolkit's **Project** and **Repository** must be on it, or the toolkit is not saved. The tools of this toolkit use the project and repository of the toolkit, so a call is refused with `toolkit.target_not_allowed` only when the toolkit's own default is outside the list, and with `toolkit.target_required` when the toolkit has no project.
+When the list is not empty, the toolkit's **Project** and **Repository** (if it has them) must be on it, or the toolkit is not saved.
+
+Every tool takes an optional **project**, and the tools that act on one repository take an optional **repository_id** (an ID or a name). Leave them empty to use the toolkit's own. The repository of the toolkit belongs to the toolkit's project, so a call that names another project must name a repository of it too; a call that names only the project is refused with `toolkit.target_required`. A target the list does not allow is refused with `toolkit.target_not_allowed`, and nothing is sent to Azure DevOps. A toolkit may have no **Project** or no **Repository**: then every call must name them. Such a toolkit cannot be indexed, because an index reads one configured repository; the run fails at once with a message saying so.
+
+**List repositories** is a read-only tool that takes an optional **project**, or the toolkit's project when it is empty. It answers with `{target, name, ...}` entries, where **target** is `Project/Repository`. When **Allowed Targets** is not empty, the answer holds only the repositories on the list. A toolkit with no project lists the repositories of the whole organisation. At most 1,000 entries are read before the list is applied, so on a very large organisation a listed repository may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 
