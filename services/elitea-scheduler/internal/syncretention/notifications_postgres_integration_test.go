@@ -14,6 +14,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
 
 func newNotificationPool(t *testing.T) *pgxpool.Pool {
@@ -27,7 +30,8 @@ func newNotificationPool(t *testing.T) *pgxpool.Pool {
 		CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text)`); err != nil {
 		t.Fatal(err)
 	}
-	for _, migration := range []string{"0195_retention_policy.sql", "0325_notification_retention_and_erasure.sql"} {
+	// (newSyncPool retyped the project ids already; the holds table comes now.)
+	for _, migration := range []string{"0195_retention_policy.sql", "0432_audit_guid_chains.sql", "0325_notification_retention_and_erasure.sql", "0434_notification_held_guid.sql"} {
 		sql, err := os.ReadFile("../../../elitea-main/migrations/shared/" + migration)
 		if err != nil {
 			t.Fatal(err)
@@ -38,8 +42,13 @@ func newNotificationPool(t *testing.T) *pgxpool.Pool {
 			}
 		}
 	}
+	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
 	return pool
 }
+
+var projectNine = objectids.ProjectIDFromTestNumber(9)
 
 type seeded struct {
 	project any
@@ -103,16 +112,16 @@ func TestNotificationSweepDeletesOldSeenNotificationsOnly(t *testing.T) {
 	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: 1, user: user, seen: true, age: 31 * day},       // 0: old, seen: deleted
-		seeded{project: 1, user: user, seen: false, age: 400 * day},     // 1: old, unseen: kept
-		seeded{project: 1, user: user, seen: true, age: 29 * day},       // 2: young, seen: kept
-		seeded{project: nil, user: user, seen: true, age: 60 * day},     // 3: platform, old, seen: deleted
-		seeded{project: 9, user: user, seen: true, age: 60 * day},       // 4: project hold: kept
-		seeded{project: nil, user: heldUser, seen: true, age: 60 * day}, // 5: user hold: kept
+		seeded{project: projectOne, user: user, seen: true, age: 31 * day},   // 0: old, seen: deleted
+		seeded{project: projectOne, user: user, seen: false, age: 400 * day}, // 1: old, unseen: kept
+		seeded{project: projectOne, user: user, seen: true, age: 29 * day},   // 2: young, seen: kept
+		seeded{project: nil, user: user, seen: true, age: 60 * day},          // 3: platform, old, seen: deleted
+		seeded{project: projectNine, user: user, seen: true, age: 60 * day},  // 4: project hold: kept
+		seeded{project: nil, user: heldUser, seen: true, age: 60 * day},      // 5: user hold: kept
 	)
 	// One statement per Exec: pgx prepares a statement that carries arguments.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 9, 'case', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', 1)`, projectNine); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -169,9 +178,9 @@ func TestNotificationSweepFinishesADeferredErasure(t *testing.T) {
 	const gone = 424242 // no account row: deleted while a hold named them
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: 1, user: gone, seen: false},
-		seeded{project: 1, user: live, meta: `{"sender_user_id": 424242, "sender": {"id": 424242}, "conversation_id": "c"}`},
-		seeded{project: 1, user: live, meta: `{"sender_user_id": "not-a-number"}`},
+		seeded{project: projectOne, user: gone, seen: false},
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 424242, "sender": {"id": 424242}, "conversation_id": "c"}`},
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "not-a-number"}`},
 	)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, gone); err != nil {
@@ -227,9 +236,9 @@ func TestNotificationSweepNeverTreatsANonPersonAsDeleted(t *testing.T) {
 	}
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: 1, user: 0},
+		seeded{project: projectOne, user: 0},
 		seeded{project: nil, user: 0},
-		seeded{project: 0, user: -3},
+		seeded{project: projectTwo, user: -3},
 		seeded{project: nil, user: 515151}, // platform row of a gone person: deleted
 	)
 	var nullUser int
@@ -285,15 +294,15 @@ func TestNotificationSweepFindsEveryGonePersonAcrossBatches(t *testing.T) {
 	const goneA, goneB, heldGone = 9, 10, 11 // ids no account row has (live is 1)
 	clock := time.Now()
 	ids := seedNotifications(t, pool, clock,
-		seeded{project: 1, user: goneA},                                                        // 0: deleted
-		seeded{project: 1, user: live},                                                         // 1: kept
-		seeded{project: nil, user: goneB},                                                      // 2: deleted
-		seeded{project: 1, user: goneB},                                                        // 3: deleted
-		seeded{project: 1, user: live, meta: `{"sender_user_id": 10}`},                         // 4: unnamed
-		seeded{project: 1, user: live, meta: `{"sender_user_id": "abc"}`},                      // 5: kept as is
-		seeded{project: 1, user: live, meta: `{"sender_user_id": 11}`},                         // 6: held sender: kept
-		seeded{project: 1, user: live, meta: `{"sender_user_id": "9"}`},                        // 7: unnamed
-		seeded{project: 1, user: live, meta: `{"sender_user_id": ` + strconv.Itoa(live) + `}`}, // 8: live sender: kept
+		seeded{project: projectOne, user: goneA},                                                        // 0: deleted
+		seeded{project: projectOne, user: live},                                                         // 1: kept
+		seeded{project: nil, user: goneB},                                                               // 2: deleted
+		seeded{project: projectOne, user: goneB},                                                        // 3: deleted
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 10}`},                         // 4: unnamed
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "abc"}`},                      // 5: kept as is
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": 11}`},                         // 6: held sender: kept
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": "9"}`},                        // 7: unnamed
+		seeded{project: projectOne, user: live, meta: `{"sender_user_id": ` + strconv.Itoa(live) + `}`}, // 8: live sender: kept
 	)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldGone); err != nil {

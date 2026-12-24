@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/testpg"
 )
@@ -151,7 +152,14 @@ func insertEpochKeyed(t *testing.T, pool *pgxpool.Pool, partition string, epoch 
 		recorded := newest.Add(-time.Duration(n-i) * time.Second)
 		cols, vals := "", ""
 		signalType := "access.authz_denied"
-		args := []any{partition, epoch, i, uuid.NewString(), mustInt(t, partition), recorded, canonical, prev, sum[:]}
+		number, guid, _ := partitionProject(t, partition)
+		args := []any{partition, epoch, i, uuid.NewString(), number, recorded, canonical, prev, sum[:]}
+		if guid != nil {
+			// A row after the switch: the project is named by project_guid (shared 0433).
+			args = append(args, guid)
+			cols += ", project_guid"
+			vals += fmt.Sprintf(", $%d", len(args))
+		}
 		for _, k := range keys {
 			switch {
 			case k.seq != i:
@@ -175,6 +183,26 @@ VALUES ($1, $2, $3, $4::uuid, $5, $%[1]d, split_part($%[1]d, '.', 1), 'low', $6,
 		t.Fatalf("insert partition %s epoch %d: %v", partition, epoch, err)
 	}
 	return prev
+}
+
+// gp is the partition of test project n after the switch: the project's GUID.
+func gp(n int) string { return objectids.ProjectIDFromTestNumber(uint64(n)).String() }
+
+// nilPartition is the platform partition after the switch.
+const nilPartition = "00000000-0000-0000-0000-000000000000"
+
+// partitionProject says what the partition names: a project GUID (guid is set,
+// and project is nil for the platform) or the number of before the switch.
+func partitionProject(t *testing.T, partition string) (number any, guid any, project any) {
+	t.Helper()
+	if id, err := uuid.Parse(partition); err == nil {
+		if id == uuid.Nil {
+			return nil, partition, nil
+		}
+		return nil, partition, partition
+	}
+	n := mustInt(t, partition)
+	return n, nil, n
 }
 
 func mustInt(t *testing.T, s string) int64 {
