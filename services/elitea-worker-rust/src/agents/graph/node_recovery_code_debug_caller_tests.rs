@@ -13,6 +13,7 @@ use crate::{
     transport::input_content::content_fake::{ContentFake, claim_of},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use elitea_object_ids::ProjectId;
 
 #[derive(Default)]
 struct Calls {
@@ -105,7 +106,7 @@ impl CodeDebugArtifactSink for Sink {
         snapshot: &[u8],
     ) -> Result<CodeDebugArtifactReference, CodeDebugFailure> {
         let request = authority.request(&[7; 32]);
-        let project: u64 = request
+        let project: ProjectId = request
             .identity
             .as_ref()
             .unwrap()

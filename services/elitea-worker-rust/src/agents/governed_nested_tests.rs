@@ -13,7 +13,7 @@ use adk_rust::tool::{BasicToolset, SimpleToolContext};
 use adk_rust::{ReadonlyContext, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::toolkits::governed::canonical_resource_uri;
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde_json::{Map, Value, json};
 use tonic::{Request, Response, Status};
 
@@ -54,9 +54,9 @@ impl ContentFake for Arc<Broker> {
             .into_inner()
             .invocation
             .ok_or_else(|| Status::invalid_argument("no invocation"))?;
-        let (server, token) = match invocation.toolkit_id {
-            41 => (SERVER_A, "token-for-a"),
-            42 => (SERVER_B, "token-for-b"),
+        let (server, token) = match invocation.toolkit_id.as_str() {
+            "00000000-0000-0000-0000-000000000041" => (SERVER_A, "token-for-a"),
+            "00000000-0000-0000-0000-000000000042" => (SERVER_B, "token-for-b"),
             _ => return Err(Status::permission_denied("not frozen")),
         };
         self.redeemed.lock().expect("redeemed").push(invocation);
@@ -77,14 +77,17 @@ impl ContentFake for Arc<Broker> {
 }
 
 impl Broker {
-    fn operations(&self) -> Vec<(i64, String, String)> {
+    fn operations(&self) -> Vec<(ToolkitId, String, String)> {
         self.redeemed
             .lock()
             .expect("redeemed")
             .iter()
             .map(|invocation| {
                 (
-                    invocation.toolkit_id,
+                    invocation
+                        .toolkit_id
+                        .parse::<ToolkitId>()
+                        .expect("a GUID toolkit id"),
                     invocation.operation_id.clone(),
                     invocation.resource_ref.clone(),
                 )
@@ -260,9 +263,17 @@ fn governed_paths(
 ) {
     let root = ApplicationMaterializationPath::new(ApplicationContinuation::Scoped)
         .with_governed(governed_client(platform, authority));
-    let nested_agent = root.enter_agent((7, 70)).expect("nested agent path");
+    let nested_agent = root
+        .enter_agent((
+            ApplicationId::from_test_number(7),
+            ApplicationVersionId::from_test_number(70),
+        ))
+        .expect("nested agent path");
     let saved_pipeline = nested_agent
-        .enter_pipeline((8, 80))
+        .enter_pipeline((
+            ApplicationId::from_test_number(8),
+            ApplicationVersionId::from_test_number(80),
+        ))
         .expect("saved pipeline path");
     (nested_agent, saved_pipeline)
 }
@@ -296,8 +307,16 @@ async fn governed_nested_agent_and_saved_pipeline_call_mcp_through_the_broker() 
         assert_eq!(
             broker.operations()[before..],
             [
-                (41, "mcp.tools.list".to_owned(), String::new()),
-                (41, "mcp.tool.call".to_owned(), "mcp:tool/lookup".to_owned()),
+                (
+                    ToolkitId::from_test_number(41),
+                    "mcp.tools.list".to_owned(),
+                    String::new()
+                ),
+                (
+                    ToolkitId::from_test_number(41),
+                    "mcp.tool.call".to_owned(),
+                    "mcp:tool/lookup".to_owned()
+                ),
             ]
         );
         let sessions = servers.sessions.lock().expect("sessions").clone();
@@ -860,7 +879,7 @@ async fn a_nested_provider_toolkit_runs_through_the_claims_bridge() {
         .execute(context, json!({"query": "setup"}))
         .await
         .expect("answer");
-    assert_eq!(answer["toolkit_id"], "60");
+    assert_eq!(answer["toolkit_id"], "00000000-0000-0000-0000-000000000060");
     let invoke = fake.calls().pop().expect("invoke");
     assert_eq!(
         (invoke.bearer.as_str(), invoke.project_id),

@@ -1946,7 +1946,8 @@ mod tests {
                 .is_err()
         );
         let mut changed = catalog;
-        changed.descendants.get_mut("delegate").unwrap().version_id += 1;
+        changed.descendants.get_mut("delegate").unwrap().version_id =
+            ApplicationVersionId::from_test_number(99_999);
         assert!(registry.validate_catalog(&root, &changed).is_err());
     }
 

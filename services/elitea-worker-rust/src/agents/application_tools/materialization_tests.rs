@@ -304,7 +304,10 @@ impl Fixture {
             policy,
             &fallback,
             sender,
-            application,
+            (
+                ApplicationId::from_test_number(u128::from(application.0)),
+                ApplicationVersionId::from_test_number(u128::from(application.1)),
+            ),
             None,
             model_sessions,
             None,

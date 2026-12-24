@@ -127,8 +127,8 @@ fn snapshot_for_yaml(
     let instructions_digest = sha256_hex(yaml.as_bytes());
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: vec![HttpActionFrozenNodeV2 {
             node_id: node_id.to_owned(),
@@ -1794,8 +1794,8 @@ fn snapshot_for_nodes(yaml: &str, nodes: &[(&str, &str)]) -> Arc<HttpActionFroze
     }
     let mut snapshot = HttpActionFrozenSnapshotV2 {
         schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
-        application_id: "31".to_owned(),
-        version_id: "41".to_owned(),
+        application_id: ApplicationId::from_test_number(31),
+        version_id: ApplicationVersionId::from_test_number(41),
         instructions_digest,
         nodes: frozen_nodes,
     };

@@ -1125,7 +1125,7 @@ pub(crate) fn child_invocation(
     model_project_id: ProjectId,
     models: &[SummaryModelProfile],
     model: Option<&str>,
-) -> Option<(ModelAdapterKind, u32, ModelInvocation)> {
+) -> Option<(ModelAdapterKind, ProjectId, ModelInvocation)> {
     let Some(name) = model.filter(|name| *name != agent.model_name) else {
         return Some((adapter, model_project_id, agent.clone()));
     };

@@ -270,7 +270,7 @@ mod signed_grants {
         SandboxJobGrantClaimsV1 {
             revision: 1,
             tenant_id: "tenant-test".into(),
-            project_id: ProjectId::from_test_number(2),
+            project_id: ProjectId::from_test_number(2).to_string(),
             execution_id: "execution-test".into(),
             activation_id: crate::sandbox::dependency_bundle::hex(activation),
             request_digest: fingerprint.to_vec(),
@@ -372,7 +372,7 @@ mod signed_grants {
             let mut substituted = original.clone();
             match field {
                 0 => substituted.tenant_id = "other-tenant".into(),
-                1 => substituted.project_id = 3,
+                1 => substituted.project_id = ProjectId::from_test_number(3).to_string(),
                 2 => substituted.execution_id = "other-execution".into(),
                 3 => substituted.activation_id = "08".repeat(32),
                 4 => substituted.generation = 2,

@@ -117,13 +117,13 @@ fn reference_requires_exact_digest_size_project_and_opaque_key() {
         byte_length: intent.byte_length,
         sha256: intent.snapshot_sha256.clone(),
     };
-    assert!(reference.matches(&intent, 7));
-    assert!(!reference.matches(&intent, 8));
+    assert!(reference.matches(&intent, ProjectId::from_test_number(7)));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(8)));
     reference.byte_length += 1;
-    assert!(!reference.matches(&intent, 7));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
     reference.byte_length = intent.byte_length;
     reference.sha256 = "a".repeat(64);
-    assert!(!reference.matches(&intent, 7));
+    assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
 }
 #[test]
 fn trace_refuses_payload_fields_and_links_after_failed_export() {
@@ -278,7 +278,7 @@ fn malformed_unicode_artifact_names_fail_without_panicking() {
             byte_length: intent.byte_length,
             sha256: intent.snapshot_sha256.clone(),
         };
-        assert!(!reference.matches(&intent, 7));
+        assert!(!reference.matches(&intent, ProjectId::from_test_number(7)));
         let proof = CodeDebugProof {
             revision: 1,
             original_visit: original_visit(),

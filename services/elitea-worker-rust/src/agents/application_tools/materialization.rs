@@ -330,7 +330,7 @@ impl ApplicationMaterializationPath {
         identity: (ApplicationId, ApplicationVersionId),
         charge_hop: bool,
     ) -> Result<Self, NativeAgentAssemblyError> {
-        if identity.0 == 0 || identity.1 == 0 {
+        if identity.0.is_zero() || identity.1.is_zero() {
             return Err(invalid_configuration());
         }
         if self.ancestors.contains(&identity) {

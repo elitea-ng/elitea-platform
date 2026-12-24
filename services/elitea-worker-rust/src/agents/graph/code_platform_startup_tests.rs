@@ -5,6 +5,7 @@ use crate::sandbox::{
     compiled_snapshot::{Binding, SnapshotProfile},
     platform_client_binding::PlatformClientPolicy,
 };
+use elitea_object_ids::ProjectId;
 use serde_json::json;
 
 fn config(language: &str, broker: bool) -> SandboxRuntimeConfig {
@@ -219,10 +220,13 @@ async fn code_platform_startup_never_uses_pure_cache_attestation_for_broker_exec
         bound
             .selected_compiled_profile(&bound.profiles[1])
             .unwrap()
-            .binding(&job, "tenant", 1)
+            .binding(&job, "tenant", ProjectId::from_test_number(1))
             .is_ok()
     );
-    assert!(pure.binding(&job, "tenant", 1).is_err());
+    assert!(
+        pure.binding(&job, "tenant", ProjectId::from_test_number(1))
+            .is_err()
+    );
     let omitted = runtime(
         factory("rust")
             .with_compiled_snapshots(pure.clone())

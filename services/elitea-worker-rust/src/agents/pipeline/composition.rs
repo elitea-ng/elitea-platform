@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use elitea_agent_runtime::delegation::DelegationScope;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -218,8 +218,8 @@ impl CompositionAdmission<'_> {
         caller_scope: &'a DelegationScope,
     ) -> AdmissionFuture<'a> {
         Box::pin(async move {
-            if identity.0 == 0
-                || identity.1 == 0
+            if identity.0.is_zero()
+                || identity.1.is_zero()
                 || project_id.is_some_and(|project| project != self.project_id)
             {
                 return Err(invalid_pipeline_tool_scope());
@@ -618,6 +618,7 @@ mod tests {
         ContextAnswer, ContextCall, ContextRoutes, Routes,
     };
     use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
+    use elitea_object_ids::ToolkitId;
     use serde_json::json;
     use std::fmt::Write as _;
     use std::sync::atomic::{AtomicUsize, Ordering};

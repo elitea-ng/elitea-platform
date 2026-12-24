@@ -1,7 +1,7 @@
 use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
 use adk_rust::{Content, Event, FinishReason, Part, ToolConfirmationDecision};
 use chrono::{TimeZone, Utc};
-use elitea_object_ids::ToolkitId;
+use elitea_object_ids::{ApplicationId, ToolkitId};
 use serde_json::{Value, json};
 
 use super::events::{
@@ -3195,8 +3195,8 @@ fn evidence(
             narrowed,
         }),
         edge: Some(DelegationEdge {
-            caller: 2,
-            callee: 1,
+            caller: Some(ApplicationId::from_test_number(2)),
+            callee: ApplicationId::from_test_number(1),
         }),
     }
 }

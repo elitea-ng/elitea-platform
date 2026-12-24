@@ -26,8 +26,13 @@ pub(in crate::agents::graph) mod attempt_remote;
 #[path = "code_compiled.rs"]
 mod compiled;
 use elitea_agent_runtime::graph::code_platform_drive as platform_drive;
+use elitea_object_ids::ProjectId;
 #[path = "code_preparation.rs"]
 mod preparation;
+
+/// The project of the startup check of a compiled profile. It names no stored
+/// project; the check only proves that the profile accepts a binding.
+const STARTUP_VALIDATION_PROJECT: ProjectId = ProjectId::from_uuid(uuid::Uuid::from_u128(1));
 
 #[derive(Clone)]
 pub(super) struct CodeRuntimeProfile {
@@ -208,7 +213,11 @@ impl CodeRuntimeFactory {
         .map_err(|_| failed("The broker execution profile is invalid."))?;
         if let Some(profile) = &compiled_profile {
             profile
-                .binding(&validation_job, "startup-validation", 1)
+                .binding(
+                    &validation_job,
+                    "startup-validation",
+                    STARTUP_VALIDATION_PROJECT,
+                )
                 .map_err(|_| {
                     failed("The broker compiled attestation does not match its execution profile.")
                 })?;

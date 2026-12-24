@@ -513,7 +513,7 @@ mod tests {
             );
         }
         let mut changed = catalog.clone();
-        changed.root.as_mut().unwrap().version_id += 1;
+        changed.root.as_mut().unwrap().version_id = ApplicationVersionId::from_test_number(99_999);
         assert!(
             resolve_static_saved_tool_pause(
                 &view,
