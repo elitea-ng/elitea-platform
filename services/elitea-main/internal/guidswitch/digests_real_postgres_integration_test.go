@@ -1,9 +1,9 @@
 package guidswitch_test
 
 // The digest step on a database of the real migrations. Before the switch the
-// audit decides with the server's own reader of a version
-// (repos.CurrentNestedApplicationVersionRepository, the one admission uses) and
-// the server's own digest (agentidentity.VersionDefinitionDigest). After it, a
+// audit decides with the frozen reader of a version under the numbers
+// (guidswitch.LegacyVersionReader, the text the old digests were computed over)
+// and the legacy digest (agentidentity.LegacyVersionDefinitionDigest). After it, a
 // valid row carries the digest of the GUID form over the version read under its
 // GUIDs.
 
@@ -19,8 +19,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -33,13 +31,13 @@ INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1
 INSERT INTO elitea_identity.credential_policy_revisions (id, digest, canonical, document, created_by)
 VALUES ('policy-1', decode(repeat('11', 32), 'hex'), '\x7b7d', '{"schema": "elitea.credential-policy.v1"}', 'operator');`)
 
-	// The digest as admission computes it today, from the real reader.
-	versions, err := repos.NewCurrentNestedApplicationVersionRepository(pool)
-	require.NoError(t, err)
+	// The digest as admission computed it before the switch, from the frozen reader.
+	readOld := guidswitch.LegacyVersionReader(pool)
 	digestOfVersion := func(version int64) []byte {
-		record, err := versions.ReadCurrentApplicationVersion(ctx, 1, 1, version)
+		details, found, err := readOld(ctx, 1, 1, version)
 		require.NoError(t, err)
-		digest, err := agentidentity.LegacyVersionDefinitionDigest(1, 1, version, record.VersionDetails)
+		require.True(t, found)
+		digest, err := agentidentity.LegacyVersionDefinitionDigest(1, 1, version, details)
 		require.NoError(t, err)
 		return digest[:]
 	}
@@ -57,15 +55,7 @@ VALUES ($1, 1, 1, $2, $3, 'elitea_native', 'policy-1', 'alice', 'alice')`, id, v
 	exec(t, pool, `INSERT INTO elitea_lifecycle.application_releases (tenant_project_id, application_id, application_version_id, name, definition_digest, definition)
 VALUES (1, 1, 1, 'release-1', $1, '{"application_id": 1, "instructions": "x"}')`, valid)
 
-	readers := guidswitch.DigestReaders{
-		Old: func(ctx context.Context, project, application, version int64) ([]byte, bool, error) {
-			record, err := versions.ReadCurrentApplicationVersion(ctx, project, application, version)
-			if err == storage.ErrContentNotFound {
-				return nil, false, nil
-			}
-			return record.VersionDetails, err == nil, err
-		},
-	}
+	readers := guidswitch.DigestReaders{Old: readOld}
 	// The converted database has no reader of the server yet: this one projects the
 	// version as the stored row says.
 	readers.New = func(ctx context.Context, tx pgx.Tx, project, application, version uuid.UUID) ([]byte, bool, error) {
