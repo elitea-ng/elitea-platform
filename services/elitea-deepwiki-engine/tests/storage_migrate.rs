@@ -109,6 +109,10 @@ fn the_checksums_are_the_ledger_values() {
             "0012_wiki_section_pages",
             "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
         ),
+        (
+            "0013_guid_ids",
+            "ab119f6d6e0973acd83a36a36d51a10e1e1238208a794cb4e7917ccda03129bc",
+        ),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
