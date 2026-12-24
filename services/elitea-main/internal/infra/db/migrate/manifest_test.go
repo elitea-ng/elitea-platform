@@ -1994,7 +1994,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 432: shared/0432_audit_guid_chains.sql, the hash chains of the audit under
 	// GUID partitions and what an old chain is closed to (issue 4480). No
 	// permission.
-	require.EqualValues(t, 432, Head(shared))
+	//
+	// 433: shared/0433_ledger_guid_chains.sql, the same for the security
+	// signal ledger and the step records of a run: GUID columns, a partition
+	// that may be a GUID, what an old partition is closed to (issue 4480). No
+	// permission.
+	require.EqualValues(t, 433, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
