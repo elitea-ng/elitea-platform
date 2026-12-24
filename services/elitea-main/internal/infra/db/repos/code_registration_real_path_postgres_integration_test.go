@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial 
 
 	// The execution, its admitted request (the protobuf input naming that
 	// source), the command and a live claim.
-	application, _ := json.Marshal(map[string]any{"id": 17, "version_id": 19, "source_definition": ref})
+	application, _ := json.Marshal(map[string]any{"id": g7App(17), "version_id": g7Version(19), "source_definition": ref})
 	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("map-thread"), Application: application})
 	if err != nil {
 		t.Fatal(err)
