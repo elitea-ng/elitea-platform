@@ -872,22 +872,30 @@ mod tests {
         assert_eq!(reads.load(Ordering::SeqCst), 3);
     }
 
+    fn edge_grant(
+        id: u64,
+        caller: u64,
+        callee: u64,
+        tool: &Value,
+    ) -> (
+        elitea_agent_runtime::delegation::EdgeKey,
+        elitea_agent_runtime::delegation::DelegationGrant,
+    ) {
+        use elitea_agent_runtime::delegation::{DelegationGrant, EdgeKey, EdgeKind, GrantSet};
+        let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
+        (
+            EdgeKey {
+                caller: ApplicationId::from_test_number(u128::from(caller)),
+                callee: ApplicationId::from_test_number(u128::from(callee)),
+                kind: EdgeKind::PipelineNode,
+            },
+            DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
+        )
+    }
+
     #[tokio::test]
     async fn diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants() {
-        use elitea_agent_runtime::delegation::{
-            DelegationGrant, DelegationPolicy, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
-        };
-        let edge_grant = |id: u64, caller: u64, callee: u64, tool: &Value| {
-            let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
-            (
-                EdgeKey {
-                    caller: ApplicationId::from_test_number(u128::from(caller)),
-                    callee: ApplicationId::from_test_number(u128::from(callee)),
-                    kind: EdgeKind::PipelineNode,
-                },
-                DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
-            )
-        };
+        use elitea_agent_runtime::delegation::{DelegationPolicy, GrantSet, NarrowingMode};
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
         let fallback = fallback();
         let authority = test_runtime_context_authority();

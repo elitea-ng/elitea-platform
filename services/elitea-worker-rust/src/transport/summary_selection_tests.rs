@@ -50,6 +50,14 @@ fn response(native: bool) -> TestModelGatewayOutcome {
     ))))
 }
 
+fn assert_fixture_headers(headers: &http::HeaderMap) {
+    assert_eq!(
+        headers["x-project-id"],
+        "00000000-0000-0000-0000-000000000017"
+    );
+    assert_eq!(headers["authorization"], "Bearer summary-fixture-token");
+}
+
 #[tokio::test]
 async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_chat_completion() {
     for summary_native in [false, true] {
@@ -118,14 +126,7 @@ async fn dedicated_summary_uses_its_own_adapter_and_keeps_execution_billing_and_
         let requests = captured.lock().unwrap();
         assert_eq!(requests.len(), 2);
         for request in requests.iter() {
-            assert_eq!(
-                request.headers["x-project-id"],
-                "00000000-0000-0000-0000-000000000017"
-            );
-            assert_eq!(
-                request.headers["authorization"],
-                "Bearer summary-fixture-token"
-            );
+            assert_fixture_headers(&request.headers);
         }
         assert_eq!(
             requests[0].headers["x-elitea-execution-id"],

@@ -970,6 +970,7 @@ async fn b4_runtime_runner_executes_saved_agent_with_pinned_model_via_materializ
 async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch() {
     use elitea_agent_runtime::delegation::GrantSet;
 
+    let agent = ApplicationId::from_test_number(10);
     let valid_set = GrantSet::from_tools(&[]);
     let valid_digest = valid_set.digest();
     let canonical = valid_set.canonical();
@@ -987,32 +988,27 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     })])
     .expect("json");
     assert_eq!(
-        parse_and_verify_admitted_grants(&valid_bytes, ApplicationId::from_test_number(10))
+        parse_and_verify_admitted_grants(&valid_bytes, agent)
             .expect("valid grant")
             .len(),
         1
     );
 
     assert_eq!(
-        parse_and_verify_admitted_grants(b"", ApplicationId::from_test_number(10))
-            .expect("empty grant payload"),
+        parse_and_verify_admitted_grants(b"", agent).expect("empty grant payload"),
         Vec::new()
     );
     assert_eq!(
-        parse_and_verify_admitted_grants(b"null", ApplicationId::from_test_number(10))
-            .expect("null grant payload"),
+        parse_and_verify_admitted_grants(b"null", agent).expect("null grant payload"),
         Vec::new()
     );
     assert_eq!(
-        parse_and_verify_admitted_grants(b"  null \n", ApplicationId::from_test_number(10))
+        parse_and_verify_admitted_grants(b"  null \n", agent)
             .expect("whitespace-padded null grant payload"),
         Vec::new()
     );
-    assert!(
-        parse_and_verify_admitted_grants(b"{not-json", ApplicationId::from_test_number(10))
-            .is_err()
-    );
-    assert!(parse_and_verify_admitted_grants(b"{}", ApplicationId::from_test_number(10)).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{not-json", agent).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{}", agent).is_err());
 
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
         "id": 9,
@@ -1026,12 +1022,12 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
     .expect("json");
     let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch(
         "agent",
-        ApplicationId::from_test_number(10),
+        agent,
         pb::AdmitDelegatedLaunchResponseV1 {
             admitted: true,
             refusal_code: String::new(),
             refusal_message: String::new(),
-            application_id: ApplicationId::from_test_number(10).to_string(),
+            application_id: agent.to_string(),
             version_id: ApplicationVersionId::from_test_number(2).to_string(),
             kind: "agent".to_owned(),
             name: "DeployBot".to_owned(),

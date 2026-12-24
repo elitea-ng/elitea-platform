@@ -408,7 +408,10 @@ fn is_replaced_key(name: &str) -> bool {
 
 /// A string key of a payload; empty when the key is missing or no string.
 #[must_use]
-pub fn text_of(payload: &HashMap<String, Value>, name: &str) -> String {
+pub fn text_of<S: std::hash::BuildHasher>(
+    payload: &HashMap<String, Value, S>,
+    name: &str,
+) -> String {
     match payload.get(name).and_then(|value| value.kind.as_ref()) {
         Some(Kind::StringValue(text)) => text.clone(),
         _ => String::new(),
