@@ -5,8 +5,8 @@
 package dbrole
 
 // database_role_postgres_test.go proves three things against a REAL
-// PostgreSQL with the SHIPPED schema (services/elitea-main's legacy-era
-// schema and every shared migration):
+// PostgreSQL with the SHIPPED schema (the converted catalog of services/elitea-main:
+// every migration, then the conversion in place of a fresh install):
 //
 //  1. The grant list covers the gateway's SQL. Every schema-qualified table a
 //     non-test Go file of this module names in SQL gets the right each
@@ -47,6 +47,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/pgtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -59,8 +60,6 @@ const (
 	requirePostgresEnv = "ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST"
 	// The module root and elitea-main's schema sources, from this package.
 	moduleRoot       = "../.."
-	initialSchema    = "../../../elitea-main/internal/infra/db/migrations/001_initial.sql"
-	sharedMigrations = "../../../elitea-main/migrations/shared"
 	rolePassword     = "gateway-role-test-only"
 	insufficientPriv = "42501"
 )
@@ -169,22 +168,63 @@ func skipOrFail(t *testing.T, format string, args ...any) {
 	t.Skipf(format, args...)
 }
 
+// handOverOwnership gives every object of the converted catalog that the
+// superuser made to the owner role, the way a deployment has it: the role that
+// runs elitea-migrate owns the database, its schemas, tables, functions and
+// types. Objects of an extension and the system schemas are left alone.
+func handOverOwnership(ctx context.Context, pool *pgxpool.Pool, owner string) error {
+	role := pgx.Identifier{owner}.Sanitize()
+	_, err := pool.Exec(ctx, `DO $handover$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT n.nspname AS schema_name FROM pg_namespace n
+            WHERE n.nspname NOT IN ('public', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
+  LOOP
+    EXECUTE format('ALTER SCHEMA %I OWNER TO `+role+`', r.schema_name);
+  END LOOP;
+  FOR r IN SELECT n.nspname AS schema_name, c.relname AS name, c.relkind AS kind
+             FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname NOT IN ('public', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
+              AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype IN ('e', 'a', 'i'))
+  LOOP
+    EXECUTE format('ALTER %s %I.%I OWNER TO `+role+`',
+      CASE r.kind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END,
+      r.schema_name, r.name);
+  END LOOP;
+  FOR r IN SELECT n.nspname AS schema_name, p.oid::regprocedure::text AS signature, p.prokind AS kind
+             FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname NOT IN ('public', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER %s %s OWNER TO `+role+`',
+      CASE r.kind WHEN 'p' THEN 'PROCEDURE' WHEN 'a' THEN 'AGGREGATE' ELSE 'FUNCTION' END, r.signature);
+  END LOOP;
+  FOR r IN SELECT n.nspname AS schema_name, t.typname AS name, t.typtype AS kind
+             FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+            WHERE n.nspname NOT IN ('public', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
+              AND t.typtype IN ('e', 'd')
+              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = t.oid AND d.deptype = 'e')
+  LOOP
+    EXECUTE format('ALTER %s %I.%I OWNER TO `+role+`', CASE r.kind WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, r.schema_name, r.name);
+  END LOOP;
+  EXECUTE format('ALTER DATABASE %I OWNER TO `+role+`', current_database());
+  EXECUTE format('REVOKE ALL ON DATABASE %I FROM PUBLIC', current_database());
+END
+$handover$`)
+	return err
+}
+
+// defaultTenantSchema is the tenant schema of the one project a converted
+// catalog has: p_ and its GUID without dashes.
+var defaultTenantSchema = "p_" + strings.ReplaceAll(objectids.ProjectIDFromTestNumber(1).String(), "-", "")
+
 func newGatewayDatabase(t *testing.T) gatewayDatabase {
 	t.Helper()
 	base := os.Getenv(databaseURLEnv)
 	if base == "" {
 		skipOrFail(t, "set %s to run the gateway database role test", databaseURLEnv)
 	}
-	initial, err := os.ReadFile(initialSchema)
-	if err != nil {
-		skipOrFail(t, "cannot read %s: %v", initialSchema, err)
-	}
-	names, err := fs.Glob(os.DirFS(sharedMigrations), "*.sql")
-	if err != nil || len(names) == 0 {
-		skipOrFail(t, "cannot list %s: %v", sharedMigrations, err)
-	}
-	slices.Sort(names)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	admin, err := pgxpool.New(ctx, base)
@@ -194,26 +234,32 @@ func newGatewayDatabase(t *testing.T) gatewayDatabase {
 	t.Cleanup(admin.Close)
 
 	suffix := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
-	database := "elitea_gwrole_" + suffix
 	ownerRole, gatewayRole := "elitea_gwowner_"+suffix, "elitea_gw_"+suffix
 	id := func(name string) string { return pgx.Identifier{name}.Sanitize() }
 	for _, statement := range []string{
 		"CREATE ROLE " + id(ownerRole) + " LOGIN PASSWORD '" + rolePassword + "'",
 		"CREATE ROLE " + id(gatewayRole) + " LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD '" + rolePassword + "'",
-		"CREATE DATABASE " + id(database) + " OWNER " + id(ownerRole),
-		"REVOKE ALL ON DATABASE " + id(database) + " FROM PUBLIC",
 	} {
 		if _, err := admin.Exec(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
+	// Registered before the database, so it runs after the database is dropped.
 	t.Cleanup(func() {
 		dropCtx, dropCancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer dropCancel()
-		_, _ = admin.Exec(dropCtx, "DROP DATABASE IF EXISTS "+id(database)+" WITH (FORCE)")
 		_, _ = admin.Exec(dropCtx, "DROP ROLE IF EXISTS "+id(gatewayRole))
 		_, _ = admin.Exec(dropCtx, "DROP ROLE IF EXISTS "+id(ownerRole))
 	})
+
+	// The schema as a fresh install of elitea-migrate leaves it (the converted
+	// catalog of elitea-main), then handed to the owner role so that the owner
+	// owns every object, as it does in a deployment.
+	setup := pgtest.Converted(t, "gw_role", 2)
+	if err := handOverOwnership(ctx, setup, ownerRole); err != nil {
+		t.Fatalf("hand the catalog to the owner role: %v", err)
+	}
+	database := setup.Config().ConnConfig.Database
 
 	open := func(role string) *pgxpool.Pool {
 		config, err := pgxpool.ParseConfig(base)
@@ -232,21 +278,6 @@ func newGatewayDatabase(t *testing.T) gatewayDatabase {
 		return pool
 	}
 	owner := open(ownerRole)
-	// The schema as elitea-migrate builds it, applied by the owner so the
-	// owner owns every object: the legacy-era schema, then every shared
-	// migration in order, each as one implicit transaction.
-	if _, err := owner.Exec(ctx, string(initial)); err != nil {
-		t.Fatalf("apply the legacy-era schema: %v", err)
-	}
-	for _, name := range names {
-		sql, err := os.ReadFile(filepath.Join(sharedMigrations, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := owner.Exec(ctx, string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
-		}
-	}
 	// A stale grant the role must lose.
 	if _, err := owner.Exec(ctx, "GRANT SELECT ON centry.secrets_key, centry.secrets_data TO "+id(gatewayRole)); err != nil {
 		t.Fatalf("seed a stale vault grant: %v", err)
@@ -282,8 +313,8 @@ func TestTheGatewayRoleHasTheGrantsItsSQLNeeds(t *testing.T) {
 		}
 	}
 	var tenant bool
-	if err := d.owner.QueryRow(ctx, `SELECT has_table_privilege($1, 'p_1.configuration', 'SELECT')`, d.gatewayRole).Scan(&tenant); err != nil || !tenant {
-		t.Errorf("the gateway role cannot read p_1.configuration (err %v): the account and model resolvers read it", err)
+	if err := d.owner.QueryRow(ctx, `SELECT has_table_privilege($1, $2, 'SELECT')`, d.gatewayRole, defaultTenantSchema+".configuration").Scan(&tenant); err != nil || !tenant {
+		t.Errorf("the gateway role cannot read the tenant configuration (err %v): the account and model resolvers read it", err)
 	}
 }
 
@@ -307,11 +338,11 @@ SELECT EXISTS (SELECT 1 FROM information_schema.role_table_grants
 		`SELECT 1 FROM centry.project LIMIT 1`,
 		`SELECT 1 FROM centry.audit_events LIMIT 1`,
 		`SELECT 1 FROM gateway.llm_credentials LIMIT 1`,
-		`SELECT 1 FROM p_1.applications LIMIT 1`,
+		`SELECT 1 FROM ` + defaultTenantSchema + `.applications LIMIT 1`,
 		`DELETE FROM gateway.project_budget`,
 		`UPDATE gateway.governance_config SET enabled = enabled`,
 		`DELETE FROM gateway.llm_usage_events`,
-		`UPDATE p_1.configuration SET status_ok = status_ok`,
+		`UPDATE ` + defaultTenantSchema + `.configuration SET status_ok = status_ok`,
 		`CREATE TABLE gateway.role_test (id int)`,
 		`TRUNCATE gateway.llm_request_logs`,
 	} {
@@ -415,8 +446,8 @@ func TestTheGatewayStoresWorkAsTheGatewayRole(t *testing.T) {
 
 	t.Run("tenant configuration", func(t *testing.T) {
 		var n int
-		if err := d.gateway.QueryRow(ctx, `SELECT count(*) FROM "p_1".configuration WHERE section = 'ai_credentials'`).Scan(&n); err != nil {
-			t.Fatalf("read p_1.configuration as the gateway role: %v", err)
+		if err := d.gateway.QueryRow(ctx, `SELECT count(*) FROM "`+defaultTenantSchema+`".configuration WHERE section = 'ai_credentials'`).Scan(&n); err != nil {
+			t.Fatalf("read the tenant configuration as the gateway role: %v", err)
 		}
 	})
 }
