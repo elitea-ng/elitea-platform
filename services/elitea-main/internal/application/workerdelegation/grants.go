@@ -8,7 +8,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -49,7 +48,7 @@ const (
 type GrantSource interface {
 	// ConsumableFromCallers lists the approved and stale grants whose caller is
 	// one of callerIDs.
-	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) ([]dg.Grant, error)
+	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) ([]dg.Grant, error)
 }
 
 // CompositionEdgeSource reads direct saved-application and pipeline attachment
@@ -58,7 +57,7 @@ type GrantSource interface {
 // no extra toolkits (and therefore has no grant row of its own) so approved
 // grants at hop 2, hop 3, and beyond are still collected.
 type CompositionEdgeSource interface {
-	ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []int64) (map[int64][]int64, error)
+	ReachableApplicationCallees(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) (map[objectids.ApplicationID][]objectids.ApplicationID, error)
 }
 
 // WithGrants composes the grant source and turns the grant switch on or off.
@@ -84,8 +83,8 @@ func (r *Resolver) WithCompositionEdges(source CompositionEdgeSource) *Resolver 
 
 type grantDedupKey struct {
 	id     int64
-	caller int64
-	callee int64
+	caller objectids.ApplicationID
+	callee objectids.ApplicationID
 	kind   dg.EdgeKind
 }
 
@@ -97,8 +96,8 @@ type grantDedupKey struct {
 // whose toolkits are a subset of its caller's) does not hide approved grants
 // at hop 2, hop 3, or deeper.
 func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.ProjectID, rootApplicationID objectids.ApplicationID, input []byte) ([]*runtimev1.WorkerDelegationGrantV1, error) {
-	seen := map[int64]bool{rootApplicationID.Int64(): true}
-	frontier := []int64{rootApplicationID.Int64()}
+	seen := map[objectids.ApplicationID]bool{rootApplicationID: true}
+	frontier := []objectids.ApplicationID{rootApplicationID}
 	rootSeedCallees := directAttachedApplicationIDs(input, projectID)
 	emitted := map[grantDedupKey]bool{}
 	var out []*runtimev1.WorkerDelegationGrantV1
@@ -106,7 +105,7 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.Projec
 	nodesTruncated := false
 
 	for depth := 0; depth < maxClosureDepth && len(frontier) > 0 && !grantsTruncated; depth++ {
-		frontierSet := make(map[int64]bool, len(frontier))
+		frontierSet := make(map[objectids.ApplicationID]bool, len(frontier))
 		for _, callerID := range frontier {
 			frontierSet[callerID] = true
 		}
@@ -114,15 +113,15 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.Projec
 		if err != nil {
 			return nil, fmt.Errorf("worker delegation: read the delegation grants: %w", err)
 		}
-		nextCandidates := make([]int64, 0, len(grants))
+		nextCandidates := make([]objectids.ApplicationID, 0, len(grants))
 		for _, grant := range grants {
-			if grant.ProjectID != 0 && grant.ProjectID != projectID {
+			if !grant.ProjectID.IsZero() && grant.ProjectID != projectID {
 				continue
 			}
 			if grant.ID <= 0 || (grant.State != dg.StateApproved && grant.State != dg.StateStale) {
 				continue
 			}
-			if grant.Edge.CallerEntityID <= 0 || grant.Edge.CalleeEntityID <= 0 || !frontierSet[grant.Edge.CallerEntityID] {
+			if !grant.Edge.CallerEntityID.Valid() || !grant.Edge.CalleeEntityID.Valid() || !frontierSet[grant.Edge.CallerEntityID] {
 				continue
 			}
 			key := grantDedupKey{
@@ -155,17 +154,17 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.Projec
 			}
 			for _, caller := range frontier {
 				callees := slices.Clone(attached[caller])
-				slices.Sort(callees)
+				slices.SortFunc(callees, objectids.ApplicationID.Compare)
 				for _, callee := range callees {
-					if callee > 0 {
+					if callee.Valid() {
 						nextCandidates = append(nextCandidates, callee)
 					}
 				}
 			}
 		}
-		var next []int64
+		var next []objectids.ApplicationID
 		for _, callee := range nextCandidates {
-			if callee <= 0 || seen[callee] {
+			if !callee.Valid() || seen[callee] {
 				continue
 			}
 			if len(seen) >= MaxGrantClosureNodes {
@@ -192,15 +191,15 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.Projec
 // directly attached to the root input (application.version_details.tools and
 // input.tools). Any foreign or non-canonical project_id fails closed and is
 // ignored so traversal never crosses a project boundary.
-func directAttachedApplicationIDs(content []byte, projectID objectids.ProjectID) []int64 {
-	if len(content) == 0 || projectID <= 0 {
+func directAttachedApplicationIDs(content []byte, projectID objectids.ProjectID) []objectids.ApplicationID {
+	if len(content) == 0 || !projectID.Valid() {
 		return nil
 	}
 	input := &runtimev1.AgentExecutionInputV1{}
 	if err := proto.Unmarshal(content, input); err != nil {
 		return nil
 	}
-	var ids []int64
+	var ids []objectids.ApplicationID
 	if len(input.GetApplication()) > 0 {
 		var application struct {
 			VersionDetails struct {
@@ -212,11 +211,11 @@ func directAttachedApplicationIDs(content []byte, projectID objectids.ProjectID)
 		}
 	}
 	ids = appendSameProjectApplicationTools(ids, input.GetTools(), projectID)
-	slices.Sort(ids)
+	slices.SortFunc(ids, objectids.ApplicationID.Compare)
 	return slices.Compact(ids)
 }
 
-func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, projectID objectids.ProjectID) []int64 {
+func appendSameProjectApplicationTools(dst []objectids.ApplicationID, raw json.RawMessage, projectID objectids.ProjectID) []objectids.ApplicationID {
 	if len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return dst
 	}
@@ -238,7 +237,7 @@ func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, project
 		if !sameProjectJSON(tool.ProjectID, projectID) || !sameProjectJSON(tool.Settings.ProjectID, projectID) {
 			continue
 		}
-		if appID := strictPositiveJSONInt(tool.Settings.ApplicationID); appID > 0 {
+		if appID := jsonID[objectids.ApplicationID](tool.Settings.ApplicationID); appID.Valid() {
 			dst = append(dst, appID)
 		}
 	}
@@ -246,38 +245,20 @@ func appendSameProjectApplicationTools(dst []int64, raw json.RawMessage, project
 }
 
 // sameProjectJSON reports whether an optional JSON project_id field is either
-// absent/null or an exact canonical positive JSON integer equal to projectID.
+// absent/null or exactly the canonical GUID text of projectID. A number, other
+// text or another project fails closed.
 func sameProjectJSON(raw json.RawMessage, projectID objectids.ProjectID) bool {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return true
 	}
-	return objectids.ProjectIDFromInt64(strictPositiveJSONInt(trimmed)) == projectID
-}
-
-// strictPositiveJSONInt parses an exact canonical positive JSON integer (no
-// quotes, decimals, whitespace, signs, or leading zeros), or returns 0.
-func strictPositiveJSONInt(raw json.RawMessage) int64 {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || len(trimmed) > 18 || trimmed[0] < '1' || trimmed[0] > '9' {
-		return 0
-	}
-	for _, b := range trimmed {
-		if b < '0' || b > '9' {
-			return 0
-		}
-	}
-	id, err := strconv.ParseInt(string(trimmed), 10, 64)
-	if err != nil || id <= 0 {
-		return 0
-	}
-	return id
+	return jsonID[objectids.ProjectID](trimmed) == projectID
 }
 
 func grantMessage(grant dg.Grant) *runtimev1.WorkerDelegationGrantV1 {
 	return &runtimev1.WorkerDelegationGrantV1{
-		CallerApplicationId: uint64(grant.Edge.CallerEntityID), //nolint:gosec // a positive row id
-		CalleeApplicationId: uint64(grant.Edge.CalleeEntityID), //nolint:gosec // a positive row id
+		CallerApplicationId: grant.Edge.CallerEntityID.String(),
+		CalleeApplicationId: grant.Edge.CalleeEntityID.String(),
 		EdgeKind:            string(grant.Edge.Kind),
 		GrantId:             uint64(grant.ID), //nolint:gosec // a positive row id
 		Digest:              grant.Digest,
@@ -294,14 +275,14 @@ func (r *Resolver) withGrants(ctx context.Context, command *runtimev1.WorkerComm
 		return policy, nil
 	}
 	rootID := ApplicationID(input)
-	if rootID <= 0 {
+	if !rootID.Valid() {
 		return policy, nil
 	}
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := commandProject(command)
+	if !ok {
 		return policy, nil
 	}
-	grants, err := r.closureGrants(ctx, objectids.ProjectIDFromInt64(projectID), rootID, input)
+	grants, err := r.closureGrants(ctx, projectID, rootID, input)
 	if err != nil {
 		return policy, err
 	}
@@ -313,7 +294,7 @@ func (r *Resolver) withGrants(ctx context.Context, command *runtimev1.WorkerComm
 		policy = &runtimev1.WorkerDelegationPolicyV1{}
 	}
 	policy.Grants = grants
-	policy.RootApplicationId = uint64(rootID) //nolint:gosec // positive, checked above
+	policy.RootApplicationId = rootID.String()
 	policy.GrantsEnforced = true
 	return policy, nil
 }

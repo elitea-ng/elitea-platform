@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -155,14 +154,14 @@ func Policy(settings platformconfig.DelegationSettings, rootDataClasses []string
 // ad hoc conversation names none.
 func (r *Resolver) rootDataClasses(ctx context.Context, command *runtimev1.WorkerCommandV1, input []byte) ([]string, error) {
 	applicationID := ApplicationID(input)
-	if applicationID <= 0 {
+	if !applicationID.Valid() {
 		return nil, nil
 	}
-	projectID, err := strconv.ParseInt(command.GetResourceProjectId(), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := commandProject(command)
+	if !ok {
 		return nil, nil
 	}
-	stored, err := r.classes.AgentDataClasses(ctx, objectids.ProjectIDFromInt64(projectID), applicationID)
+	stored, err := r.classes.AgentDataClasses(ctx, projectID, applicationID)
 	if err != nil {
 		return nil, fmt.Errorf("worker delegation: read the root agent's data classes: %w", err)
 	}
@@ -190,27 +189,29 @@ func (r *Resolver) input(ctx context.Context, command *runtimev1.WorkerCommandV1
 	return contents[entryID], nil
 }
 
+// commandProject is the project a command's resource names: the GUID in its
+// text form. A number, other text or the nil GUID is no project.
+func commandProject(command *runtimev1.WorkerCommandV1) (objectids.ProjectID, bool) {
+	return objectids.Param[objectids.ProjectID](command.GetResourceProjectId())
+}
+
 // ApplicationID is the saved agent id an agent execution input names in its
-// `application.id`, or 0.
+// `application.id`, or the zero id.
 func ApplicationID(content []byte) objectids.ApplicationID {
 	if len(content) == 0 {
-		return 0
+		return objectids.ApplicationID{}
 	}
 	input := &runtimev1.AgentExecutionInputV1{}
 	if err := proto.Unmarshal(content, input); err != nil || len(input.GetApplication()) == 0 {
-		return 0
+		return objectids.ApplicationID{}
 	}
 	var application struct {
-		ID json.Number `json:"id"`
+		ID json.RawMessage `json:"id"`
 	}
 	if err := json.Unmarshal(input.GetApplication(), &application); err != nil {
-		return 0
+		return objectids.ApplicationID{}
 	}
-	id, err := application.ID.Int64()
-	if err != nil || id <= 0 {
-		return 0
-	}
-	return objectids.ApplicationIDFromInt64(id)
+	return jsonID[objectids.ApplicationID](application.ID)
 }
 
 // SavedSectionDataClasses reads a child's declared data classes only once an

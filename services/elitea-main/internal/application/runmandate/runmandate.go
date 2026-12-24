@@ -377,7 +377,7 @@ func (s *Service) read(ctx context.Context, mandateID string, target Target) (ma
 		return mandate.Mandate{}, fmt.Errorf("runmandate: read the binding: %w", err)
 	}
 	if binding.TenantProjectID != m.TenantProjectID ||
-		(target.ApplicationVersionID > 0 && binding.ApplicationVersionID != target.ApplicationVersionID) {
+		(target.ApplicationVersionID.Valid() && binding.ApplicationVersionID != target.ApplicationVersionID) {
 		return mandate.Mandate{}, ErrBindingMismatch
 	}
 	if binding.State != agentidentity.BindingActive {
