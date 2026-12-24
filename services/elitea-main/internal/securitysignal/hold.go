@@ -95,6 +95,17 @@ func holdKeysOf(actor Actor, target *Target, provenance *SignalProvenance) HoldK
 	return k
 }
 
+// forForm is the keys a row of the given chained form must hold. A row of the
+// form before the switch names an agent by its number; a row of the form after
+// it never does, so a number in an id of such a row names no agent for a hold
+// and its legacy keys are empty (a GUID row never writes the number columns).
+func (k HoldKeys) forForm(form string) HoldKeys {
+	if form != LegacyCanonicalForm && form != LegacyEpochLinkForm {
+		k.LegacyAgentID, k.LegacyActorAgentID = 0, 0
+	}
+	return k
+}
+
 // args gives the five columns of a new row as SQL parameters, NULL when empty:
 // three surrogates and the two agent GUIDs. A number is never written: a row
 // after the switch names no agent by a number.

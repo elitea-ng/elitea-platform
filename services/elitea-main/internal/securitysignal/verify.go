@@ -559,7 +559,7 @@ func (r *storedRow) agrees() error {
 		return errors.New("conversation_id does not match the chained form")
 	case execution != deref(r.executionID):
 		return errors.New("execution_id does not match the chained form")
-	case r.hold != holdKeysOf(c.Actor, c.Target, c.Signal.Provenance):
+	case r.hold != holdKeysOf(c.Actor, c.Target, c.Signal.Provenance).forForm(c.Form):
 		// A row whose hold columns differ from its form could escape a
 		// legal hold (shared 0308, 0433).
 		return errors.New("the legal hold columns do not match the chained form")

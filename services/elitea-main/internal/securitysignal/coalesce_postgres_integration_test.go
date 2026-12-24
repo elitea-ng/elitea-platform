@@ -309,7 +309,9 @@ func TestCoalesceOneRowPerPersonPerDay(t *testing.T) {
 	// Person 11 signs in three times on day one, with a different agent
 	// and client each time: the subject key ignores them.
 	signin(11, day.Add(8*time.Hour), nil)
-	signin(11, day.Add(13*time.Hour), func(in *Input) { in.Target = &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(5).String()} })
+	signin(11, day.Add(13*time.Hour), func(in *Input) {
+		in.Target = &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(5).String()}
+	})
 	signin(11, day.Add(23*time.Hour+59*time.Minute), func(in *Input) { in.ClientKey = "203.0.113.7" })
 	signin(12, day.Add(9*time.Hour), nil)
 	signin(12, day.Add(10*time.Hour), nil)
