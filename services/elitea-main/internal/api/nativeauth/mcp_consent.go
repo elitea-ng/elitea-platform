@@ -12,7 +12,6 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -21,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
@@ -174,11 +175,11 @@ func (h *Handler) faultPage(w http.ResponseWriter, r *http.Request, status int, 
 // refuseConsent answers a person who may not approve an MCP client, with the
 // audit row and the signal.
 func (h *Handler) refuseConsent(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, userID int64, reason string, code faults.Code,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, userID objectids.UserID, reason string, code faults.Code,
 ) {
 	signalAgentAdminRefused(r, reason, authorization.ClientID, userID)
 	h.record(r.Context(), audit.Event{
-		UserID: int64Ptr(userID), Action: h.refusedAction(authorization.Resource, reason),
+		UserGUID: userPtr(userID), Action: h.refusedAction(authorization.Resource, reason),
 		HTTPMethod: r.Method, HTTPRoute: accesssignal.RouteOf(r), StatusCode: int32Ptr(http.StatusForbidden), IsError: true,
 		EntityName: authorization.DeviceName, Via: audit.ViaMCP, MCPClient: authorization.ClientID,
 	})
@@ -189,7 +190,7 @@ func (h *Handler) refuseConsent(
 // the page is shown and when it is answered. ok is false when an answer was
 // written.
 func (h *Handler) resourceConsent(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID int64,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID objectids.UserID,
 ) (client domain.Client, offer domain.ResourceOffer, ok bool) {
 	unavailable := func(err error) (domain.Client, domain.ResourceOffer, bool) {
 		slog.ErrorContext(r.Context(), "native authorization: consent of an MCP client not decided", "err", err)
@@ -356,7 +357,7 @@ func (h *Handler) renderResourceConsent(
 // approveResource records the approval of an MCP client. ok is false when an
 // answer was written.
 func (h *Handler) approveResource(
-	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID int64,
+	w http.ResponseWriter, r *http.Request, authorization domain.Authorization, handle string, user auth.User, userID objectids.UserID,
 ) (decision domain.Decision, name string, ok bool) {
 	client, offer, ok := h.resourceConsent(w, r, authorization, handle, user, userID)
 	if !ok {
@@ -412,7 +413,7 @@ func (h *Handler) approveResource(
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind: accesssignal.KindAgentAdminClientAuthorized, Reason: h.cfg.Consent.Class(scopes), Scopes: scopes,
-		UserID: userID, EntityKind: accesssignal.EntityMCPClient, EntityID: authorization.ClientID,
+		UserGUID: userID, EntityKind: accesssignal.EntityMCPClient, EntityID: authorization.ClientID,
 	}))
 	return decision, name, true
 }
