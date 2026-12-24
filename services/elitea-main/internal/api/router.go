@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
@@ -1911,6 +1912,13 @@ func newToolkitHandler(
 		options = append(options, v2toolkits.WithWorkerCapability(cfg.ToolkitWorkerCapability))
 	}
 	options = append(options, v2toolkits.WithMemoryOnVectorStore(cfg.MemoryOnVectorStore))
+	if cfg.Pool != nil {
+		// Who an Inventory toolkit's automatic refresh runs as: the person who
+		// saved it, recorded by the server (issue 4213).
+		if grants, err := dbrepos.NewInventoryRefreshRepository(cfg.Pool); err == nil {
+			options = append(options, v2toolkits.WithInventoryRefreshGrants(refreshapp.Recorder{Store: grants}))
+		}
+	}
 	if cfg.WorkerImplementation != "" {
 		options = append(options, v2toolkits.WithWorkerImplementation(cfg.WorkerImplementation))
 	}

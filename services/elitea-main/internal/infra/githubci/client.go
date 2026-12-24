@@ -481,6 +481,24 @@ func (s *Session) Commit(ctx context.Context, ref string) (string, Answer, error
 	return body.SHA, answer, nil
 }
 
+// Head reads the head commit of a branch with a conditional request
+// (GET /repos/{o}/{r}/commits/{ref}, If-None-Match: etag). A 304 answers an
+// empty SHA with Answer.NotModified: the head is the one the etag was taken
+// at, and the answer costs none of the credential's rate limit.
+func (s *Session) Head(ctx context.Context, ref, etag string) (string, Answer, error) {
+	var body struct {
+		SHA string `json:"sha"`
+	}
+	answer, err := s.get(ctx, "commits/"+url.PathEscape(ref), nil, etag, &body)
+	if err != nil || answer.NotModified {
+		return "", answer, err
+	}
+	if !externalwait.ValidSHA(body.SHA) {
+		return "", answer, ErrInvalid
+	}
+	return body.SHA, answer, nil
+}
+
 // RequiredChecks reads the checks the rulesets of branch require
 // (GET /repos/{o}/{r}/rules/branches/{branch}). Classic branch protection
 // is never read.

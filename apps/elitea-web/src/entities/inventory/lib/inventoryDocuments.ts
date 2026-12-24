@@ -20,6 +20,7 @@ import {
   readEntityTypes,
   readIngestionStatus,
   readNeighbours,
+  readIndexStatuses,
   readSourceStatuses,
   readStats,
 } from './toolDocuments';
@@ -44,6 +45,8 @@ export const inventoryDocuments = Object.freeze({
   stats: readStats,
   cacheStats: readCacheStats,
   sourceStatuses: readSourceStatuses,
+  /** `get_index_status`: the commit and time of each source's last completed run. */
+  indexStatuses: readIndexStatuses,
   ingestionStatus: readIngestionStatus,
   entityTypes: readEntityTypes,
   /** Where a page of a list sits: `total`, `offset`, `limit`, `revision` (#3970). */
