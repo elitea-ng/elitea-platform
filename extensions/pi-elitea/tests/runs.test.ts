@@ -8,6 +8,8 @@ import { registerTools } from "../src/tools.ts";
 import { AGENT, ANSWER, CONVERSATION, PROJECT, TOKEN, captured, chunk, finished, node, startElitea, type FakeElitea, type Run } from "./support/elitea.ts";
 import { makePi, until, withAgentDir, type Entry, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
+import { THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
+import { CHAT } from "./support/ids.ts";
 
 interface Scene {
   elitea: FakeElitea;
@@ -81,6 +83,21 @@ test("run: a failed and a stopped run say so", async () => {
     assert.match(finals(h)[0].message.content, /failed|was stopped/);
     assert.equal(elitea.requests.filter((r) => r.method === "DELETE").length, 1);
     assert.match(await h.run("elitea-runs", `stop ${details.runId}`), /not running any more/);
+  });
+});
+
+test("restart: a run saved with an old project number is dropped, never followed or sent", async () => {
+  await scene({ frames: [chunk("working")] }, async ({ elitea, open }) => {
+    const first = await open([]);
+    await start(first);
+    await first.emit("session_shutdown");
+    const saved = structuredClone(first.entries);
+    for (const entry of saved) if (entry.customType === "elitea-run") (entry.data as Record<string, unknown>).projectId = 7;
+    const count = elitea.requests.length;
+    const second = await open(saved);
+    await quiet();
+    assert.match(await second.run("elitea-runs"), /No background runs in this session/);
+    assert.deepEqual(elitea.requests.slice(count).map((r) => r.url).filter((url) => /messages|events|interrupts/.test(url)), []);
   });
 });
 
@@ -227,7 +244,7 @@ test("a run that Pi stops to follow is reported once, with the web link", async 
     const gone = () => h.sent.filter((s) => s.message.details.phase === "not followed");
     await until(() => gone().length === 1, "the message");
     assert.match(gone()[0].message.content, /did not fail/);
-    assert.ok(gone()[0].message.content.includes("/app/7/chat/311"));
+    assert.ok(gone()[0].message.content.includes(`/app/${PROJECT}/chat/${CHAT}`));
     await h.emit("agent_start");
     await h.run("elitea-runs", "check");
     await quiet();
@@ -370,20 +387,20 @@ test("sign-out: nothing is asked with the refused credential; a new sign-in goes
 test("project switch: a run of another project is not read; back in its project it is", async () => {
   await scene(paused(), async ({ elitea, open }) => {
     elitea.intercept = (req, res) => {
-      if (!req.url.includes("/projects/project/default/1") || req.headers.authorization !== `Bearer ${TOKEN}`) return false;
-      json(res, 200, [{ id: PROJECT, name: "Personal" }, { id: 9, name: "Work" }]);
+      if (!req.url.includes(PROJECT_LIST) || req.headers.authorization !== `Bearer ${TOKEN}`) return false;
+      json(res, 200, [{ id: PROJECT, name: "Personal" }, { id: THIRD_PROJECT, name: "Work" }]);
       return true;
     };
     const h = await open([]);
     const { details } = await start(h);
     await until(() => h.sent.length === 1, "the needs-you message");
-    await h.run("elitea-project", "switch 9");
+    await h.run("elitea-project", `switch ${THIRD_PROJECT}`);
     await quiet();
     const reads = () => elitea.requests.filter((r) => r.url.includes(`/prompt_lib/${PROJECT}`)).length;
     const before = reads();
     await quiet();
     assert.equal(reads(), before);
-    assert.match(await h.run("elitea-runs", `decide ${details.runId}`), /belongs to project #7/);
+    assert.match(await h.run("elitea-runs", `decide ${details.runId}`), new RegExp(`belongs to project #${PROJECT}`));
     elitea.rows.set(ANSWER, { content: "back", metadata: { is_error: false } });
     await h.run("elitea-project", `switch ${PROJECT}`);
     await until(() => finals(h).length === 1, "the final message");

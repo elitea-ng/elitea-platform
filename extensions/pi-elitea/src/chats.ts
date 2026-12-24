@@ -72,11 +72,11 @@ export interface Conversation {
 export async function readConversation(client: ApiClient, projectId: ObjectId, id: string, signal?: AbortSignal): Promise<Conversation> {
   const detail = await client.get<Record<string, unknown>>(`/elitea_core/conversation/prompt_lib/${projectId}/${encodeURIComponent(id)}`, { signal });
   const uuid = plainId(detail?.uuid);
-  if (uuid === null || String(detail.project_id) !== String(projectId)) {
+  if (uuid === null || parseObjectId(detail.project_id) !== projectId) {
     throw new ApiError("not-found", `Conversation ${safeLine(id, 60)} is not in this project`);
   }
-  // The numeric id is for people; a server that sends something else gets the uuid.
-  const numeric = plainId(String(detail.id)) ?? uuid;
+  // The id is for people and web links; a server that sends something else gets the uuid.
+  const numeric = plainId(detail.id) ?? uuid;
   const agents: AgentRow[] = [];
   for (const raw of Array.isArray(detail.participants) ? detail.participants : []) {
     const row = asRecord(raw);
@@ -146,14 +146,14 @@ async function listChats(client: ApiClient, projectId: ObjectId, signal?: AbortS
     params: { mine: true, limit: LIST_LIMIT }, signal,
   });
   return (Array.isArray(listing?.rows) ? listing.rows : []).map(asRecord)
-    .filter((row): row is Record<string, unknown> => row !== null && parseObjectId(row.id) !== null)
-    .map((row) => {
-      const id = String(row.id);
+    .flatMap((row) => {
+      const id = row === null ? null : parseObjectId(row.id);
+      if (row === null || id === null) return [];
       const name = safeLine(row.name, 80) || "(no name)";
       const state = asRecord(row.activity)?.state;
       const mark = state === "running" ? " · running" : state === "needs_you" ? " · needs you" : "";
       const when = safeLine(row.last_activity_at ?? row.updated_at, 40).slice(0, 16).replace("T", " ");
-      return { id, name, line: `#${id} ${name} · ${when}${mark}` };
+      return [{ id, name, line: `#${id} ${name} · ${when}${mark}` }];
     });
 }
 
@@ -253,12 +253,14 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
           if (action) return await exportChat(ctx, picked.id, action.endsWith("JSON") ? "json" : "md");
           return;
         }
-        if (verb === "new" && parseObjectId(id) !== null) {
+        const newAgent = verb === "new" ? parseObjectId(id) : null;
+        const resumeAgent = extra === "" ? undefined : parseObjectId(extra);
+        if (newAgent !== null) {
           const { deps, project } = await place(ctx);
-          remember(pi, { origin: deps.origin, projectId: project.id, agentId: parseObjectId(id) as ObjectId, conversation: null });
+          remember(pi, { origin: deps.origin, projectId: project.id, agentId: newAgent, conversation: null });
           return ctx.ui.notify(`The next question to agent #${id} starts a new conversation.`, "info");
         }
-        if (verb === "resume" && id && (extra === "" || parseObjectId(extra) !== null)) return await resume(ctx, id, extra === "" ? undefined : (parseObjectId(extra) as ObjectId));
+        if (verb === "resume" && id && (extra === "" || resumeAgent !== null)) return await resume(ctx, id, resumeAgent ?? undefined);
         if (verb === "show" && id) return await show(ctx, id);
         if (verb === "export" && id && ["", "md", "json"].includes(extra)) return await exportChat(ctx, id, extra || "md");
         ctx.ui.notify(USAGE, "warning");

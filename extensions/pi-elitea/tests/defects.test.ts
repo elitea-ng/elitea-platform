@@ -11,6 +11,7 @@ import { registerTools } from "../src/tools.ts";
 import { PROJECT, TOKEN, startElitea, type FakeElitea } from "./support/elitea.ts";
 import { makePi, until, withAgentDir } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
+import { OTHER_PROJECT, PROJECT_LIST } from "./support/ids.ts";
 
 async function withServer(body: (elitea: FakeElitea, dir: string) => Promise<void>) {
   const elitea = await startElitea();
@@ -45,7 +46,7 @@ test("output: text from the server cannot send control sequences to the terminal
 
 const listClient = (state: { personal: string; profileUp: boolean }) => ({
   async get(path: string) {
-    if (path === "/projects/project/default/1") return [{ id: 1, name: "Shared" }, { id: 7, name: "Personal" }];
+    if (path === PROJECT_LIST) return [{ id: OTHER_PROJECT, name: "Shared" }, { id: PROJECT, name: "Personal" }];
     if (!state.profileUp) throw new ApiError("server", "down", 500);
     return { id: "42", personal_project_id: state.personal };
   },
@@ -55,21 +56,21 @@ test("projects: a default is not saved, so a personal project made later is used
   await withAgentDir(null, async (dir) => {
     const state = { personal: "", profileUp: true };
     const make = () => new ProjectResolver(() => listClient(state), dir, "https://e.example.com", { retryDelayMs: 1 });
-    assert.equal((await make().resolve()).project?.id, 1);
-    state.personal = "7";
-    assert.equal((await make().resolve()).project?.id, 7);
+    assert.equal((await make().resolve()).project?.id, OTHER_PROJECT);
+    state.personal = PROJECT;
+    assert.equal((await make().resolve()).project?.id, PROJECT);
   });
 });
 
 test("projects: a switch while the profile cannot be read does not damage the saved choice", async () => {
   await withAgentDir(null, async (dir) => {
-    const state = { personal: "7", profileUp: true };
+    const state = { personal: PROJECT, profileUp: true };
     const make = () => new ProjectResolver(() => listClient(state), dir, "https://e.example.com");
-    await make().switch(1);
+    await make().switch(OTHER_PROJECT);
     state.profileUp = false;
-    assert.equal((await make().switch(7))?.id, 7);
+    assert.equal((await make().switch(PROJECT))?.id, PROJECT);
     state.profileUp = true;
-    assert.equal((await make().resolve()).project?.id, 1);
+    assert.equal((await make().resolve()).project?.id, OTHER_PROJECT);
   });
 });
 

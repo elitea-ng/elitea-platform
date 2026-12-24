@@ -6,7 +6,7 @@ import { FileTokenStore } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
 import { OVERRIDE_CODE, readBinding, BINDING_DIRECTORY, BINDING_FILE } from "./core/binding.ts";
 import { ApiError } from "./core/api.ts";
-import { parseObjectId } from "./core/ids.ts";
+import { isOldNumberId, parseObjectId } from "./core/ids.ts";
 import { ProjectResolver, type ProjectOverride, type Resolution } from "./core/projects.ts";
 import { NotSignedIn } from "./failure.ts";
 import type { Runtime } from "./io.ts";
@@ -50,7 +50,13 @@ export function projectOverride(rt: Runtime, flag: string | undefined): () => Pr
   return async () => {
     if (flag !== undefined) {
       const id = parseObjectId(flag.trim());
-      if (id === null) throw new UsageError("--project needs a project id");
+      if (id === null) {
+        throw new UsageError(
+          isOldNumberId(flag.trim())
+            ? `--project ${flag.trim()} is an old project number, which the platform no longer accepts. Choose the project again with its GUID: --project <project id> (the project id is on the project's page in the web app).`
+            : "--project needs a project id (a GUID)",
+        );
+      }
       return { projectId: id, source: "flag", label: "--project" };
     }
     const binding = await readBinding(rt.cwd);
@@ -71,7 +77,7 @@ export function sourceNote(resolution: Resolution): string {
 }
 
 export async function resolveProject(rt: Runtime, connection: Connection, flag: string | undefined): Promise<Resolution & { project: NonNullable<Resolution["project"]> }> {
-  const resolver = new ProjectResolver(() => connection.api, configDir(rt.env), connection.origin, { override: projectOverride(rt, flag) });
+  const resolver = new ProjectResolver(() => connection.api, configDir(rt.env), connection.origin, { override: projectOverride(rt, flag), chooseAgain: "Choose the project again with --project <project id> (a GUID) or in the repository's .elitea/project.json." });
   const resolution = await resolver.current(rt.signal);
   if (resolution.project === null) {
     throw new ApiError("not-found", "You have no project that can be used. Open the web app once to create your personal project, or ask an administrator to add you to one.");

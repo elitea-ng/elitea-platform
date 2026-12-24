@@ -14,7 +14,7 @@ import type { ObjectId } from "./ids.ts";
 export interface TurnRef {
   projectId: ObjectId;
   conversationUuid: string;
-  /** The conversation's numeric id, when known (web links). */
+  /** The conversation's id, when the server gave one apart from the uuid (web links). */
   conversationId?: string;
   /** What the person knows the asked agent by. */
   agent?: string;
