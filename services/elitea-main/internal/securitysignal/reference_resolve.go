@@ -43,10 +43,10 @@ func (s ReferencedSignal) Carries(ref EvidenceReference) bool {
 		s.StepRef == ref.StepID.String()+":"+ref.Side
 }
 
-const referencedSignalSQL = `
-SELECT id, event_id::text, project_id, signal_type, canonical
-  FROM elitea_runtime.security_signals
- WHERE id = $1 AND signal_type <> 'chain.epoch_link'`
+var referencedSignalSQL = `
+SELECT s.id, s.event_id::text, ` + RowProjectSQL("s") + `, s.signal_type, s.canonical
+  FROM elitea_runtime.security_signals AS s
+ WHERE s.id = $1 AND s.signal_type <> 'chain.epoch_link'`
 
 // ReadReferencedSignal reads ledger row id. It does no access check: the
 // caller checks the partition and the caller's view.

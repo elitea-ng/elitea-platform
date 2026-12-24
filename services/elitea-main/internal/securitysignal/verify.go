@@ -231,6 +231,13 @@ func verifyEpochFrom(ctx context.Context, db DB, partition string, epoch int64, 
 		return Report{}, errors.New("security signal verify needs a partition and an epoch of 1 or more")
 	}
 	report := Report{Partition: partition, Epoch: epoch}
+	if numberPartitionPattern.MatchString(partition) {
+		brk, err := checkClosed(ctx, db, partition)
+		if err != nil || brk != nil {
+			report.Break = brk
+			return report, err
+		}
+	}
 
 	var (
 		headEpoch, headSeq int64
@@ -630,16 +637,52 @@ func joinAnchor(ctx context.Context, db DB, partition string) (*securityaudit.Ha
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the closed security signal partition: %w", err)
 	}
-	brk := func(reason string) (*securityaudit.Hash, *Break, error) {
+	if reason := closureDisagrees(old, headEpoch, headSeq, headHash, closureEpoch, closureSeq, closureHash); reason != "" {
 		return nil, &Break{Partition: partition, Epoch: 1, PartitionSeq: 1, Reason: reason}, nil
-	}
-	switch {
-	case closureEpoch == nil || closureSeq == nil || len(closureHash) != len(securityaudit.Hash{}):
-		return brk(fmt.Sprintf("the closure record of partition %s is missing", old))
-	case *closureEpoch != headEpoch || *closureSeq != headSeq || !bytes.Equal(closureHash, headHash):
-		return brk(fmt.Sprintf("the closure record of partition %s does not match its head", old))
 	}
 	var anchor securityaudit.Hash
 	copy(anchor[:], closureHash)
 	return &anchor, nil, nil
+}
+
+// closureDisagrees answers why the closure record of a closed old partition
+// does not stand for its head, or "" when it does: a closed head does not move,
+// so the record must name the head's epoch, last row and hash.
+func closureDisagrees(old string, headEpoch, headSeq int64, headHash []byte, closureEpoch, closureSeq *int64, closureHash []byte) string {
+	switch {
+	case closureEpoch == nil || closureSeq == nil || len(closureHash) != len(securityaudit.Hash{}):
+		return fmt.Sprintf("the closure record of partition %s is missing", old)
+	case *closureEpoch != headEpoch || *closureSeq != headSeq || !bytes.Equal(closureHash, headHash):
+		return fmt.Sprintf("the closure record of partition %s does not match its head", old)
+	}
+	return ""
+}
+
+// closedHeadSQL reads a head of the old form with its closure record.
+const closedHeadSQL = `
+SELECT h.closed_to, h.epoch, h.last_seq, h.last_hash, c.last_epoch, c.last_seq, c.last_hash
+  FROM elitea_runtime.security_signal_heads AS h
+  LEFT JOIN elitea_runtime.security_signal_chain_closures AS c ON c.partition = h.partition
+ WHERE h.partition = $1`
+
+// checkClosed checks a partition the switch closed: its closure record must
+// stand for its head. A partition that is open, or has no head, passes.
+func checkClosed(ctx context.Context, db DB, partition string) (*Break, error) {
+	var (
+		closedTo                 *string
+		headEpoch, headSeq       int64
+		headHash, closureHash    []byte
+		closureEpoch, closureSeq *int64
+	)
+	err := db.QueryRow(ctx, closedHeadSQL, partition).Scan(&closedTo, &headEpoch, &headSeq, &headHash, &closureEpoch, &closureSeq, &closureHash)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && closedTo == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the closed security signal head: %w", err)
+	}
+	if reason := closureDisagrees(partition, headEpoch, headSeq, headHash, closureEpoch, closureSeq, closureHash); reason != "" {
+		return &Break{Partition: partition, Epoch: headEpoch, PartitionSeq: headSeq, Reason: reason}, nil
+	}
+	return nil, nil
 }

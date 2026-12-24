@@ -69,6 +69,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -90,7 +91,8 @@ var signalsSpec = streamSpec{
 	newestSQL: `SELECT h.partition AS partition_key, h.epoch AS export_txid, h.last_seq AS id
   FROM elitea_runtime.security_signal_heads AS h`,
 	rowsSQL: `
-SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.client_key
+SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.client_key,
+       ` + securitysignal.RowProjectSQL("s") + `
   FROM elitea_runtime.security_signals AS s
  WHERE s.partition = $4
    AND (s.epoch, s.partition_seq) > ($1::bigint, $2::bigint)
@@ -203,11 +205,12 @@ func scanSignalRows(rows pgx.Rows, fullAddress bool) ([]Event, []position, error
 			canonical      []byte
 			prev, hash     []byte
 			clientKey      *string
+			project        uuid.UUID
 		)
-		if err := rows.Scan(&epoch, &seq, &id, &canonical, &prev, &hash, &clientKey); err != nil {
+		if err := rows.Scan(&epoch, &seq, &id, &canonical, &prev, &hash, &clientKey, &project); err != nil {
 			return nil, nil, err
 		}
-		row := SignalRow{ID: id, Canonical: canonical, PrevHash: prev, Hash: hash, FullAddress: fullAddress}
+		row := SignalRow{ID: id, Canonical: canonical, PrevHash: prev, Hash: hash, FullAddress: fullAddress, Project: project}
 		if clientKey != nil {
 			row.ClientKey = *clientKey
 		}
@@ -237,6 +240,10 @@ type SignalRow struct {
 	ClientKey string
 	// FullAddress is address_truncation == full.
 	FullAddress bool
+	// Project is the project a row of the old form belongs to: the GUID that the
+	// switch closed its partition to (the nil GUID for the platform). A row of
+	// the new form names its project itself and ignores this.
+	Project uuid.UUID
 }
 
 // SignalOutcome is the envelope outcome of a disposition: deny for a
@@ -258,12 +265,12 @@ func SignalOutcome(d securitysignal.Disposition) string {
 // FromSignalRow maps one ledger row to the envelope. A person actor keeps
 // its surrogate here; the relay resolves it (resolveSignalActors).
 func FromSignalRow(row SignalRow) (Event, error) {
-	var c securitysignal.Canonical
-	if err := json.Unmarshal(row.Canonical, &c); err != nil {
+	c, err := securitysignal.DecodeCanonical(row.Canonical)
+	if err != nil {
 		return Event{}, fmt.Errorf("security signal row %d: decode the chained form: %w", row.ID, err)
 	}
-	if c.Form != securitysignal.CanonicalForm || c.EventID == "" || c.Signal.Type == "" {
-		return Event{}, fmt.Errorf("security signal row %d: not a %s chained form", row.ID, securitysignal.CanonicalForm)
+	if c.EventID == "" || c.Signal.Type == "" {
+		return Event{}, fmt.Errorf("security signal row %d: not a security signal chained form", row.ID)
 	}
 	if len(row.PrevHash) != 32 || len(row.Hash) != 32 {
 		return Event{}, fmt.Errorf("security signal row %d: malformed chain links", row.ID)
@@ -273,7 +280,17 @@ func FromSignalRow(row SignalRow) (Event, error) {
 		return Event{}, fmt.Errorf("security signal row %d: %w", row.ID, err)
 	}
 	signal.ClientAddress = securitysignal.ExportClientAddress(c.Signal.Type, row.ClientKey, row.FullAddress)
-	project := c.ProjectID
+	// A row of the new form names its project by GUID; a row of the old form
+	// names a number, which a receiver is not given: its project is the GUID
+	// the switch closed its partition to.
+	project := row.Project
+	if !c.Legacy() {
+		parsed, err := uuid.Parse(c.ProjectGUID)
+		if err != nil {
+			return Event{}, fmt.Errorf("security signal row %d: project_guid: %w", row.ID, err)
+		}
+		project = parsed
+	}
 	actor := Actor{Type: c.Actor.Type, ID: c.Actor.ID, Role: c.Actor.Role}
 	if actor.Type == "" {
 		actor.Type = "unknown"
@@ -298,7 +315,7 @@ func FromSignalRow(row SignalRow) (Event, error) {
 		Source:      SourceSecuritySignal,
 		EventType:   string(SourceSecuritySignal) + "." + c.Signal.Type,
 		Signal:      signal,
-		Tenant:      Tenant{ProjectID: rawPtr(&project)},
+		Tenant:      TenantOfGUID(project),
 		Actor:       actor,
 		Action:      c.Signal.Type,
 		Target:      target,

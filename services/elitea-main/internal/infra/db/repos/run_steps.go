@@ -207,7 +207,7 @@ RETURNING h.project_id, h.last_seq, h.last_hash`
 
 const insertStepSQL = `
 INSERT INTO elitea_runtime.run_steps (
-    run_id, seq, step_id, generation, project_id, application_id, release_id, definition_digest,
+    run_id, seq, step_id, generation, project_guid, application_guid, release_id, definition_digest,
     kind, actor, actor_user_id, conversation_uuid, node_id, name, toolkit_id, started_at, ended_at,
     summary, retrieval, cited_step_ids, cited_document_ids,
     inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
@@ -569,7 +569,20 @@ func (s *RunSteps) Head(ctx context.Context, projectID objectids.ProjectID, runI
 	return h, nil
 }
 
-const stepColumns = `id, run_id, seq, step_id::text, generation, project_id, application_id, release_id, definition_digest,
+// stepsOfProject limits a read of run_steps to the steps of the run of project
+// $2. The run's head names the project of both forms of step: the numbers of
+// an old step were converted on the head by the switch.
+const stepsOfProject = `EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id AND h.project_id = $2)`
+
+// stepColumns reads a step with the ids of its form: the numbers of a step
+// written before the switch to GUIDs (project_id, application_id) or the GUIDs
+// of one written after it (project_guid, application_guid), then the GUIDs of
+// the run's head, which the switch converted: the project and the agent that
+// an old step belongs to.
+const stepColumns = `id, run_id, seq, step_id::text, generation, project_id, project_guid, application_id, application_guid,
+       (SELECT h.project_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
+       (SELECT h.application_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
+       release_id, definition_digest,
        kind, actor, actor_user_id, conversation_uuid::text, node_id, name, toolkit_id, started_at, ended_at,
        summary::text, retrieval::text, cited_step_ids, cited_document_ids,
        inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
@@ -583,8 +596,14 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 		conversation, retrieval              *string
 		summary                              string
 		inputsKey, outputsKey, expiredPolicy *string
+		projectNumber, applicationNumber     *int64
+		projectGUID                          *objectids.ProjectID
+		applicationGUID                      *objectids.ApplicationID
+		headProject                          *objectids.ProjectID
+		headApplication                      *objectids.ApplicationID
 	)
-	err := row.Scan(&r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &r.ProjectID, &r.ApplicationID, &r.ReleaseID, &r.DefinitionDigest,
+	err := row.Scan(&r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &projectNumber, &projectGUID, &applicationNumber, &applicationGUID,
+		&headProject, &headApplication, &r.ReleaseID, &r.DefinitionDigest,
 		&kind, &r.Actor, &r.ActorUserID, &conversation, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
 		&summary, &retrieval, &r.CitedStepIDs, &r.CitedDocumentIDs,
 		&r.Inputs.Digest, &r.Inputs.Size, &r.Inputs.OriginalSize, &r.Inputs.Truncated, &r.Inputs.Filtered, &r.Inputs.MediaType, &inputsKey,
@@ -592,6 +611,20 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 		&r.PrevHash, &r.Hash, &r.ContentExpiredAt, &expiredPolicy, &r.RecordedAt, &r.ExportTxID)
 	if err != nil {
 		return runevidence.Record{}, err
+	}
+	switch {
+	case projectGUID != nil:
+		r.ProjectID, r.ApplicationID = *projectGUID, applicationGUID
+	case projectNumber != nil:
+		// A step of the old form keeps the numbers it was hashed with; its
+		// project and agent are those of the run's head.
+		r.Legacy = &runevidence.LegacyIDs{ProjectID: *projectNumber, ApplicationID: applicationNumber}
+		if headProject != nil {
+			r.ProjectID = *headProject
+		}
+		r.ApplicationID = headApplication
+	default:
+		return runevidence.Record{}, errors.New("run steps: a step holds neither a project number nor a project GUID")
 	}
 	r.Kind = runevidence.Kind(kind)
 	r.ConversationUUID, r.Summary = valueOrEmpty(conversation), []byte(summary)
@@ -614,7 +647,7 @@ const MaxStepsPerRunRead = 100000
 // Steps reads a run's steps in seq order.
 func (s *RunSteps) Steps(ctx context.Context, projectID objectids.ProjectID, runID string) ([]runevidence.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+stepColumns+`
-  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 ORDER BY seq LIMIT $3`, runID, projectID, MaxStepsPerRunRead)
+  FROM elitea_runtime.run_steps WHERE run_id = $1 AND `+stepsOfProject+` ORDER BY seq LIMIT $3`, runID, projectID, MaxStepsPerRunRead)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read steps: %w", err)
 	}
@@ -700,7 +733,7 @@ func (w *runWalk) walk(ctx context.Context) (*runevidence.Break, int64, error) {
 	after := w.verifier.Count()
 	for {
 		rows, err := w.tx.Query(ctx, `SELECT `+stepColumns+`
-  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`,
+  FROM elitea_runtime.run_steps WHERE run_id = $1 AND `+stepsOfProject+` AND seq > $3 ORDER BY seq LIMIT $4`,
 			w.runID, w.projectID, after, verifyPage)
 		if err != nil {
 			return nil, 0, fmt.Errorf("run steps: read steps: %w", err)
@@ -740,7 +773,7 @@ func (w *runWalk) resume(ctx context.Context, brk *runevidence.Break, observed i
 	}
 	at := d.Link.Acknowledged.Sequence
 	var hash []byte
-	err = w.tx.QueryRow(ctx, `SELECT hash FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq = $3`,
+	err = w.tx.QueryRow(ctx, `SELECT hash FROM elitea_runtime.run_steps WHERE run_id = $1 AND `+stepsOfProject+` AND seq = $3`,
 		w.runID, w.projectID, at).Scan(&hash)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && len(hash) != len(runevidence.ZeroHash)) {
 		*brk = runevidence.Break{Seq: at, Reason: "step missing: the acknowledged step of a re-anchor is not stored"}
@@ -757,7 +790,7 @@ func (w *runWalk) resume(ctx context.Context, brk *runevidence.Break, observed i
 // StepsPage reads up to limit of a run's steps after afterSeq, in seq order.
 func (s *RunSteps) StepsPage(ctx context.Context, projectID objectids.ProjectID, runID string, afterSeq int64, limit int) ([]runevidence.Record, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+stepColumns+`
-  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`,
+  FROM elitea_runtime.run_steps WHERE run_id = $1 AND `+stepsOfProject+` AND seq > $3 ORDER BY seq LIMIT $4`,
 		runID, projectID, afterSeq, limit)
 	if err != nil {
 		return nil, fmt.Errorf("run steps: read steps: %w", err)
@@ -775,7 +808,7 @@ func (s *RunSteps) Step(ctx context.Context, projectID objectids.ProjectID, runI
 		return runevidence.Record{}, ErrRunNotFound
 	}
 	r, err := scanStep(s.pool.QueryRow(ctx, `SELECT `+stepColumns+`
-  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND step_id = $3::uuid`, runID, projectID, stepID))
+  FROM elitea_runtime.run_steps WHERE run_id = $1 AND `+stepsOfProject+` AND step_id = $3::uuid`, runID, projectID, stepID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return runevidence.Record{}, ErrRunNotFound
 	}
@@ -935,7 +968,7 @@ func (s *RunSteps) ExpireContent(ctx context.Context, projectID objectids.Projec
 WITH doomed AS (
     SELECT st.id FROM elitea_runtime.run_steps st
       JOIN elitea_runtime.run_step_heads h ON h.run_id = st.run_id
-     WHERE st.project_id = $1 AND st.recorded_at < $2
+     WHERE h.project_id = $1 AND st.recorded_at < $2
        AND st.content_expired_at IS NULL
        AND (st.inputs_object_key IS NOT NULL OR st.outputs_object_key IS NOT NULL)
        AND NOT `+runHeldSQL+`
@@ -958,7 +991,7 @@ func (s *RunSteps) HeldContent(ctx context.Context, projectID objectids.ProjectI
 	if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.run_steps st
   JOIN elitea_runtime.run_step_heads h ON h.run_id = st.run_id
- WHERE st.project_id = $1 AND st.recorded_at < $2 AND st.content_expired_at IS NULL
+ WHERE h.project_id = $1 AND st.recorded_at < $2 AND st.content_expired_at IS NULL
    AND (st.inputs_object_key IS NOT NULL OR st.outputs_object_key IS NOT NULL)
    AND `+runHeldSQL, projectID, cutoff.UTC()).Scan(&n); err != nil {
 		return 0, fmt.Errorf("run steps: held content: %w", err)
@@ -1191,7 +1224,7 @@ UPDATE elitea_runtime.run_steps st
    SET content_expired_at = clock_timestamp(), content_expired_policy = $3
   FROM elitea_runtime.run_step_heads h
  WHERE h.run_id = st.run_id
-   AND st.project_id = $1 AND st.conversation_uuid = $2::uuid AND st.content_expired_at IS NULL
+   AND h.project_id = $1 AND st.conversation_uuid = $2::uuid AND st.content_expired_at IS NULL
    AND (st.inputs_object_key IS NOT NULL OR st.outputs_object_key IS NOT NULL)
    AND NOT `+runHeldSQL,
 		project, conversationUUID, runevidence.PolicyConversationDeleted); err != nil {

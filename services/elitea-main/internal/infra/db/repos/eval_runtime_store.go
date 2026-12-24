@@ -262,9 +262,9 @@ WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
 func (s *EvalRuntimeStore) StepCount(ctx context.Context, projectID objectids.ProjectID, executionID string) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
-SELECT count(*) FROM elitea_runtime.run_steps
-WHERE run_id = $1 AND project_id = $2
-  AND kind IN ('model_call', 'tool_call', 'retrieval', 'delegation')`, executionID, projectID).Scan(&count)
+SELECT count(*) FROM elitea_runtime.run_steps AS s
+WHERE s.run_id = $1 AND EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id AND h.project_id = $2)
+  AND s.kind IN ('model_call', 'tool_call', 'retrieval', 'delegation')`, executionID, projectID).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count run steps: %w", err)
 	}
