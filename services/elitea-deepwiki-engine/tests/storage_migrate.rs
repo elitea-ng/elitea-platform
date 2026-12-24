@@ -284,16 +284,26 @@ async fn a_database_on_the_released_texts_upgrades() {
     .await
     .expect("an index published by the previous release");
 
+    // 0008-0012 apply. 0013 stops on the number-keyed rows and deletes
+    // nothing: only the upgrade, which has the map from a project number to
+    // its GUID, can convert them.
+    let refused = migrate::apply_all(&pool).await;
+    assert!(
+        matches!(&refused, Err(StorageError::Database(error))
+            if error.to_string().contains("holds rows whose project is a number")),
+        "{refused:?}"
+    );
+    let waiting: i64 = sqlx::query_scalar("SELECT count(*) FROM wikis")
+        .fetch_one(&pool)
+        .await
+        .expect("count");
+    assert_eq!(waiting, 1, "the refused migration kept the wiki");
+    common::convert_numbers_to_guids(&pool).await;
     assert_eq!(
-        migrate::apply_all(&pool).await.expect("the new chain"),
-        [
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned(),
-            "0013".to_owned()
-        ]
+        migrate::apply_all(&pool)
+            .await
+            .expect("0013 on the converted tables"),
+        ["0013".to_owned()]
     );
     assert!(!relation_exists(&pool, "public.wiki_node_embeddings").await);
     assert!(!relation_exists(&pool, "deepwiki_build.wiki_node_embeddings").await);
@@ -301,13 +311,18 @@ async fn a_database_on_the_released_texts_upgrades() {
     assert!(relation_exists(&pool, "public.host_replicas").await);
     assert!(relation_exists(&pool, "public.host_stop_fences").await);
     assert!(!vector_extension_installed(&pool).await);
-    // 0013 turned project_id into uuid and emptied the tables: a wiki is
-    // generated again, under its project's GUID.
-    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM wikis")
+    // 0013 deletes nothing: the wiki and its nodes come through, under the
+    // GUID of their project.
+    let kept: Vec<(String, String)> = sqlx::query_as("SELECT project_id::text, wiki_id FROM wikis")
+        .fetch_all(&pool)
+        .await
+        .expect("wikis");
+    assert_eq!(kept, [(common::guid(1), "w".to_owned())]);
+    let nodes: i64 = sqlx::query_scalar("SELECT count(*) FROM wiki_nodes")
         .fetch_one(&pool)
         .await
         .expect("count");
-    assert_eq!(kept, 0, "the number-keyed rows are gone");
+    assert_eq!(nodes, 1, "the wiki's nodes are kept");
     // The ledger keeps the released checksums of the rewritten files.
     for (name, _, checksum) in RELEASED {
         let recorded: String =
@@ -599,34 +614,19 @@ async fn the_embedding_model_columns_exist_and_the_migration_leaves_the_dead_bra
         .expect("branches");
         assert_eq!(branches, ["bm25", "fts"], "{table}");
     }
-    // The rest of the chain: 0013 turns the project ids into GUIDs and
-    // empties the tables, so the cleanup is proven on rows written after it.
+    // The rest of the chain. 0013 stops on number-keyed rows; the upgrade
+    // converts them first (stood in for here) and 0013 then keeps every row.
+    migrate::apply(&pool, &all[..12]).await.expect("0008-0012");
+    common::convert_numbers_to_guids(&pool).await;
     assert_eq!(
-        migrate::apply_all(&pool).await.expect("0008-0013"),
-        [
-            "0008".to_owned(),
-            "0009".to_owned(),
-            "0010".to_owned(),
-            "0011".to_owned(),
-            "0012".to_owned(),
-            "0013".to_owned()
-        ]
+        migrate::apply_all(&pool).await.expect("0013"),
+        ["0013".to_owned()]
     );
-    let project = common::guid(1);
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO wikis (project_id, wiki_id, repo, branch) VALUES ('{project}', 'w', 'r', 'main');
-         INSERT INTO wiki_bm25_meta (project_id, wiki_id, branch, doc_count, avgdl, k1, b)
-             VALUES ('{project}', 'w', 'bm25', 1, 1.0, 1.5, 0.75), ('{project}', 'w', 'fts', 1, 1.0, 1.2, 0.75);
-         INSERT INTO wiki_bm25_docs (project_id, wiki_id, branch, doc_idx, node_id, length)
-             VALUES ('{project}', 'w', 'bm25', 0, 'n', 1), ('{project}', 'w', 'fts', 0, 'n', 1);
-         INSERT INTO wiki_bm25_terms (project_id, wiki_id, branch, term, df)
-             VALUES ('{project}', 'w', 'bm25', 't', 1), ('{project}', 'w', 'fts', 't', 1);
-         INSERT INTO wiki_bm25_postings (project_id, wiki_id, branch, term, doc_idx, tf)
-             VALUES ('{project}', 'w', 'bm25', 't', 0, 1), ('{project}', 'w', 'fts', 't', 0, 1);"
-    )))
-    .execute(&pool)
-    .await
-    .expect("rows with both branches");
+    let kept: Vec<String> = sqlx::query_scalar("SELECT project_id::text FROM wikis")
+        .fetch_all(&pool)
+        .await
+        .expect("wikis");
+    assert_eq!(kept, [common::guid(1)], "the wiki is kept");
     // The engine's cleanup removes the dead branch and only that.
     let pacing = elitea_deepwiki_engine::storage::cleanup::Pacing {
         batch_pause: std::time::Duration::ZERO,
