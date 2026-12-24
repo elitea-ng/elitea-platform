@@ -396,6 +396,11 @@ impl CodeJobRuntime for KubernetesRuntime {
         if bound.is_some() {
             return Err(failure(ControlError::Identity));
         }
+        if let Some(expected) =
+            expected_platform_from_selector(&self.policy.node_selector).map_err(failure)?
+        {
+            verify_wheels_tar_platform(wheels_tar, &expected).map_err(failure)?;
+        }
         let (code, runner) = files(manifest).map_err(failure)?;
         self.isolating().await.map_err(failure)?;
         let startup_timeout = self.policy.startup_timeout(Duration::from_mins(1));
@@ -466,6 +471,12 @@ impl CodeJobRuntime for KubernetesRuntime {
         }
         if spec.dependency_bundle_sha256.is_some() != wheels_tar.is_some() {
             return Err(failure(ControlError::Identity));
+        }
+        if let Some(wheels) = wheels_tar
+            && let Some(expected) =
+                expected_platform_from_selector(&self.policy.node_selector).map_err(failure)?
+        {
+            verify_wheels_tar_platform(wheels, &expected).map_err(failure)?;
         }
         let (code, runner) = files(manifest).map_err(failure)?;
         self.isolating().await.map_err(failure)?;
@@ -945,6 +956,67 @@ impl CodeJobRuntime for KubernetesRuntime {
     }
 }
 
+fn expected_platform_from_selector(
+    node_selector: &std::collections::BTreeMap<String, String>,
+) -> Result<Option<crate::sandbox::native_bundle::NativePlatform>, ControlError> {
+    if let Some(os) = node_selector.get("kubernetes.io/os")
+        && os != "linux"
+    {
+        return Err(ControlError::Identity);
+    }
+    let Some(arch) = node_selector.get("kubernetes.io/arch") else {
+        return Ok(None);
+    };
+    let platform = crate::sandbox::native_bundle::NativePlatform {
+        os: "linux".to_owned(),
+        arch: arch.clone(),
+        abi: "gnu".to_owned(),
+    };
+    platform.validate().map_err(|_| ControlError::Identity)?;
+    Ok(Some(platform))
+}
+
+fn verify_wheels_tar_platform(
+    wheels_tar: &[u8],
+    expected: &crate::sandbox::native_bundle::NativePlatform,
+) -> Result<(), ControlError> {
+    use std::io::Read as _;
+    const MAX_LOCK_BYTES: usize = 4 * 1024 * 1024;
+    let mut archive = tar::Archive::new(std::io::Cursor::new(wheels_tar));
+    let mut lock_bytes: Option<Vec<u8>> = None;
+    for entry in archive.entries().map_err(|_| ControlError::Identity)? {
+        let mut entry = entry.map_err(|_| ControlError::Identity)?;
+        let path = entry
+            .path()
+            .map_err(|_| ControlError::Identity)?
+            .to_str()
+            .ok_or(ControlError::Identity)?
+            .trim_start_matches("./")
+            .to_owned();
+        if path != "bundle.json" {
+            continue;
+        }
+        if lock_bytes.is_some() || !entry.header().entry_type().is_file() {
+            return Err(ControlError::Identity);
+        }
+        let size = entry.header().size().map_err(|_| ControlError::Identity)?;
+        if size == 0 || size > MAX_LOCK_BYTES as u64 {
+            return Err(ControlError::Identity);
+        }
+        let mut buf = Vec::new();
+        (&mut entry)
+            .take(MAX_LOCK_BYTES as u64 + 1)
+            .read_to_end(&mut buf)
+            .map_err(|_| ControlError::Identity)?;
+        lock_bytes = Some(buf);
+    }
+    let lock_bytes = lock_bytes.ok_or(ControlError::Identity)?;
+    if !crate::sandbox::dependency_cache::matches_lock_platform(&lock_bytes, expected) {
+        return Err(ControlError::Identity);
+    }
+    Ok(())
+}
+
 fn files(manifest: &Manifest) -> Result<(&str, &str), ControlError> {
     if manifest.entries.len() != 2 {
         return Err(ControlError::Identity);
@@ -1282,5 +1354,101 @@ mod tests {
         );
         assert_eq!(np_creates.load(Ordering::SeqCst), 1);
         assert_eq!(pod_creates.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn skill_script_pods_reject_mismatched_wheels_platform_before_api_calls() {
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            let bundle_json = br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"}}"#;
+            let mut header = tar::Header::new_gnu();
+            header.set_size(bundle_json.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "bundle.json", &bundle_json[..])
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        let (client, creates) = isolation_api(Some("gvisor"));
+        let mut rt = runtime_on(client);
+        rt.policy
+            .node_selector
+            .insert("kubernetes.io/arch".into(), "arm64".into());
+        let mut spec = test_skill_script_spec();
+        spec.dependency_bundle_sha256 = Some("d".repeat(64));
+        let job = CodeJobIdentity::new("a".repeat(64), "b".repeat(64)).unwrap();
+
+        let err = rt
+            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[], Some(&tar_bytes))
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains(&ControlError::Identity.to_string())
+        );
+        assert_eq!(creates.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        rt.policy
+            .node_selector
+            .insert("kubernetes.io/arch".into(), "amd64".into());
+        let expected = expected_platform_from_selector(&rt.policy.node_selector)
+            .unwrap()
+            .unwrap();
+        assert!(verify_wheels_tar_platform(&tar_bytes, &expected).is_ok());
+
+        // Missing kubernetes.io/arch returns None; non-linux kubernetes.io/os fails closed.
+        rt.policy.node_selector.remove("kubernetes.io/arch");
+        assert_eq!(
+            expected_platform_from_selector(&rt.policy.node_selector).unwrap(),
+            None
+        );
+        rt.policy
+            .node_selector
+            .insert("kubernetes.io/os".into(), "windows".into());
+        assert!(expected_platform_from_selector(&rt.policy.node_selector).is_err());
+        rt.policy
+            .node_selector
+            .insert("kubernetes.io/os".into(), "linux".into());
+        rt.policy
+            .node_selector
+            .insert("kubernetes.io/arch".into(), "amd64".into());
+        assert!(expected_platform_from_selector(&rt.policy.node_selector).is_ok());
+
+        // Duplicate bundle.json inside wheels tar fails closed.
+        let mut dup_tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut dup_tar);
+            let bundle_json = br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"}}"#;
+            for _ in 0..2 {
+                let mut header = tar::Header::new_gnu();
+                header.set_size(bundle_json.len() as u64);
+                header.set_mode(0o644);
+                header.set_cksum();
+                builder
+                    .append_data(&mut header, "bundle.json", &bundle_json[..])
+                    .unwrap();
+            }
+            builder.finish().unwrap();
+        }
+        assert!(verify_wheels_tar_platform(&dup_tar, &expected).is_err());
+
+        // Symlink bundle.json inside wheels tar fails closed.
+        let mut sym_tar = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut sym_tar);
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_size(0);
+            header.set_mode(0o777);
+            header.set_link_name("/etc/passwd").unwrap();
+            header.set_cksum();
+            builder
+                .append_data(&mut header, "bundle.json", std::io::empty())
+                .unwrap();
+            builder.finish().unwrap();
+        }
+        assert!(verify_wheels_tar_platform(&sym_tar, &expected).is_err());
     }
 }

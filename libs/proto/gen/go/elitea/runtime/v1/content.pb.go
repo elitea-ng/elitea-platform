@@ -4709,6 +4709,244 @@ func (*UploadSandboxBundleFileResponseV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{85}
 }
 
+type LookupSandboxDependencyCacheRequestV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Kind  SandboxBundleKindV1    `protobuf:"varint,2,opt,name=kind,proto3,enum=elitea.runtime.v1.SandboxBundleKindV1" json:"kind,omitempty"`
+	// Exact 32-byte domain-separated SHA-256 dependency cache key.
+	CacheKey      []byte `protobuf:"bytes,3,opt,name=cache_key,json=cacheKey,proto3" json:"cache_key,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LookupSandboxDependencyCacheRequestV1) Reset() {
+	*x = LookupSandboxDependencyCacheRequestV1{}
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LookupSandboxDependencyCacheRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LookupSandboxDependencyCacheRequestV1) ProtoMessage() {}
+
+func (x *LookupSandboxDependencyCacheRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LookupSandboxDependencyCacheRequestV1.ProtoReflect.Descriptor instead.
+func (*LookupSandboxDependencyCacheRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *LookupSandboxDependencyCacheRequestV1) GetScope() *RuntimeContentScopeV1 {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *LookupSandboxDependencyCacheRequestV1) GetKind() SandboxBundleKindV1 {
+	if x != nil {
+		return x.Kind
+	}
+	return SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED
+}
+
+func (x *LookupSandboxDependencyCacheRequestV1) GetCacheKey() []byte {
+	if x != nil {
+		return x.CacheKey
+	}
+	return nil
+}
+
+type LookupSandboxDependencyCacheResponseV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Hit   bool                   `protobuf:"varint,1,opt,name=hit,proto3" json:"hit,omitempty"`
+	// Lowercase hex SHA-256 of the cached bundle when hit is true; empty on miss.
+	BundleRoot string `protobuf:"bytes,2,opt,name=bundle_root,json=bundleRoot,proto3" json:"bundle_root,omitempty"`
+	// Verified canonical bundle metadata (at most 128 KiB) when hit is true; empty on miss.
+	BundleJson    []byte `protobuf:"bytes,3,opt,name=bundle_json,json=bundleJson,proto3" json:"bundle_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LookupSandboxDependencyCacheResponseV1) Reset() {
+	*x = LookupSandboxDependencyCacheResponseV1{}
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LookupSandboxDependencyCacheResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LookupSandboxDependencyCacheResponseV1) ProtoMessage() {}
+
+func (x *LookupSandboxDependencyCacheResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LookupSandboxDependencyCacheResponseV1.ProtoReflect.Descriptor instead.
+func (*LookupSandboxDependencyCacheResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *LookupSandboxDependencyCacheResponseV1) GetHit() bool {
+	if x != nil {
+		return x.Hit
+	}
+	return false
+}
+
+func (x *LookupSandboxDependencyCacheResponseV1) GetBundleRoot() string {
+	if x != nil {
+		return x.BundleRoot
+	}
+	return ""
+}
+
+func (x *LookupSandboxDependencyCacheResponseV1) GetBundleJson() []byte {
+	if x != nil {
+		return x.BundleJson
+	}
+	return nil
+}
+
+type RecordSandboxDependencyCacheRequestV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Kind  SandboxBundleKindV1    `protobuf:"varint,2,opt,name=kind,proto3,enum=elitea.runtime.v1.SandboxBundleKindV1" json:"kind,omitempty"`
+	// Exact 32-byte domain-separated SHA-256 dependency cache key.
+	CacheKey []byte `protobuf:"bytes,3,opt,name=cache_key,json=cacheKey,proto3" json:"cache_key,omitempty"`
+	// Lowercase hex SHA-256 of an already-committed bundle in object storage.
+	// Main opens and verifies the bundle under the claim's project scope.
+	BundleRoot    string `protobuf:"bytes,4,opt,name=bundle_root,json=bundleRoot,proto3" json:"bundle_root,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) Reset() {
+	*x = RecordSandboxDependencyCacheRequestV1{}
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordSandboxDependencyCacheRequestV1) ProtoMessage() {}
+
+func (x *RecordSandboxDependencyCacheRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordSandboxDependencyCacheRequestV1.ProtoReflect.Descriptor instead.
+func (*RecordSandboxDependencyCacheRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) GetScope() *RuntimeContentScopeV1 {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) GetKind() SandboxBundleKindV1 {
+	if x != nil {
+		return x.Kind
+	}
+	return SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) GetCacheKey() []byte {
+	if x != nil {
+		return x.CacheKey
+	}
+	return nil
+}
+
+func (x *RecordSandboxDependencyCacheRequestV1) GetBundleRoot() string {
+	if x != nil {
+		return x.BundleRoot
+	}
+	return ""
+}
+
+type RecordSandboxDependencyCacheResponseV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Recorded      bool                   `protobuf:"varint,1,opt,name=recorded,proto3" json:"recorded,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordSandboxDependencyCacheResponseV1) Reset() {
+	*x = RecordSandboxDependencyCacheResponseV1{}
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordSandboxDependencyCacheResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordSandboxDependencyCacheResponseV1) ProtoMessage() {}
+
+func (x *RecordSandboxDependencyCacheResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordSandboxDependencyCacheResponseV1.ProtoReflect.Descriptor instead.
+func (*RecordSandboxDependencyCacheResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *RecordSandboxDependencyCacheResponseV1) GetRecorded() bool {
+	if x != nil {
+		return x.Recorded
+	}
+	return false
+}
+
 type GetCompiledSnapshotRequestV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowercase hex SHA-256 of the snapshot descriptor.
@@ -4721,7 +4959,7 @@ type GetCompiledSnapshotRequestV1 struct {
 
 func (x *GetCompiledSnapshotRequestV1) Reset() {
 	*x = GetCompiledSnapshotRequestV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[86]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4733,7 +4971,7 @@ func (x *GetCompiledSnapshotRequestV1) String() string {
 func (*GetCompiledSnapshotRequestV1) ProtoMessage() {}
 
 func (x *GetCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[86]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4746,7 +4984,7 @@ func (x *GetCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCompiledSnapshotRequestV1.ProtoReflect.Descriptor instead.
 func (*GetCompiledSnapshotRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{86}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *GetCompiledSnapshotRequestV1) GetRoot() string {
@@ -4772,7 +5010,7 @@ type GetCompiledSnapshotResponseV1 struct {
 
 func (x *GetCompiledSnapshotResponseV1) Reset() {
 	*x = GetCompiledSnapshotResponseV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[87]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4784,7 +5022,7 @@ func (x *GetCompiledSnapshotResponseV1) String() string {
 func (*GetCompiledSnapshotResponseV1) ProtoMessage() {}
 
 func (x *GetCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[87]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4797,7 +5035,7 @@ func (x *GetCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCompiledSnapshotResponseV1.ProtoReflect.Descriptor instead.
 func (*GetCompiledSnapshotResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{87}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *GetCompiledSnapshotResponseV1) GetDescriptorJson() []byte {
@@ -4819,7 +5057,7 @@ type PublishCompiledSnapshotRequestV1 struct {
 
 func (x *PublishCompiledSnapshotRequestV1) Reset() {
 	*x = PublishCompiledSnapshotRequestV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[88]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4831,7 +5069,7 @@ func (x *PublishCompiledSnapshotRequestV1) String() string {
 func (*PublishCompiledSnapshotRequestV1) ProtoMessage() {}
 
 func (x *PublishCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[88]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4844,7 +5082,7 @@ func (x *PublishCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishCompiledSnapshotRequestV1.ProtoReflect.Descriptor instead.
 func (*PublishCompiledSnapshotRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{88}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *PublishCompiledSnapshotRequestV1) GetRoot() string {
@@ -4876,7 +5114,7 @@ type PublishCompiledSnapshotResponseV1 struct {
 
 func (x *PublishCompiledSnapshotResponseV1) Reset() {
 	*x = PublishCompiledSnapshotResponseV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[89]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4888,7 +5126,7 @@ func (x *PublishCompiledSnapshotResponseV1) String() string {
 func (*PublishCompiledSnapshotResponseV1) ProtoMessage() {}
 
 func (x *PublishCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[89]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4901,7 +5139,7 @@ func (x *PublishCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PublishCompiledSnapshotResponseV1.ProtoReflect.Descriptor instead.
 func (*PublishCompiledSnapshotResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{89}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{93}
 }
 
 type FetchCompiledSnapshotFileRequestV1 struct {
@@ -4915,7 +5153,7 @@ type FetchCompiledSnapshotFileRequestV1 struct {
 
 func (x *FetchCompiledSnapshotFileRequestV1) Reset() {
 	*x = FetchCompiledSnapshotFileRequestV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[90]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4927,7 +5165,7 @@ func (x *FetchCompiledSnapshotFileRequestV1) String() string {
 func (*FetchCompiledSnapshotFileRequestV1) ProtoMessage() {}
 
 func (x *FetchCompiledSnapshotFileRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[90]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4940,7 +5178,7 @@ func (x *FetchCompiledSnapshotFileRequestV1) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use FetchCompiledSnapshotFileRequestV1.ProtoReflect.Descriptor instead.
 func (*FetchCompiledSnapshotFileRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{90}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *FetchCompiledSnapshotFileRequestV1) GetRoot() string {
@@ -4977,7 +5215,7 @@ type FetchCompiledSnapshotFileResponseV1 struct {
 
 func (x *FetchCompiledSnapshotFileResponseV1) Reset() {
 	*x = FetchCompiledSnapshotFileResponseV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[91]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4989,7 +5227,7 @@ func (x *FetchCompiledSnapshotFileResponseV1) String() string {
 func (*FetchCompiledSnapshotFileResponseV1) ProtoMessage() {}
 
 func (x *FetchCompiledSnapshotFileResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[91]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5002,7 +5240,7 @@ func (x *FetchCompiledSnapshotFileResponseV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use FetchCompiledSnapshotFileResponseV1.ProtoReflect.Descriptor instead.
 func (*FetchCompiledSnapshotFileResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{91}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *FetchCompiledSnapshotFileResponseV1) GetPart() isFetchCompiledSnapshotFileResponseV1_Part {
@@ -5058,7 +5296,7 @@ type UploadCompiledSnapshotFileHeaderV1 struct {
 
 func (x *UploadCompiledSnapshotFileHeaderV1) Reset() {
 	*x = UploadCompiledSnapshotFileHeaderV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[92]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5070,7 +5308,7 @@ func (x *UploadCompiledSnapshotFileHeaderV1) String() string {
 func (*UploadCompiledSnapshotFileHeaderV1) ProtoMessage() {}
 
 func (x *UploadCompiledSnapshotFileHeaderV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[92]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5083,7 +5321,7 @@ func (x *UploadCompiledSnapshotFileHeaderV1) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UploadCompiledSnapshotFileHeaderV1.ProtoReflect.Descriptor instead.
 func (*UploadCompiledSnapshotFileHeaderV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{92}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *UploadCompiledSnapshotFileHeaderV1) GetRoot() string {
@@ -5127,7 +5365,7 @@ type UploadCompiledSnapshotFileRequestV1 struct {
 
 func (x *UploadCompiledSnapshotFileRequestV1) Reset() {
 	*x = UploadCompiledSnapshotFileRequestV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[93]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5139,7 +5377,7 @@ func (x *UploadCompiledSnapshotFileRequestV1) String() string {
 func (*UploadCompiledSnapshotFileRequestV1) ProtoMessage() {}
 
 func (x *UploadCompiledSnapshotFileRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[93]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5152,7 +5390,7 @@ func (x *UploadCompiledSnapshotFileRequestV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use UploadCompiledSnapshotFileRequestV1.ProtoReflect.Descriptor instead.
 func (*UploadCompiledSnapshotFileRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{93}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *UploadCompiledSnapshotFileRequestV1) GetPart() isUploadCompiledSnapshotFileRequestV1_Part {
@@ -5204,7 +5442,7 @@ type UploadCompiledSnapshotFileResponseV1 struct {
 
 func (x *UploadCompiledSnapshotFileResponseV1) Reset() {
 	*x = UploadCompiledSnapshotFileResponseV1{}
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[94]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5216,7 +5454,7 @@ func (x *UploadCompiledSnapshotFileResponseV1) String() string {
 func (*UploadCompiledSnapshotFileResponseV1) ProtoMessage() {}
 
 func (x *UploadCompiledSnapshotFileResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_content_proto_msgTypes[94]
+	mi := &file_elitea_runtime_v1_content_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5229,7 +5467,7 @@ func (x *UploadCompiledSnapshotFileResponseV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use UploadCompiledSnapshotFileResponseV1.ProtoReflect.Descriptor instead.
 func (*UploadCompiledSnapshotFileResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{94}
+	return file_elitea_runtime_v1_content_proto_rawDescGZIP(), []int{98}
 }
 
 var File_elitea_runtime_v1_content_proto protoreflect.FileDescriptor
@@ -5509,7 +5747,25 @@ const file_elitea_runtime_v1_content_proto_rawDesc = "" +
 	"\x06header\x18\x01 \x01(\v22.elitea.runtime.v1.UploadSandboxBundleFileHeaderV1H\x00R\x06header\x12\x16\n" +
 	"\x05chunk\x18\x02 \x01(\fH\x00R\x05chunkB\x06\n" +
 	"\x04partJ\x04\b\x03\x10\x10\")\n" +
-	"!UploadSandboxBundleFileResponseV1J\x04\b\x01\x10\x10\"[\n" +
+	"!UploadSandboxBundleFileResponseV1J\x04\b\x01\x10\x10\"\xc6\x01\n" +
+	"%LookupSandboxDependencyCacheRequestV1\x12>\n" +
+	"\x05scope\x18\x01 \x01(\v2(.elitea.runtime.v1.RuntimeContentScopeV1R\x05scope\x12:\n" +
+	"\x04kind\x18\x02 \x01(\x0e2&.elitea.runtime.v1.SandboxBundleKindV1R\x04kind\x12\x1b\n" +
+	"\tcache_key\x18\x03 \x01(\fR\bcacheKeyJ\x04\b\x04\x10\x10\"\x82\x01\n" +
+	"&LookupSandboxDependencyCacheResponseV1\x12\x10\n" +
+	"\x03hit\x18\x01 \x01(\bR\x03hit\x12\x1f\n" +
+	"\vbundle_root\x18\x02 \x01(\tR\n" +
+	"bundleRoot\x12\x1f\n" +
+	"\vbundle_json\x18\x03 \x01(\fR\n" +
+	"bundleJsonJ\x04\b\x04\x10\x10\"\xe7\x01\n" +
+	"%RecordSandboxDependencyCacheRequestV1\x12>\n" +
+	"\x05scope\x18\x01 \x01(\v2(.elitea.runtime.v1.RuntimeContentScopeV1R\x05scope\x12:\n" +
+	"\x04kind\x18\x02 \x01(\x0e2&.elitea.runtime.v1.SandboxBundleKindV1R\x04kind\x12\x1b\n" +
+	"\tcache_key\x18\x03 \x01(\fR\bcacheKey\x12\x1f\n" +
+	"\vbundle_root\x18\x04 \x01(\tR\n" +
+	"bundleRootJ\x04\b\x05\x10\x10\"J\n" +
+	"&RecordSandboxDependencyCacheResponseV1\x12\x1a\n" +
+	"\brecorded\x18\x01 \x01(\bR\brecordedJ\x04\b\x02\x10\x10\"[\n" +
 	"\x1cGetCompiledSnapshotRequestV1\x12\x12\n" +
 	"\x04root\x18\x01 \x01(\tR\x04root\x12!\n" +
 	"\fsigned_grant\x18\x02 \x01(\fR\vsignedGrantJ\x04\b\x03\x10\x10\"N\n" +
@@ -5546,7 +5802,7 @@ const file_elitea_runtime_v1_content_proto_rawDesc = "" +
 	"\x13SandboxBundleKindV1\x12&\n" +
 	"\"SANDBOX_BUNDLE_KIND_V1_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dSANDBOX_BUNDLE_KIND_V1_PYTHON\x10\x01\x12!\n" +
-	"\x1dSANDBOX_BUNDLE_KIND_V1_NATIVE\x10\x022\x84+\n" +
+	"\x1dSANDBOX_BUNDLE_KIND_V1_NATIVE\x10\x022\xb0-\n" +
 	"\x15RuntimeContentService\x12Y\n" +
 	"\bGetInput\x12$.elitea.runtime.v1.GetInputRequestV1\x1a%.elitea.runtime.v1.GetInputResponseV10\x01\x12{\n" +
 	"\x14GetEliteaClientToken\x120.elitea.runtime.v1.GetEliteaClientTokenRequestV1\x1a1.elitea.runtime.v1.GetEliteaClientTokenResponseV1\x12o\n" +
@@ -5589,7 +5845,9 @@ const file_elitea_runtime_v1_content_proto_rawDesc = "" +
 	"\x10GetSandboxBundle\x12,.elitea.runtime.v1.GetSandboxBundleRequestV1\x1a-.elitea.runtime.v1.GetSandboxBundleResponseV1\x12{\n" +
 	"\x14PublishSandboxBundle\x120.elitea.runtime.v1.PublishSandboxBundleRequestV1\x1a1.elitea.runtime.v1.PublishSandboxBundleResponseV1\x12\x83\x01\n" +
 	"\x16FetchSandboxBundleFile\x122.elitea.runtime.v1.FetchSandboxBundleFileRequestV1\x1a3.elitea.runtime.v1.FetchSandboxBundleFileResponseV10\x01\x12\x86\x01\n" +
-	"\x17UploadSandboxBundleFile\x123.elitea.runtime.v1.UploadSandboxBundleFileRequestV1\x1a4.elitea.runtime.v1.UploadSandboxBundleFileResponseV1(\x01\x12x\n" +
+	"\x17UploadSandboxBundleFile\x123.elitea.runtime.v1.UploadSandboxBundleFileRequestV1\x1a4.elitea.runtime.v1.UploadSandboxBundleFileResponseV1(\x01\x12\x93\x01\n" +
+	"\x1cLookupSandboxDependencyCache\x128.elitea.runtime.v1.LookupSandboxDependencyCacheRequestV1\x1a9.elitea.runtime.v1.LookupSandboxDependencyCacheResponseV1\x12\x93\x01\n" +
+	"\x1cRecordSandboxDependencyCache\x128.elitea.runtime.v1.RecordSandboxDependencyCacheRequestV1\x1a9.elitea.runtime.v1.RecordSandboxDependencyCacheResponseV1\x12x\n" +
 	"\x13GetCompiledSnapshot\x12/.elitea.runtime.v1.GetCompiledSnapshotRequestV1\x1a0.elitea.runtime.v1.GetCompiledSnapshotResponseV1\x12\x84\x01\n" +
 	"\x17PublishCompiledSnapshot\x123.elitea.runtime.v1.PublishCompiledSnapshotRequestV1\x1a4.elitea.runtime.v1.PublishCompiledSnapshotResponseV1\x12\x8c\x01\n" +
 	"\x19FetchCompiledSnapshotFile\x125.elitea.runtime.v1.FetchCompiledSnapshotFileRequestV1\x1a6.elitea.runtime.v1.FetchCompiledSnapshotFileResponseV10\x01\x12\x8f\x01\n" +
@@ -5608,7 +5866,7 @@ func file_elitea_runtime_v1_content_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_content_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_runtime_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 95)
+var file_elitea_runtime_v1_content_proto_msgTypes = make([]protoimpl.MessageInfo, 99)
 var file_elitea_runtime_v1_content_proto_goTypes = []any{
 	(ExternalWaitAdmissionOutcomeV1)(0),              // 0: elitea.runtime.v1.ExternalWaitAdmissionOutcomeV1
 	(SandboxBundleKindV1)(0),                         // 1: elitea.runtime.v1.SandboxBundleKindV1
@@ -5698,30 +5956,34 @@ var file_elitea_runtime_v1_content_proto_goTypes = []any{
 	(*UploadSandboxBundleFileHeaderV1)(nil),          // 85: elitea.runtime.v1.UploadSandboxBundleFileHeaderV1
 	(*UploadSandboxBundleFileRequestV1)(nil),         // 86: elitea.runtime.v1.UploadSandboxBundleFileRequestV1
 	(*UploadSandboxBundleFileResponseV1)(nil),        // 87: elitea.runtime.v1.UploadSandboxBundleFileResponseV1
-	(*GetCompiledSnapshotRequestV1)(nil),             // 88: elitea.runtime.v1.GetCompiledSnapshotRequestV1
-	(*GetCompiledSnapshotResponseV1)(nil),            // 89: elitea.runtime.v1.GetCompiledSnapshotResponseV1
-	(*PublishCompiledSnapshotRequestV1)(nil),         // 90: elitea.runtime.v1.PublishCompiledSnapshotRequestV1
-	(*PublishCompiledSnapshotResponseV1)(nil),        // 91: elitea.runtime.v1.PublishCompiledSnapshotResponseV1
-	(*FetchCompiledSnapshotFileRequestV1)(nil),       // 92: elitea.runtime.v1.FetchCompiledSnapshotFileRequestV1
-	(*FetchCompiledSnapshotFileResponseV1)(nil),      // 93: elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1
-	(*UploadCompiledSnapshotFileHeaderV1)(nil),       // 94: elitea.runtime.v1.UploadCompiledSnapshotFileHeaderV1
-	(*UploadCompiledSnapshotFileRequestV1)(nil),      // 95: elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1
-	(*UploadCompiledSnapshotFileResponseV1)(nil),     // 96: elitea.runtime.v1.UploadCompiledSnapshotFileResponseV1
-	(*BoundToolInvocationV1)(nil),                    // 97: elitea.runtime.v1.BoundToolInvocationV1
-	(*DigestV1)(nil),                                 // 98: elitea.runtime.v1.DigestV1
-	(*CredentialEnvelopeV1)(nil),                     // 99: elitea.runtime.v1.CredentialEnvelopeV1
-	(*CredentialRedeemDenialV1)(nil),                 // 100: elitea.runtime.v1.CredentialRedeemDenialV1
-	(*ToolkitAvailableToolsArtifactReferenceV1)(nil), // 101: elitea.runtime.v1.ToolkitAvailableToolsArtifactReferenceV1
+	(*LookupSandboxDependencyCacheRequestV1)(nil),    // 88: elitea.runtime.v1.LookupSandboxDependencyCacheRequestV1
+	(*LookupSandboxDependencyCacheResponseV1)(nil),   // 89: elitea.runtime.v1.LookupSandboxDependencyCacheResponseV1
+	(*RecordSandboxDependencyCacheRequestV1)(nil),    // 90: elitea.runtime.v1.RecordSandboxDependencyCacheRequestV1
+	(*RecordSandboxDependencyCacheResponseV1)(nil),   // 91: elitea.runtime.v1.RecordSandboxDependencyCacheResponseV1
+	(*GetCompiledSnapshotRequestV1)(nil),             // 92: elitea.runtime.v1.GetCompiledSnapshotRequestV1
+	(*GetCompiledSnapshotResponseV1)(nil),            // 93: elitea.runtime.v1.GetCompiledSnapshotResponseV1
+	(*PublishCompiledSnapshotRequestV1)(nil),         // 94: elitea.runtime.v1.PublishCompiledSnapshotRequestV1
+	(*PublishCompiledSnapshotResponseV1)(nil),        // 95: elitea.runtime.v1.PublishCompiledSnapshotResponseV1
+	(*FetchCompiledSnapshotFileRequestV1)(nil),       // 96: elitea.runtime.v1.FetchCompiledSnapshotFileRequestV1
+	(*FetchCompiledSnapshotFileResponseV1)(nil),      // 97: elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1
+	(*UploadCompiledSnapshotFileHeaderV1)(nil),       // 98: elitea.runtime.v1.UploadCompiledSnapshotFileHeaderV1
+	(*UploadCompiledSnapshotFileRequestV1)(nil),      // 99: elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1
+	(*UploadCompiledSnapshotFileResponseV1)(nil),     // 100: elitea.runtime.v1.UploadCompiledSnapshotFileResponseV1
+	(*BoundToolInvocationV1)(nil),                    // 101: elitea.runtime.v1.BoundToolInvocationV1
+	(*DigestV1)(nil),                                 // 102: elitea.runtime.v1.DigestV1
+	(*CredentialEnvelopeV1)(nil),                     // 103: elitea.runtime.v1.CredentialEnvelopeV1
+	(*CredentialRedeemDenialV1)(nil),                 // 104: elitea.runtime.v1.CredentialRedeemDenialV1
+	(*ToolkitAvailableToolsArtifactReferenceV1)(nil), // 105: elitea.runtime.v1.ToolkitAvailableToolsArtifactReferenceV1
 }
 var file_elitea_runtime_v1_content_proto_depIdxs = []int32{
 	2,   // 0: elitea.runtime.v1.GetInputRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	4,   // 1: elitea.runtime.v1.GetInputResponseV1.header:type_name -> elitea.runtime.v1.InputContentHeaderV1
 	2,   // 2: elitea.runtime.v1.GetEliteaClientTokenRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	2,   // 3: elitea.runtime.v1.RedeemCredentialRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
-	97,  // 4: elitea.runtime.v1.RedeemCredentialRequestV1.invocation:type_name -> elitea.runtime.v1.BoundToolInvocationV1
-	98,  // 5: elitea.runtime.v1.RedeemCredentialRequestV1.security_context_digest:type_name -> elitea.runtime.v1.DigestV1
-	99,  // 6: elitea.runtime.v1.RedeemCredentialResponseV1.envelope:type_name -> elitea.runtime.v1.CredentialEnvelopeV1
-	100, // 7: elitea.runtime.v1.RedeemCredentialResponseV1.denial:type_name -> elitea.runtime.v1.CredentialRedeemDenialV1
+	101, // 4: elitea.runtime.v1.RedeemCredentialRequestV1.invocation:type_name -> elitea.runtime.v1.BoundToolInvocationV1
+	102, // 5: elitea.runtime.v1.RedeemCredentialRequestV1.security_context_digest:type_name -> elitea.runtime.v1.DigestV1
+	103, // 6: elitea.runtime.v1.RedeemCredentialResponseV1.envelope:type_name -> elitea.runtime.v1.CredentialEnvelopeV1
+	104, // 7: elitea.runtime.v1.RedeemCredentialResponseV1.denial:type_name -> elitea.runtime.v1.CredentialRedeemDenialV1
 	2,   // 8: elitea.runtime.v1.GetApplicationVersionRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	2,   // 9: elitea.runtime.v1.GetAttachmentObjectRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	2,   // 10: elitea.runtime.v1.ExecuteHTTPActionRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
@@ -5754,7 +6016,7 @@ var file_elitea_runtime_v1_content_proto_depIdxs = []int32{
 	2,   // 37: elitea.runtime.v1.RegisterCodeVisitRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	2,   // 38: elitea.runtime.v1.RegisterCodeIntentRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	2,   // 39: elitea.runtime.v1.PutToolkitDiscoveryResultRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
-	101, // 40: elitea.runtime.v1.PutToolkitDiscoveryResultResponseV1.reference:type_name -> elitea.runtime.v1.ToolkitAvailableToolsArtifactReferenceV1
+	105, // 40: elitea.runtime.v1.PutToolkitDiscoveryResultResponseV1.reference:type_name -> elitea.runtime.v1.ToolkitAvailableToolsArtifactReferenceV1
 	2,   // 41: elitea.runtime.v1.GetToolkitDiscoveryResultRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
 	1,   // 42: elitea.runtime.v1.GetSandboxBundleRequestV1.kind:type_name -> elitea.runtime.v1.SandboxBundleKindV1
 	1,   // 43: elitea.runtime.v1.PublishSandboxBundleRequestV1.kind:type_name -> elitea.runtime.v1.SandboxBundleKindV1
@@ -5762,103 +6024,111 @@ var file_elitea_runtime_v1_content_proto_depIdxs = []int32{
 	78,  // 45: elitea.runtime.v1.FetchSandboxBundleFileResponseV1.header:type_name -> elitea.runtime.v1.SandboxContentFileHeaderV1
 	1,   // 46: elitea.runtime.v1.UploadSandboxBundleFileHeaderV1.kind:type_name -> elitea.runtime.v1.SandboxBundleKindV1
 	85,  // 47: elitea.runtime.v1.UploadSandboxBundleFileRequestV1.header:type_name -> elitea.runtime.v1.UploadSandboxBundleFileHeaderV1
-	78,  // 48: elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1.header:type_name -> elitea.runtime.v1.SandboxContentFileHeaderV1
-	94,  // 49: elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1.header:type_name -> elitea.runtime.v1.UploadCompiledSnapshotFileHeaderV1
-	3,   // 50: elitea.runtime.v1.RuntimeContentService.GetInput:input_type -> elitea.runtime.v1.GetInputRequestV1
-	6,   // 51: elitea.runtime.v1.RuntimeContentService.GetEliteaClientToken:input_type -> elitea.runtime.v1.GetEliteaClientTokenRequestV1
-	8,   // 52: elitea.runtime.v1.RuntimeContentService.RedeemCredential:input_type -> elitea.runtime.v1.RedeemCredentialRequestV1
-	10,  // 53: elitea.runtime.v1.RuntimeContentService.GetApplicationVersion:input_type -> elitea.runtime.v1.GetApplicationVersionRequestV1
-	12,  // 54: elitea.runtime.v1.RuntimeContentService.GetAttachmentObject:input_type -> elitea.runtime.v1.GetAttachmentObjectRequestV1
-	14,  // 55: elitea.runtime.v1.RuntimeContentService.ExecuteHTTPAction:input_type -> elitea.runtime.v1.ExecuteHTTPActionRequestV1
-	16,  // 56: elitea.runtime.v1.RuntimeContentService.RegisterSavedChildScope:input_type -> elitea.runtime.v1.RegisterSavedChildScopeRequestV1
-	18,  // 57: elitea.runtime.v1.RuntimeContentService.WriteSkill:input_type -> elitea.runtime.v1.WriteSkillRequestV1
-	20,  // 58: elitea.runtime.v1.RuntimeContentService.WriteProjectContext:input_type -> elitea.runtime.v1.WriteProjectContextRequestV1
-	22,  // 59: elitea.runtime.v1.RuntimeContentService.RememberAgentMemory:input_type -> elitea.runtime.v1.RememberAgentMemoryRequestV1
-	24,  // 60: elitea.runtime.v1.RuntimeContentService.RecallAgentMemory:input_type -> elitea.runtime.v1.RecallAgentMemoryRequestV1
-	26,  // 61: elitea.runtime.v1.RuntimeContentService.ForgetAgentMemory:input_type -> elitea.runtime.v1.ForgetAgentMemoryRequestV1
-	28,  // 62: elitea.runtime.v1.RuntimeContentService.HandFloor:input_type -> elitea.runtime.v1.HandFloorRequestV1
-	30,  // 63: elitea.runtime.v1.RuntimeContentService.ProposeAgent:input_type -> elitea.runtime.v1.ProposeAgentRequestV1
-	32,  // 64: elitea.runtime.v1.RuntimeContentService.ProposeDismissal:input_type -> elitea.runtime.v1.ProposeDismissalRequestV1
-	34,  // 65: elitea.runtime.v1.RuntimeContentService.MarketplaceWorkforce:input_type -> elitea.runtime.v1.MarketplaceWorkforceRequestV1
-	36,  // 66: elitea.runtime.v1.RuntimeContentService.ListArtifacts:input_type -> elitea.runtime.v1.ListArtifactsRequestV1
-	38,  // 67: elitea.runtime.v1.RuntimeContentService.ReadArtifact:input_type -> elitea.runtime.v1.ReadArtifactRequestV1
-	40,  // 68: elitea.runtime.v1.RuntimeContentService.WriteArtifact:input_type -> elitea.runtime.v1.WriteArtifactRequestV1
-	42,  // 69: elitea.runtime.v1.RuntimeContentService.DeleteArtifact:input_type -> elitea.runtime.v1.DeleteArtifactRequestV1
-	44,  // 70: elitea.runtime.v1.RuntimeContentService.ResolveCodeWorkspace:input_type -> elitea.runtime.v1.ResolveCodeWorkspaceRequestV1
-	46,  // 71: elitea.runtime.v1.RuntimeContentService.AdmitCodeDebug:input_type -> elitea.runtime.v1.AdmitCodeDebugRequestV1
-	50,  // 72: elitea.runtime.v1.RuntimeContentService.CommitCodeDebug:input_type -> elitea.runtime.v1.CommitCodeDebugRequestV1
-	48,  // 73: elitea.runtime.v1.RuntimeContentService.AdmitExternalWait:input_type -> elitea.runtime.v1.AdmitExternalWaitRequestV1
-	52,  // 74: elitea.runtime.v1.RuntimeContentService.StepCodePlatform:input_type -> elitea.runtime.v1.StepCodePlatformRequestV1
-	54,  // 75: elitea.runtime.v1.RuntimeContentService.ReadCodePlatformEffects:input_type -> elitea.runtime.v1.ReadCodePlatformEffectsRequestV1
-	56,  // 76: elitea.runtime.v1.RuntimeContentService.PollNodeRecovery:input_type -> elitea.runtime.v1.PollNodeRecoveryRequestV1
-	58,  // 77: elitea.runtime.v1.RuntimeContentService.AcknowledgeNodeRecovery:input_type -> elitea.runtime.v1.AcknowledgeNodeRecoveryRequestV1
-	64,  // 78: elitea.runtime.v1.RuntimeContentService.ReadNodeRecoveryResult:input_type -> elitea.runtime.v1.ReadNodeRecoveryResultRequestV1
-	60,  // 79: elitea.runtime.v1.RuntimeContentService.FetchExecutionInterrupts:input_type -> elitea.runtime.v1.FetchExecutionInterruptsRequestV1
-	62,  // 80: elitea.runtime.v1.RuntimeContentService.AcknowledgeExecutionInterrupt:input_type -> elitea.runtime.v1.AcknowledgeExecutionInterruptRequestV1
-	66,  // 81: elitea.runtime.v1.RuntimeContentService.RegisterCodeVisit:input_type -> elitea.runtime.v1.RegisterCodeVisitRequestV1
-	68,  // 82: elitea.runtime.v1.RuntimeContentService.RegisterCodeIntent:input_type -> elitea.runtime.v1.RegisterCodeIntentRequestV1
-	70,  // 83: elitea.runtime.v1.RuntimeContentService.PutToolkitDiscoveryResult:input_type -> elitea.runtime.v1.PutToolkitDiscoveryResultRequestV1
-	72,  // 84: elitea.runtime.v1.RuntimeContentService.GetToolkitDiscoveryResult:input_type -> elitea.runtime.v1.GetToolkitDiscoveryResultRequestV1
-	74,  // 85: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceManifest:input_type -> elitea.runtime.v1.ReadSandboxWorkspaceManifestRequestV1
-	76,  // 86: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceFile:input_type -> elitea.runtime.v1.ReadSandboxWorkspaceFileRequestV1
-	79,  // 87: elitea.runtime.v1.RuntimeContentService.GetSandboxBundle:input_type -> elitea.runtime.v1.GetSandboxBundleRequestV1
-	81,  // 88: elitea.runtime.v1.RuntimeContentService.PublishSandboxBundle:input_type -> elitea.runtime.v1.PublishSandboxBundleRequestV1
-	83,  // 89: elitea.runtime.v1.RuntimeContentService.FetchSandboxBundleFile:input_type -> elitea.runtime.v1.FetchSandboxBundleFileRequestV1
-	86,  // 90: elitea.runtime.v1.RuntimeContentService.UploadSandboxBundleFile:input_type -> elitea.runtime.v1.UploadSandboxBundleFileRequestV1
-	88,  // 91: elitea.runtime.v1.RuntimeContentService.GetCompiledSnapshot:input_type -> elitea.runtime.v1.GetCompiledSnapshotRequestV1
-	90,  // 92: elitea.runtime.v1.RuntimeContentService.PublishCompiledSnapshot:input_type -> elitea.runtime.v1.PublishCompiledSnapshotRequestV1
-	92,  // 93: elitea.runtime.v1.RuntimeContentService.FetchCompiledSnapshotFile:input_type -> elitea.runtime.v1.FetchCompiledSnapshotFileRequestV1
-	95,  // 94: elitea.runtime.v1.RuntimeContentService.UploadCompiledSnapshotFile:input_type -> elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1
-	5,   // 95: elitea.runtime.v1.RuntimeContentService.GetInput:output_type -> elitea.runtime.v1.GetInputResponseV1
-	7,   // 96: elitea.runtime.v1.RuntimeContentService.GetEliteaClientToken:output_type -> elitea.runtime.v1.GetEliteaClientTokenResponseV1
-	9,   // 97: elitea.runtime.v1.RuntimeContentService.RedeemCredential:output_type -> elitea.runtime.v1.RedeemCredentialResponseV1
-	11,  // 98: elitea.runtime.v1.RuntimeContentService.GetApplicationVersion:output_type -> elitea.runtime.v1.GetApplicationVersionResponseV1
-	13,  // 99: elitea.runtime.v1.RuntimeContentService.GetAttachmentObject:output_type -> elitea.runtime.v1.GetAttachmentObjectResponseV1
-	15,  // 100: elitea.runtime.v1.RuntimeContentService.ExecuteHTTPAction:output_type -> elitea.runtime.v1.ExecuteHTTPActionResponseV1
-	17,  // 101: elitea.runtime.v1.RuntimeContentService.RegisterSavedChildScope:output_type -> elitea.runtime.v1.RegisterSavedChildScopeResponseV1
-	19,  // 102: elitea.runtime.v1.RuntimeContentService.WriteSkill:output_type -> elitea.runtime.v1.WriteSkillResponseV1
-	21,  // 103: elitea.runtime.v1.RuntimeContentService.WriteProjectContext:output_type -> elitea.runtime.v1.WriteProjectContextResponseV1
-	23,  // 104: elitea.runtime.v1.RuntimeContentService.RememberAgentMemory:output_type -> elitea.runtime.v1.RememberAgentMemoryResponseV1
-	25,  // 105: elitea.runtime.v1.RuntimeContentService.RecallAgentMemory:output_type -> elitea.runtime.v1.RecallAgentMemoryResponseV1
-	27,  // 106: elitea.runtime.v1.RuntimeContentService.ForgetAgentMemory:output_type -> elitea.runtime.v1.ForgetAgentMemoryResponseV1
-	29,  // 107: elitea.runtime.v1.RuntimeContentService.HandFloor:output_type -> elitea.runtime.v1.HandFloorResponseV1
-	31,  // 108: elitea.runtime.v1.RuntimeContentService.ProposeAgent:output_type -> elitea.runtime.v1.ProposeAgentResponseV1
-	33,  // 109: elitea.runtime.v1.RuntimeContentService.ProposeDismissal:output_type -> elitea.runtime.v1.ProposeDismissalResponseV1
-	35,  // 110: elitea.runtime.v1.RuntimeContentService.MarketplaceWorkforce:output_type -> elitea.runtime.v1.MarketplaceWorkforceResponseV1
-	37,  // 111: elitea.runtime.v1.RuntimeContentService.ListArtifacts:output_type -> elitea.runtime.v1.ListArtifactsResponseV1
-	39,  // 112: elitea.runtime.v1.RuntimeContentService.ReadArtifact:output_type -> elitea.runtime.v1.ReadArtifactResponseV1
-	41,  // 113: elitea.runtime.v1.RuntimeContentService.WriteArtifact:output_type -> elitea.runtime.v1.WriteArtifactResponseV1
-	43,  // 114: elitea.runtime.v1.RuntimeContentService.DeleteArtifact:output_type -> elitea.runtime.v1.DeleteArtifactResponseV1
-	45,  // 115: elitea.runtime.v1.RuntimeContentService.ResolveCodeWorkspace:output_type -> elitea.runtime.v1.ResolveCodeWorkspaceResponseV1
-	47,  // 116: elitea.runtime.v1.RuntimeContentService.AdmitCodeDebug:output_type -> elitea.runtime.v1.AdmitCodeDebugResponseV1
-	51,  // 117: elitea.runtime.v1.RuntimeContentService.CommitCodeDebug:output_type -> elitea.runtime.v1.CommitCodeDebugResponseV1
-	49,  // 118: elitea.runtime.v1.RuntimeContentService.AdmitExternalWait:output_type -> elitea.runtime.v1.AdmitExternalWaitResponseV1
-	53,  // 119: elitea.runtime.v1.RuntimeContentService.StepCodePlatform:output_type -> elitea.runtime.v1.StepCodePlatformResponseV1
-	55,  // 120: elitea.runtime.v1.RuntimeContentService.ReadCodePlatformEffects:output_type -> elitea.runtime.v1.ReadCodePlatformEffectsResponseV1
-	57,  // 121: elitea.runtime.v1.RuntimeContentService.PollNodeRecovery:output_type -> elitea.runtime.v1.PollNodeRecoveryResponseV1
-	59,  // 122: elitea.runtime.v1.RuntimeContentService.AcknowledgeNodeRecovery:output_type -> elitea.runtime.v1.AcknowledgeNodeRecoveryResponseV1
-	65,  // 123: elitea.runtime.v1.RuntimeContentService.ReadNodeRecoveryResult:output_type -> elitea.runtime.v1.ReadNodeRecoveryResultResponseV1
-	61,  // 124: elitea.runtime.v1.RuntimeContentService.FetchExecutionInterrupts:output_type -> elitea.runtime.v1.FetchExecutionInterruptsResponseV1
-	63,  // 125: elitea.runtime.v1.RuntimeContentService.AcknowledgeExecutionInterrupt:output_type -> elitea.runtime.v1.AcknowledgeExecutionInterruptResponseV1
-	67,  // 126: elitea.runtime.v1.RuntimeContentService.RegisterCodeVisit:output_type -> elitea.runtime.v1.RegisterCodeVisitResponseV1
-	69,  // 127: elitea.runtime.v1.RuntimeContentService.RegisterCodeIntent:output_type -> elitea.runtime.v1.RegisterCodeIntentResponseV1
-	71,  // 128: elitea.runtime.v1.RuntimeContentService.PutToolkitDiscoveryResult:output_type -> elitea.runtime.v1.PutToolkitDiscoveryResultResponseV1
-	73,  // 129: elitea.runtime.v1.RuntimeContentService.GetToolkitDiscoveryResult:output_type -> elitea.runtime.v1.GetToolkitDiscoveryResultResponseV1
-	75,  // 130: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceManifest:output_type -> elitea.runtime.v1.ReadSandboxWorkspaceManifestResponseV1
-	77,  // 131: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceFile:output_type -> elitea.runtime.v1.ReadSandboxWorkspaceFileResponseV1
-	80,  // 132: elitea.runtime.v1.RuntimeContentService.GetSandboxBundle:output_type -> elitea.runtime.v1.GetSandboxBundleResponseV1
-	82,  // 133: elitea.runtime.v1.RuntimeContentService.PublishSandboxBundle:output_type -> elitea.runtime.v1.PublishSandboxBundleResponseV1
-	84,  // 134: elitea.runtime.v1.RuntimeContentService.FetchSandboxBundleFile:output_type -> elitea.runtime.v1.FetchSandboxBundleFileResponseV1
-	87,  // 135: elitea.runtime.v1.RuntimeContentService.UploadSandboxBundleFile:output_type -> elitea.runtime.v1.UploadSandboxBundleFileResponseV1
-	89,  // 136: elitea.runtime.v1.RuntimeContentService.GetCompiledSnapshot:output_type -> elitea.runtime.v1.GetCompiledSnapshotResponseV1
-	91,  // 137: elitea.runtime.v1.RuntimeContentService.PublishCompiledSnapshot:output_type -> elitea.runtime.v1.PublishCompiledSnapshotResponseV1
-	93,  // 138: elitea.runtime.v1.RuntimeContentService.FetchCompiledSnapshotFile:output_type -> elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1
-	96,  // 139: elitea.runtime.v1.RuntimeContentService.UploadCompiledSnapshotFile:output_type -> elitea.runtime.v1.UploadCompiledSnapshotFileResponseV1
-	95,  // [95:140] is the sub-list for method output_type
-	50,  // [50:95] is the sub-list for method input_type
-	50,  // [50:50] is the sub-list for extension type_name
-	50,  // [50:50] is the sub-list for extension extendee
-	0,   // [0:50] is the sub-list for field type_name
+	2,   // 48: elitea.runtime.v1.LookupSandboxDependencyCacheRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
+	1,   // 49: elitea.runtime.v1.LookupSandboxDependencyCacheRequestV1.kind:type_name -> elitea.runtime.v1.SandboxBundleKindV1
+	2,   // 50: elitea.runtime.v1.RecordSandboxDependencyCacheRequestV1.scope:type_name -> elitea.runtime.v1.RuntimeContentScopeV1
+	1,   // 51: elitea.runtime.v1.RecordSandboxDependencyCacheRequestV1.kind:type_name -> elitea.runtime.v1.SandboxBundleKindV1
+	78,  // 52: elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1.header:type_name -> elitea.runtime.v1.SandboxContentFileHeaderV1
+	98,  // 53: elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1.header:type_name -> elitea.runtime.v1.UploadCompiledSnapshotFileHeaderV1
+	3,   // 54: elitea.runtime.v1.RuntimeContentService.GetInput:input_type -> elitea.runtime.v1.GetInputRequestV1
+	6,   // 55: elitea.runtime.v1.RuntimeContentService.GetEliteaClientToken:input_type -> elitea.runtime.v1.GetEliteaClientTokenRequestV1
+	8,   // 56: elitea.runtime.v1.RuntimeContentService.RedeemCredential:input_type -> elitea.runtime.v1.RedeemCredentialRequestV1
+	10,  // 57: elitea.runtime.v1.RuntimeContentService.GetApplicationVersion:input_type -> elitea.runtime.v1.GetApplicationVersionRequestV1
+	12,  // 58: elitea.runtime.v1.RuntimeContentService.GetAttachmentObject:input_type -> elitea.runtime.v1.GetAttachmentObjectRequestV1
+	14,  // 59: elitea.runtime.v1.RuntimeContentService.ExecuteHTTPAction:input_type -> elitea.runtime.v1.ExecuteHTTPActionRequestV1
+	16,  // 60: elitea.runtime.v1.RuntimeContentService.RegisterSavedChildScope:input_type -> elitea.runtime.v1.RegisterSavedChildScopeRequestV1
+	18,  // 61: elitea.runtime.v1.RuntimeContentService.WriteSkill:input_type -> elitea.runtime.v1.WriteSkillRequestV1
+	20,  // 62: elitea.runtime.v1.RuntimeContentService.WriteProjectContext:input_type -> elitea.runtime.v1.WriteProjectContextRequestV1
+	22,  // 63: elitea.runtime.v1.RuntimeContentService.RememberAgentMemory:input_type -> elitea.runtime.v1.RememberAgentMemoryRequestV1
+	24,  // 64: elitea.runtime.v1.RuntimeContentService.RecallAgentMemory:input_type -> elitea.runtime.v1.RecallAgentMemoryRequestV1
+	26,  // 65: elitea.runtime.v1.RuntimeContentService.ForgetAgentMemory:input_type -> elitea.runtime.v1.ForgetAgentMemoryRequestV1
+	28,  // 66: elitea.runtime.v1.RuntimeContentService.HandFloor:input_type -> elitea.runtime.v1.HandFloorRequestV1
+	30,  // 67: elitea.runtime.v1.RuntimeContentService.ProposeAgent:input_type -> elitea.runtime.v1.ProposeAgentRequestV1
+	32,  // 68: elitea.runtime.v1.RuntimeContentService.ProposeDismissal:input_type -> elitea.runtime.v1.ProposeDismissalRequestV1
+	34,  // 69: elitea.runtime.v1.RuntimeContentService.MarketplaceWorkforce:input_type -> elitea.runtime.v1.MarketplaceWorkforceRequestV1
+	36,  // 70: elitea.runtime.v1.RuntimeContentService.ListArtifacts:input_type -> elitea.runtime.v1.ListArtifactsRequestV1
+	38,  // 71: elitea.runtime.v1.RuntimeContentService.ReadArtifact:input_type -> elitea.runtime.v1.ReadArtifactRequestV1
+	40,  // 72: elitea.runtime.v1.RuntimeContentService.WriteArtifact:input_type -> elitea.runtime.v1.WriteArtifactRequestV1
+	42,  // 73: elitea.runtime.v1.RuntimeContentService.DeleteArtifact:input_type -> elitea.runtime.v1.DeleteArtifactRequestV1
+	44,  // 74: elitea.runtime.v1.RuntimeContentService.ResolveCodeWorkspace:input_type -> elitea.runtime.v1.ResolveCodeWorkspaceRequestV1
+	46,  // 75: elitea.runtime.v1.RuntimeContentService.AdmitCodeDebug:input_type -> elitea.runtime.v1.AdmitCodeDebugRequestV1
+	50,  // 76: elitea.runtime.v1.RuntimeContentService.CommitCodeDebug:input_type -> elitea.runtime.v1.CommitCodeDebugRequestV1
+	48,  // 77: elitea.runtime.v1.RuntimeContentService.AdmitExternalWait:input_type -> elitea.runtime.v1.AdmitExternalWaitRequestV1
+	52,  // 78: elitea.runtime.v1.RuntimeContentService.StepCodePlatform:input_type -> elitea.runtime.v1.StepCodePlatformRequestV1
+	54,  // 79: elitea.runtime.v1.RuntimeContentService.ReadCodePlatformEffects:input_type -> elitea.runtime.v1.ReadCodePlatformEffectsRequestV1
+	56,  // 80: elitea.runtime.v1.RuntimeContentService.PollNodeRecovery:input_type -> elitea.runtime.v1.PollNodeRecoveryRequestV1
+	58,  // 81: elitea.runtime.v1.RuntimeContentService.AcknowledgeNodeRecovery:input_type -> elitea.runtime.v1.AcknowledgeNodeRecoveryRequestV1
+	64,  // 82: elitea.runtime.v1.RuntimeContentService.ReadNodeRecoveryResult:input_type -> elitea.runtime.v1.ReadNodeRecoveryResultRequestV1
+	60,  // 83: elitea.runtime.v1.RuntimeContentService.FetchExecutionInterrupts:input_type -> elitea.runtime.v1.FetchExecutionInterruptsRequestV1
+	62,  // 84: elitea.runtime.v1.RuntimeContentService.AcknowledgeExecutionInterrupt:input_type -> elitea.runtime.v1.AcknowledgeExecutionInterruptRequestV1
+	66,  // 85: elitea.runtime.v1.RuntimeContentService.RegisterCodeVisit:input_type -> elitea.runtime.v1.RegisterCodeVisitRequestV1
+	68,  // 86: elitea.runtime.v1.RuntimeContentService.RegisterCodeIntent:input_type -> elitea.runtime.v1.RegisterCodeIntentRequestV1
+	70,  // 87: elitea.runtime.v1.RuntimeContentService.PutToolkitDiscoveryResult:input_type -> elitea.runtime.v1.PutToolkitDiscoveryResultRequestV1
+	72,  // 88: elitea.runtime.v1.RuntimeContentService.GetToolkitDiscoveryResult:input_type -> elitea.runtime.v1.GetToolkitDiscoveryResultRequestV1
+	74,  // 89: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceManifest:input_type -> elitea.runtime.v1.ReadSandboxWorkspaceManifestRequestV1
+	76,  // 90: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceFile:input_type -> elitea.runtime.v1.ReadSandboxWorkspaceFileRequestV1
+	79,  // 91: elitea.runtime.v1.RuntimeContentService.GetSandboxBundle:input_type -> elitea.runtime.v1.GetSandboxBundleRequestV1
+	81,  // 92: elitea.runtime.v1.RuntimeContentService.PublishSandboxBundle:input_type -> elitea.runtime.v1.PublishSandboxBundleRequestV1
+	83,  // 93: elitea.runtime.v1.RuntimeContentService.FetchSandboxBundleFile:input_type -> elitea.runtime.v1.FetchSandboxBundleFileRequestV1
+	86,  // 94: elitea.runtime.v1.RuntimeContentService.UploadSandboxBundleFile:input_type -> elitea.runtime.v1.UploadSandboxBundleFileRequestV1
+	88,  // 95: elitea.runtime.v1.RuntimeContentService.LookupSandboxDependencyCache:input_type -> elitea.runtime.v1.LookupSandboxDependencyCacheRequestV1
+	90,  // 96: elitea.runtime.v1.RuntimeContentService.RecordSandboxDependencyCache:input_type -> elitea.runtime.v1.RecordSandboxDependencyCacheRequestV1
+	92,  // 97: elitea.runtime.v1.RuntimeContentService.GetCompiledSnapshot:input_type -> elitea.runtime.v1.GetCompiledSnapshotRequestV1
+	94,  // 98: elitea.runtime.v1.RuntimeContentService.PublishCompiledSnapshot:input_type -> elitea.runtime.v1.PublishCompiledSnapshotRequestV1
+	96,  // 99: elitea.runtime.v1.RuntimeContentService.FetchCompiledSnapshotFile:input_type -> elitea.runtime.v1.FetchCompiledSnapshotFileRequestV1
+	99,  // 100: elitea.runtime.v1.RuntimeContentService.UploadCompiledSnapshotFile:input_type -> elitea.runtime.v1.UploadCompiledSnapshotFileRequestV1
+	5,   // 101: elitea.runtime.v1.RuntimeContentService.GetInput:output_type -> elitea.runtime.v1.GetInputResponseV1
+	7,   // 102: elitea.runtime.v1.RuntimeContentService.GetEliteaClientToken:output_type -> elitea.runtime.v1.GetEliteaClientTokenResponseV1
+	9,   // 103: elitea.runtime.v1.RuntimeContentService.RedeemCredential:output_type -> elitea.runtime.v1.RedeemCredentialResponseV1
+	11,  // 104: elitea.runtime.v1.RuntimeContentService.GetApplicationVersion:output_type -> elitea.runtime.v1.GetApplicationVersionResponseV1
+	13,  // 105: elitea.runtime.v1.RuntimeContentService.GetAttachmentObject:output_type -> elitea.runtime.v1.GetAttachmentObjectResponseV1
+	15,  // 106: elitea.runtime.v1.RuntimeContentService.ExecuteHTTPAction:output_type -> elitea.runtime.v1.ExecuteHTTPActionResponseV1
+	17,  // 107: elitea.runtime.v1.RuntimeContentService.RegisterSavedChildScope:output_type -> elitea.runtime.v1.RegisterSavedChildScopeResponseV1
+	19,  // 108: elitea.runtime.v1.RuntimeContentService.WriteSkill:output_type -> elitea.runtime.v1.WriteSkillResponseV1
+	21,  // 109: elitea.runtime.v1.RuntimeContentService.WriteProjectContext:output_type -> elitea.runtime.v1.WriteProjectContextResponseV1
+	23,  // 110: elitea.runtime.v1.RuntimeContentService.RememberAgentMemory:output_type -> elitea.runtime.v1.RememberAgentMemoryResponseV1
+	25,  // 111: elitea.runtime.v1.RuntimeContentService.RecallAgentMemory:output_type -> elitea.runtime.v1.RecallAgentMemoryResponseV1
+	27,  // 112: elitea.runtime.v1.RuntimeContentService.ForgetAgentMemory:output_type -> elitea.runtime.v1.ForgetAgentMemoryResponseV1
+	29,  // 113: elitea.runtime.v1.RuntimeContentService.HandFloor:output_type -> elitea.runtime.v1.HandFloorResponseV1
+	31,  // 114: elitea.runtime.v1.RuntimeContentService.ProposeAgent:output_type -> elitea.runtime.v1.ProposeAgentResponseV1
+	33,  // 115: elitea.runtime.v1.RuntimeContentService.ProposeDismissal:output_type -> elitea.runtime.v1.ProposeDismissalResponseV1
+	35,  // 116: elitea.runtime.v1.RuntimeContentService.MarketplaceWorkforce:output_type -> elitea.runtime.v1.MarketplaceWorkforceResponseV1
+	37,  // 117: elitea.runtime.v1.RuntimeContentService.ListArtifacts:output_type -> elitea.runtime.v1.ListArtifactsResponseV1
+	39,  // 118: elitea.runtime.v1.RuntimeContentService.ReadArtifact:output_type -> elitea.runtime.v1.ReadArtifactResponseV1
+	41,  // 119: elitea.runtime.v1.RuntimeContentService.WriteArtifact:output_type -> elitea.runtime.v1.WriteArtifactResponseV1
+	43,  // 120: elitea.runtime.v1.RuntimeContentService.DeleteArtifact:output_type -> elitea.runtime.v1.DeleteArtifactResponseV1
+	45,  // 121: elitea.runtime.v1.RuntimeContentService.ResolveCodeWorkspace:output_type -> elitea.runtime.v1.ResolveCodeWorkspaceResponseV1
+	47,  // 122: elitea.runtime.v1.RuntimeContentService.AdmitCodeDebug:output_type -> elitea.runtime.v1.AdmitCodeDebugResponseV1
+	51,  // 123: elitea.runtime.v1.RuntimeContentService.CommitCodeDebug:output_type -> elitea.runtime.v1.CommitCodeDebugResponseV1
+	49,  // 124: elitea.runtime.v1.RuntimeContentService.AdmitExternalWait:output_type -> elitea.runtime.v1.AdmitExternalWaitResponseV1
+	53,  // 125: elitea.runtime.v1.RuntimeContentService.StepCodePlatform:output_type -> elitea.runtime.v1.StepCodePlatformResponseV1
+	55,  // 126: elitea.runtime.v1.RuntimeContentService.ReadCodePlatformEffects:output_type -> elitea.runtime.v1.ReadCodePlatformEffectsResponseV1
+	57,  // 127: elitea.runtime.v1.RuntimeContentService.PollNodeRecovery:output_type -> elitea.runtime.v1.PollNodeRecoveryResponseV1
+	59,  // 128: elitea.runtime.v1.RuntimeContentService.AcknowledgeNodeRecovery:output_type -> elitea.runtime.v1.AcknowledgeNodeRecoveryResponseV1
+	65,  // 129: elitea.runtime.v1.RuntimeContentService.ReadNodeRecoveryResult:output_type -> elitea.runtime.v1.ReadNodeRecoveryResultResponseV1
+	61,  // 130: elitea.runtime.v1.RuntimeContentService.FetchExecutionInterrupts:output_type -> elitea.runtime.v1.FetchExecutionInterruptsResponseV1
+	63,  // 131: elitea.runtime.v1.RuntimeContentService.AcknowledgeExecutionInterrupt:output_type -> elitea.runtime.v1.AcknowledgeExecutionInterruptResponseV1
+	67,  // 132: elitea.runtime.v1.RuntimeContentService.RegisterCodeVisit:output_type -> elitea.runtime.v1.RegisterCodeVisitResponseV1
+	69,  // 133: elitea.runtime.v1.RuntimeContentService.RegisterCodeIntent:output_type -> elitea.runtime.v1.RegisterCodeIntentResponseV1
+	71,  // 134: elitea.runtime.v1.RuntimeContentService.PutToolkitDiscoveryResult:output_type -> elitea.runtime.v1.PutToolkitDiscoveryResultResponseV1
+	73,  // 135: elitea.runtime.v1.RuntimeContentService.GetToolkitDiscoveryResult:output_type -> elitea.runtime.v1.GetToolkitDiscoveryResultResponseV1
+	75,  // 136: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceManifest:output_type -> elitea.runtime.v1.ReadSandboxWorkspaceManifestResponseV1
+	77,  // 137: elitea.runtime.v1.RuntimeContentService.ReadSandboxWorkspaceFile:output_type -> elitea.runtime.v1.ReadSandboxWorkspaceFileResponseV1
+	80,  // 138: elitea.runtime.v1.RuntimeContentService.GetSandboxBundle:output_type -> elitea.runtime.v1.GetSandboxBundleResponseV1
+	82,  // 139: elitea.runtime.v1.RuntimeContentService.PublishSandboxBundle:output_type -> elitea.runtime.v1.PublishSandboxBundleResponseV1
+	84,  // 140: elitea.runtime.v1.RuntimeContentService.FetchSandboxBundleFile:output_type -> elitea.runtime.v1.FetchSandboxBundleFileResponseV1
+	87,  // 141: elitea.runtime.v1.RuntimeContentService.UploadSandboxBundleFile:output_type -> elitea.runtime.v1.UploadSandboxBundleFileResponseV1
+	89,  // 142: elitea.runtime.v1.RuntimeContentService.LookupSandboxDependencyCache:output_type -> elitea.runtime.v1.LookupSandboxDependencyCacheResponseV1
+	91,  // 143: elitea.runtime.v1.RuntimeContentService.RecordSandboxDependencyCache:output_type -> elitea.runtime.v1.RecordSandboxDependencyCacheResponseV1
+	93,  // 144: elitea.runtime.v1.RuntimeContentService.GetCompiledSnapshot:output_type -> elitea.runtime.v1.GetCompiledSnapshotResponseV1
+	95,  // 145: elitea.runtime.v1.RuntimeContentService.PublishCompiledSnapshot:output_type -> elitea.runtime.v1.PublishCompiledSnapshotResponseV1
+	97,  // 146: elitea.runtime.v1.RuntimeContentService.FetchCompiledSnapshotFile:output_type -> elitea.runtime.v1.FetchCompiledSnapshotFileResponseV1
+	100, // 147: elitea.runtime.v1.RuntimeContentService.UploadCompiledSnapshotFile:output_type -> elitea.runtime.v1.UploadCompiledSnapshotFileResponseV1
+	101, // [101:148] is the sub-list for method output_type
+	54,  // [54:101] is the sub-list for method input_type
+	54,  // [54:54] is the sub-list for extension type_name
+	54,  // [54:54] is the sub-list for extension extendee
+	0,   // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_content_proto_init() }
@@ -5889,11 +6159,11 @@ func file_elitea_runtime_v1_content_proto_init() {
 		(*UploadSandboxBundleFileRequestV1_Header)(nil),
 		(*UploadSandboxBundleFileRequestV1_Chunk)(nil),
 	}
-	file_elitea_runtime_v1_content_proto_msgTypes[91].OneofWrappers = []any{
+	file_elitea_runtime_v1_content_proto_msgTypes[95].OneofWrappers = []any{
 		(*FetchCompiledSnapshotFileResponseV1_Header)(nil),
 		(*FetchCompiledSnapshotFileResponseV1_Chunk)(nil),
 	}
-	file_elitea_runtime_v1_content_proto_msgTypes[93].OneofWrappers = []any{
+	file_elitea_runtime_v1_content_proto_msgTypes[97].OneofWrappers = []any{
 		(*UploadCompiledSnapshotFileRequestV1_Header)(nil),
 		(*UploadCompiledSnapshotFileRequestV1_Chunk)(nil),
 	}
@@ -5903,7 +6173,7 @@ func file_elitea_runtime_v1_content_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_content_proto_rawDesc), len(file_elitea_runtime_v1_content_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   95,
+			NumMessages:   99,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

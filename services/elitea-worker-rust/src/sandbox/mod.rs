@@ -21,6 +21,7 @@ pub(crate) mod code_recovery;
 pub mod compiled_profile_config;
 pub(crate) mod compiled_snapshot;
 pub mod dependency_bundle;
+pub mod dependency_cache;
 #[cfg(feature = "sandbox-supervisor")]
 pub mod dependency_content;
 #[cfg(all(test, feature = "sandbox-supervisor"))]

@@ -1774,3 +1774,224 @@ fn docker_preparer_refusals_pass_through_as_a_closed_set() {
         assert_eq!(preparer_failure(&bytes), expected, "{stderr}");
     }
 }
+
+#[derive(Clone)]
+struct LockRuntime {
+    lock_bytes: Vec<u8>,
+    image: String,
+}
+
+#[async_trait::async_trait]
+impl CodeJobRuntime for LockRuntime {
+    fn image_digest(&self) -> &str {
+        &self.image
+    }
+    fn code_compilation_enabled(&self) -> bool {
+        false
+    }
+    fn code_job_timeout(&self) -> Duration {
+        Duration::from_secs(60)
+    }
+    async fn instance(&self, _: &CodeJobIdentity) -> Result<Option<String>, SandboxError> {
+        Ok(Some("orig".into()))
+    }
+    async fn exists(&self, _: &CodeJobIdentity) -> Result<bool, SandboxError> {
+        Ok(true)
+    }
+    async fn prepare(&self, _: &CodeJobIdentity, _: &Manifest) -> Result<(), SandboxError> {
+        Ok(())
+    }
+    async fn prepared(&self, _: &CodeJobIdentity) -> Result<bool, SandboxError> {
+        Ok(true)
+    }
+    async fn dispatch(&self, _: &CodeJobIdentity) -> Result<(), SandboxError> {
+        Ok(())
+    }
+    async fn receipt(&self, _: &CodeJobIdentity) -> Result<Option<Vec<u8>>, SandboxError> {
+        Ok(None)
+    }
+    async fn terminate(&self, _: &CodeJobIdentity) -> Result<(), SandboxError> {
+        Ok(())
+    }
+    async fn cleanup(&self, _: &CodeJobIdentity) -> Result<(), SandboxError> {
+        Ok(())
+    }
+    async fn export_preparation_bundle_dependency(
+        &self,
+        _: &CodeJobIdentity,
+        _: &DependencyBundle,
+        name: &str,
+        _: u64,
+        writer: &mut (dyn tokio::io::AsyncWrite + Unpin + Send),
+    ) -> Result<(), SandboxError> {
+        use tokio::io::AsyncWriteExt as _;
+        assert_eq!(name, "elitea-python-lock.json");
+        writer.write_all(&self.lock_bytes).await.unwrap();
+        Ok(())
+    }
+}
+
+fn make_skill_wheels_bundle(lock_bytes: &[u8]) -> DependencyBundle {
+    use crate::sandbox::dependency_bundle::{BundleContent, DependencyBundleFile};
+    let files = vec![
+        DependencyBundleFile {
+            name: "elitea-python-lock.json".to_owned(),
+            bytes: lock_bytes.len() as u64,
+            sha256: content_root(ring::digest::digest(&ring::digest::SHA256, lock_bytes).as_ref()),
+        },
+        DependencyBundleFile {
+            name: "skill-wheels.tar".to_owned(),
+            bytes: 2,
+            sha256: "c".repeat(64),
+        },
+    ];
+    let reqs = vec!["pyyaml>=6.0".to_owned()];
+    let content = serde_json::to_vec(&BundleContent {
+        revision: 1,
+        runtime: "cpython-3.12-skill-wheels",
+        requirements: &reqs,
+        files: &files,
+    })
+    .unwrap();
+    let root = content_root(ring::digest::digest(&ring::digest::SHA256, &content).as_ref());
+    let record = serde_json::to_vec(&json!({
+        "revision": 1,
+        "runtime": "cpython-3.12-skill-wheels",
+        "requirements": reqs,
+        "files": files,
+        "digest": root,
+    }))
+    .unwrap();
+    DependencyBundle::parse(&record, &root).unwrap()
+}
+
+#[tokio::test]
+async fn skill_wheels_preparation_verifies_exported_lock_platform() {
+    use crate::sandbox::native_bundle::NativePlatform;
+    use crate::sandbox::preparation::PYTHON_NATIVE_PREPARATION_POLICY_REVISION;
+
+    let request = PreparationJob::new_skill_python(
+        r#"{"script_path":"scripts/run.py","files":{"scripts/run.py":"import yaml\n"}}"#.to_owned(),
+        image(),
+        PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned(),
+        60,
+    )
+    .unwrap()
+    .with_platform(NativePlatform {
+        os: "linux".into(),
+        arch: "arm64".into(),
+        abi: "gnu".into(),
+    })
+    .unwrap();
+    let identity = CodeJobIdentity::new("a".repeat(64), "b".repeat(64)).unwrap();
+    let pool = crate::test_pg::pool_options()
+        .connect_lazy("postgres://fixture@127.0.0.1:1/fixture")
+        .unwrap();
+
+    for (lock_json, ok) in [
+        (
+            br#"{"platform":{"os":"linux","arch":"arm64","abi":"gnu"}}"#.as_slice(),
+            true,
+        ),
+        (
+            br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"}}"#.as_slice(),
+            false,
+        ),
+        (br"{}".as_slice(), false),
+    ] {
+        let supervisor = DockerSupervisor::new(
+            JobLedger::new(pool.clone()),
+            LockRuntime {
+                lock_bytes: lock_json.to_vec(),
+                image: image(),
+            },
+            OWNER.into(),
+            1,
+        )
+        .unwrap();
+        let bundle = make_skill_wheels_bundle(lock_json);
+        let outcome = supervisor
+            .verify_prepared_lock_platform(&identity, &bundle, &request)
+            .await;
+        assert_eq!(
+            outcome.is_ok(),
+            ok,
+            "{}",
+            String::from_utf8_lossy(lock_json)
+        );
+    }
+}
+
+#[tokio::test]
+async fn python_preparation_supervisor_enforces_exact_native_platform() {
+    use crate::sandbox::native_bundle::NativePlatform;
+    use crate::sandbox::preparation::PYTHON_NATIVE_PREPARATION_POLICY_REVISION;
+
+    let arm64 = NativePlatform {
+        os: "linux".into(),
+        arch: "arm64".into(),
+        abi: "gnu".into(),
+    };
+    let amd64 = NativePlatform {
+        os: "linux".into(),
+        arch: "amd64".into(),
+        abi: "gnu".into(),
+    };
+    let make_req = |platform: Option<NativePlatform>| {
+        let base = PreparationJob::new_skill_python(
+            r#"{"script_path":"scripts/run.py","files":{"scripts/run.py":"import yaml\n"}}"#
+                .to_owned(),
+            image(),
+            PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned(),
+            30,
+        )
+        .unwrap();
+        match platform {
+            Some(p) => base.with_platform(p).unwrap(),
+            None => base,
+        }
+    };
+    let pool = crate::test_pg::pool_options()
+        .connect_lazy("postgres://fixture@127.0.0.1:1/fixture")
+        .unwrap();
+    let matching = make_req(Some(arm64.clone()));
+    let supervisor = DockerSupervisor::new(
+        JobLedger::new(pool.clone()),
+        Runtime::new(&matching, false),
+        OWNER.into(),
+        1,
+    )
+    .unwrap()
+    .with_preparation_policy(PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned())
+    .unwrap()
+    .with_native_profile(arm64.clone(), vec![Language::Python])
+    .unwrap();
+    assert!(
+        DockerSupervisor::new(
+            JobLedger::new(pool),
+            Runtime::new(&matching, false),
+            OWNER.into(),
+            1,
+        )
+        .unwrap()
+        .with_preparation_policy(PYTHON_NATIVE_PREPARATION_POLICY_REVISION.to_owned())
+        .unwrap()
+        .with_native_profile(arm64, vec![Language::Python, Language::JavaScript])
+        .is_err()
+    );
+
+    // Mismatched or missing platform fails admission immediately with SupervisorError::Invalid.
+    for rejected in [make_req(Some(amd64)), make_req(None)] {
+        let auth = authority(&rejected);
+        assert!(matches!(
+            supervisor.prepare_admitted(&auth, &rejected).await,
+            Err(SupervisorError::Invalid)
+        ));
+    }
+    // Matching platform passes admission and proceeds to the ledger (lazy unreachable DB).
+    let auth = authority(&matching);
+    assert!(matches!(
+        supervisor.prepare_admitted(&auth, &matching).await,
+        Err(SupervisorError::Ledger(_))
+    ));
+}

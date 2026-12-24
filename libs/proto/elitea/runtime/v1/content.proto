@@ -152,6 +152,10 @@ service RuntimeContentService {
   // One bundle file: one header, then chunks.
   rpc UploadSandboxBundleFile(stream UploadSandboxBundleFileRequestV1) returns (UploadSandboxBundleFileResponseV1);
 
+  // Project-scoped content-addressed dependency bundle cache index, under a live execution claim.
+  rpc LookupSandboxDependencyCache(LookupSandboxDependencyCacheRequestV1) returns (LookupSandboxDependencyCacheResponseV1);
+  rpc RecordSandboxDependencyCache(RecordSandboxDependencyCacheRequestV1) returns (RecordSandboxDependencyCacheResponseV1);
+
   // Rust compiled snapshots, under a signed read or publish grant.
   rpc GetCompiledSnapshot(GetCompiledSnapshotRequestV1) returns (GetCompiledSnapshotResponseV1);
   rpc PublishCompiledSnapshot(PublishCompiledSnapshotRequestV1) returns (PublishCompiledSnapshotResponseV1);
@@ -754,6 +758,39 @@ message UploadSandboxBundleFileRequestV1 {
 
 message UploadSandboxBundleFileResponseV1 {
   reserved 1 to 15;
+}
+
+message LookupSandboxDependencyCacheRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  SandboxBundleKindV1 kind = 2;
+  // Exact 32-byte domain-separated SHA-256 dependency cache key.
+  bytes cache_key = 3;
+  reserved 4 to 15;
+}
+
+message LookupSandboxDependencyCacheResponseV1 {
+  bool hit = 1;
+  // Lowercase hex SHA-256 of the cached bundle when hit is true; empty on miss.
+  string bundle_root = 2;
+  // Verified canonical bundle metadata (at most 128 KiB) when hit is true; empty on miss.
+  bytes bundle_json = 3;
+  reserved 4 to 15;
+}
+
+message RecordSandboxDependencyCacheRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  SandboxBundleKindV1 kind = 2;
+  // Exact 32-byte domain-separated SHA-256 dependency cache key.
+  bytes cache_key = 3;
+  // Lowercase hex SHA-256 of an already-committed bundle in object storage.
+  // Main opens and verifies the bundle under the claim's project scope.
+  string bundle_root = 4;
+  reserved 5 to 15;
+}
+
+message RecordSandboxDependencyCacheResponseV1 {
+  bool recorded = 1;
+  reserved 2 to 15;
 }
 
 message GetCompiledSnapshotRequestV1 {

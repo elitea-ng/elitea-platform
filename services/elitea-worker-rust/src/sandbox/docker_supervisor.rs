@@ -314,16 +314,20 @@ impl DockerSupervisor {
         Ok(self)
     }
 
-    /// Bind supplied native dependencies to one deployment-selected platform.
+    /// Bind supplied native dependencies (or optional Python wheel platform) to
+    /// one deployment-selected platform.
     /// # Errors
-    /// Returns `Invalid` for an unsupported platform, empty languages, or Python admission.
+    /// Returns `Invalid` for an unsupported platform, empty languages, or Python
+    /// mixed with other languages.
     pub fn with_native_profile(
         mut self,
         platform: super::native_bundle::NativePlatform,
         languages: Vec<Language>,
     ) -> Result<Self, SupervisorError> {
         platform.validate().map_err(|_| SupervisorError::Invalid)?;
-        if languages.is_empty() || languages.contains(&Language::Python) {
+        if languages.is_empty()
+            || (languages.contains(&Language::Python) && languages != [Language::Python])
+        {
             return Err(SupervisorError::Invalid);
         }
         self.native_platform = Some(platform);

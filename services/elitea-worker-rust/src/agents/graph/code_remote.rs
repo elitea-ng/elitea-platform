@@ -303,6 +303,7 @@ impl CodeRuntimeFactory {
         execution_deadline: tokio::time::Instant,
     ) -> Arc<dyn crate::agents::skills_runtime::SkillScriptExecutor> {
         Arc::new(RemoteSkillScriptExecutor {
+            intent_content: self.intent_content.clone(),
             control: Arc::clone(&self.control),
             authority,
             profiles: Arc::clone(&self.profiles),
@@ -313,6 +314,7 @@ impl CodeRuntimeFactory {
 }
 
 struct RemoteSkillScriptExecutor {
+    intent_content: Option<Arc<crate::transport::InputContentClient>>,
     control: Arc<AgentControlClient<TonicControlRpc>>,
     authority: Arc<ClaimBoundSandboxAuthority>,
     profiles: Arc<[CodeRuntimeProfile]>,
@@ -372,11 +374,13 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
         let mut effective_invocation = invocation;
         let bundle = if skill_requires_wheel_preparation(&effective_invocation.skill_files) {
             let prepared_bundle = prepare_skill_python_dependencies(
+                self.intent_content.as_deref(),
                 &self.control,
                 &self.authority,
                 &self.journal,
                 profile,
                 &effective_invocation,
+                self.execution_deadline,
             )
             .await?;
             effective_invocation.spec.dependency_bundle_sha256 =
@@ -930,54 +934,73 @@ fn build_skill_preparation_job(
             "code_package_not_allowed".to_owned(),
         ));
     }
-    PreparationJob::new_skill_python(
+    let base = PreparationJob::new_skill_python(
         source,
         prep_cfg.image_digest.clone(),
         prep_cfg.policy_revision.clone(),
         prep_cfg.timeout_seconds,
-    )
-    .and_then(|job| job.with_packages(packages))
-    .and_then(|job| job.with_registries(packages))
-    .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_preparation_job".to_owned()))
+    );
+    let base = match &prep_cfg.native_platform {
+        Some(platform) => base.and_then(|job| job.with_platform(platform.clone())),
+        None => base,
+    };
+    base.and_then(|job| job.with_packages(packages))
+        .and_then(|job| job.with_registries(packages))
+        .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_preparation_job".to_owned()))
 }
 
-async fn prepare_skill_python_dependencies(
+fn skill_wheel_cache_key(
+    packages: &crate::sandbox::code_packages::CodePackagePolicy,
+    prep_cfg: &crate::config::PythonPreparationConfig,
+    profile: &CodeRuntimeProfile,
+    job: &crate::sandbox::preparation::PreparationJob,
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+) -> [u8; 32] {
+    use crate::sandbox::dependency_cache::{
+        DependencyCacheKeyInput, SKILL_WHEELS_RUNTIME_KIND, canonical_skill_python_dependency_spec,
+        compute_dependency_cache_key,
+    };
+    let registries = packages
+        .mirrors()
+        .map(crate::sandbox::code_packages::Registries::for_native_python);
+    let dep_spec = canonical_skill_python_dependency_spec(
+        &invocation.spec.script_path,
+        &invocation.skill_files,
+        &prep_cfg.policy_revision,
+        job.platform(),
+        registries.as_ref(),
+    );
+    compute_dependency_cache_key(&DependencyCacheKeyInput {
+        language: job.language(),
+        bundle_runtime_kind: SKILL_WHEELS_RUNTIME_KIND,
+        platform: job.platform(),
+        preparer_image_digest: &prep_cfg.image_digest,
+        preparer_policy_revision: &prep_cfg.policy_revision,
+        execution_image_digest: &profile.image_digest,
+        execution_policy_revision: &profile.policy_revision,
+        dependency_spec: &dep_spec,
+        packages,
+        author_lock: None,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_skill_wheel_prepare_loop(
     control: &AgentControlClient<TonicControlRpc>,
     authority: &ClaimBoundSandboxAuthority,
     journal: &crate::sandbox::dispatch::DispatchJournal,
-    profile: &CodeRuntimeProfile,
-    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+    scope: &crate::sandbox::dispatch::DispatchScope,
+    activation: &[u8; 32],
+    digest: [u8; 32],
+    prep_timeout_seconds: u32,
+    prep_client: &SandboxClient,
+    job: &crate::sandbox::preparation::PreparationJob,
 ) -> Result<
     crate::sandbox::dependency_bundle::DependencyBundle,
     crate::agents::skills_runtime::SkillScriptExecError,
 > {
     use crate::agents::skills_runtime::SkillScriptExecError;
-    use crate::sandbox::preparation::preparation_activation;
-
-    let (Some(prep_cfg), Some(prep_client)) = (&profile.preparation, &profile.preparation_client)
-    else {
-        return Err(SkillScriptExecError::Unavailable(
-            "Skill requires Python wheel preparation, but no preparation sandbox is configured."
-                .to_owned(),
-        ));
-    };
-    let packages = authority
-        .code_packages()
-        .map_err(|_| SkillScriptExecError::Rejected("allowlist_invalid".to_owned()))?;
-    let job = build_skill_preparation_job(&packages, prep_cfg, invocation)?;
-    let digest = job.fingerprint().map_err(|_| {
-        SkillScriptExecError::Rejected("invalid_skill_preparation_digest".to_owned())
-    })?;
-    let scope = authority
-        .dispatch_scope()
-        .map_err(|err| SkillScriptExecError::Rejected(err.to_string()))?;
-    let activation = preparation_activation(&invocation.activation_key);
-    journal
-        .register(&scope, &activation, &digest, prep_client.audience())
-        .await
-        .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
-
-    let mut deadline = observation_deadline(prep_cfg.timeout_seconds);
+    let mut deadline = observation_deadline(prep_timeout_seconds);
     let mut bundle: Option<crate::sandbox::dependency_bundle::DependencyBundle> = None;
     let mut index = 0;
     loop {
@@ -986,11 +1009,11 @@ async fn prepare_skill_python_dependencies(
                 control,
                 authority,
                 journal,
-                &scope,
-                &activation,
+                scope,
+                activation,
                 digest,
                 prep_client,
-                &job,
+                job,
                 recorded,
                 &mut index,
                 deadline,
@@ -1007,12 +1030,12 @@ async fn prepare_skill_python_dependencies(
                 control,
                 authority,
                 journal,
-                &scope,
-                &activation,
+                scope,
+                activation,
                 digest,
-                prep_cfg.timeout_seconds,
+                prep_timeout_seconds,
                 prep_client,
-                &job,
+                job,
                 &mut deadline,
             )
             .await?;
@@ -1036,6 +1059,104 @@ async fn prepare_skill_python_dependencies(
             .await;
         }
     }
+}
+
+async fn prepare_skill_python_dependencies(
+    intent_content: Option<&crate::transport::InputContentClient>,
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    journal: &crate::sandbox::dispatch::DispatchJournal,
+    profile: &CodeRuntimeProfile,
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+    execution_deadline: tokio::time::Instant,
+) -> Result<
+    crate::sandbox::dependency_bundle::DependencyBundle,
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    use crate::protocol::elitea::runtime::v1::SandboxBundleKindV1;
+    use crate::sandbox::preparation::preparation_activation;
+
+    let (Some(prep_cfg), Some(prep_client)) = (&profile.preparation, &profile.preparation_client)
+    else {
+        return Err(SkillScriptExecError::Unavailable(
+            "Skill requires Python wheel preparation, but no preparation sandbox is configured."
+                .to_owned(),
+        ));
+    };
+    let packages = authority
+        .code_packages()
+        .map_err(|_| SkillScriptExecError::Rejected("allowlist_invalid".to_owned()))?;
+    let job = build_skill_preparation_job(&packages, prep_cfg, invocation)?;
+    let digest = job.fingerprint().map_err(|_| {
+        SkillScriptExecError::Rejected("invalid_skill_preparation_digest".to_owned())
+    })?;
+    let scope = authority
+        .dispatch_scope()
+        .map_err(|err| SkillScriptExecError::Rejected(err.to_string()))?;
+    let activation = preparation_activation(&invocation.activation_key);
+    let recorded = journal
+        .contains_activation(&scope, &activation)
+        .await
+        .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+    let cache_key = skill_wheel_cache_key(&packages, prep_cfg, profile, &job, invocation);
+    let allow_record = if recorded {
+        false
+    } else {
+        match preparation::lookup_dependency_cache_step(
+            intent_content,
+            authority,
+            SandboxBundleKindV1::Python,
+            &cache_key,
+            &job,
+            &packages,
+            None,
+            execution_deadline,
+        )
+        .await
+        {
+            preparation::CacheLookupDisposition::Hit(bundle) => return Ok(bundle),
+            preparation::CacheLookupDisposition::FailClosed => {
+                return Err(SkillScriptExecError::Rejected(
+                    "sandbox_dependency_cache_rejected".to_owned(),
+                ));
+            }
+            preparation::CacheLookupDisposition::Miss { allow_record } => allow_record,
+        }
+    };
+    journal
+        .register(&scope, &activation, &digest, prep_client.audience())
+        .await
+        .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+
+    let completed = run_skill_wheel_prepare_loop(
+        control,
+        authority,
+        journal,
+        &scope,
+        &activation,
+        digest,
+        prep_cfg.timeout_seconds,
+        prep_client,
+        &job,
+    )
+    .await?;
+    if !job.matches_bundle(&completed) {
+        return Err(SkillScriptExecError::Rejected(
+            "Skill wheel bundle failed verification.".to_owned(),
+        ));
+    }
+    if allow_record {
+        preparation::record_dependency_cache_best_effort(
+            intent_content,
+            authority,
+            SandboxBundleKindV1::Python,
+            &cache_key,
+            completed.root(),
+        )
+        .await;
+    }
+    Ok(completed)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2354,6 +2475,20 @@ mod skill_wheels_tests {
             wire["registries"],
             serde_json::json!({"pypi": "https://pypi.mirror.example/simple/"})
         );
+        assert!(wire.get("platform").is_none());
+
+        let platform = crate::sandbox::native_bundle::NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        };
+        let pinned_cfg = crate::config::PythonPreparationConfig {
+            native_platform: Some(platform.clone()),
+            ..prep_cfg
+        };
+        let pinned_job =
+            build_skill_preparation_job(&pypi_mirror, &pinned_cfg, &invocation).unwrap();
+        assert_eq!(pinned_job.platform(), Some(&platform));
     }
 
     #[test]

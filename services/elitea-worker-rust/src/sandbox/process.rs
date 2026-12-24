@@ -210,6 +210,10 @@ impl Config {
                 p.validate()
                     .map_err(|_| StartupError("validate native platform"))?;
             }
+            (Some(p), None) if self.languages == [Language::Python] => {
+                p.validate()
+                    .map_err(|_| StartupError("validate native platform"))?;
+            }
             (None, None) => {}
             _ => return Err(StartupError("bind native platform and workspace capacity")),
         }
@@ -1039,6 +1043,27 @@ mod tests {
             preparation["languages"] = languages;
             let config: Config = serde_json::from_value(preparation.clone()).unwrap();
             assert!(config.validate().is_err());
+        }
+        // Python-only supervisor accepts optional native_platform with no native_workspace_bytes.
+        let mut py_platform = preparation_config();
+        py_platform["native_platform"] = native["native_platform"].clone();
+        let config: Config = serde_json::from_value(py_platform.clone()).unwrap();
+        config.validate().unwrap();
+        // Python execution-only supervisor accepts the same shape.
+        let mut py_exec: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        py_exec["languages"] = serde_json::json!(["python"]);
+        py_exec["native_platform"] = native["native_platform"].clone();
+        let config: Config = serde_json::from_value(py_exec.clone()).unwrap();
+        config.validate().unwrap();
+        // Mixed Python + JS with native_platform and no workspace bytes is rejected.
+        py_exec["languages"] = serde_json::json!(["python", "javascript"]);
+        let config: Config = serde_json::from_value(py_exec).unwrap();
+        assert!(config.validate().is_err());
+        // JS/TS/Rust with native_platform and no workspace bytes are rejected.
+        for language in ["javascript", "typescript", "rust"] {
+            py_platform["languages"] = serde_json::json!([language]);
+            let config: Config = serde_json::from_value(py_platform.clone()).unwrap();
+            assert!(config.validate().is_err(), "{language}");
         }
     }
 
