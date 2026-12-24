@@ -52,7 +52,7 @@ func readImportedVersion(t *testing.T, pool *pgxpool.Pool, appID string) storedV
 	defer cancel()
 	var version storedVersion
 	if err := pool.QueryRow(ctx, `
-		SELECT id, instructions, avatar_pack::text FROM p_1.application_versions
+		SELECT id, instructions, avatar_pack::text FROM p_00000000000000000000000000000001.application_versions
 		WHERE application_id = $1 ORDER BY id LIMIT 1`, importLinkAtoi(t, appID)).
 		Scan(&version.id, &version.instructions, &version.pack); err != nil {
 		t.Fatalf("read the imported version of %s: %v", appID, err)
@@ -62,7 +62,7 @@ func readImportedVersion(t *testing.T, pool *pgxpool.Pool, appID string) storedV
 
 func putVersion(t *testing.T, router chi.Router, appID string, versionID int, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
-	path := "/elitea_core/version/prompt_lib/1/" + appID + "/" + strconv.Itoa(versionID)
+	path := "/elitea_core/version/prompt_lib/00000000-0000-0000-0000-000000000001/" + appID + "/" + strconv.Itoa(versionID)
 	return sendJSON(t, router, http.MethodPut, path, body)
 }
 
@@ -135,7 +135,7 @@ func TestImportedAgentWithoutAvatarSaves(t *testing.T) {
 	router := blueprintRouter(eliteacore.NewHandler(pool, eliteacore.WithObjectStore(store)), agentmediaapi.NewHandler(store, nil))
 	mountVersionSave(router, pool)
 
-	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1",
+	recorder := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001",
 		map[string]any{"applications": []any{teamAgent("plain", "Plain")}})
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import: %d %s", recorder.Code, recorder.Body)
@@ -153,7 +153,7 @@ func TestImportedAgentWithoutAvatarSaves(t *testing.T) {
 	entry := teamAgent("empty-pack", "Empty pack")
 	versions, _ := entry["versions"].([]map[string]any)
 	versions[0]["avatar_pack"] = map[string]any{"schema": agentmedia.PackSchema, "slots": map[string]any{}}
-	refused := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/1", map[string]any{"applications": []any{entry}})
+	refused := teamImportPost(t, router, "/elitea_core/import_wizard/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"applications": []any{entry}})
 	if refused.Code != http.StatusUnprocessableEntity || !strings.Contains(refused.Body.String(), agentmedia.PackCode) {
 		t.Fatalf("an empty pack on import: %d %s; want 422 %s", refused.Code, refused.Body, agentmedia.PackCode)
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
@@ -47,12 +48,12 @@ func TestDelegatedTokenExchangeBindsAuthoritativeSavedResource(t *testing.T) {
 				return oauthResponse(r, 200, `{"access_token":"fixture-access","refresh_token":"fixture-refresh","token_type":"Bearer","session_id":"fixture-session","expires_in":3600}`), nil
 			})}
 			handler := eliteacore.NewHandler(nil, eliteacore.WithHTTPClient(client), eliteacore.WithDelegatedAuthToolkitSettingsResolver(resolver), eliteacore.WithMCPDelegatedTokens(store))
-			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"authorization_reference_only":true,"toolkit_id":4,"scope":"read","resource":"`+resource+`"}`)
+			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"authorization_reference_only":true,"toolkit_id":"00000000-0000-0000-0000-000000000004","scope":"read","resource":"`+resource+`"}`)
 			res := httptest.NewRecorder()
 			handler.MCPOAuthProxy(res, req)
 			require.Equal(t, 200, res.Code, res.Body.String())
 			require.Equal(t, 1, store.calls)
-			require.Equal(t, mcpoauth.TokenBinding{ProjectID: 7, ActorID: 11, ToolkitID: 4, Resource: resource}, store.binding)
+			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
 			require.Equal(t, "fixture-access", store.token.AccessToken)
 			require.Equal(t, "fixture-session", store.token.SessionID)
 			require.WithinDuration(t, time.Now().Add(time.Hour), store.expires, 2*time.Second)
@@ -94,7 +95,7 @@ func TestDelegatedTokenExchangeRejectsForeignResourceAndFailedProvider(t *testin
 			resolver := &delegatedAuthSettingsStub{found: tc.found, result: toolkitexecutionapp.DelegatedAuthToolkitSettings{ToolkitType: "mcp", Settings: map[string]any{"url": "https://resource.example/mcp"}}}
 			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) { return oauthResponse(r, tc.status, tc.provider), nil })}
 			handler := eliteacore.NewHandler(nil, eliteacore.WithHTTPClient(client), eliteacore.WithDelegatedAuthToolkitSettingsResolver(resolver), eliteacore.WithMCPDelegatedTokens(store))
-			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"scope":"read","toolkit_id":4,"resource":"`+tc.resource+`"}`)
+			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"scope":"read","toolkit_id":"00000000-0000-0000-0000-000000000004","resource":"`+tc.resource+`"}`)
 			res := httptest.NewRecorder()
 			handler.MCPOAuthProxy(res, req)
 			require.Equal(t, tc.want, res.Code, res.Body.String())
@@ -147,7 +148,7 @@ func TestOpenAPIReferenceUsesSavedResourceWithoutOAuthIndicator(t *testing.T) {
 				return oauthResponse(r, 200, `{"access_token":"fixture-access","expires_in":3600}`), nil
 			})}
 			handler := eliteacore.NewHandler(nil, eliteacore.WithHTTPClient(client), eliteacore.WithDelegatedAuthToolkitSettingsResolver(resolver), eliteacore.WithMCPDelegatedTokens(store))
-			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"authorization_reference_only":true,"toolkit_id":4,"resource":"`+tc.submitted+`"}`)
+			req := authenticatedOAuthRequest(t, `{"token_endpoint":"https://issuer.example/token","code":"code","redirect_uri":"https://elitea.example/callback","client_id":"client","used_dcr":true,"authorization_reference_only":true,"toolkit_id":"00000000-0000-0000-0000-000000000004","resource":"`+tc.submitted+`"}`)
 			res := httptest.NewRecorder()
 			handler.MCPOAuthProxy(res, req)
 			require.Equal(t, tc.want, res.Code, res.Body.String())
@@ -155,7 +156,7 @@ func TestOpenAPIReferenceUsesSavedResourceWithoutOAuthIndicator(t *testing.T) {
 				require.Zero(t, store.calls)
 				return
 			}
-			require.Equal(t, mcpoauth.TokenBinding{ProjectID: 7, ActorID: 11, ToolkitID: 4, Resource: resource}, store.binding)
+			require.Equal(t, mcpoauth.TokenBinding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(4), Resource: resource}, store.binding)
 			var result map[string]any
 			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &result))
 			require.Equal(t, resource, result["authorization_resource"])

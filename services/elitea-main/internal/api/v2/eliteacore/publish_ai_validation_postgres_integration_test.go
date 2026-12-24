@@ -34,6 +34,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+const publishAIVersion = "00000000-0000-0000-0000-000000000091"
+
 const (
 	publishAIProjectID = 7301
 	publishAICallerID  = 7302
@@ -83,26 +85,26 @@ type publishValidationBody struct {
 const publishAIFixtureSQL = `
 INSERT INTO auth_core__user (id, email, name) VALUES (7302, 'publisher@autotest.local', 'Publisher');
 INSERT INTO %[1]s.applications (id, name, description, owner_id)
-VALUES (81, 'Payroll Helper', 'Answers payroll questions.', 7301);
+VALUES ('00000000-0000-0000-0000-000000000081', 'Payroll Helper', 'Answers payroll questions.', '00000000-0000-0000-0000-000000007301');
 INSERT INTO %[1]s.application_versions
   (id, application_id, name, status, instructions, conversation_starters, llm_settings, author_id)
-VALUES (91, 81, 'draft-1', 'draft',
+VALUES ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000081', 'draft-1', 'draft',
         'Answer payroll questions for the finance team, citing the handbook section you used each time.',
         '["How do I read my payslip?"]'::jsonb,
-        '{"model_name":"premium-model","model_project_id":1}'::jsonb, 7302);
+        '{"model_name":"premium-model","model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, 7302);
 INSERT INTO %[1]s.tags (id, name, data) VALUES (61, 'payroll', '{}'::jsonb);
-INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id) VALUES (91, 61);
+INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000091', 61);
 INSERT INTO %[1]s.configuration (project_id, label, elitea_title, type, section, data, status_ok, shared, created_at)
 VALUES
-  (7301, 'Premium', 'model_premium_7301', 'model', 'llm',
+  ('00000000-0000-0000-0000-000000007301', 'Premium', 'model_premium_7301', 'model', 'llm',
    '{"name":"premium-model","low_tier":false}'::jsonb, true, false, now() AT TIME ZONE 'UTC'),
-  (7301, 'Tiny',    'model_tiny_7301',    'model', 'llm',
+  ('00000000-0000-0000-0000-000000007301', 'Tiny',    'model_tiny_7301',    'model', 'llm',
    '{"name":"tiny-model","low_tier":true}'::jsonb,  true, false, now() AT TIME ZONE 'UTC');
 `
 
 func seedPublishAIFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	schema := fmt.Sprintf("p_%d", publishAIProjectID)
+	schema := schemaOf(publishAIProjectID)
 	if _, err := pool.Exec(context.Background(),
 		fmt.Sprintf(publishAIFixtureSQL, schema)); err != nil {
 		t.Fatalf("seed the publish AI validation fixture: %v", err)
@@ -118,7 +120,7 @@ func publishAIRouter(handler *eliteacore.Handler) chi.Router {
 
 func validateForPublish(t *testing.T, router chi.Router, versionName string) publishValidationBody {
 	t.Helper()
-	url := fmt.Sprintf("/elitea_core/validate_for_publish/prompt_lib/%d/91", publishAIProjectID)
+	url := fmt.Sprintf("/elitea_core/validate_for_publish/prompt_lib/%s/%s", projectOf(publishAIProjectID), publishAIVersion)
 	request := httptest.NewRequest(http.MethodPost, url,
 		strings.NewReader(fmt.Sprintf(`{"version_name":%q}`, versionName)))
 	request.Header.Set("Content-Type", "application/json")
@@ -170,8 +172,8 @@ func TestPublishValidationRunsTheAIStepOnTheProjectLowTierModel(t *testing.T) {
 	if model.lastReq.UserID != fmt.Sprintf("%d", publishAICallerID) {
 		t.Errorf("turn attributed to user %q, want the calling principal", model.lastReq.UserID)
 	}
-	if model.lastReq.ProjectID != fmt.Sprintf("%d", publishAIProjectID) {
-		t.Errorf("turn attributed to project %q, want %d", model.lastReq.ProjectID, publishAIProjectID)
+	if model.lastReq.ProjectID != projectOf(publishAIProjectID).String() {
+		t.Errorf("turn attributed to project %q, want %s", model.lastReq.ProjectID, projectOf(publishAIProjectID))
 	}
 	// The version's own text reached the prompt — otherwise the model would be
 	// reviewing nothing and the findings would be about nothing.
@@ -230,7 +232,7 @@ func TestPublishValidationSkipsTheAIStepWithNoLowTierModel(t *testing.T) {
 	provisionTenantProject(t, pool, publishAIProjectID)
 	seedPublishAIFixture(t, pool)
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE p_%d.configuration SET data = jsonb_set(data, '{low_tier}', 'false')`, publishAIProjectID)); err != nil {
+		`UPDATE %s.configuration SET data = jsonb_set(data, '{low_tier}', 'false')`, schemaOf(publishAIProjectID))); err != nil {
 		t.Fatalf("clear the low-tier flag: %v", err)
 	}
 
@@ -369,7 +371,7 @@ func TestPublishAIFixtureHoldsTwoModels(t *testing.T) {
 	defer cancel()
 	var count int
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COUNT(*) FROM p_%d.configuration WHERE section = 'llm'`, publishAIProjectID)).Scan(&count); err != nil {
+		`SELECT COUNT(*) FROM %s.configuration WHERE section = 'llm'`, schemaOf(publishAIProjectID))).Scan(&count); err != nil {
 		t.Fatalf("count the seeded models: %v", err)
 	}
 	if count != 2 {

@@ -9,11 +9,12 @@ package eliteacore_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -27,14 +28,14 @@ import (
 // the transaction calls.
 type fakePublishGovernor struct {
 	refuse        error
-	checked       int64
+	checked       objectids.ApplicationID
 	calls         []string
 	xidAtLock     bool
 	lockStatement error
 }
 
 func (f *fakePublishGovernor) CheckDirectPublish(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID) error {
-	f.checked = applicationID.Int64()
+	f.checked = applicationID
 	f.calls = append(f.calls, "check")
 	return f.refuse
 }
@@ -56,7 +57,7 @@ func publishThroughRoute(t *testing.T, handler *eliteacore.Handler) *httptest.Re
 	router := chi.NewRouter()
 	router.Post("/elitea_core/publish/prompt_lib/{projectID}/{versionID}", handler.Publish)
 	request := httptest.NewRequest(http.MethodPost,
-		fmt.Sprintf("/elitea_core/publish/prompt_lib/%d/91", publishAIProjectID),
+		fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(publishAIProjectID), publishAIVersion),
 		strings.NewReader(`{"version_name":"release-1"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
@@ -82,8 +83,8 @@ func TestPublishOfGovernedAgentMakesNoModelCall(t *testing.T) {
 	if model.calls != 0 {
 		t.Fatalf("the model was called %d times before the governance refusal", model.calls)
 	}
-	if governor.checked != 81 {
-		t.Fatalf("governance checked application %d, want 81", governor.checked)
+	if governor.checked != app(81) {
+		t.Fatalf("governance checked application %s, want %s", governor.checked, app(81))
 	}
 }
 

@@ -45,12 +45,12 @@ func seedToolkitOn(t *testing.T, pool *pgxpool.Pool, versionID int, toolkitType 
 		t.Fatal(err)
 	}
 	toolID := nestedQueryInt(t, pool, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-VALUES ($1, $1, '', $2::jsonb, '{}'::jsonb, 1, $3, now() AT TIME ZONE 'UTC') RETURNING id`,
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+VALUES ($1, $1, '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', $3, now() AT TIME ZONE 'UTC') RETURNING id`,
 		toolkitType, string(encoded), importLinkPrincipal)
 	roundTripExec(t, pool, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
-SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_1.application_versions WHERE id = $1`,
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		versionID, toolID)
 	return toolID
 }
@@ -105,11 +105,11 @@ func TestExportDocumentsFollowTheSettingsSchema(t *testing.T) {
 	deepID, deepVersionID := nestedSeedApplication(t, pool, "Deep agent", "openai", "Answer.")
 	nestedAttach(t, pool, seed.pipelineVersionID, deepID, deepVersionID, "Deep agent")
 	publishedID := nestedQueryInt(t, pool, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
 SELECT application_id, 'v1', 'published', agent_type, instructions, '', llm_settings, '[]'::jsonb, author_id, meta, pipeline_settings
-FROM p_1.application_versions WHERE id = $1 RETURNING id`, seed.agentVersionID)
+FROM p_00000000000000000000000000000001.application_versions WHERE id = $1 RETURNING id`, seed.agentVersionID)
 	nestedAttach(t, pool, publishedID, seed.pipelineID, seed.pipelineVersionID, "QA porter pipe")
 
 	for _, versionID := range []int{seed.pipelineVersionID, deepVersionID} {
@@ -231,7 +231,7 @@ func TestImportNamesTheSettingsAnExportWithheld(t *testing.T) {
 	exporter, _ := exportCatalogueHandler(t, pool)
 	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitSettingsExporter(exporter), eliteacore.WithToolkitTypeChecker(exporter))
 	seed := seedRoundTripAgent(t, pool)
-	roundTripExec(t, pool, `DELETE FROM p_1.entity_tool_mapping`)
+	roundTripExec(t, pool, `DELETE FROM p_00000000000000000000000000000001.entity_tool_mapping`)
 	seedToolkitOn(t, pool, seed.versionID, "mcp", map[string]any{
 		"url": "https://mcp.example.test/mcp", "client_secret": settingsMarker,
 		"headers": map[string]any{"X-Anything": settingsMarker},
@@ -279,7 +279,7 @@ func requireDropped(t *testing.T, pool *pgxpool.Pool, body map[string]any, field
 	if err != nil {
 		t.Fatalf("imported toolkit id = %v", toolkit["id"])
 	}
-	if held := nestedQueryInt(t, pool, `SELECT count(*) FROM p_1.elitea_tools WHERE id = $1 AND
+	if held := nestedQueryInt(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1 AND
 		(settings::text LIKE '%' || $2 || '%' OR settings::text LIKE '%withheld_on_export%')`, id, settingsMarker); held != 0 {
 		t.Error("the imported row holds a value the import dropped")
 	}
@@ -299,7 +299,7 @@ func TestForkNamesTheSettingsItsDocumentWithheld(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireDropped(t, pool, body, "api_key", "password")
-	if kept := nestedQueryInt(t, pool, `SELECT count(*) FROM p_1.elitea_tools
+	if kept := nestedQueryInt(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools
 		WHERE settings = '{"username": "kept-user", "token": "{{secret.mine}}"}'::jsonb`); kept != 1 {
 		t.Error("the forked row lost a setting it should keep")
 	}
@@ -310,7 +310,7 @@ func TestPublishedAgentDetailFollowsTheSettingsSchema(t *testing.T) {
 	pool := newImportLinkPool(t)
 	handler := eliteacore.NewHandler(pool)
 	appID, versionID := nestedSeedApplication(t, pool, "Published", "openai", "Answer.")
-	roundTripExec(t, pool, `UPDATE p_1.application_versions SET status = 'published' WHERE id = $1`, versionID)
+	roundTripExec(t, pool, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = $1`, versionID)
 	seedToolkitOn(t, pool, versionID, "mcp", map[string]any{
 		"url": "https://mcp.example.test/mcp", "client_secret": settingsMarker, "headers": map[string]any{"X-Anything": settingsMarker},
 	})

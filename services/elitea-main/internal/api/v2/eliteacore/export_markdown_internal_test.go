@@ -14,11 +14,10 @@ package eliteacore
 import (
 	"archive/zip"
 	"bytes"
+	"gopkg.in/yaml.v3"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
 )
 
 func agentVersion() map[string]any {

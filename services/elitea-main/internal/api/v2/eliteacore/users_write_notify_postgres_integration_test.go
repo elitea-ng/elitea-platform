@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -50,7 +51,7 @@ func TestUsersCreateTellsTheInvitedNewMembersOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("invited id %q: %v", invited, err)
 	}
-	want := notifications.UserAddedToProject{ProjectID: usersWriteProjectID, RecipientUserID: invitedID, ActorUserID: 1}
+	want := notifications.UserAddedToProject{ProjectID: objectids.ProjectIDFromTestNumber(usersWriteProjectID), RecipientUserID: invitedID, ActorUserID: 1}
 	if len(notifier.project) != 1 || notifier.project[0] != want {
 		t.Fatalf("notifications = %+v, want only %+v", notifier.project, want)
 	}

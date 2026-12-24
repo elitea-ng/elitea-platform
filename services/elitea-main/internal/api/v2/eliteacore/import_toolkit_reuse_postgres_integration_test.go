@@ -61,7 +61,7 @@ func tkReuseRouter(pool *pgxpool.Pool, permissions ...string) chi.Router {
 
 func tkReusePost(t *testing.T, router chi.Router, route string, body any) (int, map[string]any, string) {
 	t.Helper()
-	recorder := teamImportPost(t, router, "/elitea_core/"+route+"/prompt_lib/1", body)
+	recorder := teamImportPost(t, router, "/elitea_core/"+route+"/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 	var decoded map[string]any
 	_ = json.Unmarshal(recorder.Body.Bytes(), &decoded)
 	return recorder.Code, decoded, recorder.Body.String()
@@ -69,16 +69,16 @@ func tkReusePost(t *testing.T, router chi.Router, route string, body any) (int, 
 
 // tkReuseSeed writes an existing toolkit row of the project, as a person
 // would have created it, and answers its id.
-func tkReuseSeed(t *testing.T, pool *pgxpool.Pool, name, toolkitType string, settings map[string]any) int {
+func tkReuseSeed(t *testing.T, pool *pgxpool.Pool, name, toolkitType string, settings map[string]any) objectids.ToolkitID {
 	t.Helper()
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var id int
+	var id objectids.ToolkitID
 	if err := pool.QueryRow(t.Context(), `
-		INSERT INTO p_1.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
-		VALUES ($1, $2, $3::jsonb, 1, $4, '', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
+		VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', $4, '', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, toolkitType, string(encoded), importLinkPrincipal).Scan(&id); err != nil {
 		t.Fatalf("seed the toolkit %q: %v", name, err)
 	}
@@ -88,22 +88,22 @@ func tkReuseSeed(t *testing.T, pool *pgxpool.Pool, name, toolkitType string, set
 // tkReuseSnapshot is the whole stored row, system columns included: the row
 // version (xmin) and its place (ctid) move on any write, so an equal snapshot
 // is a row nobody wrote.
-func tkReuseSnapshot(t *testing.T, pool *pgxpool.Pool, id int) string {
+func tkReuseSnapshot(t *testing.T, pool *pgxpool.Pool, id objectids.ToolkitID) string {
 	t.Helper()
 	var snapshot string
 	if err := pool.QueryRow(t.Context(),
-		`SELECT to_jsonb(t)::text || '|' || t.xmin::text || '|' || t.ctid::text FROM p_1.elitea_tools t WHERE t.id = $1`, id).Scan(&snapshot); err != nil {
-		t.Fatalf("snapshot the toolkit %d: %v", id, err)
+		`SELECT to_jsonb(t)::text || '|' || t.xmin::text || '|' || t.ctid::text FROM p_00000000000000000000000000000001.elitea_tools t WHERE t.id = $1`, id).Scan(&snapshot); err != nil {
+		t.Fatalf("snapshot the toolkit %s: %v", id, err)
 	}
 	return snapshot
 }
 
-func tkReuseEntry(uuid, name, toolkitType string, settings map[string]any, existing int) map[string]any {
+func tkReuseEntry(uuid, name, toolkitType string, settings map[string]any, existing objectids.ToolkitID) map[string]any {
 	entry := map[string]any{
 		"entity": "toolkits", "import_uuid": uuid, "name": name, "type": toolkitType, "settings": settings,
 	}
-	if existing > 0 {
-		entry["use_existing_toolkit_id"] = strconv.Itoa(existing)
+	if !existing.IsZero() {
+		entry["use_existing_toolkit_id"] = existing.String()
 	}
 	return entry
 }
@@ -115,18 +115,18 @@ func tkReuseDocument(agents []map[string]any, toolkits ...map[string]any) map[st
 }
 
 // tkReuseLinks reads the tool links of the agent: tool id to its stored list.
-func tkReuseLinks(t *testing.T, pool *pgxpool.Pool, agentName string) map[int][]string {
+func tkReuseLinks(t *testing.T, pool *pgxpool.Pool, agentName string) map[string][]string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
-		SELECT m.tool_id, m.selected_tools::text FROM p_1.entity_tool_mapping m
-		JOIN p_1.applications a ON a.id = m.entity_id WHERE a.name = $1 ORDER BY m.id`, agentName)
+		SELECT m.tool_id, m.selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_mapping m
+		JOIN p_00000000000000000000000000000001.applications a ON a.id = m.entity_id WHERE a.name = $1 ORDER BY m.id`, agentName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	links := map[int][]string{}
+	links := map[string][]string{}
 	for rows.Next() {
-		var toolID int
+		var toolID string
 		var raw string
 		if err := rows.Scan(&toolID, &raw); err != nil {
 			t.Fatal(err)
@@ -136,7 +136,7 @@ func tkReuseLinks(t *testing.T, pool *pgxpool.Pool, agentName string) map[int][]
 			t.Fatalf("the stored tool list %s is not an array of names", raw)
 		}
 		if _, twice := links[toolID]; twice {
-			t.Fatalf("agent %q links toolkit %d twice", agentName, toolID)
+			t.Fatalf("agent %q links toolkit %s twice", agentName, toolID)
 		}
 		links[toolID] = names
 	}
@@ -170,15 +170,15 @@ func TestImportReusesAnExistingToolkitWithoutWritingToIt(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d: %s", code, raw)
 	}
-	if got := countRows(t, pool, `SELECT count(*) FROM p_1.elitea_tools`); got != 1 {
+	if got := countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`); got != 1 {
 		t.Fatalf("the import wrote a toolkit row: %d rows, want the 1 that existed", got)
 	}
 	if after := tkReuseSnapshot(t, pool, existing); after != before {
 		t.Fatalf("the existing toolkit row changed\nbefore %s\nafter  %s", before, after)
 	}
 	entry := tkReuseToolkitResult(t, body, 0)
-	if entry["id"] != strconv.Itoa(existing) || entry["reused"] != true {
-		t.Errorf("result.toolkits[0] = %v, want the existing toolkit %d marked reused", entry, existing)
+	if entry["id"] != existing.String() || entry["reused"] != true {
+		t.Errorf("result.toolkits[0] = %v, want the existing toolkit %s marked reused", entry, existing)
 	}
 	if _, set := entry["dropped_settings"]; set {
 		t.Errorf("a reused toolkit reports dropped settings: %v", entry)
@@ -186,7 +186,7 @@ func TestImportReusesAnExistingToolkitWithoutWritingToIt(t *testing.T) {
 	if _, set := entry["needs_connection"]; set {
 		t.Errorf("a reused toolkit that holds a credential asks for a connection: %v", entry)
 	}
-	if links := tkReuseLinks(t, pool, "Reuser"); !reflect.DeepEqual(links, map[int][]string{existing: {"get_issue"}}) {
+	if links := tkReuseLinks(t, pool, "Reuser"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"get_issue"}}) {
 		t.Errorf("links = %v, want the file's tool list on the existing toolkit", links)
 	}
 }
@@ -205,7 +205,7 @@ func TestReusedLinkCarriesTheFilesToolkitListWhenTheLinkNamesNone(t *testing.T) 
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d: %s", code, raw)
 	}
-	if links := tkReuseLinks(t, pool, "Narrow"); !reflect.DeepEqual(links, map[int][]string{existing: {"get_issue", "list_issues"}}) {
+	if links := tkReuseLinks(t, pool, "Narrow"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"get_issue", "list_issues"}}) {
 		t.Errorf("links = %v, want the toolkit entry's own list", links)
 	}
 }
@@ -226,13 +226,13 @@ func TestTwoEntriesOfOneFileOnOneExistingToolkitMergeIntoOneLink(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d (a unique violation on the link would be a 207 or 400): %s", code, raw)
 	}
-	if links := tkReuseLinks(t, pool, "Merged"); !reflect.DeepEqual(links, map[int][]string{existing: {"get_issue", "list_issues"}}) {
+	if links := tkReuseLinks(t, pool, "Merged"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"get_issue", "list_issues"}}) {
 		t.Errorf("links = %v, want one link with both lists merged", links)
 	}
 	if tkReuseToolkitResult(t, body, 0)["reused"] != true || tkReuseToolkitResult(t, body, 1)["reused"] != true {
 		t.Errorf("both entries are reused: %v", body["result"])
 	}
-	if got := countRows(t, pool, `SELECT count(*) FROM p_1.elitea_tools`); got != 1 {
+	if got := countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`); got != 1 {
 		t.Errorf("%d toolkit rows, want 1", got)
 	}
 }
@@ -252,7 +252,7 @@ func TestAnEntryThatSelectsEveryToolMakesTheMergedLinkSelectEveryTool(t *testing
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d: %s", code, raw)
 	}
-	if links := tkReuseLinks(t, pool, "All"); !reflect.DeepEqual(links, map[int][]string{existing: {}}) {
+	if links := tkReuseLinks(t, pool, "All"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {}}) {
 		t.Errorf("links = %v, want an empty list (every tool)", links)
 	}
 }
@@ -287,15 +287,15 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 	application := tkReuseSeed(t, pool, "Child", "application", map[string]any{})
 	hidden := tkReuseSeed(t, pool, "Secret repo", "github", map[string]any{})
 	if _, err := pool.Exec(t.Context(), `
-		CREATE TABLE p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-		CREATE TABLE p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-		CREATE TABLE p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-		INSERT INTO p_1.entity_folders VALUES (1, 'toolkit');
-		INSERT INTO p_1.social_folder_items VALUES (1, 1, 'toolkit', `+strconv.Itoa(hidden)+`);
-		INSERT INTO p_1.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
+		CREATE TABLE p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+		CREATE TABLE p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
+		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+		INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
+		INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', '`+hidden.String()+`');
+		INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
 		t.Fatalf("seed the folder that hides a toolkit: %v", err)
 	}
-	snapshots := map[int]string{existing: tkReuseSnapshot(t, pool, existing), hidden: tkReuseSnapshot(t, pool, hidden)}
+	snapshots := map[objectids.ToolkitID]string{existing: tkReuseSnapshot(t, pool, existing), hidden: tkReuseSnapshot(t, pool, hidden)}
 
 	for _, test := range []struct {
 		name        string
@@ -304,15 +304,15 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 		code        string
 	}{
 		{"without the permission", nil, tkReuseEntry("tk", "Repo", "github", nil, existing), "toolkit_reuse_forbidden"},
-		{"without the permission, an id that does not exist", nil, tkReuseEntry("tk", "Repo", "github", nil, 99999), "toolkit_reuse_forbidden"},
-		{"an id that does not exist", []string{tkReuseAttach}, tkReuseEntry("tk", "Repo", "github", nil, 99999), "toolkit_reuse_unavailable"},
+		{"without the permission, an id that does not exist", nil, tkReuseEntry("tk", "Repo", "github", nil, objectids.ToolkitIDFromTestNumber(99999)), "toolkit_reuse_forbidden"},
+		{"an id that does not exist", []string{tkReuseAttach}, tkReuseEntry("tk", "Repo", "github", nil, objectids.ToolkitIDFromTestNumber(99999)), "toolkit_reuse_unavailable"},
 		{"another name", []string{tkReuseAttach}, tkReuseEntry("tk", "Repository", "github", nil, existing), "toolkit_reuse_unavailable"},
 		{"another case of the name", []string{tkReuseAttach}, tkReuseEntry("tk", "repo", "github", nil, existing), "toolkit_reuse_unavailable"},
 		{"another type", []string{tkReuseAttach}, tkReuseEntry("tk", "Repo", "gitlab", nil, existing), "toolkit_reuse_unavailable"},
 		{"an application toolkit", []string{tkReuseAttach}, tkReuseEntry("tk", "Child", "application", nil, application), "toolkit_reuse_unavailable"},
 		{"a toolkit a folder hides", []string{tkReuseAttach}, tkReuseEntry("tk", "Secret repo", "github", nil, hidden), "toolkit_reuse_unavailable"},
 		{"an id that is not a number", []string{tkReuseAttach}, func() map[string]any {
-			entry := tkReuseEntry("tk", "Repo", "github", nil, 0)
+			entry := tkReuseEntry("tk", "Repo", "github", nil, objectids.ToolkitID{})
 			entry["use_existing_toolkit_id"] = "repo"
 			return entry
 		}(), "toolkit_reuse_unavailable"},
@@ -334,10 +334,10 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 				if body["import_uuid"] != "tk" || body["toolkit_id"] == nil {
 					t.Errorf("%s: the refusal does not name the entry: %s", route, raw)
 				}
-				if got := countRows(t, pool, `SELECT count(*) FROM p_1.applications WHERE name = 'Dev Refused'`); got != 0 {
+				if got := countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name = 'Dev Refused'`); got != 0 {
 					t.Errorf("%s: a refused choice still wrote %d agents", route, got)
 				}
-				if got := countRows(t, pool, `SELECT count(*) FROM p_1.elitea_tools`); got != 3 {
+				if got := countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools`); got != 3 {
 					t.Errorf("%s: %d toolkit rows, want the 3 that existed", route, got)
 				}
 			}
@@ -360,16 +360,16 @@ func TestAnAbsentChoiceKeepsToday(t *testing.T) {
 	// toolkit the project already has is not reused unasked.
 	code, body, raw := tkReusePost(t, router, "import_wizard", tkReuseDocument(
 		[]map[string]any{teamAgent("a1", "Plain", map[string]any{"import_uuid": "tk-a"}, map[string]any{"import_uuid": "tk-b"})},
-		tkReuseEntry("tk-a", "Repo", "github", map[string]any{}, 0),
-		tkReuseEntry("tk-b", "Repo", "github", map[string]any{}, 0),
+		tkReuseEntry("tk-a", "Repo", "github", map[string]any{}, objectids.ToolkitID{}),
+		tkReuseEntry("tk-b", "Repo", "github", map[string]any{}, objectids.ToolkitID{}),
 	))
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d: %s", code, raw)
 	}
-	if got := countRows(t, pool, `SELECT count(*) FROM p_1.elitea_tools WHERE name = 'Repo'`); got != 3 {
+	if got := countRows(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE name = 'Repo'`); got != 3 {
 		t.Errorf("%d toolkits named Repo, want the existing one and two new ones", got)
 	}
-	if entry := tkReuseToolkitResult(t, body, 0); entry["reused"] != nil || entry["id"] == strconv.Itoa(existing) {
+	if entry := tkReuseToolkitResult(t, body, 0); entry["reused"] != nil || entry["id"] == existing.String() {
 		t.Errorf("an entry with no choice = %v, want a new toolkit", entry)
 	}
 	if after := tkReuseSnapshot(t, pool, existing); after != before {
@@ -393,13 +393,13 @@ func TestReuseInAPipelineAndInATeamImport(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("team import: got %d: %s", code, raw)
 	}
-	if entry := tkReuseToolkitResult(t, body, 0); entry["reused"] != true || entry["id"] != strconv.Itoa(existing) {
+	if entry := tkReuseToolkitResult(t, body, 0); entry["reused"] != true || entry["id"] != existing.String() {
 		t.Errorf("the team import's toolkit = %v, want the existing one reused", entry)
 	}
-	if links := tkReuseLinks(t, pool, "Dev Flow"); !reflect.DeepEqual(links, map[int][]string{existing: {"get_issue"}}) {
+	if links := tkReuseLinks(t, pool, "Dev Flow"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"get_issue"}}) {
 		t.Errorf("the pipeline's links = %v", links)
 	}
-	if links := tkReuseLinks(t, pool, "Dev Member"); !reflect.DeepEqual(links, map[int][]string{existing: {"list_issues"}}) {
+	if links := tkReuseLinks(t, pool, "Dev Member"); !reflect.DeepEqual(links, map[string][]string{existing.String(): {"list_issues"}}) {
 		t.Errorf("the member's links = %v", links)
 	}
 	if got := countRows(t, pool, `SELECT count(*) FROM elitea_chat.agent_teams WHERE project_id = 1 AND name = 'Reuse team'`); got != 1 {
@@ -435,7 +435,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 
 	var applicationID, draftID int
 	if err := pool.QueryRow(t.Context(), `
-		SELECT a.id, v.id FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id WHERE a.name = 'Pinned'`).
+		SELECT a.id, v.id FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id WHERE a.name = 'Pinned'`).
 		Scan(&applicationID, &draftID); err != nil {
 		t.Fatal(err)
 	}
@@ -445,11 +445,11 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
-		fmt.Sprintf(`CREATE TEMP TABLE pinned_copy AS SELECT * FROM p_1.application_versions WHERE id = %d`, draftID),
+		fmt.Sprintf(`CREATE TEMP TABLE pinned_copy AS SELECT * FROM p_00000000000000000000000000000001.application_versions WHERE id = %d`, draftID),
 		fmt.Sprintf(`UPDATE pinned_copy SET id = %d, name = 'pinned-release', status = 'published', uuid = gen_random_uuid()`, publishedID),
-		`INSERT INTO p_1.application_versions SELECT * FROM pinned_copy`,
-		fmt.Sprintf(`INSERT INTO p_1.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
-			SELECT tool_id, entity_id, %d, entity_type, selected_tools FROM p_1.entity_tool_mapping WHERE entity_version_id = %d`, publishedID, draftID),
+		`INSERT INTO p_00000000000000000000000000000001.application_versions SELECT * FROM pinned_copy`,
+		fmt.Sprintf(`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools)
+			SELECT tool_id, entity_id, %d, entity_type, selected_tools FROM p_00000000000000000000000000000001.entity_tool_mapping WHERE entity_version_id = %d`, publishedID, draftID),
 	} {
 		if _, err := conn.Exec(t.Context(), statement); err != nil {
 			conn.Release()
@@ -463,7 +463,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	release, err := releases.RecordRelease(t.Context(), repos.RecordReleaseRequest{
-		ProjectID: 1, ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(publishedID)), SourceVersionID: objectids.ApplicationVersionIDFromInt64(int64(draftID)),
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: applicationID, VersionID: publishedID, SourceVersionID: draftID,
 		Name: "pinned-release", ActorID: importLinkPrincipal,
 	})
 	if err != nil {
@@ -471,7 +471,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 	}
 	drifted := func() bool {
 		t.Helper()
-		drift, err := releases.ReleaseDrifted(t.Context(), 1, objectids.ApplicationIDFromInt64(int64(applicationID)), release.ID)
+		drift, err := releases.ReleaseDrifted(t.Context(), objectids.ProjectIDFromTestNumber(1), applicationID, release.ID)
 		if err != nil {
 			t.Fatalf("read the release's drift: %v", err)
 		}
@@ -493,7 +493,7 @@ func TestAPinnedReleaseStillRunsAfterTheToolkitIsReused(t *testing.T) {
 
 	// The control: the write a merge into the toolkit would make.
 	if _, err := pool.Exec(t.Context(), `
-		UPDATE p_1.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', '["get_issue","list_issues","create_issue"]') WHERE id = $1`, existing); err != nil {
+		UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = jsonb_set(settings, '{selected_tools}', '["get_issue","list_issues","create_issue"]') WHERE id = $1`, existing); err != nil {
 		t.Fatal(err)
 	}
 	if !drifted() {
@@ -549,7 +549,7 @@ func TestToolkitImportCheck(t *testing.T) {
 		}
 		first, second := matches[0].(map[string]any), matches[1].(map[string]any)
 		// Oldest first: `older` was created after `same`, so `same` leads.
-		if first["id"] != strconv.Itoa(same) || second["id"] != strconv.Itoa(older) {
+		if first["id"] != same.String() || second["id"] != older.String() {
 			t.Errorf("matches are not oldest first: %v", matches)
 		}
 		if first["can_use"] != true || first["connected"] != true || second["connected"] != false {
@@ -572,7 +572,7 @@ func TestToolkitImportCheck(t *testing.T) {
 		if results[1]["matches"] == nil || results[3]["import_uuid"] != "d" {
 			t.Errorf("an empty answer must be an empty list, keyed by its import uuid: %v", results)
 		}
-		if got := results[4]["matches"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != strconv.Itoa(truncated) {
+		if got := results[4]["matches"].([]any); len(got) != 1 || got[0].(map[string]any)["id"] != truncated.String() {
 			t.Errorf("a name over the limit matches the toolkit stored under the cut name: %v", results[4])
 		}
 		if strings.Contains(raw, "secret-value") || strings.Contains(raw, "secret.t") {
@@ -605,7 +605,7 @@ func TestToolkitImportCheck(t *testing.T) {
 			if code != http.StatusOK || len(results) != 1 {
 				t.Fatalf("check: got %d %s", code, raw)
 			}
-			if matches := results[0]["matches"].([]any); len(matches) != 0 || strings.Contains(raw, strconv.Itoa(same)) {
+			if matches := results[0]["matches"].([]any); len(matches) != 0 || strings.Contains(raw, same.String()) {
 				t.Errorf("permissions %v: the answer names an existing toolkit: %s", permissions, raw)
 			}
 		}
@@ -613,18 +613,18 @@ func TestToolkitImportCheck(t *testing.T) {
 
 	t.Run("a hidden toolkit is never reported", func(t *testing.T) {
 		if _, err := pool.Exec(t.Context(), `
-			CREATE TABLE p_1.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
-			CREATE TABLE p_1.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id INTEGER NOT NULL);
-			CREATE TABLE p_1.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
-			INSERT INTO p_1.entity_folders VALUES (1, 'toolkit');
-			INSERT INTO p_1.social_folder_items VALUES (1, 1, 'toolkit', `+strconv.Itoa(same)+`);
-			INSERT INTO p_1.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
+			CREATE TABLE p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
+			CREATE TABLE p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
+			CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+			INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES (1, 'toolkit');
+			INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES (1, 1, 'toolkit', `+same.String()+`);
+			INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES (1, 1, `+strconv.Itoa(importLinkPrincipal)+`, 'no_access');`); err != nil {
 			t.Fatal(err)
 		}
 		router := tkReuseRouter(pool, tkReuseAttach, tkReuseList)
 		_, results, raw := tkReuseCheck(t, router, item("a", "Repo", "github", nil))
 		matches := results[0]["matches"].([]any)
-		if len(matches) != 1 || matches[0].(map[string]any)["id"] != strconv.Itoa(older) {
+		if len(matches) != 1 || matches[0].(map[string]any)["id"] != older.String() {
 			t.Errorf("matches = %v, want only the toolkit the caller may see (%s)", matches, raw)
 		}
 	})
@@ -641,7 +641,7 @@ func TestToolkitImportCheck(t *testing.T) {
 		if code, _, raw := tkReuseCheck(t, router, map[string]any{"name": "Repo", "type": "github"}); code != http.StatusBadRequest {
 			t.Errorf("an item with no import_uuid: got %d %s, want 400", code, raw)
 		}
-		request := httptest.NewRequest(http.MethodPost, "/elitea_core/toolkit_import_check/prompt_lib/1", bytes.NewReader([]byte("{")))
+		request := httptest.NewRequest(http.MethodPost, "/elitea_core/toolkit_import_check/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewReader([]byte("{")))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusBadRequest {
@@ -677,7 +677,7 @@ func TestReuseRefusesAToolTheToolkitDoesNotList(t *testing.T) {
 			t.Errorf("%s: got %d %s, want 409 toolkit_reuse_unavailable naming the tool", name, code, raw)
 		}
 	}
-	if n := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications WHERE name LIKE 'Agent%'`); n != 0 {
+	if n := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name LIKE 'Agent%'`); n != 0 {
 		t.Errorf("a refused import wrote %d agents", n)
 	}
 	if tkReuseSnapshot(t, pool, existing) != before {
@@ -700,9 +700,10 @@ func TestTheRunsToolListIsTheLinkBoundedByTheToolkitsList(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("import: got %d: %s", code, raw)
 	}
-	var applicationID, versionID int
+	var applicationID objectids.ApplicationID
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(t.Context(), `
-		SELECT a.id, v.id FROM p_1.applications a JOIN p_1.application_versions v ON v.application_id = a.id WHERE a.name = 'Bounded'`).
+		SELECT a.id, v.id FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id WHERE a.name = 'Bounded'`).
 		Scan(&applicationID, &versionID); err != nil {
 		t.Fatal(err)
 	}
@@ -715,10 +716,10 @@ func TestTheRunsToolListIsTheLinkBoundedByTheToolkitsList(t *testing.T) {
 		}
 		encodedSettings, _ := json.Marshal(settings)
 		encodedLink, _ := json.Marshal(linkList)
-		if _, err := pool.Exec(t.Context(), `UPDATE p_1.elitea_tools SET settings = $2::jsonb WHERE id = $1`, existing, string(encodedSettings)); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.elitea_tools SET settings = $2::jsonb WHERE id = $1`, existing, string(encodedSettings)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(t.Context(), `UPDATE p_1.entity_tool_mapping SET selected_tools = $2::jsonb WHERE tool_id = $1`, existing, string(encodedLink)); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET selected_tools = $2::jsonb WHERE tool_id = $1`, existing, string(encodedLink)); err != nil {
 			t.Fatal(err)
 		}
 		tx, err := pool.Begin(t.Context())
@@ -726,11 +727,11 @@ func TestTheRunsToolListIsTheLinkBoundedByTheToolkitsList(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
-		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 			t.Fatal(err)
 		}
 		row, err := sqlcgen.New(tx).ResolveCurrentApplicationVersionDetails(t.Context(), sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-			ApplicationVersionID: int32(versionID), ApplicationID: int32(applicationID),
+			ApplicationVersionID: versionID, ApplicationID: applicationID,
 		})
 		if err != nil {
 			t.Fatalf("resolve the version as a run does: %v", err)

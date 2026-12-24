@@ -34,7 +34,7 @@ func TestTheSoulSurvivesTheMarkdownExportAndImport(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET soul = $2::jsonb WHERE id = $1`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET soul = $2::jsonb WHERE id = $1`,
 		seeded.versionID, string(encoded)); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestTheSoulSurvivesTheMarkdownExportAndImport(t *testing.T) {
 		t.Fatalf("the import of the soul was refused: %+v", answer.Errors.Agents)
 	}
 	var stored string
-	if err := pool.QueryRow(ctx, `SELECT soul::text FROM p_1.application_versions WHERE application_id = $1`,
+	if err := pool.QueryRow(ctx, `SELECT soul::text FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1`,
 		importLinkAtoi(t, answer.Result.Agents[0].ID)).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}

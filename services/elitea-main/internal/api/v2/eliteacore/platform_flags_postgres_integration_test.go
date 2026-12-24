@@ -176,7 +176,7 @@ func TestMCPMasterSwitchClosesTheAPIRoutes(t *testing.T) {
 	}{
 		{"/elitea_core/mcp_oauth_proxy/1", map[string]any{"token_endpoint": "https://example.invalid/token"}},
 		{"/elitea_core/mcp_dcr_proxy/1", map[string]any{"registration_endpoint": "https://example.invalid/register"}},
-		{"/elitea_core/mcp_sync_tools/prompt_lib/1", map[string]any{"toolkit": "x"}},
+		{"/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000001", map[string]any{"toolkit": "x"}},
 	}
 
 	// While on, none of them answers 403 — so the 403s below are the switch's
@@ -206,7 +206,7 @@ func TestMCPGateRefusesBeforeReadingTheBody(t *testing.T) {
 	router := flagsRouter(eliteacore.NewHandler(pool))
 	setFlag(t, pool, "mcp_configuration", "mcp_enabled", false)
 
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/mcp_sync_tools/prompt_lib/1",
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/mcp_sync_tools/prompt_lib/00000000-0000-0000-0000-000000000001",
 		bytes.NewReader([]byte("this is not json")))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -274,7 +274,7 @@ func TestVoiceFlagsReachPlatformSettings(t *testing.T) {
 func seedPublishableVersion(t *testing.T, pool *pgxpool.Pool, projectID int, versionID int) {
 	t.Helper()
 	ctx := context.Background()
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := schemaOf(projectID)
 	statements := []string{
 		fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %q`, schema),
 		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %q.applications (id int PRIMARY KEY, name text)`, schema),
@@ -300,7 +300,7 @@ func TestPublishIsRefusedWhilePublishingIsBlocked(t *testing.T) {
 	seedPublishableVersion(t, pool, 4, 40)
 
 	publish := func() *httptest.ResponseRecorder {
-		return flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/4/40",
+		return flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 			map[string]any{"version_name": "v-one"})
 	}
 
@@ -334,18 +334,18 @@ func TestWhitelistedProjectMayStillPublish(t *testing.T) {
 	setFlag(t, pool, "agent_publishing", "is_publish_blocked", true)
 
 	// Empty whitelist: nobody publishes.
-	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/4/40",
+	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 		map[string]any{"version_name": "v-one"}).Code; got != http.StatusForbidden {
 		t.Fatalf("project 4 with an EMPTY whitelist = %d, want 403", got)
 	}
 
 	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []int{4})
 
-	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/4/40",
+	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 		map[string]any{"version_name": "v-one"}).Code; got == http.StatusForbidden {
 		t.Error("whitelisted project 4 was still refused")
 	}
-	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/5/50",
+	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000050",
 		map[string]any{"version_name": "v-one"}).Code; got != http.StatusForbidden {
 		t.Errorf("unlisted project 5 = %d, want 403", got)
 	}
@@ -376,7 +376,7 @@ func TestGuardrailIgnoresANonIntegralWhitelistEntry(t *testing.T) {
 	setFlag(t, pool, "agent_publishing", "is_publish_blocked", true)
 	setFlag(t, pool, "agent_publishing", "publish_whitelist_project_ids", []float64{4.5})
 
-	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/4/40",
+	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 		map[string]any{"version_name": "v-one"}).Code; got != http.StatusForbidden {
 		t.Errorf("project 4 = %d with only 4.5 whitelisted, want 403", got)
 	}
@@ -388,10 +388,10 @@ func TestGuardrailIgnoresANonIntegralWhitelistEntry(t *testing.T) {
 func TestAdminAgentCategoriesReachTheHub(t *testing.T) {
 	pool := newFlagsPool(t)
 	router := flagsRouter(eliteacore.NewHandler(pool))
-	seedPublishableVersion(t, pool, 4, 40) // creates p_4 so the project read does not error
+	seedPublishableVersion(t, pool, 4, 40) // creates p_00000000000000000000000000000004 so the project read does not error
 
 	names := func() map[string]bool {
-		recorder := flagsDo(t, router, http.MethodGet, "/elitea_core/agent_categories/prompt_lib/4", nil)
+		recorder := flagsDo(t, router, http.MethodGet, "/elitea_core/agent_categories/prompt_lib/00000000-0000-0000-0000-000000000004", nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("agent_categories status = %d (body %s)", recorder.Code, recorder.Body.String())
 		}
@@ -462,7 +462,7 @@ func TestABlankCategoryNeverReachesTheHub(t *testing.T) {
 	setFlag(t, pool, "agent_publishing", "agent_categories",
 		[]string{"", "   ", "Security Review"})
 
-	recorder := flagsDo(t, router, http.MethodGet, "/elitea_core/agent_categories/prompt_lib/4", nil)
+	recorder := flagsDo(t, router, http.MethodGet, "/elitea_core/agent_categories/prompt_lib/00000000-0000-0000-0000-000000000004", nil)
 	var body struct {
 		Categories []struct {
 			Name string `json:"name"`
@@ -590,7 +590,7 @@ func TestAnUnreadableStoreDoesNotDisableMCPOrBlockPublishing(t *testing.T) {
 	if body["voice_features_enabled"] != true {
 		t.Errorf("voice_features_enabled = %v with an unreadable store, want true", body["voice_features_enabled"])
 	}
-	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/4/40",
+	if got := flagsDo(t, router, http.MethodPost, "/elitea_core/publish/prompt_lib/00000000-0000-0000-0000-000000000004/00000000-0000-0000-0000-000000000040",
 		map[string]any{"version_name": "v-one"}).Code; got == http.StatusForbidden {
 		t.Error("an unreadable store blocked publishing")
 	}

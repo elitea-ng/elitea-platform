@@ -62,7 +62,7 @@ func runProvenanceCase(t *testing.T, tc provenanceCase) {
 		"code":"code",
 		"redirect_uri":"https://elitea.example/mcp-auth-callback",
 		"client_secret":"********",
-		"toolkit_id":19
+		"toolkit_id":"00000000-0000-0000-0000-000000000019"
 	}`)
 	recorder := httptest.NewRecorder()
 	handler.MCPOAuthProxy(recorder, request)

@@ -24,21 +24,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"strconv"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -53,19 +47,19 @@ import (
 func catalogMirrorToken(t *testing.T, pool *pgxpool.Pool, fixture catalogMirrorFixture) string {
 	t.Helper()
 	return eliteacore.NewHandler(pool).PublishValidationTokenFor(
-		context.Background(), fmt.Sprintf("p_%d", fixture.projectID), strconv.Itoa(fixture.versionID))
+		context.Background(), schemaOf(fixture.projectID), fixture.versionID)
 }
 
 // catalogMirrorFixture is one agent with one draft version, in the project
 // named by projectID.
 type catalogMirrorFixture struct {
 	projectID int
-	appID     int
-	versionID int
+	appID     objectids.ApplicationID
+	versionID objectids.ApplicationVersionID
 }
 
 // TestPublishFromAPrivateProjectReachesTheCatalog is the acceptance test.
-// Publish an agent that lives in p_2 and read ELITEA Catalog back.
+// Publish an agent that lives in p_00000000000000000000000000000002 and read ELITEA Catalog back.
 func TestPublishFromAPrivateProjectReachesTheCatalog(t *testing.T) {
 	pool := newCatalogMirrorPool(t)
 	handler := eliteacore.NewHandler(pool)
@@ -111,22 +105,23 @@ func TestPublishFromAPrivateProjectReachesTheCatalog(t *testing.T) {
 	defer cancel()
 
 	// The origin key is what unpublish and a re-publish both find the twin by.
-	var sharedOwnerID, sharedID int
+	var sharedOwnerID objectids.ProjectID
+	var sharedID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, `
-SELECT shared_owner_id, shared_id FROM p_1.applications WHERE id = $1`, response.CatalogAgentID).
+SELECT shared_owner_id, shared_id FROM p_00000000000000000000000000000001.applications WHERE id = $1`, response.CatalogAgentID).
 		Scan(&sharedOwnerID, &sharedID); err != nil {
 		t.Fatalf("catalogue application twin carries no origin: %v", err)
 	}
-	if sharedOwnerID != fixture.projectID || sharedID != fixture.appID {
-		t.Errorf("twin origin = (%d, %d), want the source (%d, %d)",
-			sharedOwnerID, sharedID, fixture.projectID, fixture.appID)
+	if sharedOwnerID != projectOf(fixture.projectID) || sharedID != fixture.appID {
+		t.Errorf("twin origin = (%s, %s), want the source (%s, %s)",
+			sharedOwnerID, sharedID, projectOf(fixture.projectID), fixture.appID)
 	}
 
 	// The author's own project keeps its published clone — that row is what
 	// the Published tab lists, and it must not have moved.
 	var ownProjectPublished int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_2.application_versions WHERE application_id = $1 AND status = 'published'`,
+SELECT count(*) FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1 AND status = 'published'`,
 		fixture.appID).Scan(&ownProjectPublished); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +157,7 @@ func TestUnpublishRemovesTheCatalogTwin(t *testing.T) {
 		t.Fatalf("decode publish response: %v", err)
 	}
 
-	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/2/%s", published.PublicVersionID)
+	target := fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000002/%s", published.PublicVersionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader([]byte(`{}`)))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -181,7 +176,7 @@ func TestUnpublishRemovesTheCatalogTwin(t *testing.T) {
 	// key rather than leaving a nameless catalogue entry behind.
 	var twinApplications int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.applications WHERE shared_owner_id = 2`).Scan(&twinApplications); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE shared_owner_id = 2`).Scan(&twinApplications); err != nil {
 		t.Fatal(err)
 	}
 	if twinApplications != 0 {
@@ -192,7 +187,7 @@ SELECT count(*) FROM p_1.applications WHERE shared_owner_id = 2`).Scan(&twinAppl
 	// reads to stop listing it.
 	var status string
 	if err := pool.QueryRow(ctx, `
-SELECT status FROM p_2.application_versions WHERE id = $1`, published.PublicVersionID).Scan(&status); err != nil {
+SELECT status FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, published.PublicVersionID).Scan(&status); err != nil {
 		t.Fatal(err)
 	}
 	if status != "draft" {
@@ -223,7 +218,7 @@ func TestRepublishReusesTheSameCatalogTwin(t *testing.T) {
 	defer cancel()
 	var twinApplications, twinVersions int
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.applications WHERE shared_owner_id = 2 AND shared_id = $1`, fixture.appID).
+SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE shared_owner_id = $2 AND shared_id = $1`, fixture.appID, projectOf(2)).
 		Scan(&twinApplications); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +226,7 @@ SELECT count(*) FROM p_1.applications WHERE shared_owner_id = 2 AND shared_id = 
 		t.Errorf("catalogue holds %d application twins for one agent, want 1", twinApplications)
 	}
 	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM p_1.application_versions WHERE shared_owner_id = 2`).Scan(&twinVersions); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = 2`).Scan(&twinVersions); err != nil {
 		t.Fatal(err)
 	}
 	if twinVersions != 2 {
@@ -287,7 +282,7 @@ func catalogMirrorPublish(t *testing.T, router chi.Router, fixture catalogMirror
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%d/%d", fixture.projectID, fixture.versionID)
+	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(fixture.projectID), fixture.versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -319,11 +314,11 @@ func seedCatalogMirrorFixture(t *testing.T, pool *pgxpool.Pool, projectID int, n
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	schema := fmt.Sprintf("p_%d", projectID)
+	schema := schemaOf(projectID)
 	fixture := catalogMirrorFixture{projectID: projectID}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.applications (name, description, owner_id) VALUES ($1, 'seeded for the catalogue mirror', $2) RETURNING id`, schema),
-		name, projectID).Scan(&fixture.appID); err != nil {
+		name, projectOf(projectID)).Scan(&fixture.appID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
@@ -340,96 +335,5 @@ VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent') RETURNING id`, schema
 // tenants: 1 (the public project) and 2 (an ordinary user project).
 func newCatalogMirrorPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL catalogue-mirror integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 4
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	if err := adminPool.Ping(ctx); err != nil {
-		adminPool.Close()
-		t.Fatalf("ping PostgreSQL: %v", err)
-	}
-
-	databaseName := fmt.Sprintf("elitea_catmirror_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase); err != nil {
-		adminPool.Close()
-		t.Fatalf("create isolated PostgreSQL integration database: %v", err)
-	}
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	if err != nil {
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE "+quotedDatabase+" WITH (FORCE)")
-		adminPool.Close()
-		t.Fatalf("open isolated PostgreSQL integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quotedDatabase+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated PostgreSQL integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	if err := db.RunMigrations(ctx, pool); err != nil {
-		t.Fatalf("apply bootstrap migrations: %v", err)
-	}
-	runner := migrate.New(pool, platformmigrations.Files)
-	if err := runner.ApplyShared(ctx); err != nil {
-		t.Fatalf("apply embedded shared migrations: %v", err)
-	}
-	// ApplyTenant refuses a project that `centry.project` does not list, so the
-	// second tenant needs its row before its schema. Project 1 arrives with the
-	// bootstrap chain; project 2 is this fixture's ordinary user project.
-	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
-VALUES (2, 'catalog mirror fixture', 1, true, false)
-ON CONFLICT (id) DO NOTHING`); err != nil {
-		t.Fatalf("seed the second project: %v", err)
-	}
-	// 001_initial.sql builds p_1 with its own `SELECT create_tenant_schema('p_1')`
-	// and stops there. p_2 is built by the same function, so the fixture's two
-	// tenants have identical shape and neither is a hand-written subset.
-	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema('p_2')`); err != nil {
-		t.Fatalf("build the second tenant schema: %v", err)
-	}
-	for _, tenant := range []int64{1, 2} {
-		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(tenant)); err != nil {
-			t.Fatalf("apply embedded tenant migrations for project %d: %v", tenant, err)
-		}
-	}
-
-	// Guard the premise: p_1 must be the public project for these tests to
-	// mean anything, and p_2 must exist and be a different schema.
-	for _, schema := range []string{"p_1", "p_2"} {
-		var present bool
-		if err := pool.QueryRow(ctx,
-			`SELECT to_regclass($1) IS NOT NULL`, schema+".application_versions").Scan(&present); err != nil {
-			t.Fatalf("probe %s: %v", schema, err)
-		}
-		if !present {
-			t.Fatalf("%s.application_versions is missing; the fixture cannot exercise the mirror", schema)
-		}
-	}
-	if id := os.Getenv("ELITEA_AI_PROJECT_ID"); id != "" && id != "1" {
-		t.Skipf("ELITEA_AI_PROJECT_ID=%s: these tests assume the default public project 1", id)
-	}
-	return pool
+	return newConvertedPool(t, 2)
 }

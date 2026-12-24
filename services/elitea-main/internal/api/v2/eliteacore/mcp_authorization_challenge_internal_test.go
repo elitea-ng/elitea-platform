@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
@@ -57,7 +58,7 @@ func newChallengeFixture(t *testing.T, toolType string, settings map[string]any)
 	t.Cleanup(server.Close)
 	server.Client().Transport.(*http.Transport).TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // test server
 	guard := &bindingGuard{target: server.Listener.Addr().String()}
-	resolver := &challengeResolver{project: 7, actor: 11, toolkit: 19, toolType: toolType, settings: settings}
+	resolver := &challengeResolver{project: objectids.ProjectIDFromTestNumber(7), actor: 11, toolkit: objectids.ToolkitIDFromTestNumber(19), toolType: toolType, settings: settings}
 	handler := NewHandler(nil,
 		WithHTTPClient(server.Client()),
 		WithMCPAuthorizationEgressGuard(guard),

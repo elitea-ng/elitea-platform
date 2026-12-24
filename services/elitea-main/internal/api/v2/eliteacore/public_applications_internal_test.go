@@ -145,7 +145,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 		AgentsType: "classic",
 		MyLiked:    true,
 	}
-	where := publicApplicationsWhere(`"p_1"`, filter, 42, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, filter, 42, args)
 
 	for _, forbidden := range []string{"Devel'opment", "100% sure"} {
 		if strings.Contains(where, forbidden) {
@@ -168,7 +168,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 
 func TestPublicApplicationsWhereOtherCategoryTakesInTheUncategorised(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_1"`, publicApplicationsFilter{Category: "Other"}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{Category: "Other"}, 0, args)
 	if len(args.values) != 0 {
 		t.Errorf("the Other bucket bound %v; it is a fixed predicate", args.values)
 	}
@@ -182,7 +182,7 @@ func TestPublicApplicationsWhereOtherCategoryTakesInTheUncategorised(t *testing.
 // gets no rows, not the whole catalogue under a personal label.
 func TestPublicApplicationsWhereMyLikedWithoutAnIdentityAnswersNothing(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_1"`, publicApplicationsFilter{MyLiked: true}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{MyLiked: true}, 0, args)
 	if !strings.Contains(where, "AND FALSE") {
 		t.Errorf("my_liked with no user identity did not empty the result:\n%s", where)
 	}
@@ -193,7 +193,7 @@ func TestPublicApplicationsWhereMyLikedWithoutAnIdentityAnswersNothing(t *testin
 
 func TestPublicApplicationsWherePipelineOnly(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_1"`, publicApplicationsFilter{AgentsType: "pipeline"}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{AgentsType: "pipeline"}, 0, args)
 	if !strings.Contains(where, `av.agent_type = 'pipeline'`) {
 		t.Errorf("agents_type=pipeline did not narrow the set:\n%s", where)
 	}

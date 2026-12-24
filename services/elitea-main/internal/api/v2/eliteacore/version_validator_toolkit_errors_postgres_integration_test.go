@@ -20,6 +20,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // titleVerdicts answers each credential reference by its title.
@@ -35,27 +36,23 @@ func TestVersionValidatorReportsTheToolkitWhoseCredentialFails(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var appID, versionID int
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ('validator agent', 'seeded', 1) RETURNING id`).
-		Scan(&appID); err != nil {
-		t.Fatalf("seed application: %v", err)
+	var appID objectids.ApplicationID
+	var versionID objectids.ApplicationVersionID
+	{
+		agent := dbtest.On(pool).SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{
+			Name: "validator agent", Description: "seeded", VersionName: "latest", Status: "draft", Type: "agent", Instructions: "help"})
+		appID, versionID = agent.ID, agent.VersionID
 	}
-	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.application_versions (application_id, name, status, author_id, instructions, agent_type)
-VALUES ($1, 'latest', 'draft', 1, 'help', 'agent') RETURNING id`, appID).Scan(&versionID); err != nil {
-		t.Fatalf("seed version: %v", err)
-	}
-	attach := func(name, toolType, settings string) int {
+	attach := func(name, toolType, settings string) objectids.ToolkitID {
 		t.Helper()
-		var toolID int
+		var toolID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.elitea_tools (name, type, settings, owner_id, author_id, description, meta)
-VALUES ($1, $2, $3::jsonb, 1, 1, 'seeded', '{}'::jsonb) RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta)
+VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', 1, 'seeded', '{}'::jsonb) RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", name, err)
 		}
 		if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
 VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID, appID, toolID); err != nil {
 			t.Fatalf("attach toolkit %s: %v", name, err)
 		}
@@ -63,7 +60,7 @@ VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID,
 	}
 	broken := attach("broken", "github", `{"github_configuration": {"elitea_title": "cred-bad", "private": false}}`)
 	attach("healthy", "github", `{"github_configuration": {"elitea_title": "cred-good", "private": false}}`)
-	attach("sub-agent", "application", `{"application_id": 1, "application_version_id": 1}`)
+	attach("sub-agent", "application", `{"application_id":"00000000-0000-0000-0000-000000000001", "application_version_id":"00000000-0000-0000-0000-000000000001"}`)
 
 	handler := eliteacore.NewHandler(pool, eliteacore.WithToolkitCredentialChecker(titleVerdicts{
 		"cred-bad": {Failed: true, Reason: "auth_failed", Message: "Authentication failed. The provider rejected this credential."},
@@ -73,7 +70,7 @@ VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID,
 
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
-		fmt.Sprintf("/version_validator/prompt_lib/1/%d/%d", appID, versionID), nil))
+		fmt.Sprintf("/version_validator/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", appID, versionID), nil))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
@@ -100,14 +97,14 @@ VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, versionID,
 	if entry.Type != "connection_error" || entry.Reason != "auth_failed" || entry.Msg == "" {
 		t.Fatalf("entry = %+v, want a connection_error with auth_failed and a message", entry)
 	}
-	if len(entry.Loc) != 3 || entry.Loc[0] != "tools" || entry.Loc[1] != float64(broken) {
-		t.Fatalf("loc = %v, want [tools %d __root__]", entry.Loc, broken)
+	if len(entry.Loc) != 3 || entry.Loc[0] != "tools" || entry.Loc[1] != broken.String() {
+		t.Fatalf("loc = %v, want [tools %s __root__]", entry.Loc, broken)
 	}
 
 	// An unknown version answers valid=false and checks nothing.
 	recorder = httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
-		fmt.Sprintf("/version_validator/prompt_lib/1/%d/%d", appID, versionID+1000), nil))
+		fmt.Sprintf("/version_validator/prompt_lib/00000000-0000-0000-0000-000000000001/%s/%s", appID, objectids.ApplicationVersionIDFromTestNumber(1000)), nil))
 	var unknown map[string]any
 	if err := json.Unmarshal(recorder.Body.Bytes(), &unknown); err != nil || recorder.Code != http.StatusOK {
 		t.Fatalf("unknown version answered %d %s", recorder.Code, recorder.Body.String())

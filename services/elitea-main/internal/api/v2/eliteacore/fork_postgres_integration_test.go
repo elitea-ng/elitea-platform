@@ -71,12 +71,12 @@ func TestForkWritesWhatTheImportCannot(t *testing.T) {
 	var llmText, metaText string
 	if err := pool.QueryRow(ctx, `
 SELECT v.id, a.owner_id, COALESCE(v.llm_settings::text, ''), COALESCE(v.meta::text, '')
-FROM p_1.application_versions v
-JOIN p_1.applications a ON a.id = v.application_id`).Scan(&versionID, &ownerID, &llmText, &metaText); err != nil {
+FROM p_00000000000000000000000000000001.application_versions v
+JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_id`).Scan(&versionID, &ownerID, &llmText, &metaText); err != nil {
 		t.Fatalf("the fork wrote no version: %v", err)
 	}
 	// `applications.owner_id` is the DESTINATION PROJECT, and the destination
-	// schema is p_1 (#533). This route wrote the caller here, while the same
+	// schema is p_00000000000000000000000000000001 (#533). This route wrote the caller here, while the same
 	// request reads the SOURCE row's owner_id back as `parent_project_id`
 	// below: one column, two kinds of number, in one request.
 	if ownerID != 1 {
@@ -111,7 +111,7 @@ JOIN p_1.applications a ON a.id = v.application_id`).Scan(&versionID, &ownerID, 
 	// by the import lost both without a word.
 	var variableName, variableValue string
 	if err := pool.QueryRow(ctx, `
-SELECT name, COALESCE(value, '') FROM p_1.application_variables
+SELECT name, COALESCE(value, '') FROM p_00000000000000000000000000000001.application_variables
 WHERE application_version_id = $1`, versionID).Scan(&variableName, &variableValue); err != nil {
 		t.Fatalf("the fork wrote no variable: %v", err)
 	}
@@ -122,8 +122,8 @@ WHERE application_version_id = $1`, versionID).Scan(&variableName, &variableValu
 	var tagName, tagData string
 	if err := pool.QueryRow(ctx, `
 SELECT t.name, COALESCE(t.data::text, '')
-FROM p_1.application_version_tag_association vta
-JOIN p_1.tags t ON t.id = vta.tag_id
+FROM p_00000000000000000000000000000001.application_version_tag_association vta
+JOIN p_00000000000000000000000000000001.tags t ON t.id = vta.tag_id
 WHERE vta.version_id = $1`, versionID).Scan(&tagName, &tagData); err != nil {
 		t.Fatalf("the fork wrote no tag: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestForkReportsAFailedVariableInsert(t *testing.T) {
 	router := forkRouter(eliteacore.NewHandler(pool), true)
 
 	roundTripExec(t, pool, `
-ALTER TABLE p_1.application_variables ADD CONSTRAINT variable_must_fail CHECK (name <> 'api_token')`)
+ALTER TABLE p_00000000000000000000000000000001.application_variables ADD CONSTRAINT variable_must_fail CHECK (name <> 'api_token')`)
 
 	recorder := forkDo(t, router, forkBody("api_token"))
 	if recorder.Code == http.StatusCreated {
@@ -167,7 +167,7 @@ ALTER TABLE p_1.application_variables ADD CONSTRAINT variable_must_fail CHECK (n
 	if !bytes.Contains([]byte(answer.Errors.Agents[0].Msg), []byte("unable to fork variable api_token")) {
 		t.Errorf("reported msg = %q, want the failed-variable message", answer.Errors.Agents[0].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_variables`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_variables`); count != 0 {
 		t.Errorf("application_variables rows = %d, want 0", count)
 	}
 }
@@ -180,7 +180,7 @@ func TestForkReportsAFailedVersionInsert(t *testing.T) {
 	router := forkRouter(eliteacore.NewHandler(pool), true)
 
 	roundTripExec(t, pool, `
-ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'latest')`)
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAINT version_must_fail CHECK (name <> 'latest')`)
 
 	recorder := forkDo(t, router, forkBody("api_token"))
 	if recorder.Code == http.StatusCreated {
@@ -193,7 +193,7 @@ ALTER TABLE p_1.application_versions ADD CONSTRAINT version_must_fail CHECK (nam
 	if !bytes.Contains([]byte(answer.Errors.Agents[0].Msg), []byte("unable to fork version latest")) {
 		t.Errorf("reported msg = %q, want the failed-version message", answer.Errors.Agents[0].Msg)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.application_versions`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions`); count != 0 {
 		t.Errorf("application_versions rows = %d, want 0", count)
 	}
 }
@@ -209,7 +209,7 @@ func TestForkRefusesWithNoPrincipal(t *testing.T) {
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("fork status = %d, want %d, body = %s", recorder.Code, http.StatusUnauthorized, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 0 {
 		t.Errorf("applications rows = %d, want 0 — a refused fork must write nothing", count)
 	}
 }
@@ -225,7 +225,7 @@ func TestForkRefusesABodyWithNoApplications(t *testing.T) {
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("fork status = %d, want %d, body = %s", recorder.Code, http.StatusBadRequest, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications`); count != 0 {
 		t.Errorf("applications rows = %d, want 0", count)
 	}
 }
@@ -252,7 +252,7 @@ func forkDo(t *testing.T, router chi.Router, body any) *httptest.ResponseRecorde
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	request := httptest.NewRequest(http.MethodPost, "/elitea_core/fork/prompt_lib/1", bytes.NewReader(encoded))
+	request := httptest.NewRequest(http.MethodPost, "/elitea_core/fork/prompt_lib/00000000-0000-0000-0000-000000000001", bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

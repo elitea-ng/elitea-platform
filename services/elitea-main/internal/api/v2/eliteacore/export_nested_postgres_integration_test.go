@@ -43,9 +43,9 @@ func nestedQueryInt(t *testing.T, pool *pgxpool.Pool, statement string, args ...
 func nestedSeedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) (int, int) {
 	t.Helper()
 	appID := nestedQueryInt(t, pool, `
-INSERT INTO p_1.applications (name, description, owner_id) VALUES ($1, 'seeded', 1) RETURNING id`, name)
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001') RETURNING id`, name)
 	versionID := nestedQueryInt(t, pool, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
 VALUES ($1, 'base', 'draft', $2, $3, '', '{"model_name": "gpt-4o"}'::jsonb, '[]'::jsonb, $4, '{}'::jsonb, '{}'::jsonb)
@@ -58,12 +58,12 @@ RETURNING id`, appID, agentType, instructions, importLinkPrincipal)
 func nestedAttach(t *testing.T, pool *pgxpool.Pool, parentVersionID, childID, childVersionID int, name string) {
 	t.Helper()
 	toolID := nestedQueryInt(t, pool, `
-INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::int, 'application_version_id', $3::int),
-	'{}'::jsonb, 1, $4, now() AT TIME ZONE 'UTC') RETURNING id`, name, childID, childVersionID, importLinkPrincipal)
+	'{}'::jsonb, '00000000-0000-0000-0000-000000000001', $4, now() AT TIME ZONE 'UTC') RETURNING id`, name, childID, childVersionID, importLinkPrincipal)
 	roundTripExec(t, pool, `
-INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
-SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_1.application_versions WHERE id = $1`,
+INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000000000000001.application_versions WHERE id = $1`,
 		parentVersionID, toolID)
 }
 
@@ -112,7 +112,7 @@ func TestExportCarriesTheAttachedPipelineAndItsImportAttachesIt(t *testing.T) {
 	}
 
 	// Rename the originals so the copies are told apart by name.
-	roundTripExec(t, pool, `UPDATE p_1.applications SET name = name || ' (original)'`)
+	roundTripExec(t, pool, `UPDATE p_00000000000000000000000000000001.applications SET name = name || ' (original)'`)
 	recorder := importLinkDo(t, importLinkRouter(handler), roundTripImportBody(t, document))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("import status = %d, body = %s", recorder.Code, recorder.Body.String())
@@ -123,12 +123,12 @@ func TestExportCarriesTheAttachedPipelineAndItsImportAttachesIt(t *testing.T) {
 	var childName, settingsText string
 	if err := pool.QueryRow(ctx, `
 SELECT child.name, tool.settings::text
-FROM p_1.applications AS parent
-JOIN p_1.application_versions AS version ON version.application_id = parent.id
-JOIN p_1.entity_tool_mapping AS mapping ON mapping.entity_version_id = version.id AND mapping.entity_type = 'agent'
-JOIN p_1.elitea_tools AS tool ON tool.id = mapping.tool_id AND tool.type = 'application'
-JOIN p_1.applications AS child ON child.id = (tool.settings->>'application_id')::int
-JOIN p_1.application_versions AS child_version
+FROM p_00000000000000000000000000000001.applications AS parent
+JOIN p_00000000000000000000000000000001.application_versions AS version ON version.application_id = parent.id
+JOIN p_00000000000000000000000000000001.entity_tool_mapping AS mapping ON mapping.entity_version_id = version.id AND mapping.entity_type = 'agent'
+JOIN p_00000000000000000000000000000001.elitea_tools AS tool ON tool.id = mapping.tool_id AND tool.type = 'application'
+JOIN p_00000000000000000000000000000001.applications AS child ON child.id = (tool.settings->>'application_id')::int
+JOIN p_00000000000000000000000000000001.application_versions AS child_version
 	ON child_version.id = (tool.settings->>'application_version_id')::int AND child_version.application_id = child.id
 WHERE parent.name = 'QA porter'`).Scan(&childName, &settingsText); err != nil {
 		t.Fatalf("the imported agent has no attached pipeline: %v", err)
@@ -167,7 +167,7 @@ func TestPinnedExportOfACycleKeepsTheRootAtTheNamedVersion(t *testing.T) {
 	handler := eliteacore.NewHandler(pool)
 	seed := seedAgentWithPipeline(t, pool)
 	otherVersion := nestedQueryInt(t, pool, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
 VALUES ($1, 'v2', 'draft', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
@@ -199,7 +199,7 @@ func TestForkDocumentNamesTheSubAgentOfTheForkedVersionOnly(t *testing.T) {
 	handler := eliteacore.NewHandler(pool)
 	seed := seedAgentWithPipeline(t, pool)
 	published := nestedQueryInt(t, pool, `
-INSERT INTO p_1.application_versions
+INSERT INTO p_00000000000000000000000000000001.application_versions
 	(application_id, name, status, agent_type, instructions, welcome_message,
 	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
 VALUES ($1, 'v1', 'published', 'openai', 'second', '', '{}'::jsonb, '[]'::jsonb, $2, '{}'::jsonb, '{}'::jsonb)
@@ -246,7 +246,7 @@ func TestImportRefusesALinkToAChildWithNoImportedVersion(t *testing.T) {
 
 	// The child row exists, so the refusal below is the version guard and not
 	// the unresolved-application one.
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.applications WHERE name = 'child'`); count != 1 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name = 'child'`); count != 1 {
 		t.Fatalf("child application rows = %d, want 1: the case needs a written row with no version", count)
 	}
 	answer := decodeImportLink(t, recorder)
@@ -260,10 +260,10 @@ func TestImportRefusesALinkToAChildWithNoImportedVersion(t *testing.T) {
 		t.Fatalf("errors.toolkits = %+v (body %s), want the link refused for a child with no imported version",
 			answer.Errors.Toolkits, recorder.Body.String())
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.elitea_tools WHERE type = 'application'`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.elitea_tools WHERE type = 'application'`); count != 0 {
 		t.Errorf("application tool rows = %d, want none: a link at version 0 was written", count)
 	}
-	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_1.entity_tool_mapping`); count != 0 {
+	if count := importLinkCount(t, pool, `SELECT count(*) FROM p_00000000000000000000000000000001.entity_tool_mapping`); count != 0 {
 		t.Errorf("entity_tool_mapping rows = %d, want nothing attached to the parent", count)
 	}
 }

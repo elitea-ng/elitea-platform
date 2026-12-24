@@ -10,10 +10,11 @@ package eliteacore_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -31,19 +32,19 @@ func (h *marketplaceHarness) teamRouter() chi.Router {
 }
 
 // seedTeam saves a team of the agents in project 2, the second one the lead.
-func (h *marketplaceHarness) seedTeam(name string, agents ...seededAgent) int64 {
+func (h *marketplaceHarness) seedTeam(name string, agents ...seededAgent) objectids.AgentTeamID {
 	h.t.Helper()
 	team := agentteams.Team{Name: name, Description: "seeded team", Policy: turntaking.PolicyLead, Lead: len(agents)}
 	for index, agent := range agents {
 		team.Members = append(team.Members, agentteams.Member{
-			ApplicationID: objectids.ApplicationIDFromInt64(int64(agent.appID)), ProjectID: objectids.ProjectIDFromInt64(int64(agent.projectID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(agent.versionID)),
+			ApplicationID: agent.appID, ProjectID: projectOf(agent.projectID), VersionID: agent.versionID,
 			Name: fmt.Sprintf("member %d", index+1),
 		})
 	}
 	if err := team.Normalize(); err != nil {
 		h.t.Fatalf("normalize the team: %v", err)
 	}
-	stored, err := repos.NewAgentTeams(h.pool).CreateTeam(context.Background(), 2, marketplacePublisher, team)
+	stored, err := repos.NewAgentTeams(h.pool).CreateTeam(context.Background(), objectids.ProjectIDFromTestNumber(2), marketplacePublisher, team)
 	if err != nil {
 		h.t.Fatalf("save the team: %v", err)
 	}
@@ -57,7 +58,7 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	writer := h.seedAgent(2, "Team Writer", map[string][]string{"github": {"list_issues"}})
 	reviewer := h.seedAgent(2, "Team Reviewer", nil)
 	teamID := h.seedTeam("Release Crew", writer, reviewer)
-	publishURL := fmt.Sprintf("/elitea_core/marketplace_team_publish/prompt_lib/2/%d", teamID)
+	publishURL := fmt.Sprintf("/elitea_core/marketplace_team_publish/prompt_lib/00000000-0000-0000-0000-000000000002/%s", teamID)
 
 	// No member is listed: the publish is refused and names both.
 	status, body := h.do(router, http.MethodPost, publishURL, map[string]any{})
@@ -113,7 +114,7 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	toolkit := h.projectToolkit(2, "github")
 
 	// The writer's connection is required by the team hire too.
-	hireURL := "/elitea_core/marketplace_team_hire/prompt_lib/2"
+	hireURL := "/elitea_core/marketplace_team_hire/prompt_lib/00000000-0000-0000-0000-000000000002"
 	status, body = h.do(router, http.MethodPost, hireURL, map[string]any{
 		"listing_id": teamListing, "version_id": teamVersion, "mode": "install", "name": "Crew A"})
 	if status != http.StatusConflict || body["error"] != "binding_missing" || body["position"].(float64) != 1 {
@@ -121,15 +122,15 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	}
 
 	// Install, with the writer already installed once: the team reuses it.
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2",
-		hireBody(writerListing, writerVersion, "install", map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)}))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002",
+		hireBody(writerListing, writerVersion, "install", map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}))
 	if status != http.StatusCreated {
 		t.Fatalf("hire the writer = %d %v", status, body)
 	}
 	installedWriter := body["application_id"].(string)
 	status, body = h.do(router, http.MethodPost, hireURL, map[string]any{
 		"listing_id": teamListing, "version_id": teamVersion, "mode": "install", "name": "Crew A",
-		"members": []any{map[string]any{"position": 1, "bindings": []any{map[string]any{"requirement_key": key, "toolkit_id": strconv.Itoa(toolkit)}}}}})
+		"members": []any{map[string]any{"position": 1, "bindings": []any{map[string]any{"requirement_key": key, "toolkit_id": toolkit.String()}}}}})
 	if status != http.StatusCreated {
 		t.Fatalf("team install = %d %v", status, body)
 	}
@@ -161,17 +162,17 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	}
 	forkTeam := h.assertHiredTeam(body, "Crew B", "fork", teamListing, teamVersion)
 	var origin string
-	if err := h.pool.QueryRow(ctx, `SELECT meta->>'origin_kind' FROM p_2.application_versions WHERE application_id = $1`,
+	if err := h.pool.QueryRow(ctx, `SELECT meta->>'origin_kind' FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`,
 		forked[1].(map[string]any)["application_id"]).Scan(&origin); err != nil || origin != "forked" {
 		t.Errorf("forked member origin = %q (%v), want forked", origin, err)
 	}
 	if installTeam == forkTeam {
-		t.Errorf("both hires answered team %d", installTeam)
+		t.Errorf("both hires answered team %s", installTeam)
 	}
 
 	// The same name again is refused, and nothing of the refused hire is kept.
 	var agentsBefore int
-	_ = h.pool.QueryRow(ctx, `SELECT count(*) FROM p_2.applications`).Scan(&agentsBefore)
+	_ = h.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000002.applications`).Scan(&agentsBefore)
 	status, body = h.do(router, http.MethodPost, hireURL, map[string]any{
 		"listing_id": teamListing, "version_id": teamVersion, "mode": "fork", "name": "Crew B",
 		"members": []any{map[string]any{"position": 1, "bindings": []any{map[string]any{"requirement_key": key, "disabled": true}}}}})
@@ -179,13 +180,13 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 		t.Fatalf("team hire with a taken name = %d %v, want 409 team_name_taken", status, body)
 	}
 	var agentsAfter int
-	_ = h.pool.QueryRow(ctx, `SELECT count(*) FROM p_2.applications`).Scan(&agentsAfter)
+	_ = h.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000002.applications`).Scan(&agentsAfter)
 	if agentsAfter != agentsBefore {
 		t.Errorf("a refused team hire left %d agents behind", agentsAfter-agentsBefore)
 	}
 
 	// A team listing is not hired through the agent hire.
-	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/2", hireBody(teamListing, teamVersion, "install"))
+	status, body = h.do(h.router, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(teamListing, teamVersion, "install"))
 	if status != http.StatusBadRequest {
 		t.Errorf("agent hire of a team listing = %d %v, want 400", status, body)
 	}
@@ -201,31 +202,31 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 	if _, err := h.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '2 days'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := repos.NewAgentTeams(h.pool).DeleteTeam(ctx, 2, objectids.AgentTeamIDFromInt64(forkTeam)); err != nil {
+	if err := repos.NewAgentTeams(h.pool).DeleteTeam(ctx, objectids.ProjectIDFromTestNumber(2), forkTeam); err != nil {
 		t.Fatalf("delete the forked team: %v", err)
 	}
 	if _, err := marketplace.ReconcileDismissals(ctx, h.pool); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	for teamID, wantDismissed := range map[int64]bool{installTeam: false, forkTeam: true} {
+	for teamID, wantDismissed := range map[objectids.AgentTeamID]bool{installTeam: false, forkTeam: true} {
 		var dismissed bool
 		if err := h.pool.QueryRow(ctx, `SELECT dismissed_at IS NOT NULL FROM elitea_marketplace.installs
-WHERE project_id = 2 AND entity_kind = 'team' AND entity_id = $1`, teamID).Scan(&dismissed); err != nil || dismissed != wantDismissed {
-			t.Errorf("team %d dismissed = %v (%v), want %v", teamID, dismissed, err, wantDismissed)
+WHERE project_id = '00000000-0000-0000-0000-000000000002' AND entity_kind = 'team' AND entity_id = $1`, teamID).Scan(&dismissed); err != nil || dismissed != wantDismissed {
+			t.Errorf("team %s dismissed = %v (%v), want %v", teamID, dismissed, err, wantDismissed)
 		}
 	}
 }
 
 // assertHiredTeam checks the saved team a hire created and its install row, and
 // answers the team id.
-func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, listingID, versionID string) int64 {
+func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, listingID, versionID string) objectids.AgentTeamID {
 	h.t.Helper()
 	ctx := context.Background()
-	teamID, err := strconv.ParseInt(body["team_id"].(string), 10, 64)
+	teamID, err := objectids.ParseAgentTeamID(body["team_id"].(string))
 	if err != nil || body["name"] != name || body["mode"] != mode {
 		h.t.Fatalf("team hire answer = %v", body)
 	}
-	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, 2, objectids.AgentTeamIDFromInt64(teamID))
+	team, err := repos.NewAgentTeams(h.pool).GetTeam(ctx, objectids.ProjectIDFromTestNumber(2), teamID)
 	if err != nil {
 		h.t.Fatalf("read the hired team: %v", err)
 	}
@@ -235,25 +236,26 @@ func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, li
 	hired := body["members"].([]any)
 	for index, member := range team.Members {
 		answer := hired[index].(map[string]any)
-		if strconv.FormatInt(member.ApplicationID.Int64(), 10) != answer["application_id"] ||
-			strconv.FormatInt(member.VersionID.Int64(), 10) != answer["version_id"] || member.ProjectID != 2 {
+		if member.ApplicationID.String() != answer["application_id"] ||
+			member.VersionID.String() != answer["version_id"] || member.ProjectID != objectids.ProjectIDFromTestNumber(2) {
 			h.t.Errorf("team member %d = %+v, want the hired agent %v", index+1, member, answer)
 		}
 		var exists bool
-		if err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_2.application_versions WHERE id = $1 AND application_id = $2)`,
+		if err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000002.application_versions WHERE id = $1 AND application_id = $2)`,
 			member.VersionID, member.ApplicationID).Scan(&exists); err != nil || !exists {
-			h.t.Errorf("team member %d pins version %d, which is not its agent's (%v)", index+1, member.VersionID, err)
+			h.t.Errorf("team member %d pins version %s, which is not its agent's (%v)", index+1, member.VersionID, err)
 		}
 	}
-	var gotListing, gotVersion int64
+	var gotListing int64
+	var gotVersion objectids.ObjectID
 	var gotMode string
 	if err := h.pool.QueryRow(ctx, `
 SELECT listing_id, version_id, mode FROM elitea_marketplace.installs
-WHERE project_id = 2 AND entity_kind = 'team' AND entity_id = $1`, teamID).Scan(&gotListing, &gotVersion, &gotMode); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000002' AND entity_kind = 'team' AND entity_id = $1`, teamID).Scan(&gotListing, &gotVersion, &gotMode); err != nil {
 		h.t.Fatalf("read the team install: %v", err)
 	}
-	if strconv.FormatInt(gotListing, 10) != listingID || strconv.FormatInt(gotVersion, 10) != versionID || gotMode != mode {
-		h.t.Errorf("team install = %d/%d %s, want %s/%s %s", gotListing, gotVersion, gotMode, listingID, versionID, mode)
+	if strconv.FormatInt(gotListing, 10) != listingID || gotVersion.String() != versionID || gotMode != mode {
+		h.t.Errorf("team install = %d/%s %s, want %s/%s %s", gotListing, gotVersion, gotMode, listingID, versionID, mode)
 	}
 	return teamID
 }

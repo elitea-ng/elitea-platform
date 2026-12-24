@@ -74,7 +74,7 @@ func TestImportAndForkLandAFrozenSkillCopyOnTheLiveVersion(t *testing.T) {
 
 			// No frozen copy, and no version named after one, in the target.
 			if count := importLinkCount(t, pool, fmt.Sprintf(`
-SELECT count(*) FROM p_1.skill_versions
+SELECT count(*) FROM p_00000000000000000000000000000001.skill_versions
 WHERE skill_id <> %d AND (name LIKE 'frozen-%%' OR status = 'embedded')`, sourceSkillID)); count != 0 {
 				t.Fatalf("the %s wrote %d frozen skill versions into the target", tc.via, count)
 			}
@@ -108,17 +108,17 @@ func seedFrozenRoundTripAgent(t *testing.T, pool *pgxpool.Pool, withDraft bool) 
 
 	var applicationID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.applications (name, description, owner_id, created_at, updated_at)
-VALUES ('frozen round trip agent', 'seeded', 1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.applications (name, description, owner_id, created_at, updated_at)
+VALUES ('frozen round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
 	skillID := seedRoundTripSkill(t, ctx, pool, frozenRoundTripSkillName, map[string]string{"base": frozenRoundTripLiveBody}, 0)
 
 	var frozenID int
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, status, parent_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, parent_version_id, created_at)
 SELECT $1, 'frozen-' || gen_random_uuid()::text, $2, author_id, 'embedded', id, now() AT TIME ZONE 'UTC'
-FROM p_1.skill_versions WHERE skill_id = $1 AND name = 'base'
+FROM p_00000000000000000000000000000001.skill_versions WHERE skill_id = $1 AND name = 'base'
 RETURNING id`, skillID, frozenRoundTripFrozenBody).Scan(&frozenID); err != nil {
 		t.Fatalf("seed the frozen copy: %v", err)
 	}
@@ -130,11 +130,11 @@ RETURNING id`, skillID, frozenRoundTripFrozenBody).Scan(&frozenID); err != nil {
 		versionIDs = append(versionIDs, draftID)
 	}
 	publishedID := seedSkillRoundTripVersion(t, ctx, pool, applicationID, "1.0.0", "1 minute")
-	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET status = 'published' WHERE id = $1`, publishedID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = $1`, publishedID); err != nil {
 		t.Fatalf("mark the version published: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, publishedID, skillID, frozenID); err != nil {
 		t.Fatalf("seed the frozen attachment: %v", err)
 	}
@@ -176,8 +176,8 @@ func TestReimportOfAFrozenCopyKeepsTheEditedBase(t *testing.T) {
 	defer cancel()
 	const edited = "the base the user wrote after the import"
 	tag, err := pool.Exec(ctx, `
-UPDATE p_1.skill_versions SET instructions = $1
-WHERE name = 'base' AND skill_id IN (SELECT id FROM p_1.skills WHERE name = $2 AND id <> $3)`,
+UPDATE p_00000000000000000000000000000001.skill_versions SET instructions = $1
+WHERE name = 'base' AND skill_id IN (SELECT id FROM p_00000000000000000000000000000001.skills WHERE name = $2 AND id <> $3)`,
 		edited, frozenRoundTripSkillName, sourceSkillID)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("edit the imported base: rows=%d err=%v", tag.RowsAffected(), err)
@@ -189,8 +189,8 @@ WHERE name = 'base' AND skill_id IN (SELECT id FROM p_1.skills WHERE name = $2 A
 	}
 	var bases []string
 	rows, err := pool.Query(ctx, `
-SELECT version.instructions FROM p_1.skill_versions AS version
-JOIN p_1.skills AS skill ON skill.id = version.skill_id
+SELECT version.instructions FROM p_00000000000000000000000000000001.skill_versions AS version
+JOIN p_00000000000000000000000000000001.skills AS skill ON skill.id = version.skill_id
 WHERE skill.name = $1 AND skill.id <> $2 AND version.name = 'base'`, frozenRoundTripSkillName, sourceSkillID)
 	if err != nil {
 		t.Fatal(err)
