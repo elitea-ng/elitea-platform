@@ -78,11 +78,11 @@ func (k Kind) Valid() bool {
 func (k Kind) SharedCatalogue() bool { return k == KindAgent || k == KindPipeline }
 
 // Participant is one entry of a template: what it is, its id and the project
-// that owns it. ID is a plain number because Kind decides which object it
-// names (an agent, a toolkit or a skill), so no single type of objectids fits.
+// that owns it. ID is an ObjectID because Kind decides which object it names
+// (an agent, a toolkit or a skill), so no single typed id fits.
 type Participant struct {
 	Kind      Kind
-	ID        int64
+	ID        objectids.ObjectID
 	ProjectID objectids.ProjectID
 }
 
@@ -150,7 +150,7 @@ func (t *Template) Normalize(projectID, publicProjectID objectids.ProjectID) err
 	type key struct {
 		kind    Kind
 		project objectids.ProjectID
-		id      int64
+		id      objectids.ObjectID
 	}
 	seen := make(map[key]struct{}, len(t.Participants))
 	for index := range t.Participants {
@@ -158,7 +158,7 @@ func (t *Template) Normalize(projectID, publicProjectID objectids.ProjectID) err
 		if !participant.Kind.Valid() {
 			return fmt.Errorf("%w: participant %d has no valid kind", ErrInvalid, index+1)
 		}
-		if participant.ID <= 0 {
+		if !participant.ID.Valid() {
 			return fmt.Errorf("%w: participant %d has no valid id", ErrInvalid, index+1)
 		}
 		if participant.ProjectID.IsZero() {

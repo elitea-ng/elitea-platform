@@ -85,7 +85,7 @@ func NewHandler(store Store, publicProjectID objectids.ProjectID) *Handler {
 // ParticipantJSON is a template participant on the wire.
 type ParticipantJSON struct {
 	Kind      string              `json:"kind"`
-	ID        int64               `json:"id"`
+	ID        objectids.ObjectID  `json:"id"`
 	ProjectID objectids.ProjectID `json:"project_id"`
 	Name      string              `json:"name"`
 }
@@ -129,8 +129,8 @@ type templateBody struct {
 	IsDefault    bool   `json:"is_default"`
 	Participants []struct {
 		Kind      string              `json:"kind"`
-		ID        int64               `json:"id"`
-		ProjectID objectids.ProjectID `json:"project_id"`
+		ID        objectids.ObjectID  `json:"id"`
+		ProjectID objectids.ProjectID `json:"project_id,omitzero"`
 		Name      string              `json:"name"`
 	} `json:"participants"`
 }
