@@ -138,7 +138,7 @@ func TestTheServerAnswersPlatformTokensOnlyWhenItHasTheKey(t *testing.T) {
 // verifies during a rolling update; a keys-file kid names itself; a retired
 // kid verifies only inside its overlap window.
 func TestAPlatformTokenNamesItsKidAndRotates(t *testing.T) {
-	encoded := base64.RawURLEncoding.EncodeToString([]byte("7|" +
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(objectids.ProjectIDFromTestNumber(7).String() + "|" +
 		strconv.FormatInt(time.Now().Add(time.Minute).Unix(), 10) + "|agent_memory"))
 	derive := hmac.New(sha256.New, []byte(testPlatformSecret))
 	derive.Write([]byte("elitea-vector-platform-token-v1"))
