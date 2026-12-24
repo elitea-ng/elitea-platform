@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -59,10 +60,10 @@ type accessRow struct {
 	accessExpiresAt    time.Time
 	ownerActive        bool
 	email              string
-	projectID          *int32
+	projectID          *objectids.ProjectID
 	boundProjectActive *bool
 	// defaultProjectID is the default project of a model endpoint session.
-	defaultProjectID *int32
+	defaultProjectID *objectids.ProjectID
 	// resource is the audience, "" for an `app` session.
 	resource string
 	scopes   []string
@@ -173,7 +174,7 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 		CredentialKind: auth.CredentialKindNative,
 	}
 	if row.projectID != nil && *row.projectID > 0 {
-		bound := int64(*row.projectID)
+		bound := objectids.ProjectIDFromInt64(int64(*row.projectID))
 		user.TokenProjectID = &bound
 		active := row.boundProjectActive != nil && *row.boundProjectActive
 		user.TokenProjectActive = &active
@@ -264,7 +265,7 @@ func (v *ResourceValidator) Authenticate(ctx context.Context, token string) (aut
 	if v.resource.Kind == ResourceModel && row.defaultProjectID != nil {
 		// What the person chose at consent. The edge decides, on this call,
 		// whether it may still be billed (apimw.Project).
-		user.DefaultProjectID = int64(*row.defaultProjectID)
+		user.DefaultProjectID = objectids.ProjectIDFromInt64(int64(*row.defaultProjectID))
 	}
 	if v.resource.Kind == ResourceProjectMCP {
 		// The project is the one in the audience, and the roles are read now,

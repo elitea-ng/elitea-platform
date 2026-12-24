@@ -35,7 +35,7 @@ type provisionalMember struct {
 // do).
 func (h *Handler) provisionalMembers(ctx context.Context, projectID objectids.ProjectID) []provisionalMember {
 	out := []provisionalMember{}
-	grants, err := adminaccess.ProvisionalProjectMembers(ctx, h.pool, int64(projectID), time.Now())
+	grants, err := adminaccess.ProvisionalProjectMembers(ctx, h.pool, projectID, time.Now())
 	if err != nil || len(grants) == 0 {
 		return out
 	}
@@ -99,7 +99,7 @@ func replaceMemberRoles(ctx context.Context, tx pgx.Tx, projectID objectids.Proj
 func replaceMemberRolesProvisionally(
 	ctx context.Context, tx pgx.Tx, caller adminaccess.Caller, projectID objectids.ProjectID, userID int, roleIDs []int,
 ) ([]int, error) {
-	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, int(projectID.Int64()), []int{userID})
+	held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []int{userID})
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func replaceMemberRolesProvisionally(
 	if len(given) == 0 {
 		return nil, nil
 	}
-	if err := adminaccess.GiveProvisionalMembership(ctx, tx, caller, int64(projectID), int64(userID), given, time.Now()); err != nil {
+	if err := adminaccess.GiveProvisionalMembership(ctx, tx, caller, projectID, int64(userID), given, time.Now()); err != nil {
 		return nil, err
 	}
 	return given, nil

@@ -72,13 +72,13 @@ const (
 
 // Store is *repos.AgentHeartbeats.
 type Store interface {
-	GetHeartbeatSettings(ctx context.Context, projectID, applicationID int64) (repos.HeartbeatSettings, error)
-	SaveHeartbeatSettings(ctx context.Context, projectID, applicationID int64, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
-	ListHeartbeats(ctx context.Context, projectID, applicationID int64, limit, offset int) ([]repos.HeartbeatEntry, int, error)
-	HeartbeatGovernanceOf(ctx context.Context, projectID, applicationID, userID int64) (repos.HeartbeatGovernance, error)
+	GetHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.HeartbeatSettings, error)
+	SaveHeartbeatSettings(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, update repos.HeartbeatSettingsUpdate) (repos.HeartbeatSettings, error)
+	ListHeartbeats(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, limit, offset int) ([]repos.HeartbeatEntry, int, error)
+	HeartbeatGovernanceOf(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (repos.HeartbeatGovernance, error)
 	CurrentRelease(ctx context.Context, agent heartbeat.Agent) (heartbeat.Release, bool, error)
-	ProjectEnabled(ctx context.Context, projectID int64) (bool, error)
-	SetProjectEnabled(ctx context.Context, projectID, actorID int64, enabled bool) error
+	ProjectEnabled(ctx context.Context, projectID objectids.ProjectID) (bool, error)
+	SetProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) error
 	Settings(ctx context.Context) (platformconfig.ProactivitySettings, error)
 }
 
@@ -194,10 +194,10 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 // view reads the row, the governance and the release.
 func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Release, bool, error) {
 	var answer Settings
-	row, err := h.store.GetHeartbeatSettings(ctx, req.projectID.Int64(), req.applicationID.Int64())
+	row, err := h.store.GetHeartbeatSettings(ctx, req.projectID, req.applicationID)
 	switch {
 	case errors.Is(err, repos.ErrHeartbeatNotFound):
-		answer.HeartbeatSettings = repos.HeartbeatSettings{ApplicationID: req.applicationID.Int64()}
+		answer.HeartbeatSettings = repos.HeartbeatSettings{ApplicationID: req.applicationID}
 	case err != nil:
 		return Settings{}, heartbeat.Release{}, false, err
 	default:
@@ -207,16 +207,16 @@ func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Re
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
-	projectOn, err := h.store.ProjectEnabled(ctx, req.projectID.Int64())
+	projectOn, err := h.store.ProjectEnabled(ctx, req.projectID)
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
-	governance, err := h.store.HeartbeatGovernanceOf(ctx, req.projectID.Int64(), req.applicationID.Int64(), req.userID)
+	governance, err := h.store.HeartbeatGovernanceOf(ctx, req.projectID, req.applicationID, req.userID)
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
 	}
 	release, found, err := h.store.CurrentRelease(ctx, heartbeat.Agent{
-		ProjectID: req.projectID.Int64(), ApplicationID: req.applicationID.Int64(), OwnerUserID: req.userID,
+		ProjectID: req.projectID, ApplicationID: req.applicationID, OwnerUserID: req.userID,
 	})
 	if err != nil {
 		return Settings{}, heartbeat.Release{}, false, err
@@ -230,7 +230,7 @@ func (h *Handler) view(ctx context.Context, req request) (Settings, heartbeat.Re
 	if found {
 		block = proactivity.FromMeta(release.Meta)
 		view := &ReleaseView{
-			ReleaseID: release.ReleaseID, VersionID: objectids.ApplicationVersionIDFromInt64(release.VersionID), Mode: block.Mode,
+			ReleaseID: release.ReleaseID, VersionID: release.VersionID, Mode: block.Mode,
 			Interval: block.Interval.String(), ActTarget: block.ActTarget, GoalCount: len(release.Goals),
 		}
 		if block.QuietHours != nil {
@@ -339,7 +339,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		target := runmandate.Target{
-			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID.Int64(),
+			Origin: heartbeat.OriginAgentHeartbeat, TenantProjectID: req.projectID,
 			ResourceID: strconv.FormatInt(req.applicationID.Int64(), 10),
 		}
 		if !found {
@@ -371,7 +371,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := h.store.SaveHeartbeatSettings(r.Context(), req.projectID.Int64(), req.applicationID.Int64(), update); err != nil {
+	if _, err := h.store.SaveHeartbeatSettings(r.Context(), req.projectID, req.applicationID, update); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -419,7 +419,7 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("limit must be from 1 to 200"))
 		return
 	}
-	entries, total, err := h.store.ListHeartbeats(r.Context(), req.projectID.Int64(), req.applicationID.Int64(), limit, offset)
+	entries, total, err := h.store.ListHeartbeats(r.Context(), req.projectID, req.applicationID, limit, offset)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -433,7 +433,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	enabled, err := h.store.ProjectEnabled(r.Context(), req.projectID.Int64())
+	enabled, err := h.store.ProjectEnabled(r.Context(), req.projectID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -458,7 +458,7 @@ func (h *Handler) PutProject(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("proactive_agents_enabled is required"))
 		return
 	}
-	if err := h.store.SetProjectEnabled(r.Context(), req.projectID.Int64(), req.userID, *body.Enabled); err != nil {
+	if err := h.store.SetProjectEnabled(r.Context(), req.projectID, req.userID, *body.Enabled); err != nil {
 		writeError(w, r, err)
 		return
 	}

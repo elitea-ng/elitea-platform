@@ -146,7 +146,7 @@ var _ Store = PostgresStore{}
 
 // Read implements Store.
 func (s PostgresStore) Read(ctx context.Context, projectID objectids.ProjectID) (signalconfig.ProjectContent, error) {
-	return signalconfig.ReadProjectContent(ctx, poolQuery(s.Pool), projectID.Int64())
+	return signalconfig.ReadProjectContent(ctx, poolQuery(s.Pool), projectID)
 }
 
 // Set implements Store: one transaction for the row, its audit event and
@@ -155,7 +155,7 @@ func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, a
 	var out signalconfig.ProjectContent
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error
-		out, err = signalconfig.SetProjectExcerptTx(ctx, tx, projectID.Int64(), actorID, enabled)
+		out, err = signalconfig.SetProjectExcerptTx(ctx, tx, projectID, actorID, enabled)
 		return err
 	})
 	if err != nil {

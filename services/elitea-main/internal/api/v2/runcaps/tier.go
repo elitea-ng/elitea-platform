@@ -32,7 +32,7 @@ const TierCapsPath = "/run_caps/prompt_lib/{projectID}/{applicationID}"
 
 // TierCapsReader is *workerruncaps.Checker.
 type TierCapsReader interface {
-	TierCaps(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Tier, platformconfig.TierRunCaps, error)
+	TierCaps(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error)
 }
 
 var _ TierCapsReader = (*workerruncaps.Checker)(nil)
@@ -78,7 +78,7 @@ func (h *TierCapsHandler) Read(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid application id")
 		return
 	}
-	tier, caps, err := h.reader.TierCaps(r.Context(), projectID.Int64(), applicationID.Int64())
+	tier, caps, err := h.reader.TierCaps(r.Context(), projectID, applicationID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "run caps: read the tier caps", "project_id", projectID,
 			"application_id", applicationID, "err", err)

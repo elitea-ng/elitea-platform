@@ -4,6 +4,7 @@ package runmandatetest
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"time"
 
@@ -48,11 +49,11 @@ func (s *Store) ServiceWithModes(modes runmandate.Modes) *runmandate.Service {
 }
 
 // PutBinding stores an active binding of versionID in tenant.
-func (s *Store) PutBinding(id string, tenant, versionID int64) {
+func (s *Store) PutBinding(id string, tenant int64, versionID objectids.ApplicationVersionID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Bindings[id] = agentidentity.AgentIdentityBinding{
-		ID: id, TenantProjectID: tenant, ApplicationVersionID: versionID,
+		ID: id, TenantProjectID: objectids.ProjectIDFromInt64(tenant), ApplicationVersionID: versionID,
 		State: agentidentity.BindingActive, RevocationEpoch: 1,
 	}
 }
@@ -63,7 +64,7 @@ func (s *Store) PutMandate(id string, tenant int64, kind mandate.Kind, binding s
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := mandate.Mandate{
-		ID: id, TenantProjectID: tenant, Kind: kind, AgentBindingID: binding,
+		ID: id, TenantProjectID: objectids.ProjectIDFromInt64(tenant), Kind: kind, AgentBindingID: binding,
 		OperationScopes: []string{"jira.issue.read"}, ResourceScopes: append([]string{}, scopes...),
 		NotBefore: time.Now().Add(-time.Hour), ExpiresAt: time.Now().Add(time.Hour),
 		State: mandate.StateActive, RevocationEpoch: 2,

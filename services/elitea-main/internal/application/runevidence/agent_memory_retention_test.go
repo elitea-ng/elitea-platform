@@ -2,6 +2,7 @@ package runevidence
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -26,8 +27,10 @@ func (emptyRunStore) AnchorPending(context.Context, int) (int, error)   { return
 func (emptyRunStore) EvidenceProjects(context.Context) ([]int64, error) {
 	return []int64{4}, nil
 }
-func (emptyRunStore) HeldRuns(context.Context, int64, time.Time) (int64, error) { return 0, nil }
-func (emptyRunStore) ExpiredRuns(context.Context, int64, time.Time, ExportWait, int) ([]string, error) {
+func (emptyRunStore) HeldRuns(context.Context, objectids.ProjectID, time.Time) (int64, error) {
+	return 0, nil
+}
+func (emptyRunStore) ExpiredRuns(context.Context, objectids.ProjectID, time.Time, ExportWait, int) ([]string, error) {
 	return nil, nil
 }
 
@@ -110,7 +113,7 @@ func TestRecordPassBackfillsDeletedAgentsOncePerDay(t *testing.T) {
 // budget and truncates.
 type fullRunStore struct{ emptyRunStore }
 
-func (fullRunStore) ExpiredRuns(_ context.Context, _ int64, _ time.Time, _ ExportWait, limit int) ([]string, error) {
+func (fullRunStore) ExpiredRuns(_ context.Context, _ objectids.ProjectID, _ time.Time, _ ExportWait, limit int) ([]string, error) {
 	runs := make([]string, limit)
 	for i := range runs {
 		runs[i] = "run"

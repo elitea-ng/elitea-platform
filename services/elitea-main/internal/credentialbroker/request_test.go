@@ -1,6 +1,7 @@
 package credentialbroker
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -33,7 +34,7 @@ func TestViewOfFreezesEveryReferenceLikeCredentialReferenceFor(t *testing.T) {
 		t.Fatalf("frozen = %d", len(view.frozen))
 	}
 	for id := int64(1); id <= securitycontext.MaxCredentialReferences+1; id++ {
-		want, wantOK := securitycontext.CredentialReferenceFor(message, id)
+		want, wantOK := securitycontext.CredentialReferenceFor(message, objectids.ToolkitIDFromInt64(id))
 		got, ok := view.frozen[id]
 		if ok != wantOK || got != want {
 			t.Fatalf("toolkit %d: %+v %v, want %+v %v", id, got, ok, want, wantOK)

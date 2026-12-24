@@ -206,7 +206,7 @@ func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.Sec
 	}
 	event.ID = id.String()
 	refusal := RemoteAgentRefusal{
-		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromInt64(event.TenantProjectID),
+		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.TenantProjectID,
 		Code: firstReason(event.Reasons), Operation: operation,
 	}
 	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
@@ -237,7 +237,7 @@ func firstReason(reasons []string) string {
 func (i *RemoteAgentInbound) event(ctx context.Context, project int64, action string, effect securityaudit.Effect,
 	reason string, verified remoteagent.Verified) securityaudit.SecurityEvent {
 	event := securityaudit.SecurityEvent{
-		Type: securityaudit.TypeRemoteAgent, TenantProjectID: project,
+		Type: securityaudit.TypeRemoteAgent, TenantProjectID: objectids.ProjectIDFromInt64(project),
 		Action: action, Effect: effect, Reasons: []string{reason},
 		ResourceType: "mcp_endpoint", ResourceID: strconv.FormatInt(project, 10),
 	}

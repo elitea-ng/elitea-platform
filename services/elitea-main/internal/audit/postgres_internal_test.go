@@ -117,13 +117,13 @@ func TestNilRecorderIsAWorkingNoOp(t *testing.T) {
 // An unaudited request must reach a handler that annotates unconditionally,
 // unchanged — and cost nothing.
 func TestAnnotateWithoutASlotIsHarmless(t *testing.T) {
-	Annotate(t.Context(), Annotation{Action: "x", EntityID: ID(1)})
+	Annotate(t.Context(), Annotation{Action: "x", EntityID: ID(int64(1))})
 }
 
 func TestAnnotationOverwritesOnlyWhatItSets(t *testing.T) {
 	ctx, slot := ContextWithAnnotationSlot(t.Context())
 	Annotate(ctx, Annotation{Action: "user.suspend", EntityType: "user"})
-	Annotate(ctx, Annotation{EntityID: ID(42)})
+	Annotate(ctx, Annotation{EntityID: ID(int64(42))})
 
 	annotation, present := slot.Read()
 	if !present {

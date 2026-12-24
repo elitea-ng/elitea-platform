@@ -53,7 +53,7 @@ func NewListingSuspender(service *safety.Service) ListingSuspender {
 // An agent that is already suspended is not an error.
 func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID int64, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error {
 	_, err := s.service.Create(ctx, safety.Actor{UserID: actorUserID, PlatformAdmin: true}, safety.CreateRequest{
-		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: projectID.Int64(), ApplicationID: applicationID.Int64()},
+		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: projectID, ApplicationID: applicationID},
 		Reason: reason, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	var already *safety.AlreadySuspendedError

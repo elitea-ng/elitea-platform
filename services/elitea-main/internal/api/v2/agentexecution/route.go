@@ -417,7 +417,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// or contract rule: `participant_id` is what a client fills in for any
 	// unaddressed message, so it cannot say an agent was addressed.
 	peopleRequest := agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID: projectID.Int64(), ActorUserID: actorUserID,
+		ProjectID: projectID, ActorUserID: actorUserID,
 		ConversationUUID: conversationID,
 		QuestionID:       body.QuestionID, UserInput: body.Payload.UserInput,
 		InteractionUUID:  body.InteractionUUID,
@@ -474,7 +474,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 			request.Context(),
 			agentexecutionapp.CurrentApplicationStartRequest{
 				MCPTokens: bytes.Clone(body.MCPTokens),
-				ProjectID: projectID.Int64(), ActorUserID: actorUserID,
+				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
 				InteractionUUID:  body.InteractionUUID,
@@ -509,7 +509,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 			request.Context(),
 			agentexecutionapp.CurrentAdhocStartRequest{
 				MCPTokens: bytes.Clone(body.MCPTokens),
-				ProjectID: projectID.Int64(), ActorUserID: actorUserID,
+				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
 				InteractionUUID:                body.InteractionUUID,
@@ -619,7 +619,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		request.Context(),
 		agentexecutionapp.CurrentRegenerationRequest{
 			MCPTokens: bytes.Clone(body.Payload.MCPTokens),
-			ProjectID: projectID.Int64(), ActorUserID: actorUserID,
+			ProjectID: projectID, ActorUserID: actorUserID,
 			ConversationUUID: body.ConversationUUID, QuestionID: body.QuestionID,
 			ResponseMessageID: responseMessageID, RegenerationID: body.RegenerationID,
 			RequestedParticipantID: body.ParticipantID,
@@ -703,7 +703,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		return
 	}
 	continuation := agentexecutionapp.CurrentContinuationRequest{
-		ProjectID: projectID.Int64(), ActorUserID: actorUserID,
+		ProjectID: projectID, ActorUserID: actorUserID,
 		ConversationUUID: conversationID, ResponseMessageID: body.MessageID,
 		ThreadID:      body.ThreadID,
 		TriggerOrigin: startTriggerOrigin(user),
@@ -1041,7 +1041,7 @@ func writePipelineLimit(writer http.ResponseWriter, refusal error) {
 
 // ignoredRunInputs names the run inputs of a people-only message that no turn
 // reads (ChatMessagePosted.ignored), in a fixed order.
-func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []int64, unattended bool, releaseID int64) []string {
+func ignoredRunInputs(llmSettings, mcpTokens json.RawMessage, skills []objectids.SkillID, unattended bool, releaseID int64) []string {
 	var ignored []string
 	if !absentJSON(llmSettings) {
 		ignored = append(ignored, "llm_settings")
@@ -1419,7 +1419,7 @@ type projectSkillPick struct {
 // picked a skill and did not, so the route answers 400 rather than send the
 // turn without it. For an array that is only too long, the ids come back with
 // false, so the route can say how many there are.
-func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
+func parseProjectSkillPicks(raw json.RawMessage) ([]objectids.SkillID, bool) {
 	if absentJSON(raw) {
 		return nil, true
 	}
@@ -1429,7 +1429,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 	if err := decoder.Decode(&picks); err != nil {
 		return nil, false
 	}
-	ids := make([]int64, 0, len(picks))
+	ids := make([]objectids.SkillID, 0, len(picks))
 	seen := make(map[int64]struct{}, len(picks))
 	for _, pick := range picks {
 		if pick.Source != "project" || pick.ID <= 0 || pick.ID > math.MaxInt32 {
@@ -1439,7 +1439,7 @@ func parseProjectSkillPicks(raw json.RawMessage) ([]int64, bool) {
 			return nil, false
 		}
 		seen[pick.ID] = struct{}{}
-		ids = append(ids, pick.ID)
+		ids = append(ids, objectids.SkillIDFromInt64(pick.ID))
 	}
 	return ids, len(ids) <= maxProjectSkillPicks
 }

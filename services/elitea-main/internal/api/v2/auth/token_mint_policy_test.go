@@ -49,7 +49,7 @@ type mintCaller struct {
 	bearer string                        // the Authorization bearer, when the case needs one
 }
 
-func boundProject(id int64) *int64 { return &id }
+func boundProject[T ~int64](id T) *T { return &id }
 
 var (
 	browserCaller = mintCaller{
@@ -77,7 +77,7 @@ var (
 	runTokenCaller = mintCaller{
 		// runtoken.Validator's principal: the actor and the actor's token row.
 		name:   "run token",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(5)},
+		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromInt64(5))},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elrun_abc",
 	}
@@ -270,7 +270,7 @@ func TestTokenMintNativeSession(t *testing.T) {
 
 func TestTokenMintFromABoundCredentialStaysInItsProject(t *testing.T) {
 	bound := nativeCaller
-	bound.user.TokenProjectID = boundProject(5)
+	bound.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
 	cases := []struct {
 		name   string
 		body   string
@@ -339,7 +339,7 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 	}, unresolvedCallers...)
 	boundNative := nativeCaller
 	boundNative.name = "bound native device session"
-	boundNative.user.TokenProjectID = boundProject(5)
+	boundNative.user.TokenProjectID = boundProject(objectids.ProjectIDFromInt64(5))
 	callers = append(callers, boundNative)
 
 	owners := map[string][]string{
@@ -357,7 +357,7 @@ func TestTokenMintIsNeverWiderThanTheCaller(t *testing.T) {
 					continue
 				}
 				minted++
-				callerSet := effectiveSet{admin: map[string]bool{}, project: objectIDPtr(caller.user.TokenProjectID)}
+				callerSet := effectiveSet{admin: map[string]bool{}, project: caller.user.TokenProjectID}
 				if caller.user.NativeClientID == "" {
 					for _, name := range ownerAdmin {
 						callerSet.admin[name] = true

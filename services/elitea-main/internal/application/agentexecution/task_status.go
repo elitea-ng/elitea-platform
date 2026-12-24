@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"time"
 )
@@ -67,7 +68,7 @@ const (
 // CurrentAgentTaskStatusRequest names the run through the response message the
 // caller can already see, and the actor whose ownership the store re-checks.
 type CurrentAgentTaskStatusRequest struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 }

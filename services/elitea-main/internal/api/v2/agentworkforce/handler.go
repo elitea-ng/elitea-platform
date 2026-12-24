@@ -61,19 +61,19 @@ const (
 
 // Store is *repos.AgentWorkforce.
 type Store interface {
-	Agent(ctx context.Context, projectID, applicationID int64) (repos.WorkforceAgent, error)
-	Scorecards(ctx context.Context, projectID, applicationID int64, days int) ([]agentworkforce.Scorecard, error)
-	Impact(ctx context.Context, projectID, applicationID int64) (repos.WorkforceImpact, error)
-	ListProposals(ctx context.Context, projectID int64, filter repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error)
-	GetProposal(ctx context.Context, projectID, proposalID int64) (repos.WorkforceProposal, error)
+	Agent(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceAgent, error)
+	Scorecards(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, days int) ([]agentworkforce.Scorecard, error)
+	Impact(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceImpact, error)
+	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error)
+	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error)
 	ProposeByPerson(ctx context.Context, request repos.NewWorkforceProposal) (repos.WorkforceProposal, error)
 	Approve(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	Reject(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	AskOwner(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
-	OwnerComment(ctx context.Context, projectID, proposalID, userID int64, comment string) (repos.WorkforceProposal, error)
-	Appeal(ctx context.Context, projectID, proposalID, userID int64, reason string) (repos.WorkforceProposal, error)
+	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, comment string) (repos.WorkforceProposal, error)
+	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, reason string) (repos.WorkforceProposal, error)
 	DecideAppeal(ctx context.Context, decision repos.AppealDecision) (repos.WorkforceProposal, error)
-	Reinstate(ctx context.Context, projectID, applicationID int64, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
+	Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
 }
 
 var _ Store = (*repos.AgentWorkforce)(nil)
@@ -142,7 +142,7 @@ func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID
 	if actor.Manager {
 		return true
 	}
-	agent, err := h.store.Agent(r.Context(), projectID.Int64(), applicationID.Int64())
+	agent, err := h.store.Agent(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(w, r, err)
 		return false
@@ -177,7 +177,7 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	agent, err := h.store.Agent(r.Context(), projectID, applicationID)
+	agent, err := h.store.Agent(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -189,7 +189,7 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, view)
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, 1)
+	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), 1)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -222,7 +222,7 @@ func (h *Handler) ListScorecards(w http.ResponseWriter, r *http.Request) {
 	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
-	cards, err := h.store.Scorecards(r.Context(), projectID, applicationID, days)
+	cards, err := h.store.Scorecards(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), days)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -242,7 +242,7 @@ func (h *Handler) GetImpact(w http.ResponseWriter, r *http.Request) {
 	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
-	impact, err := h.store.Impact(r.Context(), projectID, applicationID)
+	impact, err := h.store.Impact(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -282,7 +282,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.BadRequest("application_id is not valid"))
 			return
 		}
-		filter.ApplicationID = value
+		filter.ApplicationID = objectids.ApplicationIDFromInt64(value)
 	}
 	// kind: the ladder's proposals unless it names another (ADR-0051 decision
 	// 6: hire_listing and feedback_report, or marketplace for both).
@@ -309,11 +309,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, forbidden)
 			return
 		}
-		if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(filter.ApplicationID)) {
+		if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), filter.ApplicationID) {
 			return
 		}
 	}
-	rows, total, err := h.store.ListProposals(r.Context(), projectID, filter)
+	rows, total, err := h.store.ListProposals(r.Context(), objectids.ProjectIDFromInt64(projectID), filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -330,7 +330,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	proposal, err := h.store.GetProposal(r.Context(), projectID, proposalID)
+	proposal, err := h.store.GetProposal(r.Context(), objectids.ProjectIDFromInt64(projectID), proposalID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -348,7 +348,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, proposal)
 		return
 	}
-	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(proposal.ApplicationID)) {
+	if !h.mayReadAgent(w, r, objectids.ProjectIDFromInt64(projectID), proposal.ApplicationID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, proposal)
@@ -383,7 +383,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proposal, err := h.store.ProposeByPerson(r.Context(), repos.NewWorkforceProposal{
-		ProjectID: projectID, ApplicationID: body.ApplicationID.Int64(), Actor: actor,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: body.ApplicationID, Actor: actor,
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.Stage(body.Stage), Rationale: body.Rationale, Narrowing: body.Narrowing},
 	})
 	if err != nil {
@@ -412,7 +412,7 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) (repos.Decisi
 	if !ok {
 		return repos.Decision{}, false
 	}
-	return repos.Decision{ProjectID: projectID, ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
+	return repos.Decision{ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Note: body.Note, ConfirmNested: body.ConfirmNested}, true
 }
 
 // Approve applies the proposal's stage.
@@ -465,14 +465,14 @@ type textBody struct {
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
 	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
-		return h.store.OwnerComment(ctx, projectID.Int64(), proposalID, userID, text)
+		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
 	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
-		return h.store.Appeal(ctx, projectID.Int64(), proposalID, userID, text)
+		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
 	})
 }
 
@@ -523,7 +523,7 @@ func (h *Handler) DecideAppeal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proposal, err := h.store.DecideAppeal(r.Context(), repos.AppealDecision{
-		ProjectID: projectID, ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ProposalID: proposalID, Actor: actor, Grant: body.Grant, Note: body.Note,
 	})
 	if err != nil {
 		writeError(w, r, err)
@@ -549,7 +549,7 @@ func (h *Handler) Reinstate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	agent, err := h.store.Reinstate(r.Context(), projectID, applicationID, actor, body.Note)
+	agent, err := h.store.Reinstate(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), actor, body.Note)
 	if err != nil {
 		writeError(w, r, err)
 		return

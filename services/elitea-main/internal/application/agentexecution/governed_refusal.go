@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -16,7 +17,7 @@ const GovernedRefusalErrorCode = "governed_credential_refused"
 // continuation settles (#1485). Reason is shown to the user as the answer's
 // error; it names the rule, never a credential, a reference or a project.
 type GovernedRefusalSettlement struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 	Code              string

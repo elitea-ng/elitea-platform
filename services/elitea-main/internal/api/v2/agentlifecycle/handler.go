@@ -63,22 +63,22 @@ const (
 
 // Store is *repos.AgentLifecycle.
 type Store interface {
-	Registry(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Registry, error)
-	UpdateRegistry(ctx context.Context, projectID, applicationID int64, actor repos.RegistryActor, update agentlifecycle.RegistryUpdate) (agentlifecycle.Registry, error)
-	MarkDue(ctx context.Context, projectID, applicationID, actorID int64, reason string) (agentlifecycle.Registry, error)
+	Registry(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Registry, error)
+	UpdateRegistry(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.RegistryActor, update agentlifecycle.RegistryUpdate) (agentlifecycle.Registry, error)
+	MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64, reason string) (agentlifecycle.Registry, error)
 	ListRegistry(ctx context.Context, filter agentlifecycle.RegistryFilter) ([]agentlifecycle.Registry, int, error)
 	CreateChangeRequest(ctx context.Context, request agentlifecycle.NewChangeRequest) (agentlifecycle.ChangeRequest, error)
-	GetChangeRequest(ctx context.Context, projectID, applicationID, changeID int64) (agentlifecycle.ChangeRequest, error)
-	ListChangeRequests(ctx context.Context, projectID, applicationID int64) ([]agentlifecycle.ChangeRequest, error)
-	SubmitChangeRequest(ctx context.Context, projectID, applicationID, changeID, actorID int64) (agentlifecycle.ChangeRequest, error)
+	GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64) (agentlifecycle.ChangeRequest, error)
+	ListChangeRequests(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentlifecycle.ChangeRequest, error)
+	SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64) (agentlifecycle.ChangeRequest, error)
 	ApproveChangeRequest(ctx context.Context, approval repos.Approval) (repos.ApprovalOutcome, error)
-	RejectChangeRequest(ctx context.Context, projectID, applicationID, changeID, actorID int64, reason string) (agentlifecycle.ChangeRequest, error)
-	WithdrawChangeRequest(ctx context.Context, projectID, applicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
-	OverrideGate(ctx context.Context, projectID, applicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
-	GateResult(ctx context.Context, projectID, gateID int64) (agentlifecycle.GateResult, error)
+	RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string) (agentlifecycle.ChangeRequest, error)
+	WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	GateResult(ctx context.Context, projectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error)
 	RecordAttestation(ctx context.Context, attestation agentlifecycle.Attestation) (agentlifecycle.Attestation, error)
-	ListAttestations(ctx context.Context, projectID int64, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error)
-	RevokeAttestation(ctx context.Context, projectID, attestationID, actorID int64, reason string) (agentlifecycle.Attestation, error)
+	ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error)
+	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID, actorID int64, reason string) (agentlifecycle.Attestation, error)
 }
 
 var _ Store = (*repos.AgentLifecycle)(nil)
@@ -218,7 +218,7 @@ func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 		classes = []string{}
 	}
 	return RegistryRecord{
-		ProjectID: objectids.ProjectIDFromInt64(r.ProjectID), ApplicationID: objectids.ApplicationIDFromInt64(r.ApplicationID), ApplicationName: r.ApplicationName,
+		ProjectID: r.ProjectID, ApplicationID: r.ApplicationID, ApplicationName: r.ApplicationName,
 		BusinessOwnerID: positive(r.BusinessOwnerID), TechnicalOwnerID: positive(r.TechnicalOwnerID),
 		RiskTier: string(r.Tier), IntendedUse: r.IntendedUse, OutOfScopeUse: r.OutOfScopeUse, DataClasses: classes,
 		CertificationState: string(r.State), CertifiedReleaseID: positive(r.CertifiedReleaseID),
@@ -242,8 +242,8 @@ func changeRequest(c agentlifecycle.ChangeRequest) ChangeRequest {
 		approvals = append(approvals, Approval{ApproverID: a.ApproverID, HoldsGovernanceRole: a.Governance, Note: a.Note, CreatedAt: a.CreatedAt})
 	}
 	return ChangeRequest{
-		ID: c.ID, ApplicationID: objectids.ApplicationIDFromInt64(c.ApplicationID), Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
-		CandidateVersionID: positiveVersion(c.CandidateVersionID), CandidateRevisionID: positive(c.CandidateRevisionID),
+		ID: c.ID, ApplicationID: c.ApplicationID, Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
+		CandidateVersionID: positiveVersion(c.CandidateVersionID.Int64()), CandidateRevisionID: positive(c.CandidateRevisionID),
 		VersionName: c.VersionName, Category: c.Category, Summary: c.Summary, ProposedBy: positive(c.ProposedBy),
 		SelfApproved: c.SelfApproved, RequiredApprovals: c.RequiredApprovals,
 		RequiredGovernanceApprovals: c.RequiredGovernanceApprovals, GateID: positive(c.GateID),
@@ -273,7 +273,7 @@ func (h *Handler) GetRegistry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	registry, err := h.store.Registry(r.Context(), projectID, applicationID)
+	registry, err := h.store.Registry(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -325,7 +325,7 @@ func (h *Handler) UpdateRegistry(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	registry, err := h.store.UpdateRegistry(r.Context(), projectID, applicationID,
+	registry, err := h.store.UpdateRegistry(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID),
 		repos.RegistryActor{UserID: actorID, Governance: governance}, update)
 	if err != nil {
 		writeError(r.Context(), w, err)
@@ -350,7 +350,7 @@ func (h *Handler) MarkDue(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body, true) {
 		return
 	}
-	registry, err := h.store.MarkDue(r.Context(), projectID, applicationID, actorID, body.Reason)
+	registry, err := h.store.MarkDue(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), actorID, body.Reason)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -384,16 +384,16 @@ func (h *Handler) AdminRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, field := range []struct {
-		name   string
-		target *int64
-	}{{"owner_id", &filter.OwnerID}, {"project_id", &filter.ProjectID}} {
+		name string
+		set  func(int64)
+	}{{"owner_id", func(v int64) { filter.OwnerID = v }}, {"project_id", func(v int64) { filter.ProjectID = objectids.ProjectIDFromInt64(v) }}} {
 		if raw := query.Get(field.name); raw != "" {
 			value, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil || value <= 0 {
 				writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, field.name+" is a positive id."))
 				return
 			}
-			*field.target = value
+			field.set(value)
 		}
 	}
 	limit, offset := defaultAdminListRow, 0
@@ -456,7 +456,7 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 		return value.UTC().Format(time.RFC3339)
 	}
 	for _, row := range rows {
-		_ = out.Write([]string{id(row.ProjectID), id(row.ApplicationID), csvSafe(row.ApplicationName),
+		_ = out.Write([]string{id(row.ProjectID.Int64()), id(row.ApplicationID.Int64()), csvSafe(row.ApplicationName),
 			id(row.BusinessOwnerID), id(row.TechnicalOwnerID), string(row.Tier), string(row.State),
 			id(row.CertifiedReleaseID), stamp(row.CertifiedAt), stamp(row.RecertifyBy), csvSafe(row.StateReason),
 			strings.Join(row.DataClasses, ";"), csvSafe(row.IntendedUse), csvSafe(row.OutOfScopeUse), id(row.SuspensionID)})
@@ -481,7 +481,7 @@ func (h *Handler) ListChangeRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	changes, err := h.store.ListChangeRequests(r.Context(), projectID, applicationID)
+	changes, err := h.store.ListChangeRequests(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -500,14 +500,14 @@ func (h *Handler) GetChangeRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	change, err := h.store.GetChangeRequest(r.Context(), projectID, applicationID, changeID)
+	change, err := h.store.GetChangeRequest(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), changeID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
 	body := changeRequest(change)
 	if change.GateID > 0 {
-		if result, err := h.store.GateResult(r.Context(), projectID, change.GateID); err == nil {
+		if result, err := h.store.GateResult(r.Context(), objectids.ProjectIDFromInt64(projectID), change.GateID); err == nil {
 			failures := result.Failures
 			if failures == nil {
 				failures = []string{}
@@ -544,8 +544,8 @@ func (h *Handler) CreateChangeRequest(w http.ResponseWriter, r *http.Request) {
 		body.Kind = string(agentlifecycle.KindRelease)
 	}
 	change, err := h.store.CreateChangeRequest(r.Context(), agentlifecycle.NewChangeRequest{
-		ProjectID: projectID, ApplicationID: applicationID, Kind: agentlifecycle.ChangeKind(body.Kind),
-		CandidateVersionID: body.VersionID.Int64(), VersionName: body.VersionName, Category: body.Category,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: objectids.ApplicationIDFromInt64(applicationID), Kind: agentlifecycle.ChangeKind(body.Kind),
+		CandidateVersionID: body.VersionID, VersionName: body.VersionName, Category: body.Category,
 		Summary: body.Summary, ProposedBy: actorID,
 	})
 	if err != nil {
@@ -565,7 +565,7 @@ func (h *Handler) SubmitChangeRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	change, err := h.store.SubmitChangeRequest(r.Context(), projectID, applicationID, changeID, actorID)
+	change, err := h.store.SubmitChangeRequest(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), changeID, actorID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -595,7 +595,7 @@ func (h *Handler) ApproveChangeRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	outcome, err := h.store.ApproveChangeRequest(r.Context(), repos.Approval{
-		ProjectID: projectID, ApplicationID: applicationID, ChangeID: changeID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: objectids.ApplicationIDFromInt64(applicationID), ChangeID: changeID,
 		ApproverID: actorID, Governance: governance, Note: body.Note,
 	})
 	if err != nil {
@@ -646,9 +646,9 @@ func (h *Handler) closeChange(w http.ResponseWriter, r *http.Request, withdraw b
 		if !ok {
 			return
 		}
-		change, err = h.store.WithdrawChangeRequest(r.Context(), projectID, applicationID, changeID, actorID, governance, body.Reason)
+		change, err = h.store.WithdrawChangeRequest(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), changeID, actorID, governance, body.Reason)
 	} else {
-		change, err = h.store.RejectChangeRequest(r.Context(), projectID, applicationID, changeID, actorID, body.Reason)
+		change, err = h.store.RejectChangeRequest(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), changeID, actorID, body.Reason)
 	}
 	if err != nil {
 		writeError(r.Context(), w, err)
@@ -677,7 +677,7 @@ func (h *Handler) OverrideGate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	change, err := h.store.OverrideGate(r.Context(), projectID, applicationID, changeID, actorID, governance, body.Reason)
+	change, err := h.store.OverrideGate(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), changeID, actorID, governance, body.Reason)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -701,7 +701,7 @@ func (h *Handler) ListAttestations(w http.ResponseWriter, r *http.Request) {
 		writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "subject_type or subject_id is not valid."))
 		return
 	}
-	rows, err := h.store.ListAttestations(r.Context(), projectID, subjectType, subjectID)
+	rows, err := h.store.ListAttestations(r.Context(), objectids.ProjectIDFromInt64(projectID), subjectType, subjectID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -749,7 +749,7 @@ func (h *Handler) RecordAttestation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recorded, err := h.store.RecordAttestation(r.Context(), agentlifecycle.Attestation{
-		ProjectID: projectID, Kind: agentlifecycle.AttestationKind(body.Kind), CustomKind: body.CustomKind,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), Kind: agentlifecycle.AttestationKind(body.Kind), CustomKind: body.CustomKind,
 		SubjectType: agentlifecycle.SubjectType(body.SubjectType), SubjectID: body.SubjectID,
 		Attester: body.Attester, AttesterUserID: body.AttesterUserID, ValidUntil: body.ValidUntil,
 		EvidenceURL: body.EvidenceURL, Note: body.Note, RecordedBy: actorID,
@@ -781,7 +781,7 @@ func (h *Handler) RevokeAttestation(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body, true) {
 		return
 	}
-	revoked, err := h.store.RevokeAttestation(r.Context(), projectID, attestationID, actorID, body.Reason)
+	revoked, err := h.store.RevokeAttestation(r.Context(), objectids.ProjectIDFromInt64(projectID), attestationID, actorID, body.Reason)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

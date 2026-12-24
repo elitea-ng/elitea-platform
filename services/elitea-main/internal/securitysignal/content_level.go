@@ -1,5 +1,7 @@
 package securitysignal
 
+import "github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 // content_level.go: the content level a signal is exported at (ADR-0058
 // decision 7, stories E7.1a issue 2429 and E7.2a issue 2430).
 //
@@ -75,7 +77,7 @@ type ContentLevelInputs struct {
 	// Sink is the sink record's content_level.
 	Sink string
 	// ProjectID is the signal's project; 0 is the platform partition.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ExcerptEnabled is the project's excerpt switch.
 	ExcerptEnabled bool
 }

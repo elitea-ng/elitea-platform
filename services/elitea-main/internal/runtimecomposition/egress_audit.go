@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -99,7 +100,7 @@ func (w workerEgressSummaries) RecordWorkerEgress(ctx context.Context, fence run
 	if err != nil {
 		return err
 	}
-	summary.ExecutionID, summary.CommandID, summary.ProjectID = fence.ExecutionID, fence.CommandID, project
+	summary.ExecutionID, summary.CommandID, summary.ProjectID = fence.ExecutionID, fence.CommandID, objectids.ProjectIDFromInt64(project)
 	return w.merger.ReportWorker(ctx, summary)
 }
 

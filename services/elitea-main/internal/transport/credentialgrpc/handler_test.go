@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
@@ -57,21 +58,21 @@ type fakeRows struct {
 	err       error
 }
 
-func (f *fakeRows) CredentialRow(_ context.Context, owner int64, id string) (CredentialRow, error) {
+func (f *fakeRows) CredentialRow(_ context.Context, owner objectids.ProjectID, id string) (CredentialRow, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reads = append(f.reads, rowKey{owner, id})
+	f.reads = append(f.reads, rowKey{owner.Int64(), id})
 	if f.err != nil {
 		return CredentialRow{}, f.err
 	}
-	row, ok := f.rows[rowKey{owner, id}]
+	row, ok := f.rows[rowKey{owner.Int64(), id}]
 	if !ok {
 		return CredentialRow{}, ErrRowNotFound
 	}
 	return row, nil
 }
 
-func (f *fakeRows) PublishedModelLinks(_ context.Context, public, caller int64) (func(CredentialRow) bool, error) {
+func (f *fakeRows) PublishedModelLinks(_ context.Context, public objectids.ProjectID, caller objectids.ProjectID) (func(CredentialRow) bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.modelReads++
@@ -83,7 +84,7 @@ func (f *fakeRows) PublishedModelLinks(_ context.Context, public, caller int64) 
 }
 
 // CallRows serves the per-model sets from memory and counts the reads.
-func (f *fakeRows) CallRows(_ context.Context, public, caller int64, model string) (*CallRowSet, error) {
+func (f *fakeRows) CallRows(_ context.Context, public objectids.ProjectID, caller objectids.ProjectID, model string) (*CallRowSet, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.callReads++

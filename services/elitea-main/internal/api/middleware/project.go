@@ -659,8 +659,8 @@ func projectIDFromUserName(name string) (int, bool) {
 // the admin provider surface writes. Two copies of "read AI_PROJECT_ID, default
 // to 1" is exactly the drift that would let one surface publish a credential
 // into a schema another surface never reads.
-func PublicProjectID() int {
-	return publicProjectIDFromEnv()
+func PublicProjectID() objectids.ProjectID {
+	return objectids.ProjectIDFromInt64(int64(publicProjectIDFromEnv()))
 }
 
 // publicProjectIDFromEnv resolves the shared project id.

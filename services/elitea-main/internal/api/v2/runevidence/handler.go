@@ -66,23 +66,23 @@ const (
 
 // Store is *repos.RunSteps.
 type Store interface {
-	Head(ctx context.Context, projectID int64, runID string) (repos.RunHead, error)
-	StepsPage(ctx context.Context, projectID int64, runID string, afterSeq int64, limit int) ([]runevidence.Record, error)
+	Head(ctx context.Context, projectID objectids.ProjectID, runID string) (repos.RunHead, error)
+	StepsPage(ctx context.Context, projectID objectids.ProjectID, runID string, afterSeq int64, limit int) ([]runevidence.Record, error)
 	// VerifyRun recomputes the run's chain against its head from one
 	// snapshot.
-	VerifyRun(ctx context.Context, projectID int64, runID string) (repos.RunVerification, error)
-	Step(ctx context.Context, projectID int64, runID, stepID string) (runevidence.Record, error)
-	ConversationRuns(ctx context.Context, projectID int64, conversationUUID string) ([]repos.ConversationRun, error)
+	VerifyRun(ctx context.Context, projectID objectids.ProjectID, runID string) (repos.RunVerification, error)
+	Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error)
+	ConversationRuns(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) ([]repos.ConversationRun, error)
 	// GuardrailVerdicts reads the LLM gateway's guardrail verdicts of the run
 	// (ADR-0043 decision 1), oldest first.
-	GuardrailVerdicts(ctx context.Context, projectID int64, runID string, limit int) ([]repos.GuardrailVerdict, error)
+	GuardrailVerdicts(ctx context.Context, projectID objectids.ProjectID, runID string, limit int) ([]repos.GuardrailVerdict, error)
 	// GuardrailNoticeVerdicts reads the verdicts of the run that a chat notice
 	// reports (notices.go), oldest first.
-	GuardrailNoticeVerdicts(ctx context.Context, projectID, userID int64, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
+	GuardrailNoticeVerdicts(ctx context.Context, projectID objectids.ProjectID, userID int64, runID string, limit int) ([]repos.GuardrailNoticeVerdict, error)
 	// GuardrailNoticeReferences answers the notice reference of each event
 	// id whose signal has one (ADR-0058 E6.1b).
-	GuardrailNoticeReferences(ctx context.Context, projectID int64, eventIDs []string) (map[string]string, error)
-	RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error
+	GuardrailNoticeReferences(ctx context.Context, projectID objectids.ProjectID, eventIDs []string) (map[string]string, error)
+	RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
 }
 
 var _ Store = (*repos.RunSteps)(nil)
@@ -270,12 +270,12 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	head, err := h.store.Head(r.Context(), projectID, runID)
+	head, err := h.store.Head(r.Context(), objectids.ProjectIDFromInt64(projectID), runID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	records, err := h.store.StepsPage(r.Context(), projectID, runID, int64(afterSeq), limit)
+	records, err := h.store.StepsPage(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, int64(afterSeq), limit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -289,7 +289,7 @@ func (h *Handler) ListSteps(w http.ResponseWriter, r *http.Request) {
 		page.NextSeq = &next
 	}
 	if afterSeq == 0 {
-		verdicts, err := h.store.GuardrailVerdicts(r.Context(), projectID, runID, maxGuardrailVerdicts)
+		verdicts, err := h.store.GuardrailVerdicts(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, maxGuardrailVerdicts)
 		if err != nil {
 			writeError(r.Context(), w, err)
 			return
@@ -314,7 +314,7 @@ func (h *Handler) Verify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := h.store.VerifyRun(r.Context(), projectID, runID)
+	result, err := h.store.VerifyRun(r.Context(), objectids.ProjectIDFromInt64(projectID), runID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -340,7 +340,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stepID := chi.URLParam(r, "stepID")
-	record, err := h.store.Step(r.Context(), projectID, runID, stepID)
+	record, err := h.store.Step(r.Context(), objectids.ProjectIDFromInt64(projectID), runID, stepID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -383,7 +383,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()
-	if err := h.store.RecordContentRead(r.Context(), userID, projectID, runID, record.StepID, side, route); err != nil {
+	if err := h.store.RecordContentRead(r.Context(), userID, objectids.ProjectIDFromInt64(projectID), runID, record.StepID, side, route); err != nil {
 		slog.ErrorContext(r.Context(), "run evidence: content read not audited, refusing it", "run_id", runID, "error", err)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the read could not be recorded in the audit trail")
 		return
@@ -403,7 +403,7 @@ func (h *Handler) ListConversationRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversation := chi.URLParam(r, "conversationUUID")
-	runs, err := h.store.ConversationRuns(r.Context(), projectID, conversation)
+	runs, err := h.store.ConversationRuns(r.Context(), objectids.ProjectIDFromInt64(projectID), conversation)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -423,7 +423,7 @@ func (h *Handler) ListConversationRuns(w http.ResponseWriter, r *http.Request) {
 
 func run(h repos.RunHead) Run {
 	return Run{
-		RunID: h.RunID, ProjectID: objectids.ProjectIDFromInt64(h.ProjectID), ApplicationID: typedApplicationID(h.ApplicationID),
+		RunID: h.RunID, ProjectID: h.ProjectID, ApplicationID: h.ApplicationID,
 		ConversationUUID: stringOrNil(h.ConversationUUID), MessageID: stringOrNil(h.MessageID),
 		Steps: h.LastSeq, HeadHash: hex.EncodeToString(h.LastHash), AnchoredSeq: h.AnchoredSeq, AnchoredAt: h.AnchoredAt,
 		CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
@@ -545,14 +545,4 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
-}
-
-// typedApplicationID types the application of a run head, which stays absent
-// when the run names none.
-func typedApplicationID(id *int64) *objectids.ApplicationID {
-	if id == nil {
-		return nil
-	}
-	value := objectids.ApplicationIDFromInt64(*id)
-	return &value
 }

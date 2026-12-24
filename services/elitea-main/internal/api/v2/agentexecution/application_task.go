@@ -152,7 +152,7 @@ func (handler *currentApplicationTaskHandler) status(writer http.ResponseWriter,
 		return
 	}
 	requestModel := agentexecutionapp.CurrentAgentTaskStatusRequest{
-		ProjectID:         projectID.Int64(),
+		ProjectID:         projectID,
 		ActorUserID:       actorUserID,
 		ResponseMessageID: chi.URLParam(request, "responseMessageID"),
 	}

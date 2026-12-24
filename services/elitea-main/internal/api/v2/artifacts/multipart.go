@@ -63,7 +63,7 @@ func (h *Handler) requireOwnedMultipartGrant(w http.ResponseWriter, r *http.Requ
 		h.writeInternal(w, r, "get transfer grant", err)
 		return repos.TransferGrantRow{}, false
 	}
-	if grant.ProjectID != projectID.Int64() {
+	if grant.ProjectID != projectID {
 		writeError(w, http.StatusForbidden, "AccessDenied", "grant belongs to a different project")
 		return repos.TransferGrantRow{}, false
 	}

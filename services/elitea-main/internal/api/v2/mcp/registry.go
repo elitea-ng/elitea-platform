@@ -52,6 +52,7 @@ package mcp
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -101,7 +102,7 @@ func (h *Handler) ToolsList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	current, err := h.registry.ListForProject(ctx, projectID)
+	current, err := h.registry.ListForProject(ctx, objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		// A read failure is not an empty project. Answering 200 with `[]` here
 		// would tell the worker that the project has no MCP tools, and the
@@ -117,7 +118,7 @@ func (h *Handler) ToolsList(w http.ResponseWriter, r *http.Request) {
 	// server in their own project and it follows them into every project they work in.
 	var personal []mcpregistry.Server
 	if personalID := h.personalProjectID(ctx, r); personalID > 0 && personalID != projectID {
-		personal, err = h.registry.ListForProject(ctx, personalID)
+		personal, err = h.registry.ListForProject(ctx, objectids.ProjectIDFromInt64(personalID))
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable,
 				map[string]any{"error": "MCP tool registry read failed"})

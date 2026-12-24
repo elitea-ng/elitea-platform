@@ -132,9 +132,9 @@ func (handler *currentIndexScheduleHandler) update(
 	ctx, cancel := context.WithTimeout(request.Context(), currentIndexScheduleTimeout)
 	defer cancel()
 	result, err := handler.updater.Update(ctx, indexscheduleapp.Update{
-		ProjectID:       projectID.Int64(),
+		ProjectID:       projectID,
 		ActorUserID:     actorUserID,
-		ToolkitID:       toolkitID.Int64(),
+		ToolkitID:       toolkitID,
 		IndexMetaID:     indexMetaID,
 		Cron:            body.Cron,
 		Enabled:         body.Enabled,

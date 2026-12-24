@@ -56,12 +56,12 @@ const (
 
 // Store is *repos.ConnectorRequests.
 type Store interface {
-	Create(ctx context.Context, projectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
-	Get(ctx context.Context, projectID, id int64) (connectorapproval.Request, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error)
 	List(ctx context.Context, filter repos.ConnectorRequestFilter) ([]connectorapproval.Request, error)
 	Count(ctx context.Context, filter repos.ConnectorRequestFilter) (int, error)
-	Submit(ctx context.Context, projectID, id, actorID int64) (connectorapproval.Request, error)
-	Withdraw(ctx context.Context, projectID, id, actorID int64, reason string) (connectorapproval.Request, error)
+	Submit(ctx context.Context, projectID objectids.ProjectID, id, actorID int64) (connectorapproval.Request, error)
+	Withdraw(ctx context.Context, projectID objectids.ProjectID, id, actorID int64, reason string) (connectorapproval.Request, error)
 	Approve(ctx context.Context, id, approverID int64, reason string) (repos.ConnectorApprovalOutcome, error)
 	Reject(ctx context.Context, id, approverID int64, reason string) (connectorapproval.Request, error)
 	UserNames(ctx context.Context, ids []int64) (map[int64]repos.ConnectorRequestUser, error)
@@ -115,20 +115,20 @@ func (h *Handler) checkScope(r *http.Request, projectID objectids.ProjectID, dra
 	var refused []int64
 	checked := map[int64]bool{projectID.Int64(): true}
 	for _, id := range draft.ProjectIDs {
-		if checked[id] {
+		if checked[id.Int64()] {
 			continue
 		}
-		checked[id] = true
+		checked[id.Int64()] = true
 		held := false
 		if h.scope.InProject != nil && id > 0 {
-			ok, err := h.scope.InProject(r, objectids.ProjectIDFromInt64(id))
+			ok, err := h.scope.InProject(r, id)
 			if err != nil {
 				return err
 			}
 			held = ok
 		}
 		if !held {
-			refused = append(refused, id)
+			refused = append(refused, id.Int64())
 		}
 	}
 	if len(refused) > 0 {
@@ -199,8 +199,8 @@ func response(request connectorapproval.Request, users map[int64]repos.Connector
 			Description: tool.Description, InputSchema: tool.InputSchema, Digest: tool.Digest})
 	}
 	out := ConnectorRequest{
-		ID: request.ID, ProjectID: objectids.ProjectIDFromInt64(request.ProjectID), TargetKind: string(request.TargetKind), Target: request.Target,
-		ToolkitType: request.ToolkitType, PlatformWide: request.PlatformWide, ProjectIDs: typedProjectIDs(request.ProjectIDs),
+		ID: request.ID, ProjectID: request.ProjectID, TargetKind: string(request.TargetKind), Target: request.Target,
+		ToolkitType: request.ToolkitType, PlatformWide: request.PlatformWide, ProjectIDs: request.ProjectIDs,
 		Tools: tools, EgressHosts: request.EgressHosts, DataClasses: request.DataClasses,
 		Justification: request.Justification, State: string(request.State), Origin: string(request.Origin),
 		RequestedBy: positive(request.RequestedBy), CreatedBy: positive(request.CreatedBy),
@@ -265,7 +265,7 @@ func (h *Handler) Catalogue(w http.ResponseWriter, r *http.Request) {
 			"The connector catalogue mode could not be read."))
 		return
 	}
-	view, err := h.gate.ForProject(r.Context(), projectID, false)
+	view, err := h.gate.ForProject(r.Context(), objectids.ProjectIDFromInt64(projectID), false)
 	if err != nil {
 		writeError(r.Context(), w, connectorapproval.Refuse(connectorapproval.CatalogueUnavailableCode,
 			"The approved connectors could not be read."))
@@ -342,14 +342,14 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	draft := connectorapproval.Draft{
 		TargetKind: connectorapproval.TargetKind(body.TargetKind), Target: body.Target,
-		PlatformWide: body.PlatformWide, ProjectIDs: plainProjectIDs(body.ProjectIDs), Tools: tools,
+		PlatformWide: body.PlatformWide, ProjectIDs: body.ProjectIDs, Tools: tools,
 		EgressHosts: body.EgressHosts, DataClasses: body.DataClasses, Justification: body.Justification,
 	}
 	if err := h.checkScope(r, objectids.ProjectIDFromInt64(projectID), draft); err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	created, err := h.store.Create(r.Context(), projectID, actor, draft, body.Submit)
+	created, err := h.store.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actor, draft, body.Submit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -370,7 +370,7 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	request, err := h.store.Get(r.Context(), projectID, id)
+	request, err := h.store.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), id)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -381,14 +381,14 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 // Submit submits the requester's draft.
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
 	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id, actor int64, _ string) (connectorapproval.Request, error) {
-		return h.store.Submit(ctx, projectID.Int64(), id, actor)
+		return h.store.Submit(ctx, projectID, id, actor)
 	}, true)
 }
 
 // Withdraw withdraws the requester's draft or submitted request.
 func (h *Handler) Withdraw(w http.ResponseWriter, r *http.Request) {
 	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id, actor int64, reason string) (connectorapproval.Request, error) {
-		return h.store.Withdraw(ctx, projectID.Int64(), id, actor, reason)
+		return h.store.Withdraw(ctx, projectID, id, actor, reason)
 	}, true)
 }
 
@@ -523,7 +523,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 	}
 	granted := outcome.GrantedProjects
 	if granted == nil {
-		granted = []int64{}
+		granted = []objectids.ProjectID{}
 	}
 	hosts := outcome.EgressHosts
 	if hosts == nil {
@@ -727,18 +727,6 @@ func typedProjectIDs(ids []int64) []objectids.ProjectID {
 	out := make([]objectids.ProjectID, len(ids))
 	for i, id := range ids {
 		out[i] = objectids.ProjectIDFromInt64(id)
-	}
-	return out
-}
-
-// plainProjectIDs is the inverse of typedProjectIDs.
-func plainProjectIDs(ids []objectids.ProjectID) []int64 {
-	if ids == nil {
-		return nil
-	}
-	out := make([]int64, len(ids))
-	for i, id := range ids {
-		out[i] = id.Int64()
 	}
 	return out
 }

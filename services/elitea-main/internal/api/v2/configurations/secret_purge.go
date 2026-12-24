@@ -19,7 +19,7 @@ import (
 // implements both, and a sealer that does not purge keeps the earlier
 // behaviour: the row goes and the hidden secret stays.
 type SecretPurger interface {
-	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error
+	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error
 }
 
 // purgeOrphanedHiddenSecrets deletes, from the project vault, every hidden
@@ -60,7 +60,7 @@ func (h *Handler) purgeOrphanedHiddenSecrets(
 	if len(orphaned) == 0 {
 		return nil
 	}
-	if err := purger.PurgeProjectHiddenSecrets(ctx, tx, projectID.Int64(), orphaned); err != nil {
+	if err := purger.PurgeProjectHiddenSecrets(ctx, tx, projectID, orphaned); err != nil {
 		return fmt.Errorf("%w: %w", errConfigurationSecretStoreUnavailable, err)
 	}
 	return nil

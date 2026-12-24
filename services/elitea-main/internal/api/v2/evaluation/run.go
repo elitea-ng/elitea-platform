@@ -400,7 +400,7 @@ type RunRepository interface {
 	// from. It lives here rather than on a second repository because it reads
 	// the same tenant schema through the same pool, and the orchestrator is its
 	// only caller.
-	AgentVersion(ctx context.Context, projectID string, versionID int) (AgentVersion, error)
+	AgentVersion(ctx context.Context, projectID string, versionID objectids.ApplicationVersionID) (AgentVersion, error)
 	// DatasetCases reads the cases a run executes, in snapshot order.
 	DatasetCases(ctx context.Context, projectID, datasetID string) ([]DatasetCase, error)
 }

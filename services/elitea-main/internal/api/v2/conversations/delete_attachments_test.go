@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +37,7 @@ import (
 // RequireAttachmentBucket it must NOT create the bucket, and must report a
 // missing one as storage.ErrNotFound so the handler can treat "nothing was
 // ever stored" as a normal delete outcome.
-func (f *fakeAttachmentStore) LookupAttachmentBucket(_ context.Context, projectID int64, bucketName string) (int64, error) {
+func (f *fakeAttachmentStore) LookupAttachmentBucket(_ context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if id, ok := f.buckets[fmt.Sprintf("%d/%s", projectID, bucketName)]; ok {

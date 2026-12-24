@@ -168,9 +168,9 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 			ProjectionProjectID: project, ActorID: actor,
 		},
 		IdempotencyKey: uuid.NewString(),
-		ProjectID:      int32(projectID),
+		ProjectID:      objectids.ProjectIDFromInt64(int64(projectID)),
 		ActorID:        int32(actorUserID),
-		ToolkitID:      int32(tool.toolkitID),
+		ToolkitID:      objectids.ToolkitIDFromInt64(int64(tool.toolkitID)),
 		ToolName:       tool.toolkitToolName,
 		Arguments:      arguments,
 	}
@@ -293,7 +293,7 @@ func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, p
 
 	questionID := uuid.NewString()
 	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           projectID.Int64(),
+		ProjectID:           projectID,
 		ActorUserID:         actorUserID,
 		ConversationUUID:    conversationUUID,
 		TargetParticipantID: participantID,

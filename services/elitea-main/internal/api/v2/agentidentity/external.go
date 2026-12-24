@@ -95,7 +95,7 @@ type externalView struct {
 
 func viewExternal(e domain.ExternalAgentIdentity) externalView {
 	return externalView{
-		ID: e.ID, TenantProjectID: objectids.ProjectIDFromInt64(e.TenantProjectID), ApplicationID: objectids.ApplicationIDFromInt64(e.ApplicationID), Mode: string(e.Mode),
+		ID: e.ID, TenantProjectID: e.TenantProjectID, ApplicationID: e.ApplicationID, Mode: string(e.Mode),
 		Provider: e.Ref.Provider, ProviderTenant: e.Ref.ProviderTenant, Kind: optional(e.Ref.Kind),
 		ExternalID: optional(e.Ref.ID), Generation: e.Ref.Generation, ProviderConfigKey: e.ProviderConfigKey,
 		AgentUserRef: optional(e.AgentUserRef), OwnerRef: e.OwnerRef, State: string(e.State),
@@ -143,7 +143,7 @@ func (h *ExternalHandler) ListExternalIdentities(w http.ResponseWriter, r *http.
 		return
 	}
 	rows, err := h.service.List(r.Context(), domain.ExternalListFilter{
-		TenantProjectID: window.tenantProjectID.Int64(), ApplicationID: application, State: state,
+		TenantProjectID: window.tenantProjectID, ApplicationID: objectids.ApplicationIDFromInt64(application), State: state,
 		Limit: window.limit, Offset: window.offset,
 	})
 	if err != nil {
@@ -178,7 +178,7 @@ func (h *ExternalHandler) CreateExternalIdentity(w http.ResponseWriter, r *http.
 		return
 	}
 	created, err := h.service.Create(r.Context(), domain.ExternalIdentityRequest{
-		TenantProjectID: body.TenantProjectID.Int64(), ApplicationID: body.ApplicationID.Int64(), Mode: domain.IdentityMode(body.Mode),
+		TenantProjectID: body.TenantProjectID, ApplicationID: body.ApplicationID, Mode: domain.IdentityMode(body.Mode),
 		Provider: body.Provider, ProviderTenant: body.ProviderTenant, ProviderConfigKey: body.ProviderConfigKey,
 		OwnerRef: body.OwnerRef,
 	}, who)
@@ -289,7 +289,7 @@ func (h *ExternalHandler) ListDriftFindings(w http.ResponseWriter, r *http.Reque
 			findings = append(findings, driftFindingView{
 				ID: f.ID, Kind: string(f.Kind), Provider: f.Provider, ProviderTenant: f.ProviderTenant,
 				ExternalID: f.ExternalID, ExternalAgentIdentityID: optional(f.ExternalAgentIdentityID),
-				TenantProjectID: optionalID[objectids.ProjectID](f.TenantProjectID), ApplicationID: optionalID[objectids.ApplicationID](f.ApplicationID),
+				TenantProjectID: optionalID[objectids.ProjectID](f.TenantProjectID.Int64()), ApplicationID: optionalID[objectids.ApplicationID](f.ApplicationID.Int64()),
 				RevocationEpoch: f.RevocationEpoch,
 				DetectedAt:      f.DetectedAt.UTC().Format(time.RFC3339Nano), LastSeenAt: f.LastSeenAt.UTC().Format(time.RFC3339Nano),
 			})

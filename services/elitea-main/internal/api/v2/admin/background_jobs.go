@@ -132,7 +132,8 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_id must be a positive integer"})
 			return
 		}
-		filter.ProjectID = &projectID
+		typed := objectids.ProjectIDFromInt64(projectID)
+		filter.ProjectID = &typed
 	}
 	if limit, ok := parsePositiveInt(query.Get("limit")); ok {
 		filter.Limit = limit
@@ -158,7 +159,7 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 			Status:      row.Status,
 			StartedAt:   row.StartedAt,
 			FinishedAt:  row.FinishedAt,
-			ProjectID:   typedProject(row.ProjectID),
+			ProjectID:   row.ProjectID,
 			User:        row.Principal,
 			Cancellable: row.Cancellable,
 		})
@@ -265,12 +266,4 @@ func (h *Handler) cancelEvalBackgroundJob(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func typedProject(id *int64) *objectids.ProjectID {
-	if id == nil {
-		return nil
-	}
-	value := objectids.ProjectIDFromInt64(*id)
-	return &value
 }

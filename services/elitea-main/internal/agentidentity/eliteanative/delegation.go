@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/url"
 	"strconv"
@@ -72,7 +73,7 @@ type DelegationRequest struct {
 	Audience string
 	// Agent names the calling agent; the subject is "agent:" + Agent.
 	Agent           string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	ExecutionID     string
 	Generation      uint64
 	// UserID is the delegating user; empty for an autonomous run.
@@ -209,7 +210,7 @@ func (s *DelegationSigner) Sign(ctx context.Context, in DelegationRequest) (stri
 		IssuedAt: issued, NotBefore: issued, Expiry: issued + seconds, ID: jti,
 		SubjectProfile: "ai_agent", Purpose: DelegationPurpose,
 		AgentInstanceID: in.ExecutionID + ":" + strconv.FormatUint(in.Generation, 10),
-		Tenant:          s.tenant, Project: strconv.FormatInt(in.TenantProjectID, 10),
+		Tenant:          s.tenant, Project: strconv.FormatInt(in.TenantProjectID.Int64(), 10),
 		Run: in.ExecutionID, Mandate: in.MandateID, Scope: in.Scope,
 	}
 	if in.UserID != "" {

@@ -18,6 +18,7 @@ package credentialchange
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 
@@ -35,15 +36,15 @@ type Notifier interface {
 	// RowChanged announces that one ai_credentials row of ownerProjectID
 	// changed or was deleted. configurationID is the row's
 	// COALESCE(uuid::text, id::text).
-	RowChanged(ctx context.Context, ownerProjectID int64, configurationID string)
+	RowChanged(ctx context.Context, ownerProjectID objectids.ProjectID, configurationID string)
 	// VaultChanged announces that the secret vault of ownerProjectID changed
 	// or was removed.
-	VaultChanged(ctx context.Context, ownerProjectID int64)
+	VaultChanged(ctx context.Context, ownerProjectID objectids.ProjectID)
 	// ModelsChanged announces that a model row of ownerProjectID, or a
 	// routing rule (ownerProjectID is then the public project, or any
 	// positive project id), changed or was deleted. The gateway drops what
 	// it cached for a model scope (issue #3501).
-	ModelsChanged(ctx context.Context, ownerProjectID int64)
+	ModelsChanged(ctx context.Context, ownerProjectID objectids.ProjectID)
 }
 
 // Conn is the part of *nats.Conn the publisher uses.
@@ -101,24 +102,24 @@ func NewPublisher(conn Conn, logger *slog.Logger, meter metric.Meter) (*Publishe
 }
 
 // RowChanged implements Notifier.
-func (p *Publisher) RowChanged(ctx context.Context, ownerProjectID int64, configurationID string) {
+func (p *Publisher) RowChanged(ctx context.Context, ownerProjectID objectids.ProjectID, configurationID string) {
 	if configurationID == "" {
 		// A row without an id names nothing: announce its owner's vault
 		// scope instead, which drops every row of that owner.
-		p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID})
+		p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64()})
 		return
 	}
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID, ConfigurationID: configurationID})
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64(), ConfigurationID: configurationID})
 }
 
 // VaultChanged implements Notifier.
-func (p *Publisher) VaultChanged(ctx context.Context, ownerProjectID int64) {
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID})
+func (p *Publisher) VaultChanged(ctx context.Context, ownerProjectID objectids.ProjectID) {
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64()})
 }
 
 // ModelsChanged implements Notifier.
-func (p *Publisher) ModelsChanged(ctx context.Context, ownerProjectID int64) {
-	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID, Models: true})
+func (p *Publisher) ModelsChanged(ctx context.Context, ownerProjectID objectids.ProjectID) {
+	p.publish(ctx, natsconn.CredentialChange{OwnerProjectID: ownerProjectID.Int64(), Models: true})
 }
 
 func (p *Publisher) publish(ctx context.Context, change natsconn.CredentialChange) {

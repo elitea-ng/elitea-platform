@@ -245,7 +245,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	if invalid != nil {
 		return d.Runner.Run(ctx, person, steprunner.Step{
 			Tool: ToolPlanSetBudget, View: "arguments", Route: projectBudgetRoute, Method: http.MethodPut, Plan: true,
-			Entries: planEntries(in)[:1], Arguments: arguments, ProjectID: projectArg(in),
+			Entries: planEntries(in)[:1], Arguments: arguments, ProjectID: objectids.ProjectIDFromInt64(projectArg(in)),
 		}, func(context.Context, steprunner.Facts) (steprunner.Outcome, error) {
 			return steprunner.Outcome{}, invalid
 		})
@@ -257,7 +257,7 @@ func (d BudgetDeps) plan(ctx context.Context, user auth.User, arguments json.Raw
 	// by the same function inside the step, before anything is read.
 	return d.Runner.Run(ctx, person, steprunner.Step{
 		Tool: ToolPlanSetBudget, View: "plan", Route: entries[0].Pattern, Method: http.MethodPut, Plan: true,
-		Entries: entries[:1], Arguments: arguments, Ref: ref, ProjectID: projectArg(in),
+		Entries: entries[:1], Arguments: arguments, Ref: ref, ProjectID: objectids.ProjectIDFromInt64(projectArg(in)),
 	}, func(ctx context.Context, facts steprunner.Facts) (steprunner.Outcome, error) {
 		if !d.writes(ctx) {
 			return steprunner.Outcome{}, writesOff()

@@ -434,7 +434,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		ctx, projectID, actorID, toolkitID,
+		ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)),
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err

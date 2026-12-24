@@ -250,7 +250,7 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], objectids.ProjectIDFromInt64(projectID), role,
 				provisional)
 			if result.newMember {
-				joined = append(joined, notifications.UserAddedToProject{ProjectID: projectID, RecipientUserID: userID})
+				joined = append(joined, notifications.UserAddedToProject{ProjectID: objectids.ProjectIDFromInt64(projectID), RecipientUserID: userID})
 			}
 			switch result.Outcome {
 			case bulkInviteOutcomeAdded:
@@ -373,7 +373,7 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
 		if err := h.appendProvisionalMembership(ctx, tx, r, *provisional, projectID, userID, []int{roleID}, true); err != nil {
 			return false, false, err
 		}
-		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID.Int64(), userID,
+		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, userID,
 			[]int{roleID}, time.Now()); err != nil {
 			return false, false, err
 		}
@@ -548,7 +548,7 @@ func (h *Handler) checkBulkInviteSelf(
 		if projects[id] == nil {
 			continue
 		}
-		member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, id)
+		member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, objectids.ProjectIDFromInt64(id))
 		if err != nil {
 			return adminaccess.Caller{}, adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 		}
@@ -575,16 +575,16 @@ func bulkInviteSelfRefusal(
 		if project == nil || project.roleID == nil || project.isPersonal {
 			continue
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, int(id), []int{*project.roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, objectids.ProjectIDFromInt64(int64(id)), []int{*project.roleID})
 		if err != nil {
 			return adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 		}
-		held, err := caller.ProjectSet(ctx, int(id))
+		held, err := caller.ProjectSet(ctx, objectids.ProjectIDFromInt64(int64(id)))
 		if err != nil {
 			return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused")
 		}
 		if missing := adminaccess.Missing(held, required); len(missing) > 0 {
-			return adminaccess.SelfEscalation(adminaccess.ProjectGain{ProjectID: id, Permissions: missing})
+			return adminaccess.SelfEscalation(adminaccess.ProjectGain{ProjectID: objectids.ProjectIDFromInt64(id), Permissions: missing})
 		}
 	}
 	return nil

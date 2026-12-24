@@ -7,6 +7,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: mine, 5: theirs}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4, 5})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4, 5})
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
 	}
@@ -41,7 +42,7 @@ func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: skill}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4})
 	if err != nil {
 		t.Fatal(err)
 	}

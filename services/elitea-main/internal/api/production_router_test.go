@@ -507,10 +507,7 @@ type productionSocialAuthorsReader struct {
 	calls int
 }
 
-func (reader *productionSocialAuthorsReader) ListCurrentProjectAuthors(
-	context.Context,
-	int32,
-) ([]socialapp.CurrentAuthor, error) {
+func (reader *productionSocialAuthorsReader) ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error) {
 	reader.calls++
 	return []socialapp.CurrentAuthor{}, nil
 }
@@ -714,12 +711,9 @@ type productionIndexTypesReader struct {
 	projectID int32
 }
 
-func (reader *productionIndexTypesReader) GetCurrentIndexTypes(
-	_ context.Context,
-	projectID int32,
-) (indextypesapi.CurrentIndexTypes, error) {
+func (reader *productionIndexTypesReader) GetCurrentIndexTypes(_ context.Context, projectID objectids.ProjectID) (indextypesapi.CurrentIndexTypes, error) {
 	reader.calls++
-	reader.projectID = projectID
+	reader.projectID = int32(projectID.Int64())
 	return indextypesapi.CurrentIndexTypes{
 		DocumentTypes: map[string]string{".txt": "text/plain"},
 		ImageTypes:    map[string]string{".png": "image/png"},
@@ -868,7 +862,7 @@ func (reader *productionApplicationSkillsReader) ListCurrentApplicationSkills(_ 
 			Name:           "deploy",
 			Description:    "Deploy safely",
 			SkillID:        17,
-			VersionID:      new(objectids.ApplicationVersionIDFromInt64(int64(versionID))),
+			VersionID:      new(objectids.SkillVersionIDFromInt64(int64(versionID))),
 			VersionName:    "release",
 			VersionMissing: false,
 		},

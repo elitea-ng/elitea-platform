@@ -38,7 +38,7 @@ func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema s
 	if !valid || tenantschema.QuoteIntOrInvalid(projectID) != schema || actorID <= 0 || toolkitID <= 0 {
 		return nil, nil, true, errExternalCatalogIdentity
 	}
-	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID.Int64()})
+	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actorID, ToolkitID: toolkitID})
 	if err != nil {
 		return nil, nil, true, err
 	}

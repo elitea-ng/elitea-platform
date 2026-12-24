@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -262,9 +263,9 @@ type fakeProjectImageModels struct {
 	asked     []int32
 }
 
-func (f *fakeProjectImageModels) ProjectImageModel(_ context.Context, projectID int32) (string, error) {
-	f.asked = append(f.asked, projectID)
-	return f.byProject[projectID], f.err
+func (f *fakeProjectImageModels) ProjectImageModel(_ context.Context, projectID objectids.ProjectID) (string, error) {
+	f.asked = append(f.asked, int32(projectID.Int64()))
+	return f.byProject[int32(projectID.Int64())], f.err
 }
 
 func getProjectCapabilities(t *testing.T, target string, opts ...toolkits.Option) toolkits.RuntimeCapabilitiesResponse {

@@ -361,10 +361,10 @@ func validRemove(body RemoveBody) bool {
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.RemoveRequest) {
 	annotation := audit.Annotation{Action: "permission.trim", EntityType: "agent." + request.Kind, EntityName: request.Key}
 	if request.ApplicationID > 0 {
-		annotation.EntityID = &request.ApplicationID
+		annotation.EntityID = audit.ID(request.ApplicationID)
 	}
 	if request.ProjectID > 0 {
-		annotation.ProjectID = &request.ProjectID
+		annotation.ProjectID = audit.ID(objectids.ProjectIDFromInt64(request.ProjectID))
 	}
 	audit.Annotate(r.Context(), annotation)
 	result, err := h.trimming.Remove(r.Context(), request)

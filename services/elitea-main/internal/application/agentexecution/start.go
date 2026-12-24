@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"slices"
@@ -79,12 +80,12 @@ var (
 // and writes the user and streaming response groups in the same transaction as
 // elitea_runtime execution/outbox state.
 type CurrentApplicationTurn struct {
-	ProjectID            int64
+	ProjectID            objectids.ProjectID
 	ActorUserID          int64
 	ConversationUUID     string
 	TargetParticipantID  int64
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
 	QuestionItemID       string
 	ResponseMessageID    string
@@ -148,8 +149,8 @@ func (turn *CurrentApplicationTurn) Clone() *CurrentApplicationTurn {
 }
 
 type CurrentApplicationTarget struct {
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	Variables            json.RawMessage
 	VersionDetails       json.RawMessage
 	// Main resolver-only carrier; never serialized into execution input or the command bus.
@@ -197,7 +198,7 @@ type admissionSubmitter interface {
 }
 
 type CurrentApplicationStartRequest struct {
-	ProjectID           int64
+	ProjectID           objectids.ProjectID
 	ActorUserID         int64
 	ConversationUUID    string
 	TargetParticipantID int64
@@ -243,7 +244,7 @@ type CurrentApplicationStartRequest struct {
 	// service reads each skill's base version itself under the caller's own
 	// visibility (CurrentProjectSkillResolver) and never takes skill text
 	// from the request. Empty for every turn that picked none.
-	ProjectSkillIDs []int64
+	ProjectSkillIDs []objectids.SkillID
 	// ReleaseID names the agent release to execute (ADR-0040 decision 2):
 	// a release of the target participant's application, published or
 	// withdrawn. Zero runs the participant's version, which is the
@@ -438,7 +439,7 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Admitting application agent execution turn"),
-			slog.Int64("project_id", request.ProjectID),
+			slog.Int64("project_id", request.ProjectID.Int64()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
 			slog.String("question_id", request.QuestionID),
@@ -474,13 +475,13 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err = currentPipelineStartBound(target.VersionDetails); err != nil {
 		return CurrentApplicationStartOutcome{}, unsupportedStartBecause("pipeline exceeds a size bound", err)
 	}
-	if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &target); err != nil {
+	if err = service.captureApplicationSource(ctx, request.ProjectID, objectids.ProjectIDFromInt64(request.ActorUserID), &target); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	frozenVersion, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID:      int32(request.ProjectID),
+			ProjectID:      objectids.ProjectIDFromInt64(int64(int32(request.ProjectID))),
 			ActorUserID:    int32(request.ActorUserID),
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
@@ -504,7 +505,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		currentQuestionMeta(request.InteractionUUID, request.MentionedUserIDs, request.MentionsEveryone))
 	attachments, err := currentTurnAttachmentsWithImages(
 		ctx,
-		int64(request.ProjectID),
+		objectids.ProjectIDFromInt64(int64(request.ProjectID)),
 		service.attachmentImages,
 		request.QuestionID,
 		request.ConversationUUID,
@@ -625,7 +626,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if request.Heartbeat {
 		currentTurn.QuestionCause = turntaking.CauseHeartbeat
 	}
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Floor:      floor.admission(request),
@@ -645,7 +646,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		Release:           target.Release.Clone(),
 		HandoffCompletion: request.HandoffCompletion.Clone(),
 		CloudThread:       target.CloudWorkspace,
-		RunPolicy:         request.ThreadRun.snapshot(int64(request.ProjectID), request.ConversationUUID, request.TriggerOrigin),
+		RunPolicy:         request.ThreadRun.snapshot(objectids.ProjectIDFromInt64(int64(request.ProjectID)), request.ConversationUUID, request.TriggerOrigin),
 		CurrentTurn:       currentTurn,
 	})
 	if err != nil {
@@ -670,10 +671,10 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Admitting application agent execution turn",
-		slog.Int64("project_id", request.ProjectID),
+		slog.Int64("project_id", request.ProjectID.Int64()),
 		slog.String("conversation_uuid", request.ConversationUUID),
-		slog.Int64("application_id", target.ApplicationID),
-		slog.Int64("application_version_id", target.ApplicationVersionID),
+		slog.Int64("application_id", target.ApplicationID.Int64()),
+		slog.Int64("application_version_id", target.ApplicationVersionID.Int64()),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
 		slog.String("response_message_id", responseMessageID),

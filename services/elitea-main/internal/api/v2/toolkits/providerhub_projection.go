@@ -90,7 +90,7 @@ func (s poolManifestSource) AdmittedManifests(ctx context.Context) ([]providerhu
 	if !providerhub.Present(ctx, s.pool) {
 		return nil, nil
 	}
-	return providerhub.AdmittedManifests(ctx, s.pool, s.projectID.Int64())
+	return providerhub.AdmittedManifests(ctx, s.pool, s.projectID)
 }
 
 // newProviderHubProjection builds the projection over a pool.

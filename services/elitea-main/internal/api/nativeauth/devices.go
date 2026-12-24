@@ -104,9 +104,9 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 		row.Resource = &resource
 	}
 	if device.DefaultProjectID > 0 {
-		id := objectids.ProjectIDFromInt64(device.DefaultProjectID)
+		id := device.DefaultProjectID
 		row.DefaultProjectID = &id
-		if projectName, ok := projects[device.DefaultProjectID]; ok {
+		if projectName, ok := projects[device.DefaultProjectID.Int64()]; ok {
 			row.DefaultProjectName = &projectName
 		}
 	}
@@ -119,7 +119,7 @@ func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.D
 	var ids []int64
 	for _, device := range devices {
 		if device.DefaultProjectID > 0 {
-			ids = append(ids, device.DefaultProjectID)
+			ids = append(ids, device.DefaultProjectID.Int64())
 		}
 	}
 	return h.cfg.Store.VisibleProjectNames(r.Context(), viewer, ids)

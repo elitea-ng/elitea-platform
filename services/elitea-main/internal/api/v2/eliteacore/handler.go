@@ -365,9 +365,9 @@ func WithHTTPClient(client *http.Client) Option {
 type DelegatedAuthToolkitSettingsResolver interface {
 	ResolveDelegatedAuthToolkitSettings(
 		context.Context,
+		objectids.ProjectID,
 		int32,
-		int32,
-		int32,
+		objectids.ToolkitID,
 	) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error)
 }
 
@@ -1341,10 +1341,10 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// checks the tier again under the registry row's lock. A version that cannot be read is left
 	// to the precheck's 404.
 	if h.governor != nil {
-		var versionAppID int64
+		var versionAppID objectids.ApplicationID
 		if err := h.pool.QueryRow(ctx, fmt.Sprintf(
 			`SELECT application_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&versionAppID); err == nil {
-			if err := h.governor.CheckDirectPublish(ctx, parseProjectID(projectID), versionAppID); err != nil {
+			if err := h.governor.CheckDirectPublish(ctx, objectids.ProjectIDFromInt64(parseProjectID(projectID)), versionAppID); err != nil {
 				writeGovernanceError(ctx, w, err)
 				return
 			}
@@ -1381,7 +1381,7 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	// approval of a change request locks in that order too, so the two
 	// publish paths cannot deadlock on one agent.
 	if h.governor != nil {
-		if err := h.governor.LockRegistryTx(ctx, tx, parseProjectID(projectID), int64(appID)); err != nil {
+		if err := h.governor.LockRegistryTx(ctx, tx, objectids.ProjectIDFromInt64(parseProjectID(projectID)), objectids.ApplicationIDFromInt64(int64(appID))); err != nil {
 			writeGovernanceError(ctx, w, err)
 			return
 		}
@@ -1404,8 +1404,8 @@ func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
 	if h.governor != nil {
 		source, _ := strconv.ParseInt(versionID, 10, 64)
 		if err := h.governor.RecordDirectPublishTx(ctx, tx, agentlifecycle.DirectPublish{
-			ProjectID: parseProjectID(projectID), ApplicationID: int64(appID),
-			SourceVersionID: source, PublishedVersionID: int64(outcome.cloneID),
+			ProjectID: objectids.ProjectIDFromInt64(parseProjectID(projectID)), ApplicationID: objectids.ApplicationIDFromInt64(int64(appID)),
+			SourceVersionID: objectids.ApplicationVersionIDFromInt64(source), PublishedVersionID: objectids.ApplicationVersionIDFromInt64(int64(outcome.cloneID)),
 			ReleaseID: outcome.releaseID, VersionName: body.VersionName, Category: body.Category,
 			ActorID: releaseActorID(r),
 		}); err != nil {
@@ -1596,7 +1596,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// projectID is the caller's validated project id. It is NOT recovered
 		// from schema: schema is a quoted identifier, so trimming the "p_"
 		// prefix off it would leave the quotes in source_project_id.
-		var embeddedVerID int
+		var embeddedVerID objectids.SkillVersionID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.application_versions
 				(application_id, name, status, author_id, llm_settings, instructions,
@@ -1637,7 +1637,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		if convErr != nil {
 			return fmt.Errorf("sub-agent version id %q is not a number: %w", ref.VersionID, convErr)
 		}
-		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, subVersionID, embeddedVerID)
+		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, objectids.SkillVersionIDFromInt64(int64(subVersionID)), objectids.SkillVersionIDFromInt64(int64(embeddedVerID)))
 		if err != nil {
 			return fmt.Errorf("copy the skill attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
@@ -1782,7 +1782,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// keeps its digest; the Marketplace snapshot keeps its own copy of the
 	// text.
 	for _, revertedID := range revertedVersionIDs {
-		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, int64(revertedID)); err != nil {
+		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, objectids.SkillVersionIDFromInt64(int64(revertedID))); err != nil {
 			slog.ErrorContext(ctx, "unpublish: thaw the skill attachments", "schema", s, "version_id", revertedID, "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 			return
@@ -2092,7 +2092,7 @@ func (h *Handler) runPublishValidation(
 	// (This used to be its own walk that counted pipeline hops as levels and
 	// never looked inside a pipeline's Agent nodes.)
 	if numericVersionID, err := strconv.ParseInt(versionID, 10, 64); err == nil {
-		root := applicationcomposition.Identity{ApplicationID: int64(appID), VersionID: numericVersionID}
+		root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(appID)), VersionID: objectids.ApplicationVersionIDFromInt64(numericVersionID)}
 		err := applicationcomposition.Check(ctx, repos.NewCompositionSource(h.pool, s), root, nil)
 		if refusal := applicationcomposition.Refusal(err); refusal != nil {
 			return map[string]any{
@@ -5752,7 +5752,7 @@ func (h *Handler) MCPSyncTools(w http.ResponseWriter, r *http.Request) {
 	projectID, validProject := parsePositiveID(chi.URLParam(r, "projectID"))
 	if serverName := strings.TrimSpace(body.ToolkitType); serverName != "" && validProject && h.pool != nil {
 		registration := mcpregistry.Registration{
-			ProjectID: projectID,
+			ProjectID: objectids.ProjectIDFromInt64(projectID),
 			Name:      serverName,
 			ServerURL: endpoint.String(),
 			Tools:     tools,

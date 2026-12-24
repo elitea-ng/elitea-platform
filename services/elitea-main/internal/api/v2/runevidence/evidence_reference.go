@@ -202,7 +202,7 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if signal.ProjectID != projectID {
+	if signal.ProjectID != objectids.ProjectIDFromInt64(projectID) {
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}
@@ -274,7 +274,7 @@ func (h *ReferenceHandler) mayView(w http.ResponseWriter, r *http.Request, signa
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return false
 	}
-	ok, err := h.view(r, objectids.ProjectIDFromInt64(signal.ProjectID))
+	ok, err := h.view(r, signal.ProjectID)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "evidence reference: check the signal view", "error", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not resolve the reference")
@@ -294,7 +294,7 @@ func (h *ReferenceHandler) serve(w http.ResponseWriter, r *http.Request, ref sec
 	if !ok {
 		return
 	}
-	record, err := h.store.Step(r.Context(), objectids.ProjectIDFromInt64(signal.ProjectID), ref.RunID, ref.StepID.String())
+	record, err := h.store.Step(r.Context(), signal.ProjectID, ref.RunID, ref.StepID.String())
 	if errors.Is(err, repos.ErrRunNotFound) {
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
@@ -380,7 +380,7 @@ func (s ReferenceStores) Signal(ctx context.Context, id int64) (securitysignal.R
 
 // Step implements ReferenceStore.
 func (s ReferenceStores) Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error) {
-	return s.Steps.Step(ctx, projectID.Int64(), runID, stepID)
+	return s.Steps.Step(ctx, projectID, runID, stepID)
 }
 
 // RecordReferenceRead implements ReferenceStore.

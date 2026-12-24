@@ -3,6 +3,7 @@ package delegationgrant
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -79,9 +80,9 @@ type Edge struct {
 // Grant is one delegation grant.
 type Grant struct {
 	ID              int64
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	Edge            Edge
-	CalleeVersionID int64
+	CalleeVersionID objectids.ApplicationVersionID
 	RequestedSet    GrantSet
 	RequestedDigest string
 	GrantSet        GrantSet
@@ -116,8 +117,8 @@ func (g Grant) Stale(currentDigest string) bool { return g.RequestedDigest != cu
 // records it: the grant set of its toolkits, the hosts they reach and the data
 // classes the agent declares (FromTools).
 type Callee struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	Name          string
 	Set           GrantSet
 }

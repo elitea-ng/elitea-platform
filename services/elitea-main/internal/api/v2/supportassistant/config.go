@@ -95,7 +95,7 @@ func (h *Handler) Config(w http.ResponseWriter, r *http.Request) {
 		Title:            settings.Name,
 		WelcomeMessage:   settings.WelcomeMessage,
 		Placeholder:      settings.Placeholder,
-		SupportProjectID: objectids.ProjectIDFromInt64(settings.ProjectID),
+		SupportProjectID: settings.ProjectID,
 		User: ConfigUser{
 			ID:     userID,
 			Name:   user.Name,

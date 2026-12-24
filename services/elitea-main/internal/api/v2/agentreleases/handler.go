@@ -62,10 +62,10 @@ const maxRollbackBody = 8 << 10
 
 // Store is *repos.AgentReleases.
 type Store interface {
-	ListReleases(ctx context.Context, projectID, applicationID int64) ([]agentrelease.Release, error)
-	GetRelease(ctx context.Context, projectID, applicationID, releaseID int64) (repos.ReleaseDetail, error)
-	Rollback(ctx context.Context, projectID, applicationID, releaseID, actorID int64, reason string) (repos.RollbackOutcome, error)
-	ListRevisions(ctx context.Context, projectID, applicationID, versionID int64) ([]agentrelease.Revision, error)
+	ListReleases(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentrelease.Release, error)
+	GetRelease(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error)
+	Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (repos.RollbackOutcome, error)
+	ListRevisions(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]agentrelease.Revision, error)
 }
 
 var _ Store = (*repos.AgentReleases)(nil)
@@ -77,7 +77,7 @@ var _ Store = (*repos.AgentReleases)(nil)
 type Governor interface {
 	// CheckDirectPublish refuses (change_request_required) when the
 	// agent's tier needs an approved change request.
-	CheckDirectPublish(ctx context.Context, projectID, applicationID int64) error
+	CheckDirectPublish(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
 
 // Handler serves the routes.
@@ -171,8 +171,8 @@ func positive(value int64) *int64 {
 
 func summary(release agentrelease.Release) ReleaseSummary {
 	return ReleaseSummary{
-		ID: release.ID, ApplicationID: objectids.ApplicationIDFromInt64(release.ApplicationID), ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(release.ApplicationVersionID),
-		SourceVersionID: positiveVersion(release.SourceVersionID), Name: release.Name,
+		ID: release.ID, ApplicationID: release.ApplicationID, ApplicationVersionID: release.ApplicationVersionID,
+		SourceVersionID: positiveVersion(release.SourceVersionID.Int64()), Name: release.Name,
 		DefinitionDigest: release.DigestHex(), State: release.State, IsPublishedRelease: release.IsHead,
 		PublishedBy: positive(release.PublishedBy), CreatedAt: release.CreatedAt,
 		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: positive(release.WithdrawnBy),
@@ -185,7 +185,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releases, err := h.store.ListReleases(r.Context(), projectID, applicationID)
+	releases, err := h.store.ListReleases(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -207,7 +207,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	detail, err := h.store.GetRelease(r.Context(), projectID, applicationID, releaseID)
+	detail, err := h.store.GetRelease(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), releaseID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -266,7 +266,7 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 	if !h.rollbackAllowed(w, r, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID)) {
 		return
 	}
-	outcome, err := h.store.Rollback(r.Context(), projectID, applicationID, releaseID, actorID, body.Reason)
+	outcome, err := h.store.Rollback(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), releaseID, actorID, body.Reason)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -278,7 +278,7 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		EntityType: "application_release",
 		EntityID:   &id,
 		EntityName: rollbackEntityName(objectids.ApplicationIDFromInt64(applicationID), outcome.From.ID, body.Reason),
-		ProjectID:  &project,
+		ProjectID:  audit.ID(objectids.ProjectIDFromInt64(project)),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"from":   summary(outcome.From),
@@ -294,7 +294,7 @@ func (h *Handler) rollbackAllowed(w http.ResponseWriter, r *http.Request, projec
 	if h.governor == nil {
 		return true
 	}
-	err := h.governor.CheckDirectPublish(r.Context(), projectID.Int64(), applicationID.Int64())
+	err := h.governor.CheckDirectPublish(r.Context(), projectID, applicationID)
 	if err == nil {
 		return true
 	}
@@ -333,7 +333,7 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	revisions, err := h.store.ListRevisions(r.Context(), projectID, applicationID, versionID)
+	revisions, err := h.store.ListRevisions(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), objectids.ApplicationVersionIDFromInt64(versionID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

@@ -586,7 +586,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 		return internal()
 	}
 	// The draft follows the live skills, not copies a publish froze (#3714).
-	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, draftID); err != nil {
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, objectids.SkillVersionIDFromInt64(draftID)); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
@@ -600,10 +600,10 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	if hasGovernor {
 		change, err := governor.RecordMarketplaceChangeTx(ctx, tx, agentlifecycle.NewMarketplaceChange{
-			ProjectID: req.ProjectID.Int64(), ApplicationID: req.ApplicationID.Int64(), Tier: agentlifecycle.Tier(tier),
+			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Tier: agentlifecycle.Tier(tier),
 			ProposedBy: req.UserID, NeedsChange: true, Kind: agentlifecycle.KindUpstreamMerge,
 			Summary:   fmt.Sprintf("Merge %s %s into this fork.", req.Fork.target.ListingName, req.Fork.target.Name),
-			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
+			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
 			SelfApprove: selfApprove, ApprovalReason: reason, Payload: payload,
 		})
 		if err != nil {
@@ -619,8 +619,8 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	if selfApprove {
 		if err := h.ApplyMarketplaceTx(ctx, tx, agentlifecycle.MarketplaceApply{
-			ProjectID: req.ProjectID.Int64(), ApplicationID: req.ApplicationID.Int64(), Kind: agentlifecycle.KindUpstreamMerge,
-			ListingID: req.Fork.listing, VersionID: req.Fork.target.VersionID, Digest: req.Fork.target.Digest,
+			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Kind: agentlifecycle.KindUpstreamMerge,
+			ListingID: req.Fork.listing, VersionID: objectids.ApplicationVersionIDFromInt64(req.Fork.target.VersionID), Digest: req.Fork.target.Digest,
 			Payload: payload, ActorID: req.UserID,
 		}); err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {

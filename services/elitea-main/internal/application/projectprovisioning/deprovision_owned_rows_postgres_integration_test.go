@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 	"time"
@@ -245,8 +246,8 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 	projectID := created.ProjectID
 	bystander := projectID + 100000
 
-	seedProjectOwnedRows(ctx, t, pool, projectID)
-	seedProjectOwnedRows(ctx, t, pool, bystander)
+	seedProjectOwnedRows(ctx, t, pool, projectID.Int64())
+	seedProjectOwnedRows(ctx, t, pool, bystander.Int64())
 	store.seed("user-bucket", "a.txt")
 	// The monitoring runs, their turn results (with the text of a rationale) and
 	// the evidence of the project live in its tenant schema (tenant 0265, 0271,
@@ -264,7 +265,7 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 			t.Fatalf("seed the monitoring rows of the project: %v", err)
 		}
 	}
-	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
+	for table, rows := range countOwnedRows(ctx, t, pool, projectID.Int64()) {
 		if rows == 0 {
 			t.Fatalf("the seed wrote no row in %s, so the delete proves nothing there", table)
 		}
@@ -274,12 +275,12 @@ func TestDeprovisionRemovesTheProjectOwnedRowsThatHaveNoForeignKey(t *testing.T)
 		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
 	}
 
-	for table, rows := range countOwnedRows(ctx, t, pool, projectID) {
+	for table, rows := range countOwnedRows(ctx, t, pool, projectID.Int64()) {
 		if rows != 0 {
 			t.Errorf("%s kept %d row(s) of the deleted project %d", table, rows, projectID)
 		}
 	}
-	for table, rows := range countOwnedRows(ctx, t, pool, bystander) {
+	for table, rows := range countOwnedRows(ctx, t, pool, bystander.Int64()) {
 		if rows == 0 {
 			t.Errorf("%s lost the bystander project's rows: the delete is not scoped", table)
 		}
@@ -565,7 +566,7 @@ VALUES (5, 9, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 				}
 				score := 80.0
 				_ = runs.RecordResults(ctx, fmt.Sprint(projectID), run, []agentmonitoring.TurnResult{{
-					ConversationID: int64(i + 1), ConversationUUID: "00000000-0000-4000-8000-000000000001",
+					ConversationID: objectids.ConversationIDFromInt64(int64(i + 1)), ConversationUUID: "00000000-0000-4000-8000-000000000001",
 					QuestionGroupUUID: "00000000-0000-4000-8000-000000000002", ResponseGroupUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
 					AnsweringVersionID: 9, Label: "User 1", Status: "ok", Score: &score, Rationale: "masked reading",
 				}})

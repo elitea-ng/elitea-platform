@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"sync/atomic"
@@ -37,8 +38,8 @@ type Request struct {
 	// ApplicationID is the watched agent and VersionID the version whose
 	// answers the run scores. A turn that another version answered, or that
 	// no version is recorded for, is not eligible.
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// RunID seeds the sampler: the same run id gives the same sample.
 	RunID int64
 	// Now is the time of the read; the look-back window ends here.
@@ -50,7 +51,7 @@ type Request struct {
 // Turn is one chat turn as the judge may see it: MASKED text only. It holds no
 // user id and no mapping from Label to a person.
 type Turn struct {
-	ConversationID    int64
+	ConversationID    objectids.ConversationID
 	ConversationUUID  string
 	QuestionGroupUUID string
 	ResponseGroupUUID string
@@ -62,7 +63,7 @@ type Turn struct {
 	// Error is true when the response ended in an error; the turn then has
 	// no answer text.
 	Error              bool
-	AnsweringVersionID int64
+	AnsweringVersionID objectids.ApplicationVersionID
 	AnsweringReleaseID int64
 	// Digest is the sha256 of the masked question and answer.
 	Digest [sha256.Size]byte
@@ -174,10 +175,10 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 	if counts.Unmaskable > 0 {
 		r.log.Warn("agent monitoring left turns out of the sample",
 			slog.String("code", string(faults.MonitoringTurnUnmaskable)),
-			slog.Int("unmaskable", counts.Unmaskable), slog.Int64("application_id", req.ApplicationID))
+			slog.Int("unmaskable", counts.Unmaskable), slog.Int64("application_id", req.ApplicationID.Int64()))
 	}
 	r.log.Info("agent monitoring read a sample",
-		slog.Int64("application_id", req.ApplicationID), slog.Int64("version_id", req.VersionID),
+		slog.Int64("application_id", req.ApplicationID.Int64()), slog.Int64("version_id", req.VersionID.Int64()),
 		slog.Int("eligible", counts.Eligible), slog.Int("sampled", counts.Sampled), slog.Int("turns", len(turns)))
 
 	if len(turns) < req.Caps.MinTurns {
@@ -287,8 +288,9 @@ type source interface {
 }
 
 type candidateQuery struct {
-	applicationID, versionID int64
-	from, grantedAt          time.Time
+	applicationID   objectids.ApplicationID
+	versionID       objectids.ApplicationVersionID
+	from, grantedAt time.Time
 }
 
 // rawTurn is the stored text of a turn. It is unexported: no code outside this
@@ -349,7 +351,7 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 		if version == nil || *version <= 0 {
 			continue
 		}
-		c.versionID = int64(*version)
+		c.versionID = objectids.ApplicationVersionIDFromInt64(int64(*version))
 		if release != nil {
 			c.releaseID = *release
 		}

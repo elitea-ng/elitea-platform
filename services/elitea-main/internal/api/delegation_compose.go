@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -88,7 +89,7 @@ func composeDelegationGrants(cfg RouterConfig, lifecycle *dbrepos.AgentLifecycle
 	service.WithDriftCheck(detector.CheckCallerQuietly)
 	// The read model says whether a grant needs a second approver. The store
 	// enforces it on every approval; an unreadable setting reads as required.
-	service.WithSecondApprover(func(ctx context.Context, projectID int64) bool {
+	service.WithSecondApprover(func(ctx context.Context, projectID objectids.ProjectID) bool {
 		required, err := store.SecondApproverRequired(ctx, projectID)
 		return err != nil || required
 	})
@@ -148,10 +149,10 @@ type permissionChecker struct {
 	resolver platformauth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, projectID int64, permission string) (bool, error) {
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := c.resolver.ResolvePermissions(ctx,
-		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, strconv.FormatInt(projectID, 10))
+		platformauth.User{ID: id, UserID: id}, platformauth.PermissionModeDefault, strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		if errors.Is(err, platformauth.ErrPermissionDenied) {
 			return false, nil

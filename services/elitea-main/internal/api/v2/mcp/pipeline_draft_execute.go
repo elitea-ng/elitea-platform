@@ -1255,7 +1255,7 @@ func (h *Handler) executeSavePipeline(
 		h.builderAudit.Record(ctx, audit.Event{
 			Timestamp:  time.Now().UTC(),
 			UserID:     audit.ID(actorID),
-			ProjectID:  audit.ID(projectID.Int64()),
+			ProjectID:  audit.ID(projectID),
 			EventType:  audit.EventTypeAPI,
 			Action:     "builder_apply:pipeline:save_" + mode,
 			EntityType: "pipeline",

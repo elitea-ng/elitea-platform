@@ -57,14 +57,14 @@ const (
 
 // Store is *repos.AgentMemory.
 type Store interface {
-	ListMemory(ctx context.Context, projectID, applicationID int64, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error)
-	GetMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
-	UpdateMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
-	DeleteMemory(ctx context.Context, projectID, applicationID, entryID int64, viewer repos.AgentMemoryViewer) error
-	ClearMemory(ctx context.Context, projectID, applicationID, actorID int64) (int64, error)
-	SetSubjectOptOut(ctx context.Context, projectID, applicationID, userID int64, optOut bool) error
-	SubjectOptedOut(ctx context.Context, projectID, applicationID, userID int64) (bool, error)
-	IsAgentOwner(ctx context.Context, projectID, applicationID, userID int64) (bool, error)
+	ListMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer repos.AgentMemoryViewer, filter repos.AgentMemoryFilter) ([]repos.AgentMemoryEntry, int, error)
+	GetMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) (repos.AgentMemoryEntry, error)
+	UpdateMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer, approver bool, update repos.AgentMemoryUpdate) (repos.AgentMemoryEntry, error)
+	DeleteMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryID int64, viewer repos.AgentMemoryViewer) error
+	ClearMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) (int64, error)
+	SetSubjectOptOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64, optOut bool) error
+	SubjectOptedOut(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
+	IsAgentOwner(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, userID int64) (bool, error)
 	PeopleNames(ctx context.Context, ids []int64) ([]repos.AgentMemoryPerson, error)
 }
 
@@ -123,7 +123,7 @@ func (h *Handler) caller(w http.ResponseWriter, r *http.Request) (caller, bool) 
 	}
 	c := caller{projectID: objectids.ProjectIDFromInt64(projectID), applicationID: objectids.ApplicationIDFromInt64(applicationID), userID: userID}
 	var err error
-	if c.owner, err = h.store.IsAgentOwner(r.Context(), projectID, applicationID, userID); err != nil {
+	if c.owner, err = h.store.IsAgentOwner(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), userID); err != nil {
 		return caller{}, unavailable(w, r, err)
 	}
 	for permission, held := range map[string]*bool{UpdatePermission: &c.update, DeletePermission: &c.del, ApprovePermission: &c.approve} {
@@ -183,12 +183,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	entries, total, err := h.store.ListMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.viewer(), filter)
+	entries, total, err := h.store.ListMemory(r.Context(), c.projectID, c.applicationID, c.viewer(), filter)
 	if err != nil {
 		writeError(w, r, err)
 		return
 	}
-	optedOut, err := h.store.SubjectOptedOut(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID)
+	optedOut, err := h.store.SubjectOptedOut(r.Context(), c.projectID, c.applicationID, c.userID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -215,7 +215,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	entry, err := h.store.GetMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, c.viewer())
+	entry, err := h.store.GetMemory(r.Context(), c.projectID, c.applicationID, entryID, c.viewer())
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -246,7 +246,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("nothing to change"))
 		return
 	}
-	entry, err := h.store.UpdateMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, c.viewer(), c.owner || c.approve,
+	entry, err := h.store.UpdateMemory(r.Context(), c.projectID, c.applicationID, entryID, c.viewer(), c.owner || c.approve,
 		repos.AgentMemoryUpdate{Content: body.Content, Kind: body.Kind, Pinned: body.Pinned, Status: body.Status})
 	if err != nil {
 		writeError(w, r, err)
@@ -266,7 +266,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	viewer := repos.AgentMemoryViewer{UserID: c.userID, Manager: c.owner || c.del}
-	if err := h.store.DeleteMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), entryID, viewer); err != nil {
+	if err := h.store.DeleteMemory(r.Context(), c.projectID, c.applicationID, entryID, viewer); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -283,7 +283,7 @@ func (h *Handler) Clear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, repos.ErrAgentMemoryForbidden)
 		return
 	}
-	cleared, err := h.store.ClearMemory(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID)
+	cleared, err := h.store.ClearMemory(r.Context(), c.projectID, c.applicationID, c.userID)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -307,7 +307,7 @@ func (h *Handler) SetOptOut(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("opted_out is required"))
 		return
 	}
-	if err := h.store.SetSubjectOptOut(r.Context(), c.projectID.Int64(), c.applicationID.Int64(), c.userID, *body.OptedOut); err != nil {
+	if err := h.store.SetSubjectOptOut(r.Context(), c.projectID, c.applicationID, c.userID, *body.OptedOut); err != nil {
 		writeError(w, r, err)
 		return
 	}

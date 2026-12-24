@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"reflect"
 	"strings"
@@ -28,7 +29,7 @@ func TestCurrentContinuationDatabaseIDBoundsCurrentIntegerSchema(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := currentContinuationDatabaseID(test.value)
-			if got != test.want || ok != test.ok {
+			if int32(got.Int64()) != test.want || ok != test.ok {
 				t.Fatalf("current continuation database ID = (%d, %t), want (%d, %t)", got, ok, test.want, test.ok)
 			}
 		})
@@ -745,15 +746,15 @@ type continuationSkillPackageStub struct {
 	metadata map[int64]CurrentSkillPackageMetadata
 }
 
-func (s *continuationSkillPackageStub) ResolveCurrentProjectSkills(context.Context, int64, []int64) ([]CurrentProjectSkill, error) {
+func (s *continuationSkillPackageStub) ResolveCurrentProjectSkills(context.Context, objectids.ProjectID, []objectids.SkillID) ([]CurrentProjectSkill, error) {
 	return nil, nil
 }
 
-func (s *continuationSkillPackageStub) ResolveSkillPackageMetadata(_ context.Context, _ int64, versionIDs []int64) (map[int64]CurrentSkillPackageMetadata, error) {
+func (s *continuationSkillPackageStub) ResolveSkillPackageMetadata(_ context.Context, _ objectids.ProjectID, versionIDs []objectids.SkillVersionID) (map[int64]CurrentSkillPackageMetadata, error) {
 	out := make(map[int64]CurrentSkillPackageMetadata, len(versionIDs))
 	for _, id := range versionIDs {
-		if meta, ok := s.metadata[id]; ok {
-			out[id] = meta
+		if meta, ok := s.metadata[id.Int64()]; ok {
+			out[id.Int64()] = meta
 		}
 	}
 	return out, nil

@@ -110,7 +110,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	staged.ID, staged.StagedBy = h.newID(), who
 	if staged.Class == credentialgrant.ClassStaticSecret {
 		versions, current, err := h.locators.Versions(r.Context(), LocatorCheck{
-			TenantProjectID: objectids.ProjectIDFromInt64(staged.TenantProjectID), ReferenceID: staged.ID,
+			TenantProjectID: staged.TenantProjectID, ReferenceID: staged.ID,
 			Backend: staged.Backend, Locator: staged.Locator,
 		})
 		if err != nil {
@@ -152,7 +152,7 @@ func (h *Handler) validateCreate(body createBody) (repos.StagedReference, string
 		return repos.StagedReference{}, "class is not a credential class the provider accepts"
 	}
 	staged := repos.StagedReference{
-		TenantProjectID: body.ProjectID.Int64(), ProviderType: descriptor.ProviderType, TargetIdentity: target,
+		TenantProjectID: body.ProjectID, ProviderType: descriptor.ProviderType, TargetIdentity: target,
 		Class: class, Backend: body.Backend, Locator: body.Locator, Generation: body.Generation,
 	}
 	switch class {
@@ -253,7 +253,7 @@ func (l *SecretStoreLocators) Versions(ctx context.Context, check LocatorCheck) 
 		ref.Mount = m.KVMount()
 	}
 	meta, err := store.Metadata(ctx, secretstore.StoreContext{
-		TenantProjectID: check.TenantProjectID.Int64(), CredentialRefID: check.ReferenceID,
+		TenantProjectID: check.TenantProjectID, CredentialRefID: check.ReferenceID,
 		WorkloadScope: repos.CredentialReferenceStagingScope, PolicyRevisionID: l.policyRevisionID,
 	}, ref)
 	switch {

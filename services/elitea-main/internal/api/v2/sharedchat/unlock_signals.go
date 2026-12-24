@@ -25,6 +25,7 @@ package sharedchat
 // a refusal of the client, and raises nothing.
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -55,7 +56,7 @@ var SignalReasons = []string{SignalReasonTokenMalformed, SignalReasonLinkUnknown
 // projectID is the resolved link's project id, or "" for the platform.
 func signalUnlockFailed(r *http.Request, projectID, reason string) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
-		Kind: accesssignal.KindAuthnFailed, ProjectID: signalProject(projectID), Reason: reason, Plane: SignalPlane,
+		Kind: accesssignal.KindAuthnFailed, ProjectID: objectids.ProjectIDFromInt64(signalProject(projectID)), Reason: reason, Plane: SignalPlane,
 	}))
 }
 

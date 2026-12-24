@@ -185,7 +185,7 @@ func (f *fakeRunRepo) ReleaseRun(_ context.Context, _, runID string) error {
 	return nil
 }
 
-func (f *fakeRunRepo) AgentVersion(context.Context, string, int) (AgentVersion, error) {
+func (f *fakeRunRepo) AgentVersion(context.Context, string, objectids.ApplicationVersionID) (AgentVersion, error) {
 	return f.version, nil
 }
 

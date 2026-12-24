@@ -86,7 +86,7 @@ func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID in
 	if out.Signal.Locator != nil {
 		stepRef = out.Signal.Locator.StepRef
 	}
-	key, ok := securitysignal.StepReferenceKey(out.ProjectID.Int64(), run, stepRef)
+	key, ok := securitysignal.StepReferenceKey(out.ProjectID, run, stepRef)
 	if !ok || !h.mayFollow(r, projectID) {
 		return
 	}

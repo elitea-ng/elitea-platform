@@ -37,6 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math/big"
 	"sort"
 	"strconv"
@@ -106,8 +107,8 @@ type Record struct {
 	Seq              int64
 	StepID           string
 	Generation       int64
-	ProjectID        int64
-	ApplicationID    *int64
+	ProjectID        objectids.ProjectID
+	ApplicationID    *objectids.ApplicationID
 	ReleaseID        *int64
 	DefinitionDigest []byte
 	Kind             Kind

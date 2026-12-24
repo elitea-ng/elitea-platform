@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,7 +32,7 @@ const InactiveReason = "recorded, not in force: activating a provider requires a
 
 // Registration is one provider's origin and manifest for one project.
 type Registration struct {
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	ProviderID string
 	// Origin is the reviewed service location: scheme, host and port, no path.
 	Origin string
@@ -137,7 +138,7 @@ ON CONFLICT (revision_id) DO UPDATE
 // either order. `revoked` sorts first among equals, so the ambiguous case
 // resolves to the closed answer rather than to whichever row the planner
 // happened to return.
-func LatestAdmission(ctx context.Context, pool *pgxpool.Pool, projectID int64, providerID string) (Admitted, bool, error) {
+func LatestAdmission(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID, providerID string) (Admitted, bool, error) {
 	var latest Admitted
 	err := pool.QueryRow(ctx, `
 SELECT revision_id, manifest_digest, status, reason
@@ -159,7 +160,7 @@ SELECT revision_id, manifest_digest, status, reason
 // what a probe just saw. The row must be registered first — the projection
 // references the origin — so a probe of an unregistered provider is an
 // error, not a silent row.
-func RecordHealth(ctx context.Context, pool *pgxpool.Pool, projectID int64, providerID string, healthy bool, detail string) error {
+func RecordHealth(ctx context.Context, pool *pgxpool.Pool, projectID objectids.ProjectID, providerID string, healthy bool, detail string) error {
 	_, err := pool.Exec(ctx, `
 INSERT INTO provider_hub.provider_health_projection (project_id, provider_id, healthy, observed_at, detail)
 VALUES ($1, $2, $3, clock_timestamp(), $4)

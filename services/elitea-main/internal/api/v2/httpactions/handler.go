@@ -53,11 +53,11 @@ const originRefused = "HTTP action rule origin does not resolve to a permitted d
 
 // Repository is the rule store (repos.HTTPActionRulesRepo).
 type Repository interface {
-	List(ctx context.Context, projectID int64) ([]repos.HTTPActionRuleRecord, error)
-	Get(ctx context.Context, projectID, ruleID int64) (repos.HTTPActionRuleRecord, error)
-	ListNames(ctx context.Context, projectID int64) ([]repos.HTTPActionRuleName, error)
-	Create(ctx context.Context, projectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error)
-	Update(ctx context.Context, projectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
+	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleRecord, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.HTTPActionRuleRecord, error)
+	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleName, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -93,7 +93,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.List(r.Context(), projectID)
+	items, err := h.repo.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list", err)
 		return
@@ -106,7 +106,7 @@ func (h *Handler) names(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListNames(r.Context(), projectID)
+	items, err := h.repo.ListNames(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list names", err)
 		return
@@ -123,7 +123,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	record, err := h.repo.Get(r.Context(), projectID, ruleID)
+	record, err := h.repo.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID)
 	if err != nil {
 		h.fail(w, r, "get", err)
 		return
@@ -140,7 +140,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	created, err := h.repo.Create(r.Context(), projectID, actorID, rule)
+	created, err := h.repo.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, rule)
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
@@ -166,7 +166,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("HTTP action rule revision is required: send the revision you read"))
 		return
 	}
-	updated, err := h.repo.Update(r.Context(), projectID, ruleID, actorID, rule, *revision)
+	updated, err := h.repo.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID, actorID, rule, *revision)
 	if err != nil {
 		h.fail(w, r, "update", err)
 		return

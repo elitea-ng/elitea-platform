@@ -3,6 +3,7 @@ package toolkitexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -17,9 +18,9 @@ var ErrToolkitExecuteReadResultMismatch = errors.New("direct toolkit result does
 type ExecuteCurrentReadToolRequest struct {
 	Identity       executionapp.AdmissionIdentity
 	IdempotencyKey string
-	ProjectID      int32
+	ProjectID      objectids.ProjectID
 	ActorID        int32
-	ToolkitID      int32
+	ToolkitID      objectids.ToolkitID
 	ToolName       string
 	Arguments      map[string]any
 }

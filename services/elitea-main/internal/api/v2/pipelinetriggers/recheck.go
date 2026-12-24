@@ -69,7 +69,7 @@ const (
 // targets for a repository and commit to now, debounced per target, and
 // answers how many it moved. It reads and writes no check state.
 type ExternalConditionRechecker interface {
-	Recheck(ctx context.Context, projectID int64, repository, sha string) (int, error)
+	Recheck(ctx context.Context, projectID objectids.ProjectID, repository, sha string) (int, error)
 }
 
 // WithExternalConditionRecheck lets a trigger of the recheck target do its
@@ -227,7 +227,7 @@ func (h *Handler) handleRecheck(
 			return
 		}
 	}
-	moved, err := h.rechecks.Recheck(r.Context(), projectID.Int64(), repository, sha)
+	moved, err := h.rechecks.Recheck(r.Context(), projectID, repository, sha)
 	if err != nil {
 		if deliveryKey != "" {
 			h.releaseDelivery(r.Context(), schema, trigger.TokenID, deliveryKey)

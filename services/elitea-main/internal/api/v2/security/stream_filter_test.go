@@ -29,10 +29,14 @@ func frameEvent(t *testing.T, eventType string, payload any) natsbus.Event {
 }
 
 func projectFrame(id string, project *int64) securitysignal.FeedFrame {
-	return securitysignal.FeedFrame{SignalID: id, ProjectID: project, Type: "access.authz_denied", Severity: "medium"}
+	var typed *objectids.ProjectID
+	if project != nil {
+		typed = new(objectids.ProjectIDFromInt64(*project))
+	}
+	return securitysignal.FeedFrame{SignalID: id, ProjectID: typed, Type: "access.authz_denied", Severity: "medium"}
 }
 
-func ptr(v int64) *int64 { return &v }
+func ptr[T ~int64](v T) *T { return &v }
 
 // viewerOf is a project-only viewer holding the project permission in the
 // given projects.
@@ -128,12 +132,12 @@ func TestRelayFrameDropsMalformedFrames(t *testing.T) {
 	for name, payload := range map[string]any{
 		"extra field":       map[string]any{"signal_id": id, "project_id": projectA, "type": "access.authz_denied", "severity": "medium", "content": "x"},
 		"not a uuid":        projectFrame("not-a-uuid", ptr(projectA)),
-		"zero project":      projectFrame(id, ptr(0)),
-		"negative project":  projectFrame(id, ptr(-3)),
-		"unknown severity":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(projectA), Type: "access.authz_denied", Severity: "urgent"},
-		"empty type":        securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(projectA), Severity: "low"},
-		"type with markup":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(projectA), Type: "<b>x</b>", Severity: "low"},
-		"type too long":     securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(projectA), Type: strings.Repeat("a", maxFrameType+1), Severity: "low"},
+		"zero project":      projectFrame(id, ptr(int64(0))),
+		"negative project":  projectFrame(id, ptr(int64(-3))),
+		"unknown severity":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: "access.authz_denied", Severity: "urgent"},
+		"empty type":        securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Severity: "low"},
+		"type with markup":  securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: "<b>x</b>", Severity: "low"},
+		"type too long":     securitysignal.FeedFrame{SignalID: id, ProjectID: ptr(objectids.ProjectIDFromInt64(projectA)), Type: strings.Repeat("a", maxFrameType+1), Severity: "low"},
 		"array, not object": []any{id},
 	} {
 		t.Run(name, func(t *testing.T) {

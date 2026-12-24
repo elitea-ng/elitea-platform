@@ -51,7 +51,7 @@ type Store interface {
 	// to, read under their own locks, before they write (retention.WriteCheck).
 	SetPlatformPolicy(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
 	SetProjectOverride(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
-	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID int64, check retention.WriteCheck) error
+	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID objectids.ProjectID, check retention.WriteCheck) error
 	ListHolds(ctx context.Context, activeOnly bool) ([]retention.Hold, error)
 	CreateHold(ctx context.Context, h retention.Hold) (retention.Hold, error)
 	ReleaseHold(ctx context.Context, id, actor int64, reason string) (retention.Hold, error)
@@ -107,7 +107,7 @@ type policyView struct {
 
 func viewPolicy(p retention.Policy) policyView {
 	return policyView{
-		DataClass: string(p.Class), ProjectID: typedPtr[objectids.ProjectID](p.ProjectID), MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays,
+		DataClass: string(p.Class), ProjectID: p.ProjectID, MinAgeDays: p.MinAgeDays, MaxAgeDays: p.MaxAgeDays,
 		AllowProjectOverride: p.AllowProjectOverride, OverridesSupported: retention.Overridable(p.Class),
 		FloorDays: retention.FloorDays(p.Class), EnforcedBy: enforcedBy[p.Class],
 		UpdatedBy: p.UpdatedBy, UpdatedAt: p.UpdatedAt.UTC().Format(time.RFC3339),
@@ -131,7 +131,7 @@ type holdView struct {
 
 func viewHold(h retention.Hold) holdView {
 	v := holdView{
-		ID: h.ID, Scope: string(h.Scope), ProjectID: typedPtr[objectids.ProjectID](h.ProjectID), AgentID: typedPtr[objectids.ApplicationID](h.AgentID), UserID: h.UserID,
+		ID: h.ID, Scope: string(h.Scope), ProjectID: h.ProjectID, AgentID: h.AgentID, UserID: h.UserID,
 		Reason: h.Reason, Active: h.Active(), CreatedBy: h.CreatedBy, CreatedAt: h.CreatedAt.UTC().Format(time.RFC3339),
 		ReleasedBy: h.ReleasedBy, ReleaseReason: h.ReleaseReason,
 	}
@@ -248,7 +248,7 @@ func (h *Handler) SetProjectOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	class := retention.DataClass(chi.URLParam(r, "dataClass"))
-	projectID, ok := positiveParam(w, r, "projectID")
+	projectID, ok := projectParam(w, r, "projectID")
 	if !ok {
 		return
 	}
@@ -280,7 +280,7 @@ func (h *Handler) DeleteProjectOverride(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	class := retention.DataClass(chi.URLParam(r, "dataClass"))
-	projectID, ok := positiveParam(w, r, "projectID")
+	projectID, ok := projectParam(w, r, "projectID")
 	if !ok {
 		return
 	}
@@ -429,7 +429,7 @@ func (h *Handler) CreateHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hold := retention.Hold{
-		Scope: retention.HoldScope(body.Scope), ProjectID: rawPtr(body.ProjectID), AgentID: rawPtr(body.AgentID), UserID: body.UserID,
+		Scope: retention.HoldScope(body.Scope), ProjectID: body.ProjectID, AgentID: body.AgentID, UserID: body.UserID,
 		Reason: strings.TrimSpace(body.Reason), CreatedBy: userID,
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
@@ -488,11 +488,11 @@ func holdSubject(h retention.Hold) string {
 	switch h.Scope {
 	case retention.HoldProject:
 		if h.ProjectID != nil {
-			return "project " + strconv.FormatInt(*h.ProjectID, 10)
+			return "project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
 		}
 	case retention.HoldAgent:
 		if h.ProjectID != nil && h.AgentID != nil {
-			return "agent " + strconv.FormatInt(*h.AgentID, 10) + " in project " + strconv.FormatInt(*h.ProjectID, 10)
+			return "agent " + strconv.FormatInt((*h.AgentID).Int64(), 10) + " in project " + strconv.FormatInt((*h.ProjectID).Int64(), 10)
 		}
 	case retention.HoldUser:
 		if h.UserID != nil {
@@ -524,6 +524,15 @@ func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+func projectParam(w http.ResponseWriter, r *http.Request, name string) (objectids.ProjectID, bool) {
+	value, err := objectids.ParseProjectID(chi.URLParam(r, name))
+	if err != nil || !value.Valid() {
+		apierr.Write(w, apierr.BadRequest(name+" must be a positive integer"))
+		return 0, false
+	}
+	return value, true
+}
+
 func positiveParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
 	if err != nil || value <= 0 {
@@ -553,22 +562,4 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
-}
-
-// typedPtr turns an optional stored number into an optional typed id.
-func typedPtr[T ~int64](n *int64) *T {
-	if n == nil {
-		return nil
-	}
-	id := T(*n)
-	return &id
-}
-
-// rawPtr turns an optional typed id into an optional stored number.
-func rawPtr[T ~int64](id *T) *int64 {
-	if id == nil {
-		return nil
-	}
-	n := int64(*id)
-	return &n
 }

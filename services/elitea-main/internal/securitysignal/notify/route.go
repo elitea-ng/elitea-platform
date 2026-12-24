@@ -19,6 +19,7 @@ package notify
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -129,7 +130,7 @@ type Route struct {
 	Categories []string
 	// ProjectIDs narrows the route to these projects (0 is the platform
 	// partition); empty is all.
-	ProjectIDs []int64
+	ProjectIDs []objectids.ProjectID
 	// IncludeFloorTypes makes every floor-type signal eligible whatever its
 	// severity and confidence.
 	IncludeFloorTypes bool

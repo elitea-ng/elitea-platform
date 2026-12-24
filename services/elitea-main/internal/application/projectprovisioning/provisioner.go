@@ -30,6 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -49,7 +50,7 @@ import (
 // the real corpus, and so this package does not depend on the migrate runner's
 // concrete *pgxpool.Pool constructor.
 type TenantMigrator interface {
-	ApplyTenant(ctx context.Context, projectID int64) error
+	ApplyTenant(ctx context.Context, projectID objectids.ProjectID) error
 }
 
 // ErrNameRequired reports an empty project name. The legacy ProjectCreatePD
@@ -117,7 +118,7 @@ type Request struct {
 // one record per step ATTEMPTED, in attempt order, which is the shape
 // AdminAPI.post returns.
 type Result struct {
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	Steps         []StepStatus
 	RollbackSteps []StepStatus
 	// Pending names the cleanup steps a delete left to the journal: those that
@@ -140,7 +141,7 @@ type ArtifactBootstrapper interface {
 // satisfied by internal/application/workspacestore.Service, the store the
 // workspace writer uses (#3853).
 type WorkspaceStorePurger interface {
-	PurgeProject(ctx context.Context, projectID int64) error
+	PurgeProject(ctx context.Context, projectID objectids.ProjectID) error
 	// PurgeOrphanedProjects purges the segments of projects that are gone and
 	// whose delete is recorded as completed; it answers the projects it purged.
 	PurgeOrphanedProjects(ctx context.Context, limit int) ([]int64, error)
@@ -180,7 +181,7 @@ type ProjectVaultBootstrapper interface {
 // only makes the choice the project's own, so a later change of the platform
 // default does not move it.
 type ProjectDefaultModelSeeder interface {
-	SeedProjectModelDefault(ctx context.Context, projectID int64) error
+	SeedProjectModelDefault(ctx context.Context, projectID objectids.ProjectID) error
 }
 
 // Provisioner runs the project-create pipeline.
@@ -406,7 +407,7 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 }
 
 // markCreated flips create_success once every step has succeeded.
-func (p *Provisioner) markCreated(ctx context.Context, projectID int64) error {
+func (p *Provisioner) markCreated(ctx context.Context, projectID objectids.ProjectID) error {
 	tag, err := p.pool.Exec(ctx,
 		`UPDATE centry.project SET create_success = true WHERE id = $1`, projectID)
 	if err != nil {
@@ -534,19 +535,19 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 // step ran raises TypeError on the missing key.
 type provisionState struct {
 	request      Request
-	projectID    int64
+	projectID    objectids.ProjectID
 	systemUserID int64
 }
 
 // projectIDString is the decimal project id, for the interfaces that take one.
 func (s *provisionState) projectIDString() string {
-	return strconv.FormatInt(s.projectID, 10)
+	return strconv.FormatInt(s.projectID.Int64(), 10)
 }
 
 // tenantSchema is the tenant schema name for the project being provisioned.
 // The DDL path still quotes it.
 func (s *provisionState) tenantSchema() (string, error) {
-	return tenantschema.NameInt(s.projectID)
+	return tenantschema.NameInt(s.projectID.Int64())
 }
 
 // safeStepMessage is what the caller is told about a failed step.
@@ -580,7 +581,7 @@ func heldBackStepMessage(step string) string {
 // It runs on the owner pool when there is one (issue 2965): the app role may
 // read the ledger and never write it, so a compromised service cannot make
 // elitea-migrate re-apply or refuse a history.
-func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID int64) error {
+func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID objectids.ProjectID) error {
 	// The ledger schema is created on demand by the migrate runner, so on a
 	// failure before the first ApplyTenant it may not exist at all.
 	var exists bool
@@ -595,7 +596,7 @@ func deleteTenantLedger(ctx context.Context, q *pgxpool.Pool, projectID int64) e
 	if _, err := q.Exec(ctx, `
 DELETE FROM elitea_runtime.schema_migrations
 WHERE target_kind = 'tenant' AND target_id = $1`,
-		strconv.FormatInt(projectID, 10),
+		strconv.FormatInt(projectID.Int64(), 10),
 	); err != nil {
 		return fmt.Errorf("delete tenant ledger rows: %w", err)
 	}
@@ -604,8 +605,8 @@ WHERE target_kind = 'tenant' AND target_id = $1`,
 
 // dropTenantSchema removes the project's tenant ledger rows, then its schema
 // and everything in it, as one owner operation.
-func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID int64) error {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (p *Provisioner) dropTenantSchema(ctx context.Context, projectID objectids.ProjectID) error {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return fmt.Errorf("drop tenant schema: %w", err)
 	}

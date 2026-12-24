@@ -501,7 +501,7 @@ func roleLifecycleChange(
 	if !target.central() {
 		change.SubjectType = "project_role"
 		change.SubjectID = strconv.Itoa(int(target.projectID.Int64())) + ":" + name
-		change.TenantProjectID = int64(target.projectID)
+		change.TenantProjectID = objectids.ProjectIDFromInt64(int64(target.projectID))
 		change.Change.Mode = ""
 	}
 	return change

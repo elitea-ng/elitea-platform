@@ -211,7 +211,7 @@ func externalWaitSelector(w http.ResponseWriter, r *http.Request) (conditionwait
 		return conditionwait.Selector{}, false
 	}
 	projectID, valid := positiveProjectID(chi.URLParam(r, "projectID"))
-	selector := conditionwait.Selector{ProjectID: projectID.Int64(), ActorUserID: actor,
+	selector := conditionwait.Selector{ProjectID: projectID, ActorUserID: actor,
 		ResponseMessageID: chi.URLParam(r, "responseMessageID")}
 	if !valid || !domain.ValidResponseMessageID(selector.ResponseMessageID) {
 		writeInterruptCode(w, http.StatusNotFound, "external_wait_not_found", "This wait does not exist.")

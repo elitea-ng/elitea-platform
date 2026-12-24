@@ -2,6 +2,7 @@ package securitysignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -290,7 +291,7 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 	r := newCandidateRepeats()
 	r.now = func() time.Time { return now }
 	candidate := func(project int64) Input {
-		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: project,
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromInt64(project),
 			Check: accesssignal.CheckProjectNonMember, Reason: "selector_not_entitled"})
 		if !ok {
 			t.Fatal("not derived")

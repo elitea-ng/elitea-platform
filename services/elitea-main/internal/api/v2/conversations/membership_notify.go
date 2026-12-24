@@ -101,7 +101,7 @@ func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv C
 	rows := make([]notifications.ChatUserAdded, 0, len(userIDs))
 	for _, userID := range userIDs {
 		rows = append(rows, notifications.ChatUserAdded{
-			ProjectID:        project.Int64(),
+			ProjectID:        project,
 			RecipientUserID:  userID,
 			ActorUserID:      actorID,
 			ConversationUUID: conv.UUID,

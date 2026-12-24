@@ -3,6 +3,7 @@ package desktopops
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -28,13 +29,13 @@ func (s delegationSettings) Get(context.Context) (platformconfig.DelegationSetti
 
 type delegationCallees map[int64]dg.Callee
 
-func (c delegationCallees) Snapshot(_ context.Context, _, applicationID, _ int64) (dg.Callee, error) {
-	return c[applicationID], nil
+func (c delegationCallees) Snapshot(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.ApplicationVersionID) (dg.Callee, error) {
+	return c[applicationID.Int64()], nil
 }
 
 type delegationGrants []dg.Grant
 
-func (g delegationGrants) ConsumableFromCallers(context.Context, int64, []int64) ([]dg.Grant, error) {
+func (g delegationGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []int64) ([]dg.Grant, error) {
 	return g, nil
 }
 

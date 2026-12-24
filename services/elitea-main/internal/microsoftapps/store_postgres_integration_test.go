@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"os"
 	"strings"
@@ -333,7 +334,7 @@ func TestProjectScopeIsStoredAndChecked(t *testing.T) {
 	ctx := context.Background()
 	in := validInput()
 	in.Secret = secretPtr(plaintextSecret)
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []int64{12, 5}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{12, 5}
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
 	require.Equal(t, []int64{5, 12}, app.ProjectIDs)
@@ -347,7 +348,7 @@ func TestProjectScopeIsStoredAndChecked(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, offers)
 
-	in.ProjectIDs = []int64{6}
+	in.ProjectIDs = []objectids.ProjectID{6}
 	app, err = store.Update(ctx, app.ID, in, admin)
 	require.NoError(t, err)
 	require.Equal(t, []int64{6}, app.ProjectIDs)
@@ -507,7 +508,7 @@ func TestAConsoleEditOfASeededAppSurvivesARestartUntilTheChartChanges(t *testing
 	edit.ClientID = testClientID
 	edit.Authority = "https://login.microsoftonline.com/organizations"
 	edit.CredentialTypes = []string{TypeOutlook}
-	edit.ProjectScope, edit.ProjectIDs = ScopeSelected, []int64{5}
+	edit.ProjectScope, edit.ProjectIDs = ScopeSelected, []objectids.ProjectID{5}
 	edit.Secret = secretPtr("rotated-in-the-console")
 	_, err = store.Update(ctx, apps[0].ID, edit, admin)
 	require.NoError(t, err)
@@ -628,7 +629,7 @@ func TestTheAuditEventNamesTheProjectChangeAgainstTheStoredSet(t *testing.T) {
 	store := newStore(t, pool)
 	ctx := context.Background()
 	in := validInput()
-	in.ProjectScope, in.ProjectIDs = ScopeSelected, []int64{1, 2}
+	in.ProjectScope, in.ProjectIDs = ScopeSelected, []objectids.ProjectID{1, 2}
 	app, err := store.Create(ctx, in, admin)
 	require.NoError(t, err)
 

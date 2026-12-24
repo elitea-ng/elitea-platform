@@ -88,7 +88,7 @@ var _ RemoteToolAuthorizer = (*storage.ClientApplicationVersionService)(nil)
 // LiveTurnReader is *localturn.LiveTurns: the start/commit checks for a turn
 // that is still running.
 type LiveTurnReader interface {
-	Live(ctx context.Context, projectID, actorUserID int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error)
+	Live(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error)
 }
 
 var _ LiveTurnReader = (*localturn.LiveTurns)(nil)
@@ -357,7 +357,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		return
 	}
 
-	turn, err := h.turns.Live(request.Context(), projectID, actor,
+	turn, err := h.turns.Live(request.Context(), objectids.ProjectIDFromInt64(projectID), actor,
 		localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID}, body.ExecutionID)
 	if err != nil {
 		call.outcome = "turn_refused"
@@ -373,10 +373,10 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 		return
 	}
 	grant, err := h.authorizer.AuthorizeRemoteTool(request.Context(), storage.RemoteToolAuthorization{
-		ProjectID: projectID, ActorID: actor,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorID: actor,
 		TurnApplicationID: turn.ApplicationID, TurnVersionID: turn.VersionID,
-		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
-		ToolkitID: toolkitID, ToolkitRef: body.ToolkitRef, ToolName: call.toolName,
+		ApplicationID: body.ApplicationID, VersionID: body.VersionID,
+		ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), ToolkitRef: body.ToolkitRef, ToolName: call.toolName,
 	})
 	if err != nil {
 		call.outcome = "refused"
@@ -412,8 +412,8 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 			confirmationTool = grant.ToolkitType + "." + call.toolName
 		}
 		confirmationCall := localturn.ConfirmationCall{
-			ExecutionID: body.ExecutionID, ToolkitID: toolkitID,
-			ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
+			ExecutionID: body.ExecutionID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID),
+			ApplicationID: body.ApplicationID, VersionID: body.VersionID,
 			ToolName: confirmationTool, ArgumentsSHA256: call.argumentsSHA256,
 		}.Digest()
 		ledgerCall := localturn.ConfirmationLedgerCall{
@@ -663,7 +663,7 @@ func (h *remoteToolkitHandler) record(ctx context.Context, call *remoteCall, sta
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  h.now().UTC(),
 		UserID:     audit.ID(call.actor),
-		ProjectID:  audit.ID(call.project),
+		ProjectID:  audit.ID(objectids.ProjectIDFromInt64(call.project)),
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,

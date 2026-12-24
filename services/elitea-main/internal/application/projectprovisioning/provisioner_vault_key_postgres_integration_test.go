@@ -89,7 +89,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 	 * is the shape that already worked. The divergence only exists when the
 	 * stored key is wrapped, so the test must prove it got there.
 	 */
-	vaultID := "project-" + strconv.FormatInt(projectID, 10)
+	vaultID := "project-" + strconv.FormatInt(projectID.Int64(), 10)
 	var storedKey []byte
 	if err := pool.QueryRow(ctx,
 		`SELECT data FROM centry.secrets_key WHERE id = $1`, vaultID,
@@ -109,7 +109,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 	 * the two rows passes for a vault nothing can decrypt.
 	 */
 	handler := v2secrets.NewHandler(pool)
-	projectVaultID := strconv.FormatInt(projectID, 10)
+	projectVaultID := strconv.FormatInt(projectID.Int64(), 10)
 
 	/* ── a full write-then-read round trip through the same key ──────────
 	 *
@@ -138,7 +138,7 @@ func TestProvisionWritesVaultMaterialTheDeploymentMasterKeyCanOpen(t *testing.T)
 		t.Fatalf("build the other-key vault loader: %v", err)
 	}
 	t.Cleanup(otherLoader.Destroy)
-	if _, err := otherLoader.LoadProjectVault(ctx, projectID); err == nil {
+	if _, err := otherLoader.LoadProjectVault(ctx, projectID.Int64()); err == nil {
 		t.Fatal("a reader keyed off the OTHER source opened a master-key-wrapped vault: " +
 			"the two key sources are not distinguishable, so this test cannot fail " +
 			"when the writer moves back to the wrong one")
@@ -201,14 +201,14 @@ func TestProvisionDeprovisionRemovesTheWrappedVault(t *testing.T) {
 
 	// Premise: the vault is there before the delete. Without this the assertion
 	// below passes for a project whose vault was never created.
-	if rows := countVaultRows(ctx, t, pool, projectID); rows != 2 {
+	if rows := countVaultRows(ctx, t, pool, projectID.Int64()); rows != 2 {
 		t.Fatalf("centry vault rows before the delete = %d, want 2", rows)
 	}
 
 	if _, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision: %v", err)
 	}
-	if rows := countVaultRows(ctx, t, pool, projectID); rows != 0 {
+	if rows := countVaultRows(ctx, t, pool, projectID.Int64()); rows != 0 {
 		t.Fatalf("centry vault rows after the delete = %d, want 0: "+
 			"the vault outlived its project and the next project with this id adopts it", rows)
 	}

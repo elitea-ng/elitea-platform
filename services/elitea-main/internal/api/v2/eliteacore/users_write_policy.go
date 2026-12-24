@@ -70,7 +70,7 @@ func (h *Handler) checkMembershipChange(
 		// A member changing the project's roles: the project plane, so the
 		// refusal's security signal is in the project's partition (ADR-0058
 		// decision 3, "Role escalation").
-		refusal.PlaneProjectID = int64(change.projectID)
+		refusal.PlaneProjectID = change.projectID
 	}
 	return caller, refusal
 }
@@ -92,7 +92,7 @@ func (h *Handler) decideMembershipChange(
 	if change.asMember {
 		return caller, nil
 	}
-	member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, int64(change.projectID))
+	member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, change.projectID)
 	if err != nil {
 		return adminaccess.Caller{}, adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 	}
@@ -124,7 +124,7 @@ func (h *Handler) membershipRefusal(
 	roleIDs := append([]int{}, change.assigned...)
 	if change.asMember {
 		if len(change.targets) > 0 {
-			current, err := adminaccess.MembersProjectRoleIDs(ctx, q, int(change.projectID.Int64()), change.targets)
+			current, err := adminaccess.MembersProjectRoleIDs(ctx, q, change.projectID, change.targets)
 			if err != nil {
 				return unreadable
 			}
@@ -140,11 +140,11 @@ func (h *Handler) membershipRefusal(
 		}
 	}
 
-	required, err := adminaccess.ProjectRolesPermissions(ctx, q, int(change.projectID.Int64()), roleIDs)
+	required, err := adminaccess.ProjectRolesPermissions(ctx, q, change.projectID, roleIDs)
 	if err != nil {
 		return unreadable
 	}
-	held, err := caller.ProjectSet(ctx, int(change.projectID.Int64()))
+	held, err := caller.ProjectSet(ctx, change.projectID)
 	if err != nil {
 		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused")
 	}
@@ -154,12 +154,12 @@ func (h *Handler) membershipRefusal(
 	}
 	if !change.asMember {
 		return adminaccess.SelfEscalation(adminaccess.ProjectGain{
-			ProjectID: int64(change.projectID), Permissions: missing,
+			ProjectID: change.projectID, Permissions: missing,
 		})
 	}
 	refusal := adminaccess.NotHeld(
 		"you can give or take only project roles whose permissions you all hold in this project", "", missing)
-	refusal.ProjectID = int64(change.projectID)
+	refusal.ProjectID = change.projectID
 	return refusal
 }
 

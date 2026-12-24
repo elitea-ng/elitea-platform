@@ -257,7 +257,7 @@ func (h *Handler) Predict(w http.ResponseWriter, r *http.Request) {
 
 	outcome, err := h.startCase.StartCurrentApplication(r.Context(),
 		agentexecutionapp.CurrentApplicationStartRequest{
-			ProjectID:           projectID,
+			ProjectID:           objectids.ProjectIDFromInt64(projectID),
 			ActorUserID:         userID,
 			ConversationUUID:    conversationUUID,
 			TargetParticipantID: participantID,

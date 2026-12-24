@@ -255,10 +255,7 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 // mint claim-bound eio1. internal OBO tokens for worker turns.
 // Every token operation still intersects with live actor RBAC, endpoint
 // operation rules (endpointOperations), and Material:true secret-value blocks.
-//
-// Its project is still a number in storage.InternalOBOIssuer (#4465).
-func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID int64, project int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
-	projectID := objectids.ProjectIDFromInt64(project)
+func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID int64, projectID objectids.ProjectID, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	return s.Mint(InternalOBOMintRequest{
 		Ctx:               executionID,
 		ActorUserID:       actorUserID,
@@ -562,11 +559,7 @@ func (v *InternalOBOVerifier) VerifyClaims(ctx context.Context, token string, ta
 
 // ValidateOBO satisfies apimw.InternalOBOValidator so HTTP /app/{projectID}/mcp/*
 // middleware validates eio1. tokens cleanly without importing v2/mcp from middleware.
-//
-// It implements middleware.InternalOBOValidator, whose project is still a
-// number (#4465); the first line gives it its type.
-func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, target int64) (auth.User, context.Context, error) {
-	targetProjectID := objectids.ProjectIDFromInt64(target)
+func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, targetProjectID objectids.ProjectID) (auth.User, context.Context, error) {
 	claims, err := v.VerifyClaims(ctx, token, targetProjectID)
 	if err != nil {
 		return auth.User{}, ctx, err
@@ -723,10 +716,9 @@ func (v *InternalOBOVerifier) ValidateGRPC(ctx context.Context, token string, ta
 }
 
 // ValidateOBOGRPC satisfies internaltoolgrpc.OBOValidator without creating an
-// import dependency between internaltoolgrpc and v2/mcp. Its project is still a
-// number in that package (#4465).
-func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string, target int64, requiredOp string) error {
-	_, err := v.ValidateGRPC(ctx, token, objectids.ProjectIDFromInt64(target), requiredOp)
+// import dependency between internaltoolgrpc and v2/mcp.
+func (v *InternalOBOVerifier) ValidateOBOGRPC(ctx context.Context, token string, target objectids.ProjectID, requiredOp string) error {
+	_, err := v.ValidateGRPC(ctx, token, target, requiredOp)
 	return err
 }
 

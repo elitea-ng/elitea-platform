@@ -85,7 +85,7 @@ func beginCentralMembership(
 	}
 	m.before = make(map[int64][]string, len(userIDs))
 	for _, userID := range userIDs {
-		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID.Int64(), int64(userID))
+		roles, err := accessevent.ProjectMemberRoles(ctx, tx, m.projectID, int64(userID))
 		if err != nil {
 			return nil, err
 		}
@@ -102,11 +102,11 @@ func (h *Handler) appendChanges(ctx context.Context, tx pgx.Tx, r *http.Request,
 	}
 	for _, userID := range userIDs {
 		if err := accessevent.AppendMembershipChange(ctx, tx, h.accessAppender(), r.Context(),
-			m.projectID.Int64(), int64(userID), m.before[int64(userID)], m.bulk); err != nil {
+			m.projectID, int64(userID), m.before[int64(userID)], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 		if err := accessevent.AppendProvisionalMembership(ctx, tx, h.accessAppender(), r.Context(),
-			m.caller, m.projectID.Int64(), int64(userID), m.given[int64(userID)], m.bulk); err != nil {
+			m.caller, m.projectID, int64(userID), m.given[int64(userID)], m.bulk); err != nil {
 			return errors.Join(errMembershipEvent, err)
 		}
 	}

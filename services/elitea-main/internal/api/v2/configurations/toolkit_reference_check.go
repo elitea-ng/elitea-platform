@@ -68,11 +68,10 @@ const toolkitReferenceKey = "credential"
 // compose the resolver or the probe, answer the zero verdict: absence of a
 // check is not evidence about the credential.
 //
-// It implements eliteacore.ToolkitCredentialChecker, whose project is still a
-// number (#4465); the first line gives it its type.
+// It implements eliteacore.ToolkitCredentialChecker.
 func (h *Handler) CheckToolkitCredentialReference(
 	ctx context.Context,
-	project int32,
+	project objectids.ProjectID,
 	userID *int32,
 	credentialType string,
 	reference map[string]any,
@@ -86,7 +85,7 @@ func (h *Handler) CheckToolkitCredentialReference(
 	}
 
 	resolved, err := h.storedResolver.ResolveStoredConfiguration(ctx, StoredConfigurationResolution{
-		ProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
+		ProjectID: projectID,
 		AuthorID:  userID,
 		Data:      map[string]any{toolkitReferenceKey: cloneReference(reference)},
 	})

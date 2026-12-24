@@ -132,7 +132,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if err != nil || projectID <= 0 {
 		return nil, apierr.BadRequest("invalid project id")
 	}
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID.Int64())
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID)
 	if err != nil {
 		return nil, apierr.Internal("get project storage policy: " + err.Error())
 	}
@@ -188,7 +188,7 @@ func (h *Handler) exportableFile(r *http.Request, projectID objectids.ProjectID,
 	if !ok {
 		return exportFile{}, false
 	}
-	info, err := h.attachments.AttachmentObject(r.Context(), projectID.Int64(), bucketName, itemName)
+	info, err := h.attachments.AttachmentObject(r.Context(), projectID, bucketName, itemName)
 	if err != nil {
 		return exportFile{}, false
 	}

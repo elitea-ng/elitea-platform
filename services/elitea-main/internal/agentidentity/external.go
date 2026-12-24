@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,7 +38,7 @@ type ExternalIdentityStore interface {
 	TransitionExternalIdentity(ctx context.Context, id string, apply func(current identity.ExternalAgentIdentity, activeBindings int) (identity.ExternalAgentIdentity, error)) (identity.ExternalAgentIdentity, error)
 	// ActiveBindingCount counts the active bindings of the tenant project
 	// that reference the record, without a lock.
-	ActiveBindingCount(ctx context.Context, tenantProjectID int64, id string) (int, error)
+	ActiveBindingCount(ctx context.Context, tenantProjectID objectids.ProjectID, id string) (int, error)
 }
 
 // ExternalIdentityConfig is the service's dependencies. Now and NewID are

@@ -18,7 +18,10 @@
 // contract, they depend on nothing, and both sides import them.
 package providerchat
 
-import "context"
+import (
+	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // The `chat_conversations.source` values a provider chat is filed under.
 const (
@@ -48,14 +51,14 @@ func ChatKeyField(source string) string {
 type Question struct {
 	// Source is the conversation's `source`; see the constants above.
 	Source    string
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	UserID    int64
 	// ChatKey is the browser's opaque handle on one conversation. It is
 	// client-chosen, and choosing it is not a privilege: every statement that
 	// resolves it also requires the row to belong to the caller and to the
 	// toolkit the turn names.
 	ChatKey     string
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	ToolkitName string
 	// Capability is which agent ran, when a feature has more than one (the
 	// wiki drawer's `ask` or `research`). It is stored on the turn rather than
@@ -73,7 +76,7 @@ type Question struct {
 // Answer is the reply to the turn one invocation opened.
 type Answer struct {
 	Source       string
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	UserID       int64
 	InvocationID string
 	Content      string

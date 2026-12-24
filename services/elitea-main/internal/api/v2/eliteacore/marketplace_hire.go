@@ -441,7 +441,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to hire.")
 	}
 
-	var appID int64
+	var appID objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.applications (name, description, icon, owner_id, meta, created_at, updated_at)
 VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
@@ -449,7 +449,7 @@ VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZON
 		slog.ErrorContext(ctx, "marketplace hire: insert the application failed", "schema", schema, "error", err)
 		return nil, fail()
 	}
-	versionRow, err := insertDefinitionVersion(ctx, tx, schema, objectids.ApplicationIDFromInt64(appID), "base", "draft", in.ActorID,
+	versionRow, err := insertDefinitionVersion(ctx, tx, schema, appID, "base", "draft", in.ActorID,
 		node.Version, string(metaJSON), avatar)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: insert the version failed", "schema", schema, "error", err)
@@ -476,7 +476,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 
 	toolsEnabled := !needsApproval || selfApprove
 	if toolsEnabled {
-		if err := marketplace.AttachTools(ctx, tx, schema, appID, versionRow, node, marketplace.BindingMap(bindings)); err != nil {
+		if err := marketplace.AttachTools(ctx, tx, schema, appID.Int64(), versionRow, node, marketplace.BindingMap(bindings)); err != nil {
 			slog.ErrorContext(ctx, "marketplace hire: attach the tools failed", "schema", schema, "error", err)
 			return nil, fail()
 		}
@@ -484,7 +484,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		// a person approves them in its change request instead).
 		if in.ActorID > 0 {
 			if err := h.reconcileComposition(ctx, tx, repos.CompositionApproval{
-				ProjectID: projectID, RootApplicationID: appID, Origin: delegationgrant.OriginMarketplaceHire,
+				ProjectID: objectids.ProjectIDFromInt64(projectID), RootApplicationID: appID, Origin: delegationgrant.OriginMarketplaceHire,
 				ProposerID: in.ActorID, ApproverIDs: []int64{in.ActorID},
 			}); err != nil {
 				slog.ErrorContext(ctx, "marketplace hire: approve the internal edges failed", "schema", schema, "error", err)
@@ -497,7 +497,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		return nil, fail()
 	}
 	if err := marketplace.RecordInstall(ctx, tx, marketplace.Install{
-		ProjectID: projectID, EntityKind: marketplace.KindAgent, EntityID: appID, ListingID: listingID, VersionID: versionID.Int64(),
+		ProjectID: projectID, EntityKind: marketplace.KindAgent, EntityID: appID.Int64(), ListingID: listingID, VersionID: versionID.Int64(),
 		Digest: version.Digest, Mode: in.Mode, Bindings: bindingsJSON, ToolsOn: toolsEnabled, InstalledBy: in.ActorID,
 	}); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: record the hire failed", "error", err)
@@ -505,15 +505,15 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 	}
 
 	result := map[string]any{
-		"application_id": strconv.FormatInt(appID, 10), "version_id": strconv.FormatInt(versionRow, 10),
+		"application_id": strconv.FormatInt(appID.Int64(), 10), "version_id": strconv.FormatInt(versionRow, 10),
 		"mode": in.Mode, "tools_enabled": toolsEnabled, "awaiting_approval": needsApproval && !selfApprove,
 	}
 	if hasGovernor {
 		change, err := governor.RecordMarketplaceChangeTx(ctx, tx, agentlifecycle.NewMarketplaceChange{
-			ProjectID: projectID, ApplicationID: appID, Tier: tier, ProposedBy: in.ActorID,
+			ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: appID, Tier: tier, ProposedBy: in.ActorID,
 			NeedsChange: needsApproval, Kind: agentlifecycle.KindHire,
 			Summary:   "Hire " + version.ListingName + " " + version.Name + " (" + in.Mode + ").",
-			ListingID: listingID, VersionID: versionID.Int64(), Digest: version.Digest, SelfApprove: selfApprove,
+			ListingID: listingID, VersionID: versionID, Digest: version.Digest, SelfApprove: selfApprove,
 		})
 		if err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {

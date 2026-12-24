@@ -440,7 +440,7 @@ func (h *Handler) recordScheduleAudit(
 		Timestamp:  time.Now().UTC(),
 		EventType:  audit.EventTypeSchedule,
 		Action:     action,
-		ProjectID:  audit.ID(projectID.Int64()),
+		ProjectID:  audit.ID(projectID),
 		UserID:     audit.ID(schedule.AuthorID),
 		StatusCode: &status,
 		DurationMS: &duration,

@@ -3,6 +3,7 @@ package indexregistry
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
@@ -118,7 +119,7 @@ type removePermissions struct {
 	asked   []string
 }
 
-func (p *removePermissions) HasProjectPermission(_ context.Context, userID, projectID int64, permission string) (bool, error) {
+func (p *removePermissions) HasProjectPermission(_ context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error) {
 	p.asked = append(p.asked, permission)
 	if userID != 11 || projectID != 7 {
 		return false, nil

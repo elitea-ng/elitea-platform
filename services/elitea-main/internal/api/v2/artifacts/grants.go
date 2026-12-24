@@ -243,7 +243,7 @@ func (h *Handler) CreateTransferGrant(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.repo.CreateTransferGrant(r.Context(), repos.NewTransferGrantInput{
 		ID:          grantID,
-		ProjectID:   projectID.Int64(),
+		ProjectID:   projectID,
 		BucketID:    bucketRow.ID,
 		Key:         grantKey,
 		Method:      req.Method,
@@ -424,7 +424,7 @@ func (h *Handler) CommitTransferGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	grant, err := h.repo.GetTransferGrant(r.Context(), grantID, projectID.Int64())
+	grant, err := h.repo.GetTransferGrant(r.Context(), grantID, projectID)
 	if errors.Is(err, storage.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "NotFound", "grant not found")
 		return
@@ -648,13 +648,13 @@ func (h *Handler) finalizeGrantCommit(ctx context.Context, w http.ResponseWriter
 	// roll-back-on-violation shape (objects.go): the object's exact byte
 	// length isn't known until the upload is read, so the check can only
 	// run after UpsertObject, not before it.
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		h.writeInternalCtx(ctx, w, "get project storage policy", err)
 		return false
 	}
 	if policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, projectID.Int64())
+		total, err := h.repo.SumProjectBytes(ctx, projectID)
 		if err != nil {
 			h.writeInternalCtx(ctx, w, "sum project bytes", err)
 			return false

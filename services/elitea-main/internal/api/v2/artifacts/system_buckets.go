@@ -248,7 +248,7 @@ func (h *Handler) requireBucketForMultipartUpload(w http.ResponseWriter, r *http
 		writeError(w, http.StatusForbidden, "Forbidden", denyMessage(accessWrite))
 		return repos.BucketRow{}, false, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
 	if err == nil {
 		return row, false, true
 	}
@@ -289,7 +289,7 @@ func (h *Handler) requireBucketForMultipartUpload(w http.ResponseWriter, r *http
 		writeError(w, http.StatusForbidden, "Forbidden", systemBucketRefusal)
 		return repos.BucketRow{}, false, false
 	}
-	return repos.BucketRow{ProjectID: projectID.Int64(), Name: bucket, BucketType: "system"}, true, true
+	return repos.BucketRow{ProjectID: projectID, Name: bucket, BucketType: "system"}, true, true
 }
 
 func (h *Handler) ensureSystemAttachmentBucket(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket string, policy repos.ProjectStoragePolicy) (repos.BucketRow, bool) {
@@ -299,7 +299,7 @@ func (h *Handler) ensureSystemAttachmentBucket(w http.ResponseWriter, r *http.Re
 	}
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
 	row, err := h.repo.CreateBucket(r.Context(), repos.NewBucketInput{
-		ProjectID:     projectID.Int64(),
+		ProjectID:     projectID,
 		Name:          bucket,
 		DisplayName:   bucket,
 		BucketType:    "system",
@@ -310,7 +310,7 @@ func (h *Handler) ensureSystemAttachmentBucket(w http.ResponseWriter, r *http.Re
 		return row, true
 	}
 	if errors.Is(err, storage.ErrAlreadyExists) {
-		existing, getErr := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
+		existing, getErr := h.repo.GetBucket(r.Context(), projectID, bucket)
 		if getErr != nil {
 			h.writeInternal(w, r, "get attachment bucket", getErr)
 			return repos.BucketRow{}, false
@@ -353,7 +353,7 @@ const systemBucketRefusal = "this turn may reach only its own conversation's fil
 // attachmentBucketName is the project's attachment bucket: its storage
 // policy's, else the default.
 func (h *Handler) attachmentBucketName(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return "", err
 	}

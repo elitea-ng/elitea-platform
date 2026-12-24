@@ -116,9 +116,9 @@ func (handler *currentIndexScheduleDeleteHandler) delete(
 	)
 	defer cancel()
 	result, err := handler.deleter.Delete(ctx, indexscheduleapp.DeleteRequest{
-		ProjectID:    projectID.Int64(),
+		ProjectID:    projectID,
 		ActorUserID:  actorUserID,
-		ToolkitID:    toolkitID.Int64(),
+		ToolkitID:    toolkitID,
 		IndexMetaID:  indexMetaID,
 		TargetUserID: targetUserID,
 	})

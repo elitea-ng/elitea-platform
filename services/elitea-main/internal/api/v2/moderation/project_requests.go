@@ -64,7 +64,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 )
@@ -329,7 +328,7 @@ FOR UPDATE OF m`, id,
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", errProjectProvisioningFailed, err) //nolint:errorlint // deliberate: %w wraps the sentinel, the raw message stays readable
 		}
-		createdProjectID := objectids.ProjectIDFromInt64(result.ProjectID)
+		createdProjectID := result.ProjectID
 		row.CreatedProjectID = &createdProjectID
 		encoded, err := json.Marshal(map[string]any{"created_project_id": createdProjectID})
 		if err != nil {

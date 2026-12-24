@@ -62,13 +62,13 @@ type Status struct {
 
 // Repository is the storage the handler needs, for one project.
 type Repository interface {
-	Get(ctx context.Context, projectID string, skillID int64) (Status, error)
+	Get(ctx context.Context, projectID string, skillID objectids.SkillID) (Status, error)
 	// Trust records the project's trust in revision, which must be the skill's
 	// current base revision. It is a no-op when that revision is trusted already.
-	Trust(ctx context.Context, projectID string, skillID int64, revision string) (status Status, changed bool, err error)
+	Trust(ctx context.Context, projectID string, skillID objectids.SkillID, revision string) (status Status, changed bool, err error)
 	// Revoke revokes the active trust of the skill's revisions. It reports how many
 	// it revoked.
-	Revoke(ctx context.Context, projectID string, skillID int64) (status Status, revoked int, err error)
+	Revoke(ctx context.Context, projectID string, skillID objectids.SkillID) (status Status, revoked int, err error)
 }
 
 // Handler serves the three routes.
@@ -91,7 +91,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	status, err := h.repo.Get(r.Context(), chi.URLParam(r, "projectID"), id)
+	status, err := h.repo.Get(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id))
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -122,7 +122,7 @@ func (h *Handler) Trust(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("the body must be {\"revision\": the 64-character revision of the skill's current text}"))
 		return
 	}
-	status, changed, err := h.repo.Trust(r.Context(), chi.URLParam(r, "projectID"), id, body.Revision)
+	status, changed, err := h.repo.Trust(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id), body.Revision)
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -142,7 +142,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	status, revoked, err := h.repo.Revoke(r.Context(), chi.URLParam(r, "projectID"), id)
+	status, revoked, err := h.repo.Revoke(r.Context(), chi.URLParam(r, "projectID"), objectids.SkillIDFromInt64(id))
 	if err != nil {
 		apierr.Write(w, err)
 		return

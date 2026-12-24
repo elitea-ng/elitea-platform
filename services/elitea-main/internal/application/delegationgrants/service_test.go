@@ -3,6 +3,7 @@ package delegationgrants
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -18,14 +19,14 @@ type fakeStore struct {
 	reapproved, requested int
 }
 
-func (f *fakeStore) ProposeGrant(_ context.Context, projectID int64, edge dg.Edge, version int64, set dg.GrantSet, origin dg.Origin, governed bool, by int64) (dg.Grant, error) {
+func (f *fakeStore) ProposeGrant(_ context.Context, projectID objectids.ProjectID, edge dg.Edge, version objectids.ApplicationVersionID, set dg.GrantSet, origin dg.Origin, governed bool, by int64) (dg.Grant, error) {
 	g := dg.Grant{ID: int64(len(f.grants) + 1), ProjectID: projectID, Edge: edge, CalleeVersionID: version, RequestedSet: set, GrantSet: set,
 		State: dg.StatePending, Governed: governed, Origin: origin, ProposedBy: &by}
 	f.grants[g.ID] = g
 	f.governed = governed
 	return g, nil
 }
-func (f *fakeStore) Approve(_ context.Context, _, id, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (f *fakeStore) Approve(_ context.Context, _ objectids.ProjectID, id int64, approver int64, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	g := f.grants[id]
 	approved, omitted, err := dg.Approvable(g.RequestedSet, choose, access)
 	if err != nil {
@@ -36,7 +37,7 @@ func (f *fakeStore) Approve(_ context.Context, _, id, approver int64, choose []d
 	f.approved++
 	return g, nil
 }
-func (f *fakeStore) Revoke(_ context.Context, _, id, _ int64) (dg.Grant, error) {
+func (f *fakeStore) Revoke(_ context.Context, _ objectids.ProjectID, id int64, _ int64) (dg.Grant, error) {
 	g, ok := f.grants[id]
 	if !ok {
 		return dg.Grant{}, dg.ErrNotFound
@@ -45,14 +46,14 @@ func (f *fakeStore) Revoke(_ context.Context, _, id, _ int64) (dg.Grant, error) 
 	f.grants[id] = g
 	return g, nil
 }
-func (f *fakeStore) Get(_ context.Context, _, id int64) (dg.Grant, error) {
+func (f *fakeStore) Get(_ context.Context, _ objectids.ProjectID, id int64) (dg.Grant, error) {
 	g, ok := f.grants[id]
 	if !ok {
 		return dg.Grant{}, dg.ErrNotFound
 	}
 	return g, nil
 }
-func (f *fakeStore) ListForCaller(_ context.Context, _, caller int64, _ bool) ([]dg.Grant, error) {
+func (f *fakeStore) ListForCaller(_ context.Context, _ objectids.ProjectID, caller int64, _ bool) ([]dg.Grant, error) {
 	var out []dg.Grant
 	for _, g := range f.grants {
 		if g.Edge.CallerEntityID == caller {
@@ -61,32 +62,32 @@ func (f *fakeStore) ListForCaller(_ context.Context, _, caller int64, _ bool) ([
 	}
 	return out, nil
 }
-func (f *fakeStore) ActiveForEdge(context.Context, int64, dg.Edge) (dg.Grant, bool, error) {
+func (f *fakeStore) ActiveForEdge(context.Context, objectids.ProjectID, dg.Edge) (dg.Grant, bool, error) {
 	return dg.Grant{}, false, nil
 }
-func (f *fakeStore) ReapproveStale(_ context.Context, _, id, approver int64, _ []dg.Item, _ dg.Access) (dg.Grant, error) {
+func (f *fakeStore) ReapproveStale(_ context.Context, _ objectids.ProjectID, id int64, approver int64, _ []dg.Item, _ dg.Access) (dg.Grant, error) {
 	g := f.grants[id]
 	g.State, g.ApprovedBy, g.Drift = dg.StateApproved, &approver, nil
 	f.grants[id] = g
 	f.reapproved++
 	return g, nil
 }
-func (f *fakeStore) RequestReapproval(context.Context, int64, int64, int64) (bool, error) {
+func (f *fakeStore) RequestReapproval(context.Context, objectids.ProjectID, int64, int64) (bool, error) {
 	f.requested++
 	return true, nil
 }
 
 type fakeCallees map[int64]dg.Callee
 
-func (f fakeCallees) Snapshot(_ context.Context, _, app, _ int64) (dg.Callee, error) {
-	c, ok := f[app]
+func (f fakeCallees) Snapshot(_ context.Context, _ objectids.ProjectID, app objectids.ApplicationID, _ objectids.ApplicationVersionID) (dg.Callee, error) {
+	c, ok := f[app.Int64()]
 	if !ok {
 		return dg.Callee{}, dg.ErrCalleeNotFound
 	}
 	return c, nil
 }
-func (f fakeCallees) ApplicationName(_ context.Context, _, app int64) (string, error) {
-	c, ok := f[app]
+func (f fakeCallees) ApplicationName(_ context.Context, _ objectids.ProjectID, app objectids.ApplicationID) (string, error) {
+	c, ok := f[app.Int64()]
 	if !ok {
 		return "", dg.ErrCalleeNotFound
 	}
@@ -95,7 +96,7 @@ func (f fakeCallees) ApplicationName(_ context.Context, _, app int64) (string, e
 
 type fakeChanges struct{}
 
-func (fakeChanges) DelegationChangeForGrant(context.Context, int64, int64) (agentlifecycle.ChangeRequest, bool, error) {
+func (fakeChanges) DelegationChangeForGrant(context.Context, objectids.ProjectID, int64) (agentlifecycle.ChangeRequest, bool, error) {
 	return agentlifecycle.ChangeRequest{ID: 77, State: agentlifecycle.ChangeSubmitted}, true, nil
 }
 
@@ -106,7 +107,7 @@ func (a fakeAccess) HoldsCredential(string, string) bool { return a.credentials 
 
 type fakeResolver struct{ access dg.Access }
 
-func (r fakeResolver) AccessFor(context.Context, int64, int64) (dg.Access, error) {
+func (r fakeResolver) AccessFor(context.Context, objectids.ProjectID, int64) (dg.Access, error) {
 	return r.access, nil
 }
 
@@ -221,7 +222,7 @@ func TestAStaleGovernedGrantIsReapprovedThroughAChangeRequest(t *testing.T) {
 func TestListRunsTheDriftCheckFirst(t *testing.T) {
 	service, _ := newService(t, false, fakeAccess{toolkits: true})
 	var checked []int64
-	service.WithDriftCheck(func(_ context.Context, _, caller int64) { checked = append(checked, caller) })
+	service.WithDriftCheck(func(_ context.Context, _ objectids.ProjectID, caller int64) { checked = append(checked, caller) })
 	if _, err := service.List(context.Background(), 1, 2, false); err != nil || len(checked) != 1 || checked[0] != 2 {
 		t.Fatalf("list must check the caller's edges first: %v %v", checked, err)
 	}

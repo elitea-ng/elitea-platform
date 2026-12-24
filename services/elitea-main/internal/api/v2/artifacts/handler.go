@@ -48,8 +48,8 @@ type Bucket struct {
 // satisfies this interface via promotion — see router.go's wiring.
 // fake_repo_test.go provides the in-memory test double.
 type Repository interface {
-	ListBuckets(ctx context.Context, projectID int64) ([]repos.BucketRow, error)
-	GetBucket(ctx context.Context, projectID int64, name string) (repos.BucketRow, error)
+	ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error)
+	GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
 	UpdateBucketRetention(ctx context.Context, id int64, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error)
 	SetBucketPinned(ctx context.Context, id int64, pinned bool) (repos.BucketRow, error)
@@ -57,7 +57,7 @@ type Repository interface {
 	SoftDeleteBucket(ctx context.Context, id int64) error
 	SumBucketBytes(ctx context.Context, bucketID int64) (int64, error)
 	CountBucketObjects(ctx context.Context, bucketID int64) (int64, error)
-	GetProjectStoragePolicy(ctx context.Context, projectID int64) (repos.ProjectStoragePolicy, error)
+	GetProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, error)
 	// UpsertObject, DeleteObjects (metadata), and SumProjectBytes are S12's
 	// additions — the object-plane handlers (objects.go) had no metadata
 	// footprint at all before S12, which left SumBucketBytes/SumProjectBytes/
@@ -69,14 +69,14 @@ type Repository interface {
 	// claims the target name atomically, the second reads the source row.
 	ReserveObjectKey(ctx context.Context, bucketID int64, key, mediaType string, expiresAt *time.Time) (bool, error)
 	ListObjects(ctx context.Context, bucketID int64, keyPrefix string) ([]repos.ObjectRow, error)
-	SumProjectBytes(ctx context.Context, projectID int64) (int64, error)
+	SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	// CreateTransferGrant, GetTransferGrant, MarkTransferGrantConsumed, and
 	// GetBucketByID are S15's additions, backing grants.go. GetBucketByID
 	// (added for S14's sweeper) resolves a grant's bucket_id back to a
 	// bucket name — a grant row has no bucket name of its own, only the
 	// internal database id.
 	CreateTransferGrant(ctx context.Context, input repos.NewTransferGrantInput) (repos.TransferGrantRow, error)
-	GetTransferGrant(ctx context.Context, id string, projectID int64) (repos.TransferGrantRow, error)
+	GetTransferGrant(ctx context.Context, id string, projectID objectids.ProjectID) (repos.TransferGrantRow, error)
 	MarkTransferGrantConsumed(ctx context.Context, id string) error
 	// ClaimTransferGrant and ReleaseTransferGrantClaim bracket a single-shot
 	// commit (CommitTransferGrant): the claim is taken before the commit
@@ -98,20 +98,20 @@ type Repository interface {
 	// omission a compile error — internal/api/router.go's artifactRepoAdapter
 	// cannot satisfy Repository without embedding the repository that answers
 	// them.
-	ListBucketPermissions(ctx context.Context, projectID int64) ([]repos.BucketPermissionRow, error)
-	GetBucketPermission(ctx context.Context, projectID, userID int64, bucket string) ([]string, bool, error)
-	ListUserBucketPermissions(ctx context.Context, projectID, userID int64) (map[string][]string, error)
-	ReplaceUserBucketPermissions(ctx context.Context, projectID, userID int64, permissions map[string][]string) error
-	DeleteUserBucketPermission(ctx context.Context, projectID, userID int64, bucket string) (bool, error)
-	IsProjectAdmin(ctx context.Context, projectID, userID int64) (bool, error)
+	ListBucketPermissions(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketPermissionRow, error)
+	GetBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) ([]string, bool, error)
+	ListUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID int64) (map[string][]string, error)
+	ReplaceUserBucketPermissions(ctx context.Context, projectID objectids.ProjectID, userID int64, permissions map[string][]string) error
+	DeleteUserBucketPermission(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) (bool, error)
+	IsProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
 	// IsWorkspaceBucket reports the project's hidden workspace bucket
 	// (ADR-0034 decision 3), found by type whatever its name: every bucket
 	// route answers it 404 before the access list is read.
-	IsWorkspaceBucket(ctx context.Context, projectID int64, name string) (bool, error)
+	IsWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID, name string) (bool, error)
 	// BucketGate answers, in one lookup, IsWorkspaceBucket and the caller's
 	// exception (GetBucketPermission) for a bucket route's gate. userID 0
 	// is no caller.
-	BucketGate(ctx context.Context, projectID, userID int64, bucket string) (repos.BucketGate, error)
+	BucketGate(ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string) (repos.BucketGate, error)
 }
 
 type Handler struct {
@@ -304,7 +304,7 @@ func (h *Handler) ListBuckets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.repo.ListBuckets(r.Context(), projectID.Int64())
+	rows, err := h.repo.ListBuckets(r.Context(), projectID)
 	if err != nil {
 		h.writeInternal(w, r, "list buckets", err)
 		return
@@ -370,7 +370,7 @@ func (h *Handler) checkRetentionLimit(ctx context.Context, projectID objectids.P
 	if retentionDays == nil {
 		return true, nil
 	}
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return false, err
 	}
@@ -402,7 +402,7 @@ func (h *Handler) checkRetentionLimit(ctx context.Context, projectID objectids.P
 // operator configuration error, not a caller error, so it clamps instead
 // of rejecting the request.
 func (h *Handler) resolveCreateRetention(ctx context.Context, projectID objectids.ProjectID, requested *int32) (*int32, bool, error) {
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -470,7 +470,7 @@ func (h *Handler) CreateBucket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	row, err := h.repo.CreateBucket(r.Context(), repos.NewBucketInput{
-		ProjectID:     projectID.Int64(),
+		ProjectID:     projectID,
 		Name:          req.Name,
 		DisplayName:   req.Name,
 		BucketType:    "local",
@@ -687,7 +687,7 @@ func (h *Handler) reservedBucketName(ctx context.Context, projectID objectids.Pr
 	if name == storage.DefaultAttachmentBucket || name == indexArtifactBucketName || name == agentMediaBucketName {
 		return true, nil
 	}
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return false, err
 	}

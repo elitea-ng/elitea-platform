@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -136,7 +137,7 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 			// A gate that already admitted this member to this project on this
 			// request (RefuseSystemApplications asks first) is not asked twice.
 			if verified, ok := r.Context().Value(projectVerifiedKey{}).([2]int); ok && verified == [2]int{projectID, userID} {
-				next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), int64(projectID))))
+				next.ServeHTTP(w, r.WithContext(egress.WithProject(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)))))
 				return
 			}
 			var allowed, projectExists bool
@@ -164,7 +165,7 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 				return
 			}
 			admitted := context.WithValue(r.Context(), projectVerifiedKey{}, [2]int{projectID, userID})
-			next.ServeHTTP(w, r.WithContext(egress.WithProject(admitted, int64(projectID))))
+			next.ServeHTTP(w, r.WithContext(egress.WithProject(admitted, objectids.ProjectIDFromInt64(int64(projectID)))))
 		})
 	}
 }

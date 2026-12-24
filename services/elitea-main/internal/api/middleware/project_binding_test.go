@@ -54,7 +54,7 @@ func boundRequest(binding int64, header, value string) *http.Request {
 		TokenID:        "900",
 		Name:           "Regular User",
 		AuthType:       "token",
-		TokenProjectID: &binding,
+		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
 	}
 	return withTokenProvenance(req, user)
 }
@@ -295,7 +295,7 @@ func TestProjectBinding_BeatsThePrincipalNameBranch(t *testing.T) {
 		TokenID:        "900",
 		Name:           ":system:project:" + strconv.Itoa(rivalProject) + ":",
 		AuthType:       "token",
-		TokenProjectID: &binding,
+		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
 	}
 	req = withTokenProvenance(req, user)
 
@@ -311,11 +311,11 @@ func TestProjectBinding_BeatsThePrincipalNameBranch(t *testing.T) {
 // stored binding outside the int4 project-id range names no project, so the
 // caller falls back to its own project instead of claiming another one.
 func TestBoundProjectID_UnusableBindingReadsAsUnbound(t *testing.T) {
-	cases := map[string]*int64{
+	cases := map[string]*objectids.ProjectID{
 		"no binding":   nil,
-		"zero":         int64Ptr(0),
-		"negative":     int64Ptr(-1),
-		"out of int32": int64Ptr(1 << 40),
+		"zero":         int64Ptr(objectids.ProjectIDFromInt64(0)),
+		"negative":     int64Ptr(objectids.ProjectIDFromInt64(-1)),
+		"out of int32": int64Ptr(objectids.ProjectIDFromInt64(1 << 40)),
 	}
 	for name, binding := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -327,7 +327,7 @@ func TestBoundProjectID_UnusableBindingReadsAsUnbound(t *testing.T) {
 	}
 
 	t.Run("usable binding", func(t *testing.T) {
-		id, bound := boundProjectID(auth.User{TokenProjectID: int64Ptr(boundProject)})
+		id, bound := boundProjectID(auth.User{TokenProjectID: int64Ptr(objectids.ProjectIDFromInt64(boundProject))})
 		if !bound || id != boundProject {
 			t.Errorf("boundProjectID = (%d, %v), want (%d, true)", id, bound, boundProject)
 		}
@@ -365,7 +365,7 @@ func TestProjectBinding_UnboundTokenIsUnchanged(t *testing.T) {
 	}
 }
 
-func int64Ptr(v int64) *int64 { return &v }
+func int64Ptr[T ~int64](v T) *T { return &v }
 
 type projectErrorEnvelope struct {
 	Error struct {
@@ -394,7 +394,7 @@ func boundRequestWithProjectState(binding int64, active bool) *http.Request {
 		TokenID:            "900",
 		Name:               "Regular User",
 		AuthType:           "token",
-		TokenProjectID:     &binding,
+		TokenProjectID:     new(objectids.ProjectIDFromInt64(binding)),
 		TokenProjectActive: &active,
 	}
 	return withTokenProvenance(req, user)

@@ -131,7 +131,7 @@ func (h *Handler) attach(w http.ResponseWriter, r *http.Request, origin runmanda
 		return
 	}
 	writeJSON(w, http.StatusOK, attachmentView{
-		Origin: string(origin), ProjectID: objectids.ProjectIDFromInt64(attachment.ProjectID),
+		Origin: string(origin), ProjectID: attachment.ProjectID,
 		ResourceID: target.ResourceID, MandateID: attachment.MandateID,
 	})
 }
@@ -150,7 +150,7 @@ func (h *Handler) detach(w http.ResponseWriter, r *http.Request, origin runmanda
 		return
 	}
 	writeJSON(w, http.StatusOK, attachmentView{
-		Origin: string(origin), ProjectID: objectids.ProjectIDFromInt64(attachment.ProjectID), ResourceID: target.ResourceID,
+		Origin: string(origin), ProjectID: attachment.ProjectID, ResourceID: target.ResourceID,
 	})
 }
 
@@ -172,14 +172,14 @@ func routeAttachment(w http.ResponseWriter, r *http.Request, origin runmandate.O
 		writeError(w, http.StatusBadRequest, "invalid project id", "")
 		return a, false
 	}
-	a.ProjectID = project.Int64()
+	a.ProjectID = project
 	if origin == runmandate.OriginIndexSchedule {
 		toolkit, err := objectids.ParseToolkitID(chi.URLParam(r, "toolkitID"))
 		if err != nil || !toolkit.Valid() {
 			writeError(w, http.StatusBadRequest, "invalid toolkit id", "")
 			return a, false
 		}
-		a.ToolkitID = toolkit.Int64()
+		a.ToolkitID = toolkit
 		a.IndexName = chi.URLParam(r, "indexName")
 		if a.IndexName == "" || len(a.IndexName) > maxIndexNameSize || strings.ContainsAny(a.IndexName, "\x00\r\n") {
 			writeError(w, http.StatusBadRequest, "invalid index name", "")
@@ -189,7 +189,7 @@ func routeAttachment(w http.ResponseWriter, r *http.Request, origin runmandate.O
 		writeError(w, http.StatusBadRequest, "invalid version id", "")
 		return a, false
 	} else {
-		a.VersionID = version.Int64()
+		a.VersionID = version
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	raw := user.UserID

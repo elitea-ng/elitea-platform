@@ -13,6 +13,7 @@ package toolkitcleanup_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"testing"
 	"time"
@@ -34,13 +35,13 @@ type fakeMemory struct {
 	err   error
 }
 
-func (f *fakeMemory) DeleteMemoryToolkit(_ context.Context, projectID, toolkitID int64) error {
-	f.calls = append(f.calls, memoryCall{"toolkit", projectID, toolkitID})
+func (f *fakeMemory) DeleteMemoryToolkit(_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error {
+	f.calls = append(f.calls, memoryCall{"toolkit", projectID.Int64(), toolkitID.Int64()})
 	return f.err
 }
 
-func (f *fakeMemory) DeleteMemoryUser(_ context.Context, projectID, userID int64) error {
-	f.calls = append(f.calls, memoryCall{"user", projectID, userID})
+func (f *fakeMemory) DeleteMemoryUser(_ context.Context, projectID objectids.ProjectID, userID int64) error {
+	f.calls = append(f.calls, memoryCall{"user", projectID.Int64(), userID})
 	return f.err
 }
 
@@ -66,7 +67,7 @@ func enqueueUsers(ctx context.Context, t *testing.T, pool *pgxpool.Pool, journal
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := journal.EnqueueMemoryUsers(ctx, tx, projectID, userIDs...)
+	app, err := journal.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(projectID), userIDs...)
 	if err != nil {
 		t.Fatalf("enqueue memory users: %v", err)
 	}

@@ -42,6 +42,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"time"
@@ -287,7 +288,7 @@ SELECT s.id, s.event_id::text, s.project_id, s.recorded_at, s.canonical
 type committed struct {
 	id         int64
 	eventID    string
-	projectID  int64
+	projectID  objectids.ProjectID
 	recordedAt time.Time
 	canonical  securitysignal.Canonical
 }
@@ -498,7 +499,7 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 			// A signal skipped here leaves no delivery row and is not sent
 			// later if the person gains the view (only a re-read within the
 			// overlap window might still reach it).
-			if !w.scope.allows(ctx, user, row.projectID) {
+			if !w.scope.allows(ctx, objectids.ProjectIDFromInt64(user), row.projectID) {
 				continue
 			}
 			if facts.subject == nil {

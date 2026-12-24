@@ -91,7 +91,7 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 		chi.URLParam(request, "responseMessageID"),
 	)
 	requestModel := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID:         projectID.Int64(),
+		ProjectID:         projectID,
 		ActorUserID:       actorUserID,
 		ResponseMessageID: responseMessageID,
 	}

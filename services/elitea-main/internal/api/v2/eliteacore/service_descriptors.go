@@ -241,9 +241,9 @@ func (h *Handler) RegisterDescriptor(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodPost:
-		h.registerDescriptorRoute(w, r, objectids.ProjectIDFromInt64(projectID))
+		h.registerDescriptorRoute(w, r, projectID)
 	case http.MethodDelete:
-		h.revokeDescriptorRoute(w, r, objectids.ProjectIDFromInt64(projectID))
+		h.revokeDescriptorRoute(w, r, projectID)
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
 			"error": "this route serves POST and DELETE",

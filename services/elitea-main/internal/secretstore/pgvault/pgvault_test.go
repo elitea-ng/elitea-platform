@@ -3,6 +3,7 @@ package pgvault
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -66,13 +67,13 @@ type fakeSealer struct {
 	project int64
 }
 
-func (s *fakeSealer) SealProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID int64, mutations []configurationapp.HiddenSecretMutation) error {
-	s.inTx, s.project = tx != nil, projectID
+func (s *fakeSealer) SealProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error {
+	s.inTx, s.project = tx != nil, projectID.Int64()
 	s.sealed = append(s.sealed, mutations...)
 	return s.err
 }
-func (s *fakeSealer) PurgeProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID int64, names []string) error {
-	s.inTx, s.project = tx != nil, projectID
+func (s *fakeSealer) PurgeProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error {
+	s.inTx, s.project = tx != nil, projectID.Int64()
 	s.purged = append(s.purged, names...)
 	return s.err
 }

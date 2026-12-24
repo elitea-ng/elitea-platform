@@ -182,12 +182,14 @@ type childTurnBody struct {
 
 // childStart is what one start's audit event records.
 type childStart struct {
-	actor, project       int64
-	application, version int64
-	parentExecutionID    string
-	childExecutionID     string
-	conversationUUID     string
-	outcome              string
+	actor             int64
+	project           objectids.ProjectID
+	application       objectids.ApplicationID
+	version           objectids.ApplicationVersionID
+	parentExecutionID string
+	childExecutionID  string
+	conversationUUID  string
+	outcome           string
 }
 
 // childCaller answers the caller of a child route: a token caller's owning
@@ -242,14 +244,14 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	call := &childStart{
-		actor: actor, project: projectID, application: body.ApplicationID.Int64(), version: body.VersionID.Int64(),
+		actor: actor, project: objectids.ProjectIDFromInt64(projectID), application: body.ApplicationID, version: body.VersionID,
 		parentExecutionID: parentExecutionID,
 	}
 	recorder := &statusRecorder{ResponseWriter: writer, status: http.StatusOK}
 	writer = recorder
 	defer func() { h.record(request.Context(), call, recorder.status, started) }()
 
-	turn, err := h.turns.Live(request.Context(), projectID, actor,
+	turn, err := h.turns.Live(request.Context(), objectids.ProjectIDFromInt64(projectID), actor,
 		localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID}, parentExecutionID)
 	if err != nil {
 		call.outcome = "turn_refused"
@@ -257,9 +259,9 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 	grant, err := h.authorizer.AuthorizeChildAgent(request.Context(), storage.ChildAgentAuthorization{
-		ProjectID: projectID, ActorID: actor,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorID: actor,
 		TurnApplicationID: turn.ApplicationID, TurnVersionID: turn.VersionID,
-		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(),
+		ApplicationID: body.ApplicationID, VersionID: body.VersionID,
 		// A cloud agent of a desktop thread (ADR-0050 decision 7f): the
 		// turn's own pinned agent, relayed; never another one.
 		TurnIsCloudAgent: turn.Cloud,
@@ -271,9 +273,9 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	}
 	digest := childInputDigest(body)
 	conversation, err := h.store.PrepareChildConversation(request.Context(), localturn.ChildConversationRequest{
-		ProjectID: projectID, ActorUserID: actor, ParentExecutionID: parentExecutionID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, ParentExecutionID: parentExecutionID,
 		IdempotencyKey: body.IdempotencyKey, InputSHA256: digest,
-		ApplicationID: body.ApplicationID.Int64(), VersionID: body.VersionID.Int64(), Name: grant.Name,
+		ApplicationID: body.ApplicationID, VersionID: body.VersionID, Name: grant.Name,
 	})
 	if err != nil {
 		call.outcome = "store_error"
@@ -303,7 +305,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	if admitted, retry := h.limiter.Take(limitKey); !admitted {
 		call.outcome = "rate_limited"
 		if conversation.Created {
-			h.store.DiscardChildConversation(request.Context(), projectID, conversation.ConversationUUID)
+			h.store.DiscardChildConversation(request.Context(), objectids.ProjectIDFromInt64(projectID), conversation.ConversationUUID)
 		}
 		writer.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
 		desktopwire.WriteError(writer, http.StatusTooManyRequests, "rate_limited",
@@ -315,15 +317,15 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		// The edge from the turn's agent to the child: its grant narrows what
 		// the child holds, or refuses it (nil while the rule is off).
 		NarrowVersion: h.delegation.Hook(delegationedge.Edge{
-			ProjectID:           projectID,
+			ProjectID:           objectids.ProjectIDFromInt64(projectID),
 			CallerApplicationID: turn.ApplicationID, CallerVersionID: turn.VersionID,
-			CalleeApplicationID: body.ApplicationID.Int64(), CalleeVersionID: body.VersionID.Int64(),
+			CalleeApplicationID: body.ApplicationID, CalleeVersionID: body.VersionID,
 			NoticeID: body.IdempotencyKey,
 		}, &narrowed),
 		// The child is called by the desktop's agent: Project Context
 		// stays with that agent (#3572).
 		DelegatedChild:      true,
-		ProjectID:           projectID,
+		ProjectID:           objectids.ProjectIDFromInt64(projectID),
 		ActorUserID:         actor,
 		ConversationUUID:    conversation.ConversationUUID,
 		TargetParticipantID: conversation.ParticipantID,
@@ -337,7 +339,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 		h.limiter.Refund(limitKey)
 		call.outcome = "start_error"
 		if conversation.Created {
-			h.store.DiscardChildConversation(request.Context(), projectID, conversation.ConversationUUID)
+			h.store.DiscardChildConversation(request.Context(), objectids.ProjectIDFromInt64(projectID), conversation.ConversationUUID)
 		}
 		var refused *delegationedge.RefusedError
 		if errors.As(err, &refused) {
@@ -351,7 +353,7 @@ func (h *childTurnHandler) start(writer http.ResponseWriter, request *http.Reque
 	if !outcome.Created {
 		h.limiter.Refund(limitKey)
 	}
-	if err := h.store.RecordChildStart(request.Context(), projectID, conversation.ConversationUUID,
+	if err := h.store.RecordChildStart(request.Context(), objectids.ProjectIDFromInt64(projectID), conversation.ConversationUUID,
 		outcome.ExecutionID, outcome.ResponseMessageID); err != nil {
 		// The turn runs; only its stamp is missing. A retry with the key
 		// replays the start (same question id) and stamps it then.
@@ -396,7 +398,7 @@ func (h *childTurnHandler) stamped(ctx context.Context, projectID objectids.Proj
 		return nil
 	}
 	if h.reviewer != nil {
-		if review, err := h.reviewer.DelegationReview(ctx, projectID.Int64(), actor, notice.Edge.CallerID); err == nil {
+		if review, err := h.reviewer.DelegationReview(ctx, projectID, actor, notice.Edge.CallerID); err == nil {
 			delegationnotice.Stamp(value, review)
 		}
 	}
@@ -409,10 +411,10 @@ type permissionChecker struct {
 	resolver auth.PermissionResolver
 }
 
-func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, project int64, permission string) (bool, error) {
+func (c permissionChecker) HasProjectPermission(ctx context.Context, userID int64, project objectids.ProjectID, permission string) (bool, error) {
 	id := strconv.FormatInt(userID, 10)
 	resolution, err := c.resolver.ResolvePermissions(ctx,
-		auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, strconv.FormatInt(project, 10))
+		auth.User{ID: id, UserID: id}, auth.PermissionModeDefault, strconv.FormatInt(project.Int64(), 10))
 	if err != nil {
 		if errors.Is(err, auth.ErrPermissionDenied) {
 			return false, nil
@@ -542,7 +544,7 @@ func (h *childTurnHandler) read(writer http.ResponseWriter, request *http.Reques
 			"This deployment runs no cloud agents, so a nested agent cannot run as a cloud child.")
 		return
 	}
-	state, err := h.store.ReadChildTurn(request.Context(), projectID, actor, parentExecutionID, childExecutionID)
+	state, err := h.store.ReadChildTurn(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, parentExecutionID, childExecutionID)
 	switch {
 	case errors.Is(err, localturn.ErrChildTurnNotFound):
 		desktopwire.WriteError(writer, http.StatusNotFound, "local_child_turn_not_found",
@@ -641,8 +643,8 @@ func (h *childTurnHandler) record(ctx context.Context, call *childStart, status 
 	if child == "" {
 		child = "none"
 	}
-	action := "local child turn of agent " + strconv.FormatInt(call.application, 10) + " version " +
-		strconv.FormatInt(call.version, 10) + ": " + outcome + "; parent execution " + call.parentExecutionID +
+	action := "local child turn of agent " + strconv.FormatInt(call.application.Int64(), 10) + " version " +
+		strconv.FormatInt(call.version.Int64(), 10) + ": " + outcome + "; parent execution " + call.parentExecutionID +
 		"; child execution " + child
 	if call.conversationUUID != "" {
 		action += "; conversation " + call.conversationUUID
@@ -660,6 +662,6 @@ func (h *childTurnHandler) record(ctx context.Context, call *childStart, status 
 		DurationMS: &duration,
 		IsError:    status >= http.StatusBadRequest,
 		EntityType: childTurnAuditEntity,
-		EntityID:   &application,
+		EntityID:   audit.ID(application.Int64()),
 	})
 }

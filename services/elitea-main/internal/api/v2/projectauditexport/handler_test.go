@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,37 +33,37 @@ func (f *fakeSinks) record(name string, project int64, id string, actor auditexp
 	f.called, f.project, f.sinkID, f.actor = name, project, id, actor
 }
 
-func (f *fakeSinks) List(_ context.Context, p int64) ([]auditexport.AdminSink, error) {
-	f.record("list", p, "", auditexport.SinkActor{})
+func (f *fakeSinks) List(_ context.Context, p objectids.ProjectID) ([]auditexport.AdminSink, error) {
+	f.record("list", p.Int64(), "", auditexport.SinkActor{})
 	return []auditexport.AdminSink{{ID: "s1", Name: "siem", Type: auditexport.SinkTypeWebhook,
 		Filter: auditexport.StoredFilter{Projects: []int64{9}}}}, f.err
 }
 
-func (f *fakeSinks) Get(_ context.Context, p int64, id string) (auditexport.AdminSink, error) {
-	f.record("get", p, id, auditexport.SinkActor{})
+func (f *fakeSinks) Get(_ context.Context, p objectids.ProjectID, id string) (auditexport.AdminSink, error) {
+	f.record("get", p.Int64(), id, auditexport.SinkActor{})
 	return auditexport.AdminSink{ID: id, Name: "siem"}, f.err
 }
 
-func (f *fakeSinks) Create(_ context.Context, p int64, in auditexport.ProjectSinkInput, a auditexport.SinkActor) (auditexport.AdminSink, error) {
-	f.record("create", p, "", a)
+func (f *fakeSinks) Create(_ context.Context, p objectids.ProjectID, in auditexport.ProjectSinkInput, a auditexport.SinkActor) (auditexport.AdminSink, error) {
+	f.record("create", p.Int64(), "", a)
 	f.in = &in
 	return auditexport.AdminSink{ID: "s1", Name: in.Name}, f.err
 }
 
-func (f *fakeSinks) Update(_ context.Context, p int64, id string, patch auditexport.ProjectSinkPatch, a auditexport.SinkActor) (auditexport.AdminSink, error) {
-	f.record("update", p, id, a)
+func (f *fakeSinks) Update(_ context.Context, p objectids.ProjectID, id string, patch auditexport.ProjectSinkPatch, a auditexport.SinkActor) (auditexport.AdminSink, error) {
+	f.record("update", p.Int64(), id, a)
 	f.patch = &patch
 	return auditexport.AdminSink{ID: id}, f.err
 }
 
-func (f *fakeSinks) Delete(_ context.Context, p int64, id string, a auditexport.SinkActor, reason string) error {
-	f.record("delete", p, id, a)
+func (f *fakeSinks) Delete(_ context.Context, p objectids.ProjectID, id string, a auditexport.SinkActor, reason string) error {
+	f.record("delete", p.Int64(), id, a)
 	f.reason = reason
 	return f.err
 }
 
-func (f *fakeSinks) Test(_ context.Context, p int64, id string, a auditexport.SinkActor) (auditexport.SinkTestResult, error) {
-	f.record("test", p, id, a)
+func (f *fakeSinks) Test(_ context.Context, p objectids.ProjectID, id string, a auditexport.SinkActor) (auditexport.SinkTestResult, error) {
+	f.record("test", p.Int64(), id, a)
 	return auditexport.SinkTestResult{SinkID: id, Outcome: "delivered"}, f.err
 }
 

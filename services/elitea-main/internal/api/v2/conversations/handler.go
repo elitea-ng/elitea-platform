@@ -1297,7 +1297,7 @@ func (h *Handler) stampDelegationNotices(ctx context.Context, projectID string, 
 	// One question per calling agent for the whole page.
 	reviewer := delegationnotice.Cached(h.delegationReviewer)
 	for i := range items {
-		items[i].Metadata = delegationnotice.StampMeta(ctx, items[i].Metadata, project.Int64(), viewer, reviewer)
+		items[i].Metadata = delegationnotice.StampMeta(ctx, items[i].Metadata, project, viewer, reviewer)
 	}
 }
 
@@ -1463,7 +1463,7 @@ func DeleteStoredAttachments(ctx context.Context, store storage.ObjectStore, att
 			return apierr.Internal(fmt.Sprintf("delete attachment bytes: %d of %d objects failed, first %q: %v",
 				len(result.Failed), len(bucketRefs), result.Failed[0].Key, result.Failed[0].Err))
 		}
-		bucketID, err := attachmentStore.LookupAttachmentBucket(ctx, projectID.Int64(), bucket)
+		bucketID, err := attachmentStore.LookupAttachmentBucket(ctx, projectID, bucket)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}
@@ -2128,7 +2128,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 		return apierr.BadRequest("invalid project id")
 	}
 
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID)
 	if err != nil {
 		return apierr.Internal("get project storage policy: " + err.Error())
 	}
@@ -2141,7 +2141,7 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	// bucket means nothing was ever stored for this project, which is a
 	// normal outcome here (meta-only attachments, or a conversation that
 	// never had an upload), not an error: skip cleanup, still strip the meta.
-	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID.Int64(), bucketName)
+	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID, bucketName)
 	if errors.Is(err, storage.ErrNotFound) {
 		return nil
 	}
@@ -2427,7 +2427,7 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 	if parseErr != nil || project <= 0 {
 		return
 	}
-	apimw.SignalForeignEntity(r, project.Int64(), accesssignal.EntityConversation, id)
+	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)
 }
 
 func applyCreatePersonalization(conv *Conversation, personalization map[string]any) {

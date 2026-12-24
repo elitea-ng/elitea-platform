@@ -203,7 +203,7 @@ func (h *Handler) requireS3BucketScoped(w http.ResponseWriter, r *http.Request, 
 		writeError(w, http.StatusForbidden, "AccessDenied", denyMessage(need))
 		return repos.BucketRow{}, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NoSuchBucket", "bucket not found")

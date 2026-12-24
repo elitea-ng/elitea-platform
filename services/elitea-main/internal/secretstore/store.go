@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"time"
 )
@@ -56,7 +57,7 @@ var (
 // from authoritative server state; none is user-supplied.
 type StoreContext struct {
 	// TenantProjectID is the project that owns the credential reference.
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	// CredentialRefID is the CredentialReference the call serves.
 	CredentialRefID string
 	// DecisionID is the authorization decision that allowed this use. A read

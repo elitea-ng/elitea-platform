@@ -60,7 +60,7 @@ var fixtureTime = time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
 func record(t *testing.T, id int64, project int64, c securitysignal.Canonical) Record {
 	t.Helper()
-	c.Form, c.Partition, c.ProjectID = securitysignal.CanonicalForm, securitysignal.PartitionFor(project), project
+	c.Form, c.Partition, c.ProjectID = securitysignal.CanonicalForm, securitysignal.PartitionFor(objectids.ProjectIDFromInt64(project)), objectids.ProjectIDFromInt64(project)
 	if c.EventID == "" {
 		c.EventID = uuid.NewString()
 	}
@@ -428,7 +428,7 @@ type referenceStore struct {
 	found   map[string]ResolvedReference
 }
 
-func (s *referenceStore) ResolveReference(_ context.Context, reference string, projectID *int64) (ResolvedReference, error) {
+func (s *referenceStore) ResolveReference(_ context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {
 	s.lookups = append(s.lookups, reference)
 	got, ok := s.found[reference]
 	if !ok {
@@ -440,7 +440,7 @@ func (s *referenceStore) ResolveReference(_ context.Context, reference string, p
 	} else if got.Window != nil {
 		owner = got.Window.ProjectID.Int64()
 	}
-	if projectID != nil && owner != *projectID {
+	if projectID != nil && objectids.ProjectIDFromInt64(owner) != *projectID {
 		return ResolvedReference{}, ErrNotFound
 	}
 	return got, nil

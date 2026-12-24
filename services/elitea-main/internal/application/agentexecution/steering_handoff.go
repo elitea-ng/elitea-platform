@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"time"
@@ -81,7 +82,7 @@ const SteeringHandOffPermission = ChatTurnPermission
 // ServerHandOff is one group the routine took: the turn_ended messages of one
 // author on one ended answer.
 type ServerHandOff struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ResponseMessageID string
 	AuthorUserID      int64
 	ConversationUUID  string
@@ -116,7 +117,7 @@ type SteeringTurnStarter interface {
 
 // SteeringAuthorCheck reports whether the author may still send in the
 // project. An error is "cannot decide now"; the group is tried again later.
-type SteeringAuthorCheck func(ctx context.Context, projectID, userID int64) (bool, error)
+type SteeringAuthorCheck func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
 
 // SteeringHandOffRoutine is one pass of the server's hand-off.
 type SteeringHandOffRoutine struct {

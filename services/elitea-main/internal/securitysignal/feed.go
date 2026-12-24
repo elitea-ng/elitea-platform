@@ -45,6 +45,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -62,9 +63,9 @@ type FeedFrame struct {
 	// SignalID is the signal's event id: the id of the read routes.
 	SignalID string `json:"signal_id"`
 	// ProjectID is the owning project, nil for the platform partition.
-	ProjectID *int64 `json:"project_id"`
-	Type      string `json:"type"`
-	Severity  string `json:"severity"`
+	ProjectID *objectids.ProjectID `json:"project_id"`
+	Type      string               `json:"type"`
+	Severity  string               `json:"severity"`
 }
 
 // FeedDegradedWindow is how long a publish failure keeps the feed reported

@@ -131,7 +131,7 @@ func optional(value string) *string {
 
 func view(r repos.CredentialReferenceRecord) referenceView {
 	return referenceView{
-		ID: r.ID, TenantProjectID: objectids.ProjectIDFromInt64(r.TenantProjectID), Class: string(r.Class), Backend: r.Backend,
+		ID: r.ID, TenantProjectID: r.TenantProjectID, Class: string(r.Class), Backend: r.Backend,
 		Locator: r.Locator, ProviderType: r.ProviderType, TargetBindingID: r.TargetBindingID,
 		TargetIdentity: r.TargetIdentity, Generation: r.Generation, State: string(r.State),
 		StagedBy: optional(r.StagedBy), ActivatedBy: optional(r.ActivatedBy),
@@ -158,7 +158,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return
 	}
-	filter := repos.CredentialReferenceFilter{TenantProjectID: projectID, State: credentialgrant.ReferenceState(query.Get("state"))}
+	filter := repos.CredentialReferenceFilter{TenantProjectID: objectids.ProjectIDFromInt64(projectID), State: credentialgrant.ReferenceState(query.Get("state"))}
 	switch filter.State {
 	case "", credentialgrant.ReferenceStaged, credentialgrant.ReferenceActive, credentialgrant.ReferenceRetiring, credentialgrant.ReferenceRetired:
 	default:
@@ -266,13 +266,13 @@ func (h *Handler) attachment(verb string, write func(context.Context, string, re
 			writeError(w, http.StatusBadRequest, "project_id and toolkit_id are required")
 			return
 		}
-		result, err := write(r.Context(), pathID(r, verb), repos.ToolkitAttachment{ProjectID: body.ProjectID.Int64(), ToolkitID: body.ToolkitID.Int64()}, who)
+		result, err := write(r.Context(), pathID(r, verb), repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: body.ToolkitID}, who)
 		if err != nil {
 			writeStoreError(w, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, attachmentView{
-			ProjectID: objectids.ProjectIDFromInt64(result.ProjectID), ToolkitID: objectids.ToolkitIDFromInt64(result.ToolkitID), Field: result.Field,
+			ProjectID: result.ProjectID, ToolkitID: result.ToolkitID, Field: result.Field,
 			CredentialReferenceID: optional(result.CredentialReferenceID),
 			ToolkitDigest:         hex.EncodeToString(result.ToolkitDigest[:]),
 		})
@@ -323,7 +323,7 @@ func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment,
 		writeError(w, http.StatusBadRequest, "project_id is required")
 		return repos.ToolkitAttachment{}, false
 	}
-	return repos.ToolkitAttachment{ProjectID: body.ProjectID.Int64(), ToolkitID: toolkitID}, true
+	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID)}, true
 }
 
 // PinToolkit serves PUT /admin/agent_identities/{id}/toolkits/{toolkitID}:
@@ -343,7 +343,7 @@ func (h *Handler) PinToolkit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, pinView{
-		AgentBindingID: pin.AgentBindingID, TenantProjectID: objectids.ProjectIDFromInt64(pin.TenantProjectID), ToolkitID: objectids.ToolkitIDFromInt64(pin.ToolkitID),
+		AgentBindingID: pin.AgentBindingID, TenantProjectID: pin.TenantProjectID, ToolkitID: pin.ToolkitID,
 		ToolkitDigest: hex.EncodeToString(pin.ToolkitDigest[:]),
 	})
 }

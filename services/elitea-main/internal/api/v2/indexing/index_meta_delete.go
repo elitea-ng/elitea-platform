@@ -120,9 +120,9 @@ func (handler *currentIndexMetaDeleteHandler) delete(
 		return
 	}
 	deletion := indexmetaapp.DeleteRequest{
-		ProjectID:   projectID.Int64(),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
-		ToolkitID:   toolkitID.Int64(),
+		ToolkitID:   toolkitID,
 		IndexMetaID: chi.URLParam(request, "indexMetaID"),
 	}
 	if err := handler.deleter.Delete(request.Context(), deletion); err != nil {

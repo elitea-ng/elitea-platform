@@ -121,12 +121,12 @@ func (h *Handler) readDelegationReview(ctx context.Context) (DelegationReview, e
 	}
 	for _, project := range queue {
 		out := DelegationReviewProject{
-			ProjectID: objectids.ProjectIDFromInt64(project.ProjectID), ProjectName: project.ProjectName,
+			ProjectID: project.ProjectID, ProjectName: project.ProjectName,
 			Pending: project.Pending, Legacy: project.Legacy, Stale: project.Stale, Callers: []DelegationReviewCaller{},
 		}
 		for _, caller := range project.Callers {
 			out.Callers = append(out.Callers, DelegationReviewCaller{
-				ApplicationID: objectids.ApplicationIDFromInt64(caller.ApplicationID), Name: caller.Name, Pending: caller.Pending, Stale: caller.Stale,
+				ApplicationID: caller.ApplicationID, Name: caller.Name, Pending: caller.Pending, Stale: caller.Stale,
 			})
 		}
 		review.Pending += project.Pending

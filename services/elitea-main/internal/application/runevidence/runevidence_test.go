@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -147,7 +148,7 @@ func (f *fakeStore) RunContext(context.Context, string, uint64) (RunContext, err
 	return RunContext{RunID: "run-1", Generation: 1, ProjectID: 3, Actor: "user:8"}, nil
 }
 
-func (f *fakeStore) EvidenceFields(_ context.Context, _ int64, toolkit string) ([]string, bool, error) {
+func (f *fakeStore) EvidenceFields(_ context.Context, _ objectids.ProjectID, toolkit string) ([]string, bool, error) {
 	fields, ok := f.fields[toolkit]
 	return fields, ok, nil
 }

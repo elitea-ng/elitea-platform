@@ -62,12 +62,12 @@ type TurnReading struct {
 // seen answers whether the person may see the agent at all: the agent is
 // watched in the project and not behind a folder the person cannot open.
 func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer int64) (agentmonitoring.Watched, bool, error) {
-	list, err := h.store.ListWatchedFor(r.Context(), projectID.Int64(), viewer)
+	list, err := h.store.ListWatchedFor(r.Context(), projectID, viewer)
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err
 	}
 	for _, w := range list {
-		if w.ApplicationID == applicationID.Int64() {
+		if w.ApplicationID == applicationID {
 			return w, true, nil
 		}
 	}
@@ -126,11 +126,11 @@ func (h *Handler) RunNow(w http.ResponseWriter, r *http.Request) {
 	// The refusals that can be told at once are told before the run is
 	// accepted; the database applies the same guard again under the project
 	// lock when the run is recorded, so two servers make one run.
-	if err := h.store.RunNowRefusal(r.Context(), projectID, got[0]); err != nil {
+	if err := h.store.RunNowRefusal(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0])); err != nil {
 		h.refuseRun(r.Context(), w, err)
 		return
 	}
-	target := agentmonitoring.Target{ProjectID: projectID, ApplicationID: got[0], Mode: watched.Mode, Actor: user}
+	target := agentmonitoring.Target{ProjectID: objectids.ProjectIDFromInt64(projectID), ApplicationID: objectids.ApplicationIDFromInt64(got[0]), Mode: watched.Mode, Actor: user}
 	starter := h.starter
 	// The run outlives this request: a closed connection must not end it.
 	ctx := context.WithoutCancel(r.Context())
@@ -179,7 +179,7 @@ func (h *Handler) RunFigures(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
 	}
-	detail, err := h.store.RunDetail(r.Context(), projectID, got[0], got[1])
+	detail, err := h.store.RunDetail(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0]), got[1])
 	if errors.Is(err, agentmonitoring.ErrRunNotFound) {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
@@ -240,7 +240,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
 	}
-	consent, _, err := h.gate.Open(r.Context(), projectID)
+	consent, _, err := h.gate.Open(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.internal(r.Context(), w, err)
 		return
@@ -254,7 +254,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 		h.internal(r.Context(), w, err)
 		return
 	}
-	text, err := h.store.TurnText(r.Context(), projectID, got[0], got[1], got[2], consent.ID)
+	text, err := h.store.TurnText(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(got[0]), got[1], got[2], consent.ID)
 	if errors.Is(err, agentmonitoring.ErrRunNotFound) || (err == nil && text.Rationale == "") {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
@@ -264,7 +264,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.viewed.TurnViewed(r.Context(), agentmonitoring.TurnViewEvent{
-		ProjectID: projectID, RunID: got[1], Viewer: user, ConversationUUID: text.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), RunID: got[1], Viewer: user, ConversationUUID: text.ConversationUUID,
 	}); err != nil {
 		h.internal(r.Context(), w, err)
 		return

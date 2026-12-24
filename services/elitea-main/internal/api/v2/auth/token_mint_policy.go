@@ -235,10 +235,10 @@ func authorizeMintScope(kind mintCredential, user identity.User, requested *int6
 	if user.TokenProjectID == nil {
 		return nil
 	}
-	if requested != nil && *requested == *user.TokenProjectID {
+	if requested != nil && objectids.ProjectIDFromInt64(*requested) == *user.TokenProjectID {
 		return nil
 	}
-	bound := objectids.ProjectIDFromInt64(*user.TokenProjectID)
+	bound := objectids.ProjectIDFromInt64((*user.TokenProjectID).Int64())
 	return &tokenMintRefusal{
 		Code:           CodeWiderThanCaller,
 		Message:        "your sign-in is limited to one project, so the new token must be bound to that same project",

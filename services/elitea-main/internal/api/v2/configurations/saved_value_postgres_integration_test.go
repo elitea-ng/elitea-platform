@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"reflect"
 	"strings"
@@ -71,11 +72,11 @@ func TestASavedConfigurationKeepsItsValueWithItsAddress(t *testing.T) {
 
 type rowAnnouncements struct{ rows []string }
 
-func (a *rowAnnouncements) RowChanged(_ context.Context, _ int64, id string) {
+func (a *rowAnnouncements) RowChanged(_ context.Context, _ objectids.ProjectID, id string) {
 	a.rows = append(a.rows, id)
 }
-func (*rowAnnouncements) VaultChanged(context.Context, int64)  {}
-func (*rowAnnouncements) ModelsChanged(context.Context, int64) {}
+func (*rowAnnouncements) VaultChanged(context.Context, objectids.ProjectID)  {}
+func (*rowAnnouncements) ModelsChanged(context.Context, objectids.ProjectID) {}
 
 // A refused save of a platform provider leaves the row as it was, tells the
 // gateway nothing, and the stored connection still goes to the old address

@@ -3,6 +3,7 @@ package releasegate
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strconv"
@@ -30,34 +31,34 @@ func newFakeStore() *fakeStore {
 	return &fakeStore{versions: map[int64]int64{}, releases: map[int64]Release{}, gates: map[int64]*GateResult{}}
 }
 
-func (s *fakeStore) ListSuites(context.Context, int64, int64) ([]SuiteConfig, error) {
+func (s *fakeStore) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]SuiteConfig, error) {
 	return append([]SuiteConfig(nil), s.suites...), nil
 }
-func (s *fakeStore) PutSuite(_ context.Context, _ int64, suite SuiteConfig) (SuiteConfig, error) {
+func (s *fakeStore) PutSuite(_ context.Context, _ objectids.ProjectID, suite SuiteConfig) (SuiteConfig, error) {
 	s.suites = append(s.suites, suite)
 	return suite, nil
 }
-func (s *fakeStore) DeleteSuite(context.Context, int64, int64, int64) (bool, error) {
+func (s *fakeStore) DeleteSuite(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
 	return false, nil
 }
-func (s *fakeStore) DatasetApplication(context.Context, int64, int64) (*int64, error) {
+func (s *fakeStore) DatasetApplication(context.Context, objectids.ProjectID, int64) (*int64, error) {
 	return nil, nil
 }
-func (s *fakeStore) VersionApplication(_ context.Context, _ int64, versionID int64) (int64, error) {
-	application, found := s.versions[versionID]
+func (s *fakeStore) VersionApplication(_ context.Context, _ objectids.ProjectID, versionID objectids.ApplicationVersionID) (int64, error) {
+	application, found := s.versions[versionID.Int64()]
 	if !found {
 		return 0, ErrVersionNotFound
 	}
 	return application, nil
 }
-func (s *fakeStore) Release(_ context.Context, _, _, releaseID int64) (Release, error) {
+func (s *fakeStore) Release(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64) (Release, error) {
 	release, found := s.releases[releaseID]
 	if !found {
 		return Release{}, ErrReleaseNotFound
 	}
 	return release, nil
 }
-func (s *fakeStore) CurrentRelease(context.Context, int64, int64) (*Release, error) {
+func (s *fakeStore) CurrentRelease(context.Context, objectids.ProjectID, objectids.ApplicationID) (*Release, error) {
 	return s.head, nil
 }
 func (s *fakeStore) CreateGate(_ context.Context, gate GateResult) (int64, error) {
@@ -71,7 +72,7 @@ func (s *fakeStore) CreateGate(_ context.Context, gate GateResult) (int64, error
 	s.gates[gate.ID] = &gate
 	return gate.ID, nil
 }
-func (s *fakeStore) AddGateRuns(_ context.Context, _, gateID int64, runs []GateRun) error {
+func (s *fakeStore) AddGateRuns(_ context.Context, _ objectids.ProjectID, gateID int64, runs []GateRun) error {
 	if s.addErr != nil {
 		return s.addErr
 	}
@@ -79,21 +80,21 @@ func (s *fakeStore) AddGateRuns(_ context.Context, _, gateID int64, runs []GateR
 	gate.Runs = append(gate.Runs, runs...)
 	return nil
 }
-func (s *fakeStore) FinishStart(_ context.Context, _, gateID int64) error {
+func (s *fakeStore) FinishStart(_ context.Context, _ objectids.ProjectID, gateID int64) error {
 	s.gates[gateID].Starting = false
 	return nil
 }
-func (s *fakeStore) GetGate(_ context.Context, _, gateID int64) (GateResult, error) {
+func (s *fakeStore) GetGate(_ context.Context, _ objectids.ProjectID, gateID int64) (GateResult, error) {
 	gate, found := s.gates[gateID]
 	if !found {
 		return GateResult{}, ErrGateNotFound
 	}
 	return *gate, nil
 }
-func (s *fakeStore) ListGates(context.Context, int64, int64, int) ([]GateResult, error) {
+func (s *fakeStore) ListGates(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]GateResult, error) {
 	return nil, nil
 }
-func (s *fakeStore) SettleGate(_ context.Context, _, gateID int64, state string, outcome []SuiteOutcome, failures []GateFailure) error {
+func (s *fakeStore) SettleGate(_ context.Context, _ objectids.ProjectID, gateID int64, state string, outcome []SuiteOutcome, failures []GateFailure) error {
 	gate := s.gates[gateID]
 	if gate.State != StatePending {
 		return nil
@@ -102,7 +103,7 @@ func (s *fakeStore) SettleGate(_ context.Context, _, gateID int64, state string,
 	gate.State, gate.Outcome, gate.Failures, gate.EvaluatedAt, gate.Starting = state, outcome, failures, &now, false
 	return nil
 }
-func (s *fakeStore) OverrideGate(_ context.Context, _, gateID, actorID int64, reason string) error {
+func (s *fakeStore) OverrideGate(_ context.Context, _ objectids.ProjectID, gateID int64, actorID int64, reason string) error {
 	gate := s.gates[gateID]
 	if gate.State != StateFailed {
 		return ErrGateNotFailed
@@ -125,10 +126,10 @@ func (s *fakeStore) PendingGates(context.Context, int) ([]GateKey, error) {
 func (s *fakeStore) DueScheduled(context.Context, time.Time, int) ([]ScheduledDue, error) {
 	return s.due, nil
 }
-func (s *fakeStore) ReferenceRuns(context.Context, int64, int64, int64) ([]GateRun, error) {
+func (s *fakeStore) ReferenceRuns(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) ([]GateRun, error) {
 	return nil, nil
 }
-func (s *fakeStore) ScheduledGatesSince(context.Context, int64, int64, int64, time.Time, int) ([]int64, error) {
+func (s *fakeStore) ScheduledGatesSince(context.Context, objectids.ProjectID, objectids.ApplicationID, int64, time.Time, int) ([]int64, error) {
 	var ids []int64
 	for id := s.nextID; id > 0; id-- {
 		if gate, found := s.gates[id]; found && gate.Kind == KindScheduled {
@@ -165,8 +166,8 @@ func (r *fakeRuns) ListResults(_ context.Context, _, runID string, _ evaluation.
 func (r *fakeRuns) DatasetCases(_ context.Context, _, datasetID string) ([]evaluation.DatasetCase, error) {
 	return r.cases[datasetID], nil
 }
-func (r *fakeRuns) AgentVersion(_ context.Context, _ string, versionID int) (evaluation.AgentVersion, error) {
-	return evaluation.AgentVersion{ID: versionID, Instructions: "draft instructions", ModelName: "m"}, nil
+func (r *fakeRuns) AgentVersion(_ context.Context, _ string, versionID objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
+	return evaluation.AgentVersion{ID: int(versionID.Int64()), Instructions: "draft instructions", ModelName: "m"}, nil
 }
 
 func (r *fakeRuns) finish(runID string, status string, results ...evaluation.RunResult) {
@@ -415,7 +416,7 @@ func TestScheduledGateWithARefusedUserRunsNothing(t *testing.T) {
 	store.suites = []SuiteConfig{{ApplicationID: 3, DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}}
 	head := store.releases[5]
 	store.head = &head
-	gate.WithActorCheck(func(context.Context, int64, int64) (bool, error) { return false, nil })
+	gate.WithActorCheck(func(context.Context, objectids.ProjectID, int64) (bool, error) { return false, nil })
 	actor := int64(11)
 
 	id, err := gate.StartScheduled(context.Background(), 1, 3, &actor)

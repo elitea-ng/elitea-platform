@@ -26,6 +26,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"time"
 
@@ -136,10 +137,10 @@ type Toolkit struct {
 // Agent is one seeded governed agent.
 type Agent struct {
 	Index                int
-	TenantProjectID      int64
+	TenantProjectID      objectids.ProjectID
 	CallingApplicationID string
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	DefinitionDigest     [32]byte
 	ExternalIdentityID   string
 	BindingID            string
@@ -250,10 +251,10 @@ func plan(d Dimensions) []Agent {
 				index := len(agents)
 				a := Agent{
 					Index:                index,
-					TenantProjectID:      int64(team + 1),
+					TenantProjectID:      objectids.ProjectIDFromInt64(int64(team + 1)),
 					CallingApplicationID: fmt.Sprintf("scale-app-%d-%d", team+1, app+1),
-					ApplicationID:        int64(index + 1),
-					ApplicationVersionID: int64(index + 1),
+					ApplicationID:        objectids.ApplicationIDFromInt64(int64(index + 1)),
+					ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(int64(index + 1)),
 					DefinitionDigest:     digestOf("definition", index),
 					ExternalIdentityID:   newID(),
 					BindingID:            newID(),
@@ -447,7 +448,7 @@ func (s seeder) authority(ctx context.Context, a *Agent) error {
 func (s seeder) grant(ctx context.Context, a *Agent) error {
 	for _, tk := range a.Toolkits {
 		if _, err := s.grants.CreateGrant(ctx, credentialgrant.CredentialUseGrant{
-			ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: tk.ID,
+			ID: tk.GrantID, TenantProjectID: a.TenantProjectID, AgentBindingID: a.BindingID, ToolkitID: objectids.ToolkitIDFromInt64(tk.ID),
 			CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 			Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{Operation},
 			Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive,

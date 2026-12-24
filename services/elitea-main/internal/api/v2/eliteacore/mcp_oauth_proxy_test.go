@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,16 +32,11 @@ type delegatedAuthSettingsStub struct {
 	withoutProvenance bool
 }
 
-func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(
-	_ context.Context,
-	projectID int32,
-	actorID int32,
-	toolkitID int32,
-) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	stub.calls++
-	stub.projectID = projectID
+	stub.projectID = int32(projectID.Int64())
 	stub.actorID = actorID
-	stub.toolkitID = toolkitID
+	stub.toolkitID = int32(toolkitID.Int64())
 	result := stub.result
 	if result.ProjectOwnedSettings == nil && !stub.withoutProvenance {
 		// Unless a test says otherwise, the stored settings were built from

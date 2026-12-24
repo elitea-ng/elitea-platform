@@ -97,9 +97,9 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objecti
 	}
 	var outcome agentapp.CurrentApplicationStartOutcome
 	if target.application {
-		outcome, err = e.start.StartCurrentApplication(ctx, agentapp.CurrentApplicationStartRequest{ProjectID: projectID.Int64(), ActorUserID: actorID, ConversationUUID: input.ConversationUUID, TargetParticipantID: target.participantID, QuestionID: input.QuestionID, UserInput: input.UserInput, TriggerOrigin: executiondomain.TriggerOriginAPI})
+		outcome, err = e.start.StartCurrentApplication(ctx, agentapp.CurrentApplicationStartRequest{ProjectID: projectID, ActorUserID: actorID, ConversationUUID: input.ConversationUUID, TargetParticipantID: target.participantID, QuestionID: input.QuestionID, UserInput: input.UserInput, TriggerOrigin: executiondomain.TriggerOriginAPI})
 	} else {
-		outcome, err = e.start.StartCurrentAdhoc(ctx, agentapp.CurrentAdhocStartRequest{ProjectID: projectID.Int64(), ActorUserID: actorID, ConversationUUID: input.ConversationUUID, TargetParticipantID: target.participantID, QuestionID: input.QuestionID, UserInput: input.UserInput, LLMSettings: target.llmSettings, TriggerOrigin: executiondomain.TriggerOriginAPI})
+		outcome, err = e.start.StartCurrentAdhoc(ctx, agentapp.CurrentAdhocStartRequest{ProjectID: projectID, ActorUserID: actorID, ConversationUUID: input.ConversationUUID, TargetParticipantID: target.participantID, QuestionID: input.QuestionID, UserInput: input.UserInput, LLMSettings: target.llmSettings, TriggerOrigin: executiondomain.TriggerOriginAPI})
 	}
 	if err != nil {
 		return internalNotificationBadRequest("chat admission was not confirmed; check the conversation before retrying with the same question_id")

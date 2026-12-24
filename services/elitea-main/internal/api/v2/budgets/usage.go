@@ -128,7 +128,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 // decorative. The rule itself is repos.AmountVisibility, which the model
 // catalogue's prices ask too, for the same reason.
 func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
-	visible, err := repos.NewAmountVisibility(h.pool).CanSeeAmounts(ctx, projectID.Int64(), userID)
+	visible, err := repos.NewAmountVisibility(h.pool).CanSeeAmounts(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)
 	}

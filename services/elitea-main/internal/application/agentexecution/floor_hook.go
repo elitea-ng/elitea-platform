@@ -19,6 +19,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -37,7 +38,7 @@ const (
 
 // FloorExchangeKey names one exchange.
 type FloorExchangeKey struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ConversationUUID string
 	QuestionID       string
 }

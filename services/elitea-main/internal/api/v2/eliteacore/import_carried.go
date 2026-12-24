@@ -52,7 +52,7 @@ func (h *Handler) importCarriedDefinitions(
 	}
 	project, _ := strconv.ParseInt(projectID, 10, 64)
 	for position, seed := range seeds {
-		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, int64(appID), userID.Int64(), repos.AgentMemorySeed{
+		if _, err := repos.InsertAgentMemorySeed(ctx, q, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(appID)), userID.Int64(), repos.AgentMemorySeed{
 			Kind: seed.kind, Content: seed.content, Pinned: seed.pinned,
 		}); err != nil {
 			messages = append(messages, fmt.Sprintf("unable to import memory seed %d: %s", position, err.Error()))

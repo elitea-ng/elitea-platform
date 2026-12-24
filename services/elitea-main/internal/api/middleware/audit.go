@@ -105,6 +105,7 @@ package middleware
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -378,7 +379,8 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		}
 	}
 	if projectID, ok := requestProjectID(r); ok {
-		event.ProjectID = &projectID
+		project := objectids.ProjectIDFromInt64(projectID)
+		event.ProjectID = &project
 	}
 	applyTraceIdentity(r, &event)
 

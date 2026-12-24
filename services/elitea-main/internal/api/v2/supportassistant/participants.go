@@ -84,10 +84,10 @@ func (h *Handler) ensureTurnParticipants(
 	settings platformconfig.SupportAssistant,
 	conversationID objectids.ConversationID, userID int64,
 ) (int64, error) {
-	projectKey := strconv.FormatInt(settings.ProjectID, 10)
+	projectKey := strconv.FormatInt(settings.ProjectID.Int64(), 10)
 	conversationKey := strconv.FormatInt(conversationID.Int64(), 10)
 
-	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, objectids.ProjectIDFromInt64(settings.ProjectID), userID); err != nil {
+	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, settings.ProjectID, userID); err != nil {
 		return 0, err
 	}
 	version, err := h.resolveAnsweringVersion(ctx, settings)
@@ -105,10 +105,10 @@ func (h *Handler) resolveAnsweringVersion(
 	if h.chat == nil {
 		return agentVersion{}, errChatStoreUnavailable
 	}
-	if settings.AgentProject() != settings.ProjectID {
+	if objectids.ProjectIDFromInt64(settings.AgentProject()) != settings.ProjectID {
 		return agentVersion{}, errAgentProjectNotSupportProject
 	}
-	return h.store.agentVersionOf(ctx, objectids.ProjectIDFromInt64(settings.ProjectID), objectids.ApplicationIDFromInt64(settings.AgentID))
+	return h.store.agentVersionOf(ctx, settings.ProjectID, settings.AgentID)
 }
 
 // ensureUserParticipant attaches the caller to the conversation as its author.
@@ -138,7 +138,7 @@ func (h *Handler) ensureUserParticipant(
 		"entity_name": userEntityName,
 		"entity_meta": map[string]any{
 			"id":         userID,
-			"project_id": projectID,
+			"project_id": projectID.Int64(),
 		},
 	})
 }
@@ -162,11 +162,11 @@ func (h *Handler) attachAgentParticipant(
 	if h.chat == nil {
 		return 0, errChatStoreUnavailable
 	}
-	projectKey := strconv.FormatInt(settings.ProjectID, 10)
+	projectKey := strconv.FormatInt(settings.ProjectID.Int64(), 10)
 	wanted := agentEntitySettings(version)
 
 	participantID, current, found, err := h.findAgentParticipant(
-		ctx, projectKey, conversationKey, objectids.ApplicationIDFromInt64(settings.AgentID), objectids.ProjectIDFromInt64(settings.ProjectID))
+		ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
 	if err != nil {
 		return 0, err
 	}
@@ -174,15 +174,15 @@ func (h *Handler) attachAgentParticipant(
 		if err := h.chat.AddParticipant(ctx, projectKey, conversationKey, map[string]any{
 			"entity_name": applicationEntityName,
 			"entity_meta": map[string]any{
-				"id":         settings.AgentID,
-				"project_id": settings.ProjectID,
+				"id":         settings.AgentID.Int64(),
+				"project_id": settings.ProjectID.Int64(),
 			},
 			"entity_settings": wanted,
 		}); err != nil {
 			return 0, err
 		}
 		participantID, current, found, err = h.findAgentParticipant(
-			ctx, projectKey, conversationKey, objectids.ApplicationIDFromInt64(settings.AgentID), objectids.ProjectIDFromInt64(settings.ProjectID))
+			ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
 		if err != nil {
 			return 0, err
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 
@@ -74,7 +75,7 @@ type ClaimAuthorizer interface {
 // the same answer the REST route's RBAC middleware gets from the permission
 // resolver.
 type PermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID, projectID int64, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // RemovalDisposition is Main's decision on one `remove_index` request, which
@@ -202,7 +203,7 @@ func (r *ClaimRemover) RemoveIndex(
 		actorID > math.MaxInt32 || strconv.FormatInt(actorID, 10) != principal.ActorID {
 		return RemovalForbidden, nil
 	}
-	allowed, err := r.permissions.HasProjectPermission(ctx, actorID, principal.ProjectID, IndexDeletePermission)
+	allowed, err := r.permissions.HasProjectPermission(ctx, actorID, objectids.ProjectIDFromInt64(principal.ProjectID), IndexDeletePermission)
 	if err != nil {
 		return "", dependencyError(ctx, ErrClaimRemovalUnavailable, err)
 	}
@@ -224,7 +225,7 @@ func (r *ClaimRemover) RemoveIndex(
 		}
 	}
 	scope := indexmetaapp.Request{
-		ProjectID: principal.ProjectID, ActorUserID: actorID, ToolkitID: request.ToolkitID,
+		ProjectID: objectids.ProjectIDFromInt64(principal.ProjectID), ActorUserID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(request.ToolkitID),
 	}
 	item, found, err := r.registry.Find(ctx, scope, request.IndexName)
 	switch {
@@ -240,8 +241,8 @@ func (r *ClaimRemover) RemoveIndex(
 		return RemovalNotFound, nil
 	}
 	err = r.registry.Delete(ctx, indexmetaapp.DeleteRequest{
-		ProjectID: principal.ProjectID, ActorUserID: actorID,
-		ToolkitID: request.ToolkitID, IndexMetaID: item.ID,
+		ProjectID: objectids.ProjectIDFromInt64(principal.ProjectID), ActorUserID: actorID,
+		ToolkitID: objectids.ToolkitIDFromInt64(request.ToolkitID), IndexMetaID: item.ID,
 	})
 	var toolkitMissing *indexmetaapp.ScheduleToolkitMissingError
 	var cleanup *indexmetaapp.ScheduleCleanupError

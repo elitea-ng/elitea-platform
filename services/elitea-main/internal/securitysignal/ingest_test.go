@@ -7,6 +7,7 @@ package securitysignal
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -83,7 +84,7 @@ func testKeys() staticKeys {
 
 type fixedOverride Severity
 
-func (f fixedOverride) SeverityOverride(context.Context, pgx.Tx, int64, string, Disposition, string) (Severity, bool, error) {
+func (f fixedOverride) SeverityOverride(context.Context, pgx.Tx, objectids.ProjectID, string, Disposition, string) (Severity, bool, error) {
 	return Severity(f), true, nil
 }
 
@@ -172,7 +173,7 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 // panickingOverrides fails a test that reads it.
 type panickingOverrides struct{}
 
-func (panickingOverrides) SeverityOverride(context.Context, pgx.Tx, int64, string, Disposition, string) (Severity, bool, error) {
+func (panickingOverrides) SeverityOverride(context.Context, pgx.Tx, objectids.ProjectID, string, Disposition, string) (Severity, bool, error) {
 	panic("the severity overrides were read")
 }
 
@@ -260,7 +261,7 @@ func TestOwningProject(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is not registered", c.typ)
 		}
-		if got := owningProject(Input{ProjectID: c.project, SpansProjects: c.spans}, typ); got != c.expected {
+		if got := owningProject(Input{ProjectID: objectids.ProjectIDFromInt64(c.project), SpansProjects: c.spans}, typ); got != c.expected {
 			t.Errorf("%s: partition %d, want %d", c.name, got, c.expected)
 		}
 	}
@@ -291,7 +292,7 @@ func TestAttributionIsNeverUpgraded(t *testing.T) {
 		t.Errorf("a platform signal naming the run's project: %q/%v", got, attach)
 	}
 	for _, c := range cases {
-		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution, ProjectID: c.projectID}, projectID: c.projectID}
+		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution, ProjectID: objectids.ProjectIDFromInt64(c.projectID)}, projectID: objectids.ProjectIDFromInt64(c.projectID)}
 		got, attach := attributionOf(p, c.facts)
 		if got != c.want || attach != c.attach {
 			t.Errorf("caller %q execution %q project %d: got %q/%v, want %q/%v", c.caller, c.execution, c.projectID, got, attach, c.want, c.attach)
@@ -301,7 +302,7 @@ func TestAttributionIsNeverUpgraded(t *testing.T) {
 
 type failingOverride struct{}
 
-func (failingOverride) SeverityOverride(context.Context, pgx.Tx, int64, string, Disposition, string) (Severity, bool, error) {
+func (failingOverride) SeverityOverride(context.Context, pgx.Tx, objectids.ProjectID, string, Disposition, string) (Severity, bool, error) {
 	return "", false, errors.New("override store is down")
 }
 
@@ -322,7 +323,7 @@ func TestIngestBatchCountsEverythingWhenItFails(t *testing.T) {
 func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	app, release := int64(42), int64(8)
-	facts := runFacts{known: true, projectID: 7, applicationID: &app, releaseID: &release}
+	facts := runFacts{known: true, projectID: 7, applicationID: new(objectids.ApplicationIDFromInt64(app)), releaseID: &release}
 	for _, c := range []struct {
 		target *Target
 		want   string
@@ -347,7 +348,7 @@ func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 	in := validInput()
 	in.Actor = InputActor{Type: "system", ID: "elitea-main"}
 	in.ExecutionID, in.Target = "exec", &Target{Type: "application", ID: "42", ReleaseID: "5"}
-	e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, origin: OriginServer}, runFacts{known: true, projectID: 7, applicationID: &app})
+	e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, origin: OriginServer}, runFacts{known: true, projectID: 7, applicationID: new(objectids.ApplicationIDFromInt64(app))})
 	if err != nil || e.Target.ReleaseID != "5" {
 		t.Fatalf("producer release dropped: %+v %v", e.Target, err)
 	}

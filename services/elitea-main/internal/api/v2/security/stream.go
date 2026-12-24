@@ -388,7 +388,7 @@ func relayFrame(evt natsbus.Event, scope viewerScope) ([]byte, bool) {
 	case scope.central:
 	case frame.ProjectID == nil:
 		return nil, false
-	case scope.holds == nil || !scope.holds(objectids.ProjectIDFromInt64(*frame.ProjectID)):
+	case scope.holds == nil || !scope.holds(objectids.ProjectIDFromInt64((*frame.ProjectID).Int64())):
 		return nil, false
 	}
 	out, err := json.Marshal(frame)

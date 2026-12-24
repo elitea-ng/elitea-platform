@@ -25,6 +25,7 @@ package pgvault
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"unicode/utf8"
 
@@ -43,8 +44,8 @@ const onlyVersion int64 = 1
 // *repos.CurrentSecretVaultRepository. Both methods run inside a transaction
 // the caller owns and never commit.
 type Sealer interface {
-	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, mutations []configurationapp.HiddenSecretMutation) error
-	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID int64, names []string) error
+	SealProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error
+	PurgeProjectHiddenSecrets(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error
 }
 
 // TxBeginner opens the transaction a write runs in. *pgxpool.Pool satisfies it.
@@ -185,7 +186,7 @@ func (s *Store) Retire(ctx context.Context, sc secretstore.StoreContext, ref sec
 // transaction-scoped advisory lock, held across the existence check and the
 // seal, so two creates of one name cannot both succeed. The lock is taken
 // even when the vault rows do not exist yet, which a row lock cannot do.
-func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID int64, body func(pgx.Tx) error) error {
+func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID objectids.ProjectID, body func(pgx.Tx) error) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return secretstore.Errorf(secretstore.ErrUnavailable, op, "begin the vault transaction")
@@ -199,7 +200,7 @@ func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID int
 		return secretstore.Errorf(secretstore.ErrUnavailable, op, "lock the vault")
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
-		"elitea.secretstore.pgvault:project-"+strconv.FormatInt(projectID, 10)); err != nil {
+		"elitea.secretstore.pgvault:project-"+strconv.FormatInt(projectID.Int64(), 10)); err != nil {
 		return secretstore.Errorf(secretstore.ErrUnavailable, op, "lock the vault")
 	}
 	if err := body(tx); err != nil {
@@ -211,8 +212,8 @@ func (s *Store) inLockedTx(ctx context.Context, op secretstore.Op, projectID int
 	return nil
 }
 
-func (s *Store) lookup(ctx context.Context, op secretstore.Op, projectID int64, name string) (centrysecrets.Secret, error) {
-	vault, err := s.loader.LoadProjectVault(ctx, projectID)
+func (s *Store) lookup(ctx context.Context, op secretstore.Op, projectID objectids.ProjectID, name string) (centrysecrets.Secret, error) {
+	vault, err := s.loader.LoadProjectVault(ctx, projectID.Int64())
 	switch {
 	case errors.Is(err, storage.ErrVaultAbsent):
 		return centrysecrets.Secret{}, secretstore.Errorf(secretstore.ErrNotFound, op, "the project has no vault")

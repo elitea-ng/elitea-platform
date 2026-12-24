@@ -93,7 +93,7 @@ func (s *store) settings(ctx context.Context) (platformconfig.SupportAssistant, 
 		s.logger.Warn("support assistant: project bootstrap unavailable", "err", err)
 		return resolved, nil
 	}
-	resolved.ProjectID = projectID
+	resolved.ProjectID = objectids.ProjectIDFromInt64(projectID)
 	return resolved, nil
 }
 

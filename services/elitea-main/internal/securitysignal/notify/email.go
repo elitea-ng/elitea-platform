@@ -37,6 +37,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/mail"
 	"time"
 
@@ -140,16 +141,16 @@ func (r *EmailResult) add(o EmailResult) {
 // emailPayload is the stored form of mailer.SignalNotice (the delivery
 // row's payload). No name, address or user id.
 type emailPayload struct {
-	EventID        string    `json:"event_id"`
-	Type           string    `json:"type"`
-	Category       string    `json:"category"`
-	Severity       string    `json:"severity"`
-	Confidence     string    `json:"confidence,omitempty"`
-	ProjectID      int64     `json:"project_id"`
-	ProjectName    string    `json:"project_name,omitempty"`
-	Time           time.Time `json:"time"`
-	ConsoleLink    bool      `json:"console_link"`
-	InvolvesPerson bool      `json:"involves_person"`
+	EventID        string              `json:"event_id"`
+	Type           string              `json:"type"`
+	Category       string              `json:"category"`
+	Severity       string              `json:"severity"`
+	Confidence     string              `json:"confidence,omitempty"`
+	ProjectID      objectids.ProjectID `json:"project_id"`
+	ProjectName    string              `json:"project_name,omitempty"`
+	Time           time.Time           `json:"time"`
+	ConsoleLink    bool                `json:"console_link"`
+	InvolvesPerson bool                `json:"involves_person"`
 }
 
 // emailPayloadFor builds the e-mail of one recipient from the bell's meta
@@ -241,7 +242,7 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
 
 // projectName reads the project's name for the e-mail; "" for the platform
 // or a project without one.
-func projectName(ctx context.Context, tx pgx.Tx, projectID int64) (string, error) {
+func projectName(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID) (string, error) {
 	if projectID <= 0 {
 		return "", nil
 	}

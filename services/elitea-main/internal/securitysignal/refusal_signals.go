@@ -31,6 +31,7 @@ package securitysignal
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -222,7 +223,7 @@ type RemoteAgentRefusal struct {
 	// id when there is none.
 	RefusalID string
 	Time      time.Time
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// UserID is the authenticated person (0: none).
 	UserID int64
 	// Code is the refusal code (remoteagent.Code*).

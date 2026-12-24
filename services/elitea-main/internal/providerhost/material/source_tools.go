@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net/http"
@@ -53,7 +54,7 @@ type GrantRecorder interface {
 
 // SourceToolGrants reads it back (*repos.CallbackTokenGrants).
 type SourceToolGrants interface {
-	AdmitsSourceTool(ctx context.Context, projectID, userID, tokenID, toolkitID int64, provider, tool string) (bool, error)
+	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID, tokenID int64, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
 }
 
 var (
@@ -139,9 +140,9 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 			return nil, grant, fmt.Errorf("%w: no grant recorder", ErrSourceUnavailable)
 		}
 		if err := rw.Grants.Record(ctx, repos.CallbackTokenGrant{
-			TokenUUID: grant.UUID, OwnerID: userID, ProjectID: projectID,
+			TokenUUID: grant.UUID, OwnerID: userID, ProjectID: objectids.ProjectIDFromInt64(projectID),
 			Provider: rw.Provider, Tool: tool,
-			OwnerToolkitID: owner, SourceToolkitIDs: sources,
+			OwnerToolkitID: objectids.ToolkitIDFromInt64(int64(owner)), SourceToolkitIDs: toolkitIDsOf(sources),
 		}); err != nil {
 			// Returned WITH the grant, so the handler revokes the bearer.
 			return nil, grant, fmt.Errorf("%w: %s", ErrSourceUnavailable, err)
@@ -412,7 +413,7 @@ func sourceToolAdmitted(
 	if tokenErr != nil || projectErr != nil || toolkitErr != nil {
 		return false
 	}
-	if user.TokenProjectID != nil && *user.TokenProjectID != projectID {
+	if user.TokenProjectID != nil && *user.TokenProjectID != objectids.ProjectIDFromInt64(projectID) {
 		return false
 	}
 
@@ -434,7 +435,7 @@ func sourceToolAdmitted(
 
 	ctx, cancel := context.WithTimeout(r.Context(), sourceToolGrantTimeout)
 	defer cancel()
-	admitted, err := grants.AdmitsSourceTool(ctx, projectID, userID, tokenID, toolkitID, provider, tool)
+	admitted, err := grants.AdmitsSourceTool(ctx, objectids.ProjectIDFromInt64(projectID), userID, tokenID, objectids.ToolkitIDFromInt64(toolkitID), provider, tool)
 	if err != nil {
 		logger.Warn("source tool grant lookup failed; the ordinary gate applies",
 			"provider", provider, "project", projectID, "error", err)
@@ -517,4 +518,13 @@ func ReadOnlySourceTool(name string) bool {
 	}) && !slices.ContainsFunc(WriteOperationPatterns, func(w string) bool {
 		return strings.Contains(lowered, w)
 	})
+}
+
+// toolkitIDsOf types the toolkit rows this package keeps as 32-bit numbers.
+func toolkitIDsOf(ids []int32) []objectids.ToolkitID {
+	out := make([]objectids.ToolkitID, len(ids))
+	for i, id := range ids {
+		out[i] = objectids.ToolkitIDFromInt64(int64(id))
+	}
+	return out
 }

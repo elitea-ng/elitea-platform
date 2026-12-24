@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"log/slog"
@@ -548,7 +549,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 			version.ID = int((*run.ApplicationVersionID).Int64())
 		}
 	} else if run.ApplicationVersionID != nil {
-		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, int((*run.ApplicationVersionID).Int64()))
+		version, err = o.repo.AgentVersion(ctx, ref.ProjectID, objectids.ApplicationVersionIDFromInt64(int64(int((*run.ApplicationVersionID).Int64()))))
 		if err != nil {
 			return fmt.Errorf("the agent version could not be read: %w", err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"time"
 
@@ -150,13 +151,13 @@ type GovernedResolution struct {
 // reference id, in the run's tenant project only. toolkitDigest is the
 // digest of the toolkit the run froze (credentialgrant.ToolkitDigest).
 type GovernedResolver interface {
-	Resolve(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID int64,
+	Resolve(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string, toolkitID objectids.ToolkitID,
 		toolkitDigest [32]byte, ref ToolkitCredentialRef) (GovernedResolution, error)
 	// BindToolkit checks a toolkit whose stored settings name no
 	// configuration reference: bound=false when the agent binding has no
 	// AgentToolkitBinding for it (it is not governed), and
 	// ErrGovernedToolkitDigestMismatch when the bound digest differs.
-	BindToolkit(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID int64,
+	BindToolkit(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID objectids.ToolkitID,
 		toolkitDigest [32]byte) (bound bool, err error)
 }
 
@@ -192,8 +193,8 @@ func NewGovernedReferenceResolver(references credentialgrant.ReferenceReader, to
 //  3. The toolkit is bound to the agent binding at the frozen digest.
 //  4. An active, unexpired grant for (agent, toolkit, reference, target)
 //     lists `use`.
-func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID int64, agentBindingID string,
-	toolkitID int64, toolkitDigest [32]byte, ref ToolkitCredentialRef) (GovernedResolution, error) {
+func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string,
+	toolkitID objectids.ToolkitID, toolkitDigest [32]byte, ref ToolkitCredentialRef) (GovernedResolution, error) {
 	if tenantProjectID <= 0 || agentBindingID == "" || toolkitID <= 0 {
 		return GovernedResolution{}, errors.New("governed credential resolver: tenant, agent binding and toolkit are required")
 	}
@@ -219,7 +220,7 @@ func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID
 	case reference.State != credentialgrant.ReferenceActive:
 		return GovernedResolution{}, ErrGovernedReferenceNotActive
 	}
-	if err := r.boundAt(ctx, tenantProjectID, agentBindingID, toolkitID, toolkitDigest); err != nil {
+	if err := r.boundAt(ctx, tenantProjectID.Int64(), agentBindingID, toolkitID, toolkitDigest); err != nil {
 		return GovernedResolution{}, err
 	}
 	key := credentialgrant.GrantKey{
@@ -239,14 +240,14 @@ func (r *GovernedReferenceResolver) Resolve(ctx context.Context, tenantProjectID
 		return GovernedResolution{}, ErrGovernedGrantMissing
 	}
 	return GovernedResolution{
-		ToolkitID: toolkitID, CredentialReferenceID: reference.ID,
+		ToolkitID: toolkitID.Int64(), CredentialReferenceID: reference.ID,
 		TargetBindingID: reference.TargetBindingID, Generation: reference.Generation,
 	}, nil
 }
 
 // BindToolkit implements GovernedResolver.
 func (r *GovernedReferenceResolver) BindToolkit(ctx context.Context, tenantProjectID int64, agentBindingID string,
-	toolkitID int64, toolkitDigest [32]byte) (bool, error) {
+	toolkitID objectids.ToolkitID, toolkitDigest [32]byte) (bool, error) {
 	if tenantProjectID <= 0 || agentBindingID == "" || toolkitID <= 0 {
 		return false, errors.New("governed credential resolver: tenant, agent binding and toolkit are required")
 	}
@@ -260,14 +261,14 @@ func (r *GovernedReferenceResolver) BindToolkit(ctx context.Context, tenantProje
 // boundAt is rule 3: the toolkit is bound to the agent binding, in the
 // tenant project, at the frozen digest.
 func (r *GovernedReferenceResolver) boundAt(ctx context.Context, tenantProjectID int64, agentBindingID string,
-	toolkitID int64, toolkitDigest [32]byte) error {
+	toolkitID objectids.ToolkitID, toolkitDigest [32]byte) error {
 	binding, err := r.toolkits.AgentToolkitBinding(ctx, agentBindingID, toolkitID)
 	switch {
 	case errors.Is(err, credentialgrant.ErrToolkitNotBound):
 		return ErrGovernedToolkitNotBound
 	case err != nil:
 		return fmt.Errorf("governed credential resolver: read the toolkit binding: %w", err)
-	case binding.TenantProjectID != tenantProjectID || binding.AgentBindingID != agentBindingID || binding.ToolkitID != toolkitID:
+	case binding.TenantProjectID != objectids.ProjectIDFromInt64(tenantProjectID) || binding.AgentBindingID != agentBindingID || binding.ToolkitID != toolkitID:
 		return ErrGovernedToolkitNotBound
 	case toolkitDigest == [32]byte{} || binding.ToolkitDigest != toolkitDigest:
 		return ErrGovernedToolkitDigestMismatch

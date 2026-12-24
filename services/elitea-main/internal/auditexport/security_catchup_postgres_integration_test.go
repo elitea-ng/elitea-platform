@@ -11,6 +11,7 @@ package auditexport
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strconv"
@@ -63,7 +64,7 @@ func TestAdministratorSinkCatchesUpAfterTheOperatorSwitch(t *testing.T) {
 	h.setPlatform(t, "project_sinks_enabled", true)
 	// The project sink keeps the export running while the switch is off.
 	project := exporttest.NewWebhookReceiver(t, registryKey)
-	if _, err := h.projects.Create(ctx, projectA, projectWebhook("keeps", project.URL()), h.actor()); err != nil {
+	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectA), projectWebhook("keeps", project.URL()), h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	admin := exporttest.NewWebhookReceiver(t, registryKey)
@@ -254,7 +255,7 @@ func TestProjectSinkWithoutAPositionCatchesUpWithNoNewEvent(t *testing.T) {
 	ctx := context.Background()
 	h.setPlatform(t, "project_sinks_enabled", true)
 	rcv := exporttest.NewWebhookReceiver(t, registryKey)
-	if _, err := h.projects.Create(ctx, projectB, projectWebhook("late", rcv.URL()), h.actor()); err != nil {
+	if _, err := h.projects.Create(ctx, objectids.ProjectIDFromInt64(projectB), projectWebhook("late", rcv.URL()), h.actor()); err != nil {
 		t.Fatal(err)
 	}
 	platform := exporttest.NewWebhookReceiver(t, registryKey)

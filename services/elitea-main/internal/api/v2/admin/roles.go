@@ -1045,7 +1045,7 @@ func (h *Handler) appendRolePermissionChanges(
 		if projectID, ok := scopeArg.(int); ok {
 			change.SubjectType = "project_role"
 			change.SubjectID = strconv.Itoa(projectID) + ":" + role
-			change.TenantProjectID = int64(projectID)
+			change.TenantProjectID = objectids.ProjectIDFromInt64(int64(projectID))
 			// As roleLifecycleChange: a project role has no central mode.
 			change.Change.Mode = ""
 		}

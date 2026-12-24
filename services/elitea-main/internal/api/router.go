@@ -1258,7 +1258,7 @@ func (a artifactRuntimeClaims) ResolveRuntimeClaim(
 		return v2artifacts.RuntimeClaimScope{}, err
 	}
 	return v2artifacts.RuntimeClaimScope{
-		ProjectID: objectids.ProjectIDFromInt64(scope.ProjectID), ActorID: scope.ActorID, ConversationID: scope.ConversationID,
+		ProjectID: scope.ProjectID, ActorID: scope.ActorID, ConversationID: scope.ConversationID,
 	}, nil
 }
 
@@ -1298,7 +1298,7 @@ func (p supportProjectProvisioner) Provision(
 	if err != nil {
 		return 0, err
 	}
-	return result.ProjectID, nil
+	return result.ProjectID.Int64(), nil
 }
 
 // PlatformModelDefaults is what the router needs from the platform default
@@ -2735,7 +2735,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		delegationHook = delegation.store
 		delegationReview = adminDelegationReview{queue: delegation.store, scan: delegation.edges}
 		driftTrigger = func(projectID objectids.ProjectID, actorID int64) {
-			delegation.trigger.ProjectChangedBy(projectID.Int64(), actorID)
+			delegation.trigger.ProjectChangedBy(projectID, actorID)
 		}
 		if cfg.DelegationMigrationEnabled {
 			delegation.startMigration()
@@ -7809,6 +7809,6 @@ func reasonCallerCheck(resolver RouterPermissionResolver) func(*http.Request, []
 // tenant schema. The lifecycle store names the project by its number.
 type candidatePublisher struct{ *v2core.Handler }
 
-func (c candidatePublisher) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
-	c.Handler.AnnouncePublished(ctx, objectids.ProjectIDFromInt64(projectID), published)
+func (c candidatePublisher) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	c.Handler.AnnouncePublished(ctx, projectID, published)
 }

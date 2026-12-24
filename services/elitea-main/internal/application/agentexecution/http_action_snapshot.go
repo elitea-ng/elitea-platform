@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
@@ -14,7 +15,7 @@ import (
 // direct tool node naming such a toolkit is attached, just not runnable: its
 // stored names count as attached and the Worker's own refusal stands. Without a
 // stored version the toolkit check is skipped rather than guessed.
-func freezeCurrentHTTPActionRequests(applicationID, versionID int64, version, storedVersion json.RawMessage) (json.RawMessage, error) {
+func freezeCurrentHTTPActionRequests(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, version, storedVersion json.RawMessage) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(version, &fields) != nil || fields == nil {
 		return nil, app.ErrInvalid

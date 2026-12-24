@@ -170,7 +170,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := r.Context().Value(bodyKey{}).(startBody)
 	result, err := h.flow.Start(r.Context(), microsoftlogin.StartRequest{
-		UserID: userID, ProjectID: body.ProjectID.Int64(), CredentialID: body.CredentialID, ClientKind: body.ClientKind,
+		UserID: userID, ProjectID: body.ProjectID, CredentialID: body.CredentialID, ClientKind: body.ClientKind,
 		ClientChallenge: body.ClientChallenge, LoopbackPort: body.LoopbackPort, ReturnScheme: body.RedirectScheme,
 	})
 	if err != nil {
@@ -230,7 +230,7 @@ func (h *Handler) Redeem(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := r.Context().Value(bodyKey{}).(redeemBody)
 	redeemed, err := h.flow.Redeem(r.Context(), microsoftlogin.RedeemRequest{
-		UserID: userID, ProjectID: body.ProjectID.Int64(), Handoff: body.Handoff, State: body.State,
+		UserID: userID, ProjectID: body.ProjectID, Handoff: body.Handoff, State: body.State,
 		ClientVerifier: body.ClientVerifier,
 	})
 	if errors.Is(err, microsoftlogin.ErrHandoffInvalid) {

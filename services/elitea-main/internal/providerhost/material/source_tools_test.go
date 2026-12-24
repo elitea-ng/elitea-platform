@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,9 +29,7 @@ type fakeGrants struct {
 	lookups int
 }
 
-func (f *fakeGrants) AdmitsSourceTool(
-	_ context.Context, projectID, userID, tokenID, toolkitID int64, provider, tool string,
-) (bool, error) {
+func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID int64, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
 	f.lookups++
 	if f.err != nil {
 		return false, f.err
@@ -74,7 +73,7 @@ const engineBody = `{"request_id":"investigate-101-get_issue","tool_name":"get_i
 
 func callbackUser() auth.User {
 	bound := int64(42)
-	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: &bound}
+	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromInt64(bound))}
 }
 
 func serve(t *testing.T, handler http.Handler, path, body string, user *auth.User) *httptest.ResponseRecorder {
@@ -123,7 +122,7 @@ func TestEverythingElseTakesThePatchGate(t *testing.T) {
 	native.NativeClientID = "desktop"
 	boundElsewhere := callbackUser()
 	other := int64(43)
-	boundElsewhere.TokenProjectID = &other
+	boundElsewhere.TokenProjectID = new(objectids.ProjectIDFromInt64(other))
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
 	branchy := strings.Replace(engineBody, `"get_issue"`, `"list_branches_in_repo"`, 1)
 	padded := strings.Replace(engineBody, `"get_issue"`, `"  delete_file  "`, 1)

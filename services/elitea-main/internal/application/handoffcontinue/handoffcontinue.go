@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -45,7 +46,7 @@ type Target struct {
 // Targets resolves a send's target (repos.WorkspaceHandoffsRepository).
 // The caller must own the send.
 type Targets interface {
-	HandoffContinueTarget(ctx context.Context, projectID int64, handoffID string, actorUserID int64) (Target, error)
+	HandoffContinueTarget(ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID int64) (Target, error)
 }
 
 // Chains reads a chain's latest link and ends a refused one

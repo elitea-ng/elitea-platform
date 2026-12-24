@@ -485,10 +485,10 @@ WHERE v.application_id = $1`, appID).Scan(&mapped); err != nil || mapped != 0 {
 	}
 
 	// The proposer cannot approve; another person can.
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 11}); err == nil {
 		t.Fatal("the hirer approved their own hire")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: 2, ApplicationID: objectids.ApplicationIDFromInt64(appID), ChangeID: changeID, ApproverID: 12, Governance: true})
 	if err != nil {
 		t.Fatalf("approve the hire: %v", err)
 	}
@@ -925,6 +925,6 @@ func TestSkillListingsCarryLikesAndSortByThem(t *testing.T) {
 // the project named by its number, as the router does.
 type numberedPublisher struct{ *eliteacore.Handler }
 
-func (p numberedPublisher) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
-	p.Handler.AnnouncePublished(ctx, objectids.ProjectIDFromInt64(projectID), published)
+func (p numberedPublisher) AnnouncePublished(ctx context.Context, projectID objectids.ProjectID, published agentlifecycle.PublishedCandidate) {
+	p.Handler.AnnouncePublished(ctx, projectID, published)
 }

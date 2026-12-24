@@ -44,7 +44,7 @@ import (
 type ToolkitCredentialChecker interface {
 	CheckToolkitCredentialReference(
 		ctx context.Context,
-		projectID int32,
+		projectID objectids.ProjectID,
 		userID *int32,
 		credentialType string,
 		reference map[string]any,
@@ -209,7 +209,7 @@ func toolkitCredentialErrors(
 				}
 				reference := references[index]
 				verdicts[index] = checker.CheckToolkitCredentialReference(
-					ctx, int32(projectID.Int64()), userID, reference.credentialType, reference.reference)
+					ctx, projectID, userID, reference.credentialType, reference.reference)
 			}
 		}()
 	}

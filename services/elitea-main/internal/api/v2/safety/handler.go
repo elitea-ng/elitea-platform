@@ -157,11 +157,11 @@ func wire(s safetyapp.Suspension) Suspension {
 	}
 	switch s.Target.Scope {
 	case safetyapp.ScopeProject:
-		id := objectids.ProjectIDFromInt64(s.Target.ProjectID)
+		id := s.Target.ProjectID
 		out.ProjectID = &id
 	case safetyapp.ScopeAgent:
-		project := objectids.ProjectIDFromInt64(s.Target.ProjectID)
-		app := objectids.ApplicationIDFromInt64(s.Target.ApplicationID)
+		project := s.Target.ProjectID
+		app := s.Target.ApplicationID
 		out.ProjectID, out.ApplicationID = &project, &app
 	case safetyapp.ScopeToolkitType:
 		toolkit := s.Target.ToolkitType
@@ -205,7 +205,7 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 			apierr.WriteStatus(w, http.StatusBadRequest, "invalid project_id")
 			return
 		}
-		filter.ProjectID = id.Int64()
+		filter.ProjectID = id
 	}
 	h.list(w, r, actor, filter)
 }
@@ -277,14 +277,14 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 	}
 	target := safetyapp.Target{Scope: safetyapp.Scope(body.Scope), ToolkitType: body.ToolkitType}
 	if body.ProjectID != nil {
-		target.ProjectID = body.ProjectID.Int64()
+		target.ProjectID = *body.ProjectID
 	}
 	if body.ApplicationID != nil {
-		target.ApplicationID = body.ApplicationID.Int64()
+		target.ApplicationID = *body.ApplicationID
 	}
 	if !actor.PlatformAdmin {
 		// The project surface: the project is the path's.
-		if body.ProjectID != nil && body.ProjectID.Int64() != actor.ProjectID {
+		if body.ProjectID != nil && *body.ProjectID != actor.ProjectID {
 			apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be the project of the path")
 			return
 		}
@@ -373,7 +373,7 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID object
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return safetyapp.Actor{}, false
 	}
-	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID.Int64()}, true
+	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID}, true
 }
 
 func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {

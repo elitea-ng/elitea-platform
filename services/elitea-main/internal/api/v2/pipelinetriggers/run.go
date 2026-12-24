@@ -399,7 +399,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	}
 
 	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID:           request.ProjectID.Int64(),
+		ProjectID:           request.ProjectID,
 		ActorUserID:         request.ActorUserID,
 		ConversationUUID:    conversationUUID,
 		TargetParticipantID: participantID,
@@ -477,8 +477,8 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		if err := h.runTracker.RecordRunStart(ctx, pipelineruns.Run{
 			ExecutionID:      outcome.ExecutionID,
 			ProjectID:        request.ProjectID.String(),
-			ApplicationID:    target.ApplicationID.Int64(),
-			VersionID:        target.VersionID.Int64(),
+			ApplicationID:    target.ApplicationID,
+			VersionID:        target.VersionID,
 			ConversationUUID: conversationUUID,
 			// request.Origin is already OriginWebhook or OriginSchedule
 			// (triggers.go) — the same value the conversation name and meta

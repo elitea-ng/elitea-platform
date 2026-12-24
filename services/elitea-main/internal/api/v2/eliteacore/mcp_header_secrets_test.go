@@ -201,7 +201,7 @@ type savedConnection struct{ address, value, stored string }
 
 func (savedConnection) SettingsExporter() toolkitexport.Exporter { return nil }
 
-func (s savedConnection) ResolveMCPConnection(_ context.Context, _ int64, _, address string, headers map[string]string) (string, map[string]string, bool, error) {
+func (s savedConnection) ResolveMCPConnection(_ context.Context, _ objectids.ProjectID, _ string, address string, headers map[string]string) (string, map[string]string, bool, error) {
 	if address != s.address {
 		return "", nil, false, nil
 	}

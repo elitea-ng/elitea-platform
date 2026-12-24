@@ -21,7 +21,7 @@ type createStore struct {
 	created []connectorapproval.Draft
 }
 
-func (s *createStore) Create(_ context.Context, projectID, _ int64, draft connectorapproval.Draft, _ bool) (connectorapproval.Request, error) {
+func (s *createStore) Create(_ context.Context, projectID objectids.ProjectID, _ int64, draft connectorapproval.Draft, _ bool) (connectorapproval.Request, error) {
 	s.created = append(s.created, draft)
 	return connectorapproval.Request{ID: 1, ProjectID: projectID, RequestedBy: 5}, nil
 }

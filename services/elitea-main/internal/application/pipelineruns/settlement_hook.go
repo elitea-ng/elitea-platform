@@ -36,6 +36,7 @@ package pipelineruns
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -47,8 +48,8 @@ import (
 type Run struct {
 	ExecutionID      string
 	ProjectID        string
-	ApplicationID    int64
-	VersionID        int64
+	ApplicationID    objectids.ApplicationID
+	VersionID        objectids.ApplicationVersionID
 	ConversationUUID string
 	// Origin mirrors pipeline.run.started's own `origin` field
 	// (pipelinetriggers.OriginWebhook or OriginSchedule) so an operator
@@ -95,13 +96,13 @@ type EventEmitter interface {
 // shared `payload` shape — see webhooks-and-triggers.mdx's own table for the
 // user-facing description of each field.
 type RunOutcomePayload struct {
-	ExecutionID      string `json:"execution_id"`
-	ApplicationID    int64  `json:"application_id"`
-	VersionID        int64  `json:"version_id"`
-	ConversationUUID string `json:"conversation_uuid"`
-	Status           string `json:"status"`
-	DurationMs       int64  `json:"duration_ms"`
-	ErrorSummary     string `json:"error_summary,omitempty"`
+	ExecutionID      string                         `json:"execution_id"`
+	ApplicationID    objectids.ApplicationID        `json:"application_id"`
+	VersionID        objectids.ApplicationVersionID `json:"version_id"`
+	ConversationUUID string                         `json:"conversation_uuid"`
+	Status           string                         `json:"status"`
+	DurationMs       int64                          `json:"duration_ms"`
+	ErrorSummary     string                         `json:"error_summary,omitempty"`
 }
 
 // outcomeStatus renders a SettlementOutcome the way the payload documents it

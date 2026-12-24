@@ -34,7 +34,7 @@ func announceCredentialRow(
 	}
 	if isModelSection(section) {
 		credentialchange.Notify(n, func(n credentialchange.Notifier) {
-			n.ModelsChanged(ctx, ownerProjectID.Int64())
+			n.ModelsChanged(ctx, ownerProjectID)
 		})
 		return
 	}
@@ -46,7 +46,7 @@ func announceCredentialRow(
 		configurationID = strconv.Itoa(id)
 	}
 	credentialchange.Notify(n, func(n credentialchange.Notifier) {
-		n.RowChanged(ctx, ownerProjectID.Int64(), configurationID)
+		n.RowChanged(ctx, ownerProjectID, configurationID)
 	})
 }
 

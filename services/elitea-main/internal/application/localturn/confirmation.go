@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strconv"
 )
@@ -37,9 +38,9 @@ func ValidConfirmationInterruptID(id string) bool { return confirmationInterrupt
 // ConfirmationCall names one remote toolkit call for its confirmation.
 type ConfirmationCall struct {
 	ExecutionID     string
-	ToolkitID       int64
-	ApplicationID   int64
-	VersionID       int64
+	ToolkitID       objectids.ToolkitID
+	ApplicationID   objectids.ApplicationID
+	VersionID       objectids.ApplicationVersionID
 	ToolName        string
 	ArgumentsSHA256 string
 }
@@ -50,9 +51,9 @@ func (c ConfirmationCall) Digest() string {
 	_, _ = digest.Write([]byte(confirmationCallDomain))
 	for _, part := range []string{
 		c.ExecutionID,
-		strconv.FormatInt(c.ToolkitID, 10),
-		strconv.FormatInt(c.ApplicationID, 10),
-		strconv.FormatInt(c.VersionID, 10),
+		strconv.FormatInt(c.ToolkitID.Int64(), 10),
+		strconv.FormatInt(c.ApplicationID.Int64(), 10),
+		strconv.FormatInt(c.VersionID.Int64(), 10),
 		c.ToolName,
 		c.ArgumentsSHA256,
 	} {

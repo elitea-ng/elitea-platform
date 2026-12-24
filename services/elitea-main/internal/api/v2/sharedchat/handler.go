@@ -209,7 +209,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("conversation id must be a positive integer"))
 		return
 	}
-	links, err := h.store.ListByConversation(r.Context(), projectID, conversationID)
+	links, err := h.store.ListByConversation(r.Context(), projectID, objectids.ConversationIDFromInt64(conversationID))
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to list share links"))
 		return
@@ -352,7 +352,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	// row the statement is allowed to touch has to be constrained by the same
 	// pair. A `WHERE id = $1` would let a member of one conversation revoke a
 	// link on another by guessing a serial.
-	if err := h.store.Revoke(r.Context(), projectID, conversationID, linkID); err != nil {
+	if err := h.store.Revoke(r.Context(), projectID, objectids.ConversationIDFromInt64(conversationID), linkID); err != nil {
 		if errors.Is(err, ErrNoLink) {
 			apierr.Write(w, apierr.NotFound("share link not found"))
 			return
@@ -482,7 +482,7 @@ func (h *Handler) View(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Internal("failed to load shared conversation"))
 		return
 	}
-	name, messages, err := h.transcript.SharedTranscript(r.Context(), link.ProjectID, link.ConversationID.Int64(), link.MessageGroupIDs)
+	name, messages, err := h.transcript.SharedTranscript(r.Context(), link.ProjectID, link.ConversationID, link.MessageGroupIDs)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to load shared conversation"))
 		return

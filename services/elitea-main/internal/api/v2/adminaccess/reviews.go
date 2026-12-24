@@ -584,7 +584,7 @@ func provisionalGrantViewOf(grant registry.ProvisionalGrant, people map[int64]Pe
 		ConfirmedAt: optionalTime(grant.ConfirmedAt),
 	}
 	if grant.ProjectID > 0 {
-		project := objectids.ProjectIDFromInt64(grant.ProjectID)
+		project := grant.ProjectID
 		view.ProjectID = &project
 	}
 	if grant.ConfirmedBy > 0 {

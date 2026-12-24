@@ -3,6 +3,7 @@ package credentialbroker
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strconv"
 	"sync"
@@ -81,27 +82,27 @@ func newWorld() *world {
 	return &world{
 		pins: &fakePins{pin: profile.Pin{ExecutionID: tExecution, Profile: profile.ProfileGoverned, PolicyRevisionID: tRevision, PolicyDigest: tPolicyDigest}},
 		references: &fakeReferences{refs: map[string]credentialgrant.CredentialReference{
-			tReference: {ID: tReference, TenantProjectID: tTenant, Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
+			tReference: {ID: tReference, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
 				Locator: "jira_token", ProviderType: "jira", TargetBindingID: tTargetA, Generation: 1, State: credentialgrant.ReferenceActive},
-			tReferenceB: {ID: tReferenceB, TenantProjectID: tTenant, Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
+			tReferenceB: {ID: tReferenceB, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Class: credentialgrant.ClassStaticSecret, Backend: secretstore.BackendPGVault,
 				Locator: "jira_token_b", ProviderType: "jira", TargetBindingID: tTargetB, Generation: 1, State: credentialgrant.ReferenceActive},
 		}},
 		targets: &fakeTargets{targets: map[string]credentialgrant.TargetBinding{
-			tTargetA: {ID: tTargetA, TenantProjectID: tTenant, ProviderType: "jira", TargetIdentity: "https://a.example.com", Audience: "api://jira-a"},
-			tTargetB: {ID: tTargetB, TenantProjectID: tTenant, ProviderType: "jira", TargetIdentity: "https://b.example.com"},
+			tTargetA: {ID: tTargetA, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ProviderType: "jira", TargetIdentity: "https://a.example.com", Audience: "api://jira-a"},
+			tTargetB: {ID: tTargetB, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ProviderType: "jira", TargetIdentity: "https://b.example.com"},
 		}},
-		toolkits: &fakeToolkits{binding: credentialgrant.AgentToolkitBinding{AgentBindingID: tBinding, TenantProjectID: tTenant, ToolkitID: tToolkit, ToolkitDigest: tToolkitDigest}},
-		bindings: &fakeBindings{binding: identity.AgentIdentityBinding{ID: tBinding, TenantProjectID: tTenant, ApplicationID: 3, ApplicationVersionID: 4,
+		toolkits: &fakeToolkits{binding: credentialgrant.AgentToolkitBinding{AgentBindingID: tBinding, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ToolkitID: objectids.ToolkitIDFromInt64(tToolkit), ToolkitDigest: tToolkitDigest}},
+		bindings: &fakeBindings{binding: identity.AgentIdentityBinding{ID: tBinding, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ApplicationID: 3, ApplicationVersionID: 4,
 			DefinitionDigest: tDefinition, State: identity.BindingActive, RevocationEpoch: 2}},
 		grants: &fakeGrants{grants: []credentialgrant.CredentialUseGrant{{
-			ID: tGrant, TenantProjectID: tTenant, AgentBindingID: tBinding, ToolkitID: tToolkit,
+			ID: tGrant, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), AgentBindingID: tBinding, ToolkitID: objectids.ToolkitIDFromInt64(tToolkit),
 			CredentialReferenceID: tReference, TargetBindingID: tTargetA,
 			Capabilities: []credentialgrant.Capability{credentialgrant.CapUse}, OperationScopes: []string{tOperation},
 			Obligations: []string{credentialgrant.ObligationAuditSync}, State: credentialgrant.GrantActive, Epoch: 4, ExpiresAt: &expires,
 		}}},
 		mandates: &fakeMandates{mandates: map[string]mandate.Mandate{}},
 		delegations: &fakeDelegations{delegations: map[string]mandate.Delegation{tDelegation: {
-			ID: tDelegation, TenantProjectID: tTenant, Issuer: "https://login.microsoftonline.com/t/v2.0", TenantID: "t",
+			ID: tDelegation, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Issuer: "https://login.microsoftonline.com/t/v2.0", TenantID: "t",
 			SubjectObjectID: "oid-7", AgentBindingID: tBinding, Audiences: []string{"api://middle"}, ExpiresAt: expires,
 			State: mandate.StateActive, RevocationEpoch: 1,
 		}}},
@@ -116,7 +117,7 @@ func newWorld() *world {
 			credentialgrant.ClassDynamicLease: {"lease"},
 		}},
 		context: securitycontext.Context{
-			PolicyRevisionID: tRevision, PolicyDigest: runtimedomain.Digest(tPolicyDigest), TenantProjectID: tTenant,
+			PolicyRevisionID: tRevision, PolicyDigest: runtimedomain.Digest(tPolicyDigest), TenantProjectID: objectids.ProjectIDFromInt64(tTenant),
 			SubjectPrincipalRef: strconv.FormatInt(tUser, 10), AgentBindingID: tBinding, AgentBindingEpoch: 2,
 			MandateID: tMandate, MandateEpoch: 5,
 			Caller: securitycontext.Caller{AuthenticationSource: "session"}, DefinitionDigest: runtimedomain.Digest(tDefinition),
@@ -124,7 +125,7 @@ func newWorld() *world {
 			// The version admission ran and the reference it froze (#1119).
 			ApplicationID: 3, ApplicationVersionID: 4,
 			CredentialReferences: []securitycontext.CredentialReference{{
-				ToolkitID: tToolkit, CredentialReferenceID: tReference, TargetBindingID: tTargetA, Generation: 1,
+				ToolkitID: objectids.ToolkitIDFromInt64(tToolkit), CredentialReferenceID: tReference, TargetBindingID: tTargetA, Generation: 1,
 				ToolkitDigest: runtimedomain.Digest(tToolkitDigest),
 			}},
 		},
@@ -134,7 +135,7 @@ func newWorld() *world {
 // withMandate stores a mandate for the context's mandate id.
 func (w *world) withMandate(kind mandate.Kind) *world {
 	m := mandate.Mandate{
-		ID: tMandate, TenantProjectID: tTenant, Kind: kind, AgentBindingID: tBinding, OperationScopes: []string{tOperation},
+		ID: tMandate, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Kind: kind, AgentBindingID: tBinding, OperationScopes: []string{tOperation},
 		NotBefore: tNow.Add(-time.Hour), ExpiresAt: tNow.Add(time.Hour), State: mandate.StateActive, RevocationEpoch: 5,
 		ApprovedBy: strconv.FormatInt(tApprover, 10),
 	}
@@ -183,12 +184,12 @@ func (w *world) request(t *testing.T) RedeemRequest {
 	return RedeemRequest{
 		Run: ClaimedRun{
 			ExecutionID: tExecution, Generation: tGeneration, ClaimID: "claim-1", WorkloadID: tWorkload,
-			TenantProjectID: tTenant, ActorID: "7",
+			TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ActorID: "7",
 			ConversationUUID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", ResponseMessageID: "6f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c2",
 			ContextBytes: encoded, ContextDigest: ref.Digest,
 		},
 		Invocation: BoundToolInvocation{
-			InvocationID: tInvocation, ToolCallID: "call-1", ToolkitID: tToolkit, OperationID: tOperation,
+			InvocationID: tInvocation, ToolCallID: "call-1", ToolkitID: objectids.ToolkitIDFromInt64(tToolkit), OperationID: tOperation,
 			ResourceRef: "jira:project/KEY", ArgumentsDigest: [32]byte{0x01}, CredentialReferenceID: tReference,
 		},
 		SecurityContextDigest: ref.Digest,
@@ -203,7 +204,7 @@ type fakeReferences struct {
 	refs map[string]credentialgrant.CredentialReference
 }
 
-func (f *fakeReferences) CredentialReference(_ context.Context, tenant int64, id string) (credentialgrant.CredentialReference, error) {
+func (f *fakeReferences) CredentialReference(_ context.Context, tenant objectids.ProjectID, id string) (credentialgrant.CredentialReference, error) {
 	ref, ok := f.refs[id]
 	if !ok || ref.TenantProjectID != tenant {
 		return credentialgrant.CredentialReference{}, credentialgrant.ErrReferenceNotFound
@@ -215,7 +216,7 @@ type fakeTargets struct {
 	targets map[string]credentialgrant.TargetBinding
 }
 
-func (f *fakeTargets) TargetBinding(_ context.Context, tenant int64, id string) (credentialgrant.TargetBinding, error) {
+func (f *fakeTargets) TargetBinding(_ context.Context, tenant objectids.ProjectID, id string) (credentialgrant.TargetBinding, error) {
 	target, ok := f.targets[id]
 	if !ok || target.TenantProjectID != tenant {
 		return credentialgrant.TargetBinding{}, credentialgrant.ErrTargetNotFound
@@ -227,7 +228,7 @@ type fakeToolkits struct {
 	binding credentialgrant.AgentToolkitBinding
 }
 
-func (f *fakeToolkits) AgentToolkitBinding(_ context.Context, binding string, toolkit int64) (credentialgrant.AgentToolkitBinding, error) {
+func (f *fakeToolkits) AgentToolkitBinding(_ context.Context, binding string, toolkit objectids.ToolkitID) (credentialgrant.AgentToolkitBinding, error) {
 	if binding != f.binding.AgentBindingID || toolkit != f.binding.ToolkitID {
 		return credentialgrant.AgentToolkitBinding{}, credentialgrant.ErrToolkitNotBound
 	}
@@ -290,7 +291,7 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, user auth.User, _ s
 
 type allowEntities struct{}
 
-func (allowEntities) AgentAccessible(context.Context, int64, int64, int64) (bool, error) {
+func (allowEntities) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return true, nil
 }
 
@@ -452,14 +453,14 @@ func (s *memStore) LinkAgentSession(_ context.Context, execution string, generat
 	return ref, nil
 }
 
-func (s *memStore) ResolveCredentialReference(context.Context, int64, string, int64, string) (string, error) {
+func (s *memStore) ResolveCredentialReference(context.Context, objectids.ProjectID, string, objectids.ToolkitID, string) (string, error) {
 	if len(s.resolvable) != 1 {
 		return "", ErrReferenceUnresolved
 	}
 	return s.resolvable[0], nil
 }
 
-func (s *memStore) SessionCeiling(context.Context, int64, string) ([]string, error) {
+func (s *memStore) SessionCeiling(context.Context, objectids.ProjectID, string) ([]string, error) {
 	return slices.Clone(s.ceiling), nil
 }
 

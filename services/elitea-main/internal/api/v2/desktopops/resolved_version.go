@@ -41,7 +41,7 @@ var ErrInvalidRoute = errors.New("invalid desktop operation route dependencies")
 
 // ResolvedVersionUseCase is *storage.ClientApplicationVersionService.
 type ResolvedVersionUseCase interface {
-	Resolve(ctx context.Context, projectID, actorID int64, applicationID, versionID uint64) (storage.ClientApplicationVersion, error)
+	Resolve(ctx context.Context, projectID objectids.ProjectID, actorID int64, applicationID, versionID uint64) (storage.ClientApplicationVersion, error)
 }
 
 var _ ResolvedVersionUseCase = (*storage.ClientApplicationVersionService)(nil)
@@ -142,7 +142,7 @@ func (h *resolvedVersionHandler) serve(writer http.ResponseWriter, request *http
 			"This deployment does not run cloud agents, so it cannot resolve a version for execution.")
 		return
 	}
-	resolved, err := h.useCase.Resolve(request.Context(), projectID, actor, uint64(applicationID), uint64(versionID))
+	resolved, err := h.useCase.Resolve(request.Context(), objectids.ProjectIDFromInt64(projectID), actor, uint64(applicationID), uint64(versionID))
 	if err != nil {
 		switch {
 		case errors.Is(err, storage.ErrContentNotFound):

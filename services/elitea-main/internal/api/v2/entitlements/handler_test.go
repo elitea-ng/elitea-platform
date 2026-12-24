@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -88,7 +89,7 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	require.Equal(t, "text/csv; charset=utf-8", recorder.Header().Get("Content-Type"))
 	require.Equal(t, `attachment; filename="entitlements.csv"`, recorder.Header().Get("Content-Disposition"))
 	require.Equal(t, "2", recorder.Header().Get(RowsHeader))
-	require.Equal(t, int64(3), store.filter.ProjectID)
+	require.Equal(t, objectids.ProjectID(3), store.filter.ProjectID)
 
 	body := recorder.Body.String()
 	require.True(t, strings.HasPrefix(body, strings.Join(domain.CSVHeader, ",")+"\r\n"))

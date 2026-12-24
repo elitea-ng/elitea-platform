@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -747,7 +748,7 @@ ORDER BY project.id`)
 
 	runner := migrate.New(pool, platformmigrations.Files)
 	for _, projectID := range projectIDs {
-		if err := runner.ApplyTenant(ctx, projectID); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromInt64(projectID)); err != nil {
 			t.Fatalf("elitea-migrate cannot apply the corpus to project %d: %v", projectID, err)
 		}
 	}

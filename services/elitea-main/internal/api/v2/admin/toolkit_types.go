@@ -73,7 +73,7 @@ type ToolkitTypePolicyStore interface {
 	SavePolicy(ctx context.Context, policy toolkitcatalogue.Policy) (toolkitcatalogue.Policy, error)
 	DeletePolicy(ctx context.Context, toolkitType string) error
 	SaveGrant(ctx context.Context, grant toolkitcatalogue.Grant) (toolkitcatalogue.Grant, error)
-	DeleteGrant(ctx context.Context, toolkitType string, projectID int64) error
+	DeleteGrant(ctx context.Context, toolkitType string, projectID objectids.ProjectID) error
 }
 
 // WithToolkitTypePolicy supplies the policy store.
@@ -318,7 +318,7 @@ func grantViews(grants []toolkitcatalogue.Grant) []toolkitTypeGrantView {
 	views := make([]toolkitTypeGrantView, 0, len(grants))
 	for _, grant := range grants {
 		views = append(views, toolkitTypeGrantView{
-			ProjectID:    objectids.ProjectIDFromInt64(grant.ProjectID),
+			ProjectID:    grant.ProjectID,
 			Availability: string(grant.Availability),
 			Reason:       grant.Reason,
 			GrantedBy:    grant.GrantedBy,
@@ -395,7 +395,7 @@ func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 
 	saved, err := h.toolkitTypePolicy.SaveGrant(r.Context(), toolkitcatalogue.Grant{
 		ToolkitType:  chi.URLParam(r, "type"),
-		ProjectID:    projectID,
+		ProjectID:    objectids.ProjectIDFromInt64(projectID),
 		Availability: toolkitcatalogue.Availability(strings.TrimSpace(body.Availability)),
 		Reason:       body.Reason,
 		GrantedBy:    requestActor(r),
@@ -428,7 +428,7 @@ func (h *Handler) ToolkitTypeGrantDelete(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), projectID)
+	err := h.toolkitTypePolicy.DeleteGrant(r.Context(), chi.URLParam(r, "type"), objectids.ProjectIDFromInt64(projectID))
 	if errors.Is(err, toolkitcatalogue.ErrPolicyNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such project grant"})
 		return

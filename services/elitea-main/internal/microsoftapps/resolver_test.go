@@ -3,6 +3,7 @@ package microsoftapps
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -115,7 +116,7 @@ func TestResolveRefusesWhatIsNotAvailableWithAStableCode(t *testing.T) {
 		"attention":  {func(a *App) { a.State = StateNeedsAttention }, Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeAppNeedsAttention},
 		"type":       {func(a *App) {}, Request{CredentialType: TypeTeams, ProjectID: 1}, CodeTypeNotServed},
 		"not a type": {func(a *App) {}, Request{CredentialType: "gmail", ProjectID: 1}, CodeTypeNotServed},
-		"project": {func(a *App) { a.ProjectScope, a.ProjectIDs = ScopeSelected, []int64{2} },
+		"project": {func(a *App) { a.ProjectScope, a.ProjectIDs = ScopeSelected, []objectids.ProjectID{2} },
 			Request{CredentialType: TypeOutlook, ProjectID: 1}, CodeProjectNotServed},
 	}
 	for name, tc := range cases {
@@ -196,7 +197,7 @@ func TestOffersListOnlyWhatACredentialFormMayUse(t *testing.T) {
 	disabled := activeApp("a3")
 	disabled.State = StateDisabled
 	elsewhere := activeApp("a4")
-	elsewhere.ProjectScope, elsewhere.ProjectIDs = ScopeSelected, []int64{99}
+	elsewhere.ProjectScope, elsewhere.ProjectIDs = ScopeSelected, []objectids.ProjectID{99}
 	teamsOnly := activeApp("a5")
 	teamsOnly.CredentialTypes = []string{TypeTeams}
 

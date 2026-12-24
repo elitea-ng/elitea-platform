@@ -40,6 +40,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -249,7 +250,7 @@ func (s *Server) introspectClaimToken(ctx context.Context, token string, intent 
 		ProjectMemoryWriteRefused: facts.ProjectMemoryWriteRefused,
 		// The memory toolkits the claim was given, all of its own project;
 		// elitea-vector refuses a memory request for any other toolkit.
-		MemoryToolkitIds: facts.MemoryToolkits,
+		MemoryToolkitIds: plainToolkitIDs(facts.MemoryToolkits),
 		// A token bound to no conversation needs no shared-write question;
 		// the default (false) means "ask".
 		ConversationUnbound: facts.ConversationUnbound,
@@ -301,10 +302,22 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 	}
 	return &vectorv1.IntrospectTokenResponse{
 		Active:         true,
-		ProjectId:      facts.ProjectID,
+		ProjectId:      facts.ProjectID.Int64(),
 		Principal:      "user:" + strconv.FormatInt(userID, 10),
 		Kind:           vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK,
 		ExpiresAtUnix:  facts.ExpiresAt.Unix(),
 		AllowedSources: []vectorv1.Source{source},
 	}, nil
+}
+
+// plainToolkitIDs writes toolkit ids as the numbers the wire message holds.
+func plainToolkitIDs(ids []objectids.ToolkitID) []int64 {
+	if ids == nil {
+		return nil
+	}
+	out := make([]int64, len(ids))
+	for i, id := range ids {
+		out[i] = id.Int64()
+	}
+	return out
 }

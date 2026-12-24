@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -136,7 +137,7 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	}
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeSubjectReidentified,
-		TenantProjectID: (max(rec.Signal.ProjectID, 0)).Int64(),
+		TenantProjectID: objectids.ProjectIDFromInt64((max(rec.Signal.ProjectID, 0)).Int64()),
 		Action:          ActionReidentifyResolve,
 		Effect:          effect,
 		Reasons:         reasons,

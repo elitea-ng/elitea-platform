@@ -142,7 +142,7 @@ func (h *Handler) microsoftAppToView(app microsoftapps.App, origin string) micro
 		ClientID: app.ClientID, Authority: app.Authority, SecretSet: app.SecretSet,
 		CredentialTypes: nonNilStrings(app.CredentialTypes), ScopeCeiling: map[string][]string{}, EffectiveCeiling: map[string][]string{},
 		AutoRefreshToken: app.AutoRefreshToken, ProjectScope: string(app.ProjectScope),
-		ProjectIDs: typedProjects(app.ProjectIDs), State: string(app.State), StateReason: app.StateReason,
+		ProjectIDs: app.ProjectIDs, State: string(app.State), StateReason: app.StateReason,
 		CreatedAt: app.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: app.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision: app.Revision, Checklist: microsoftapps.BuildChecklist(app, origin, time.Now()),
 	}
@@ -174,24 +174,6 @@ func nonNilStrings(in []string) []string {
 
 // typedProjects types the projects of an app. A nil list reads as an empty one,
 // so the JSON is `[]`, never `null`.
-func typedProjects(in []int64) []objectids.ProjectID {
-	out := make([]objectids.ProjectID, len(in))
-	for i, id := range in {
-		out[i] = objectids.ProjectIDFromInt64(id)
-	}
-	return out
-}
-
-func plainProjects(in []objectids.ProjectID) []int64 {
-	if in == nil {
-		return nil
-	}
-	out := make([]int64, len(in))
-	for i, id := range in {
-		out[i] = id.Int64()
-	}
-	return out
-}
 
 func microsoftActor(r *http.Request) microsoftapps.Actor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
@@ -236,7 +218,7 @@ func (b microsoftAppBody) input() (microsoftapps.Input, error) {
 		Name: b.Name, Description: b.Description, ClientID: b.ClientID, Authority: b.Authority,
 		CredentialTypes: b.CredentialTypes, ScopeCeiling: b.ScopeCeiling,
 		AutoRefreshToken: b.AutoRefreshToken == nil || *b.AutoRefreshToken,
-		ProjectScope:     microsoftapps.ProjectScope(b.ProjectScope), ProjectIDs: plainProjects(b.ProjectIDs), Secret: b.Secret,
+		ProjectScope:     microsoftapps.ProjectScope(b.ProjectScope), ProjectIDs: b.ProjectIDs, Secret: b.Secret,
 	}
 	if b.SecretExpiresAt != nil && *b.SecretExpiresAt != "" {
 		expires, err := microsoftapps.ParseExpiry(*b.SecretExpiresAt)

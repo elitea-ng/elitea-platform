@@ -3,6 +3,7 @@ package toolkits
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -27,12 +28,7 @@ func (dynamicMCPTypeSchemas) ListToolkitTypeSchemas(context.Context) (map[string
 
 type toolkitSecretSealerStub struct{}
 
-func (toolkitSecretSealerStub) SealProjectHiddenSecrets(
-	context.Context,
-	pgx.Tx,
-	int64,
-	[]configurationapp.HiddenSecretMutation,
-) error {
+func (toolkitSecretSealerStub) SealProjectHiddenSecrets(context.Context, pgx.Tx, objectids.ProjectID, []configurationapp.HiddenSecretMutation) error {
 	return nil
 }
 

@@ -87,7 +87,7 @@ func (v Version) Digest() [sha256.Size]byte {
 
 // Mark is a version and its digest at some time.
 type Mark struct {
-	VersionID int64
+	VersionID objectids.ApplicationVersionID
 	Digest    [sha256.Size]byte
 }
 
@@ -100,13 +100,13 @@ type Run struct {
 }
 
 func (m *Mark) matches(version Version) bool {
-	return m != nil && m.VersionID == version.ID && m.Digest == version.Digest()
+	return m != nil && m.VersionID == objectids.ApplicationVersionIDFromInt64(version.ID) && m.Digest == version.Digest()
 }
 
 // Agent names an agent of a project.
 type Agent struct {
-	TenantProjectID int64
-	ApplicationID   int64
+	TenantProjectID objectids.ProjectID
+	ApplicationID   objectids.ApplicationID
 }
 
 // Candidate is an agent that takes part and may be attempted again.
@@ -157,7 +157,7 @@ type Store interface {
 	Candidates(ctx context.Context, attemptedBefore time.Time, limit int) ([]Candidate, error)
 	// DefaultVersions answers the default version of each agent that still
 	// exists.
-	DefaultVersions(ctx context.Context, tenantProjectID int64, applicationIDs []int64) (map[int64]Version, error)
+	DefaultVersions(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]Version, error)
 	// Observe stores that the pass looked at the agent, and the version it
 	// saw (nil when the agent does not exist).
 	Observe(ctx context.Context, agent Agent, seen *Mark, seenSince, now time.Time) error
@@ -172,9 +172,9 @@ type Store interface {
 	// OpenAttempts answers the attempts that have not ended.
 	OpenAttempts(ctx context.Context) ([]OpenAttempt, error)
 	// AttemptRuns finds the runs with these uuids that still exist.
-	AttemptRuns(ctx context.Context, tenantProjectID int64, uuids []string) ([]Run, error)
+	AttemptRuns(ctx context.Context, tenantProjectID objectids.ProjectID, uuids []string) ([]Run, error)
 	// ListSuites answers the agent's gate suites.
-	ListSuites(ctx context.Context, tenantProjectID, applicationID int64) ([]releasegate.SuiteConfig, error)
+	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error)
 }
 
 // Scheduler runs the passes.
@@ -242,7 +242,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			s.observe(ctx, candidate, nil, now, now)
 			continue
 		}
-		seen, seenSince := &Mark{VersionID: version.ID, Digest: version.Digest()}, now
+		seen, seenSince := &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(version.ID), Digest: version.Digest()}, now
 		if candidate.Seen.matches(version) {
 			seenSince = candidate.SeenSince
 		}
@@ -256,7 +256,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			continue
 		}
 		editing := reason != faults.EvaluationScheduleStale && now.Sub(seenSince) < QuietPeriod
-		if editing || full || fullProjects[candidate.TenantProjectID] {
+		if editing || full || fullProjects[candidate.TenantProjectID.Int64()] {
 			result.Waiting++
 			continue
 		}
@@ -267,7 +267,7 @@ func (s *Scheduler) Pass(ctx context.Context) (Result, error) {
 			full = true
 			result.Waiting++
 		case errors.Is(err, ErrProjectFull):
-			fullProjects[candidate.TenantProjectID] = true
+			fullProjects[candidate.TenantProjectID.Int64()] = true
 			result.Waiting++
 		case err != nil:
 			s.logger.Error("scheduled evaluation: could not attempt an agent",
@@ -318,12 +318,12 @@ func due(candidate Candidate, version Version, now time.Time) (faults.Code, map[
 
 // defaultVersions reads the default versions project by project. A project
 // that cannot be read is logged and left out.
-func (s *Scheduler) defaultVersions(ctx context.Context, candidates []Candidate) map[int64]map[int64]Version {
-	applications := map[int64][]int64{}
+func (s *Scheduler) defaultVersions(ctx context.Context, candidates []Candidate) map[objectids.ProjectID]map[objectids.ApplicationID]Version {
+	applications := map[objectids.ProjectID][]objectids.ApplicationID{}
 	for _, candidate := range candidates {
 		applications[candidate.TenantProjectID] = append(applications[candidate.TenantProjectID], candidate.ApplicationID)
 	}
-	versions := make(map[int64]map[int64]Version, len(applications))
+	versions := make(map[objectids.ProjectID]map[objectids.ApplicationID]Version, len(applications))
 	for project, ids := range applications {
 		found, err := s.store.DefaultVersions(ctx, project, ids)
 		if err != nil {
@@ -491,7 +491,7 @@ func (s *Scheduler) recordRun(ctx context.Context, agent Agent, attempt int64, r
 // release gate use, so the budget check and the run bounds are the same. The
 // definition is frozen: an edit after this moment changes nothing in the run.
 func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID int64, version Version, suite releasegate.SuiteConfig, runUUID string) (int64, error) {
-	project := strconv.FormatInt(agent.TenantProjectID, 10)
+	project := strconv.FormatInt(agent.TenantProjectID.Int64(), 10)
 	exhausted, err := s.budget.ProjectBudgetExhausted(ctx, project)
 	if err != nil {
 		return 0, fmt.Errorf("read the project's budget: %w", err)

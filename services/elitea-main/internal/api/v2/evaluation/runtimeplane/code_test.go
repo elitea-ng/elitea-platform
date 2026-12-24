@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +21,7 @@ type fakeScorerStore struct {
 	err          error
 }
 
-func (f *fakeScorerStore) EnsureScorer(_ context.Context, _, _ int64, versionName, instructions string) (int64, int64, error) {
+func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID, _ int64, versionName string, instructions string) (int64, int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.versionNames = append(f.versionNames, versionName)

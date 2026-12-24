@@ -3,6 +3,7 @@ package localturn
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 )
 
@@ -10,7 +11,7 @@ import (
 type BindingStore interface {
 	// ReadLocalTurnBinding answers the turn's state and its answering agent.
 	// A turn that does not exist for this (project, actor) is ErrNotFound.
-	ReadLocalTurnBinding(ctx context.Context, projectID, actorUserID int64, executionID string) (StoredBinding, error)
+	ReadLocalTurnBinding(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, executionID string) (StoredBinding, error)
 }
 
 // StoredBinding is one turn's stored state. ApplicationID and VersionID name
@@ -18,8 +19,8 @@ type BindingStore interface {
 // STARTED (pinned on the execution row); both are 0 for the conversation's
 // model (dummy) participant.
 type StoredBinding struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// Credential is the family that started the turn.
 	Credential Credential
 	Committed  bool
@@ -34,8 +35,8 @@ type StoredBinding struct {
 // deadline, and local work allowed.
 type LiveTurn struct {
 	ExecutionID   string
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	// Cloud: the turn's agent is a cloud agent of the thread; the desktop
 	// relays it as a child turn of itself (ADR-0050 decision 7f).
 	Cloud bool
@@ -70,7 +71,7 @@ func NewLiveTurns(store BindingStore, policy PolicyReader, logger *slog.Logger) 
 // Live answers the live turn, or ErrInvalid, ErrUnavailable,
 // ErrLocalWorkDisabled, ErrNotFound, ErrAlreadyCommitted or ErrExpired. A turn
 // another credential family started is ErrNotFound, like another caller's.
-func (l *LiveTurns) Live(ctx context.Context, projectID, actorUserID int64, credential Credential, executionID string) (LiveTurn, error) {
+func (l *LiveTurns) Live(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, credential Credential, executionID string) (LiveTurn, error) {
 	if l == nil || projectID <= 0 || projectID > 2147483647 ||
 		actorUserID <= 0 || actorUserID > 2147483647 || credential.TokenID == "" || !ValidExecutionID(executionID) {
 		return LiveTurn{}, ErrInvalid

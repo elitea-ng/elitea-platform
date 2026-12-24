@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -17,8 +18,10 @@ type fakePlanner struct {
 	last *LastRun
 }
 
-func (p fakePlanner) Plan(context.Context, int64, int64) (Plan, error) { return p.plan, p.err }
-func (p fakePlanner) LastRun(context.Context, int64, int64, string) (*LastRun, error) {
+func (p fakePlanner) Plan(context.Context, objectids.ProjectID, objectids.ApplicationID) (Plan, error) {
+	return p.plan, p.err
+}
+func (p fakePlanner) LastRun(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (*LastRun, error) {
 	return p.last, nil
 }
 
@@ -43,8 +46,8 @@ func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
 		t.Fatal(err)
 	}
 	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: 1, ApplicationID: 3, Mode: mode, Actor: 7}}}, f.planner, f.runner,
-		func(context.Context, int64, int64) (bool, error) { f.checked++; return f.allowed, nil },
-		func(_ context.Context, _, user int64) (map[int64]bool, error) {
+		func(context.Context, objectids.ProjectID, int64) (bool, error) { f.checked++; return f.allowed, nil },
+		func(_ context.Context, _ objectids.ProjectID, user int64) (map[int64]bool, error) {
 			f.hiddenCalls++
 			return f.hidden[user], nil
 		}, f.store.SetReason, nil)
@@ -197,7 +200,7 @@ func TestAPassAsksTheFolderRuleOncePerProjectAndPerson(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
 	var targets []Target
 	for app := int64(3); app < 3+12; app++ {
-		targets = append(targets, Target{ProjectID: 1, ApplicationID: app, Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}})
+		targets = append(targets, Target{ProjectID: 1, ApplicationID: objectids.ApplicationIDFromInt64(app), Mode: ModeHistory, Actor: 7, Fallbacks: []int64{8}})
 	}
 	f.scheduler.roster = fakeRoster{targets}
 	f.hidden = map[int64]map[int64]bool{7: {5: true}}
@@ -213,7 +216,9 @@ func TestAPassAsksTheFolderRuleOncePerProjectAndPerson(t *testing.T) {
 // A failing folder rule starts nothing: it is not read as access.
 func TestAnUnreadableFolderRuleStartsNothing(t *testing.T) {
 	f := newSchedulerFixture(t, ModeHistory)
-	f.scheduler.hidden = func(context.Context, int64, int64) (map[int64]bool, error) { return nil, errors.New("down") }
+	f.scheduler.hidden = func(context.Context, objectids.ProjectID, int64) (map[int64]bool, error) {
+		return nil, errors.New("down")
+	}
 	_, _ = f.scheduler.Pass(t.Context())
 	if len(f.store.started) != 0 || f.store.reads != 0 {
 		t.Fatalf("runs %d reads %d with an unreadable folder rule", len(f.store.started), f.store.reads)

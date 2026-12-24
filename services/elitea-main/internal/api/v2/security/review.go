@@ -343,7 +343,7 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 	}
 	reason := suspensionReason(signal)
 	created, err := h.suspender.Create(r.Context(), safetyapp.Actor{UserID: reviewer, PlatformAdmin: true}, safetyapp.CreateRequest{
-		Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: signal.ProjectID.Int64(), ApplicationID: signal.AgentID.Int64()},
+		Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: signal.ProjectID, ApplicationID: signal.AgentID},
 		Reason: reason,
 	})
 	var already *safetyapp.AlreadySuspendedError
@@ -479,7 +479,7 @@ func annotateReview(ctx context.Context, action string, signal ReviewedSignal, s
 		annotation.ReasonCode = *stored.ReasonCode
 	}
 	if signal.ProjectID > 0 {
-		project := signal.ProjectID.Int64()
+		project := signal.ProjectID
 		annotation.ProjectID = &project
 	}
 	audit.Annotate(ctx, annotation)

@@ -192,7 +192,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	if !governed {
 		if err := executor.systemIdentity.CheckProjectSystemIdentity(
 			ctx,
-			candidate.ProjectID,
+			candidate.ProjectID.Int64(),
 		); err != nil {
 			if contextErr := ctx.Err(); contextErr != nil {
 				return ExecutionOutcome{}, contextErr
@@ -260,9 +260,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	inputs, err := executor.inputs.ResolveScheduled(
 		ctx,
 		indexingapp.StartRequest{
-			ProjectID:            candidate.ProjectID,
+			ProjectID:            candidate.ProjectID.Int64(),
 			ActorUserID:          accessUserID,
-			ToolkitID:            candidate.ToolkitID,
+			ToolkitID:            candidate.ToolkitID.Int64(),
 			ToolParameters:       parameters,
 			RequestedLLMSettings: json.RawMessage(`{}`),
 		},
@@ -294,9 +294,9 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	outcome, err := executor.start.StartScheduledIndexData(
 		ctx,
 		indexingapp.ScheduledStartRequest{
-			ProjectID:              candidate.ProjectID,
+			ProjectID:              candidate.ProjectID.Int64(),
 			AttributionActorUserID: candidate.Schedule.CreatedBy,
-			ToolkitID:              candidate.ToolkitID,
+			ToolkitID:              candidate.ToolkitID.Int64(),
 			Inputs:                 inputs,
 			IdempotencyKey:         idempotencyKey,
 			CorrelationID:          idempotencyKey,

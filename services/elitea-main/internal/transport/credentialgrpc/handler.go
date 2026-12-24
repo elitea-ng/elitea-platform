@@ -127,18 +127,18 @@ type CredentialRow struct {
 type RowReader interface {
 	// CredentialRow reads the status_ok ai_credentials row of ownerProjectID
 	// whose configuration id is configurationID, or ErrRowNotFound.
-	CredentialRow(ctx context.Context, ownerProjectID int64, configurationID string) (CredentialRow, error)
+	CredentialRow(ctx context.Context, ownerProjectID objectids.ProjectID, configurationID string) (CredentialRow, error)
 	// PublishedModelLinks reads, once, the published (shared, status_ok)
 	// model rows of the public project that are granted to callerProjectID,
 	// and returns a matcher: does one of them link row with private:false?
-	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID int64) (func(CredentialRow) bool, error)
+	PublishedModelLinks(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID) (func(CredentialRow) bool, error)
 	// GuardrailRow returns the data of the enabled guardrail row with id
 	// guardrailID, or ErrRowNotFound.
 	GuardrailRow(ctx context.Context, guardrailID string) ([]byte, error)
 	// CallRows reads, once per call, what a ScopeModel grant for model
 	// admits for callerProjectID (call_rows.go). model is the caller's
 	// request value: it is matched, never interpolated.
-	CallRows(ctx context.Context, publicProjectID, callerProjectID int64, model string) (*CallRowSet, error)
+	CallRows(ctx context.Context, publicProjectID, callerProjectID objectids.ProjectID, model string) (*CallRowSet, error)
 }
 
 // GrantVerifier verifies a credential grant and its scope token
@@ -271,7 +271,7 @@ func (s *Server) ResolveProviderCredentials(ctx context.Context, request *gatewa
 	call := newResolution(s, claims)
 	out := make([]*gatewayv1.ResolvedProviderCredential, 0, len(refs))
 	for _, ref := range refs {
-		material, refusal, err := call.credential(ctx, ref.GetOwnerProjectId(), ref.GetConfigurationId())
+		material, refusal, err := call.credential(ctx, objectids.ProjectIDFromInt64(ref.GetOwnerProjectId()), ref.GetConfigurationId())
 		if err != nil {
 			s.count(ctx, OutcomeUnavailable)
 			s.logger.WarnContext(ctx, "provider credential resolution unavailable", "call_id", claims.CallID, "error_class", errorClass(err))
@@ -404,12 +404,12 @@ var (
 
 // credential decides and resolves one row. The returned error is an outage;
 // a refusal is the second value.
-func (r *resolution) credential(ctx context.Context, owner int64, configurationID string) (map[string]string, gatewayv1.CredentialRefusal, error) {
+func (r *resolution) credential(ctx context.Context, owner objectids.ProjectID, configurationID string) (map[string]string, gatewayv1.CredentialRefusal, error) {
 	caller := r.claims.ProjectID
 	// The owner rule, first half: no other project's schema is read at all.
 	// The public project is the same constant the gateway reads, never a
 	// request value.
-	if owner != caller && owner != r.s.public.Int64() {
+	if owner != caller && owner != r.s.public {
 		return nil, refusalNotPermitted, nil
 	}
 	// A call that resolves no credential reads no row.
@@ -427,7 +427,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 		// An unpublished public row: only a published model granted to the
 		// caller may lend it (the gateway's model-owner rule).
 		if r.lends == nil {
-			lends, err := r.s.rows.PublishedModelLinks(ctx, r.s.public.Int64(), caller)
+			lends, err := r.s.rows.PublishedModelLinks(ctx, r.s.public, caller)
 			if err != nil {
 				return nil, refusalNone, err
 			}
@@ -437,7 +437,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 			return nil, refusalNotPermitted, nil
 		}
 	}
-	if admitted, err := r.callAdmits(ctx, owner, row); err != nil || !admitted {
+	if admitted, err := r.callAdmits(ctx, owner.Int64(), row); err != nil || !admitted {
 		return nil, refusalNotPermitted, err
 	}
 	fields, ok := storedSecretFields(row.Data)
@@ -453,7 +453,7 @@ func (r *resolution) credential(ctx context.Context, owner int64, configurationI
 		if !present {
 			continue
 		}
-		plain, refusal, err := r.resolve(ctx, owner, stored)
+		plain, refusal, err := r.resolve(ctx, owner.Int64(), stored)
 		if err != nil || refusal != refusalNone {
 			clearMaterial(material)
 			return nil, refusal, err
@@ -472,7 +472,7 @@ func (r *resolution) callAdmits(ctx context.Context, owner int64, row Credential
 		return true, nil
 	case gatewaygrant.ScopeModel:
 		if r.callRows == nil {
-			rows, err := r.s.rows.CallRows(ctx, r.s.public.Int64(), r.claims.ProjectID, r.claims.Model)
+			rows, err := r.s.rows.CallRows(ctx, r.s.public, r.claims.ProjectID, r.claims.Model)
 			if err != nil {
 				return false, err
 			}
@@ -634,7 +634,7 @@ func storedSecretFields(data []byte) (map[string]string, bool) {
 // the project ids the row is scoped to (empty: every project). A detector is
 // named by its name, or by its type when it has none (the gateway's
 // parseDetector).
-func guardrailSecretField(data []byte, detector, field string) (string, []int64, bool) {
+func guardrailSecretField(data []byte, detector, field string) (string, []objectids.ProjectID, bool) {
 	var doc map[string]any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return "", nil, false
@@ -666,20 +666,20 @@ func guardrailSecretField(data []byte, detector, field string) (string, []int64,
 // guardrailProjects reads scope.project_ids (or a top-level project_ids when
 // there is no scope object) with the gateway's parseScope and intSlice
 // rules: a JSON number or a numeric string, anything else skipped.
-func guardrailProjects(doc map[string]any) []int64 {
+func guardrailProjects(doc map[string]any) []objectids.ProjectID {
 	scope, _ := doc["scope"].(map[string]any)
 	if len(scope) == 0 {
 		scope = doc
 	}
 	raw, _ := scope["project_ids"].([]any)
-	out := make([]int64, 0, len(raw))
+	out := make([]objectids.ProjectID, 0, len(raw))
 	for _, v := range raw {
 		switch n := v.(type) {
 		case float64:
-			out = append(out, int64(n))
+			out = append(out, objectids.ProjectIDFromInt64(int64(n)))
 		case string:
 			if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
-				out = append(out, i)
+				out = append(out, objectids.ProjectIDFromInt64(i))
 			}
 		}
 	}

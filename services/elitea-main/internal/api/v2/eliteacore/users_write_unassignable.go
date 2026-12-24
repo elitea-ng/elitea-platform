@@ -54,7 +54,7 @@ func keepUnassignableRoles(
 	for _, userID := range userIDs {
 		final := slices.Clone(assignable)
 		if len(reserved) > 0 {
-			held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, int(projectID.Int64()), []int{userID})
+			held, err := adminaccess.MembersProjectRoleIDs(ctx, tx, projectID, []int{userID})
 			if err != nil {
 				return nil, err
 			}

@@ -264,7 +264,7 @@ func (h *handler) start(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	outcome, err := h.useCase.Start(request.Context(), localturn.StartRequest{
-		ProjectID: projectID, ActorUserID: actor, TokenID: user.TokenID,
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, TokenID: user.TokenID,
 		NativeClientID: user.NativeClientID, ConversationUUID: chi.URLParam(request, "conversationID"),
 		QuestionID: body.QuestionID, UserInput: body.UserInput, ParticipantID: body.ParticipantID,
 		AuditRoute: StartPath, Unattended: body.Unattended.request(),
@@ -326,7 +326,7 @@ func (h *handler) commit(writer http.ResponseWriter, request *http.Request) {
 		steering = append(steering, message.Content)
 	}
 	turn, err := h.useCase.Commit(request.Context(), localturn.CommitRequest{
-		ProjectID: projectID, ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
+		ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actor, ExecutionID: chi.URLParam(request, "executionID"),
 		Credential:       localturn.Credential{TokenID: user.TokenID, NativeClientID: user.NativeClientID},
 		UserMessage:      body.UserMessage.Content,
 		SteeringMessages: steering,

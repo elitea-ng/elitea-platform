@@ -71,9 +71,9 @@ const maxThreadPrompt = workspacehandoff.MaxContinuePromptRunes
 // ThreadRuns is the handed-off thread seam (*handoffcontinue.Service).
 type ThreadRuns interface {
 	HandedOffThread(
-		ctx context.Context, projectID int64, conversationUUID string,
+		ctx context.Context, projectID objectids.ProjectID, conversationUUID string,
 	) (handoffcontinue.ThreadTarget, bool, error)
-	RunActive(ctx context.Context, projectID int64, executionID string) (bool, error)
+	RunActive(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error)
 	StartThreadTurn(ctx context.Context, turn handoffcontinue.ThreadTurn) (handoffcontinue.ThreadTurnStarted, error)
 }
 
@@ -391,7 +391,7 @@ func (h *Handler) checkThreadTarget(
 		writeError(w, http.StatusInternalServerError, "the conversation could not be checked")
 		return threadTarget{}, false
 	}
-	thread, handedOff, err := h.threads.HandedOffThread(r.Context(), projectID.Int64(), conversation)
+	thread, handedOff, err := h.threads.HandedOffThread(r.Context(), projectID, conversation)
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the thread's handoff", "err", err)
 		writeError(w, http.StatusInternalServerError, "the conversation could not be checked")
@@ -407,7 +407,7 @@ func (h *Handler) checkThreadTarget(
 	// GOVERNED: a mandate binds the version, so only an agent thread at that
 	// version can run under it. The occurrence checks again
 	// (skipped_mandate_scope), for a thread whose participant changes later.
-	if h.governed != nil && (!thread.Agent || thread.VersionID != versionID.Int64()) {
+	if h.governed != nil && (!thread.Agent || thread.VersionID != versionID) {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": "credential governance is on: a governed run is bound to this version, and this thread's " +
 				"next turn does not address an agent at this version",
@@ -502,14 +502,14 @@ func (h *Handler) admitThread(
 		return runOutcome{}, err
 	}
 	turn := handoffcontinue.ThreadTurn{
-		ProjectID: request.ProjectID.Int64(), ConversationUUID: target.conversation(), ActorUserID: request.ActorUserID,
+		ProjectID: request.ProjectID, ConversationUUID: target.conversation(), ActorUserID: request.ActorUserID,
 		QuestionID: questionID, Prompt: text, Grant: storedGrant(target.Grant).request(),
 		TriggerOrigin: executionTriggerOrigin(request.Origin), Run: run,
 	}
 	if request.Authority != nil {
 		// A governed run: the mandate binds the version, so the thread's
 		// agent must be that version.
-		turn.VersionID = request.VersionID.Int64()
+		turn.VersionID = request.VersionID
 	}
 	started, err := h.threads.StartThreadTurn(ctx, turn)
 	if err != nil {
@@ -543,7 +543,7 @@ func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexec
 		return nil, fmt.Errorf("pipelinetriggers: read the run's approval action: %w", err)
 	}
 	run.Policy = &agentexecutionapp.RunPolicy{
-		VersionID: request.VersionID.Int64(), OwnerUserID: request.ActorUserID, OnApprovalRequired: action,
+		VersionID: request.VersionID, OwnerUserID: request.ActorUserID, OnApprovalRequired: action,
 	}
 	return run, nil
 }
@@ -611,7 +611,7 @@ func (h *Handler) threadRunActive(ctx context.Context, projectID objectids.Proje
 	if h.threads == nil || schedule.LastExecutionID == nil {
 		return false, nil
 	}
-	return h.threads.RunActive(ctx, projectID.Int64(), *schedule.LastExecutionID)
+	return h.threads.RunActive(ctx, projectID, *schedule.LastExecutionID)
 }
 
 var scheduleOccurrenceNamespace = uuid.MustParse("6b1f0f9e-2c4d-4e7a-9f31-5d8a0c7e2b44")

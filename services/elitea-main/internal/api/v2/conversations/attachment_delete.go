@@ -72,7 +72,7 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(ctx, projectID)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("get project storage policy: "+err.Error()))
 		return
@@ -84,7 +84,7 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 	// The same three gates as the download: the project's own SYSTEM bucket
 	// and a metadata row for exactly this key. Anything else is not a file
 	// this route stored, so it is not this route's to delete.
-	if _, err := h.attachments.AttachmentObject(ctx, projectID.Int64(), bucketName, key); errors.Is(err, storage.ErrNotFound) {
+	if _, err := h.attachments.AttachmentObject(ctx, projectID, bucketName, key); errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
 		return
 	} else if err != nil {
@@ -103,7 +103,7 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID.Int64(), bucketName)
+	bucketID, err := h.attachments.LookupAttachmentBucket(ctx, projectID, bucketName)
 	if errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
 		return

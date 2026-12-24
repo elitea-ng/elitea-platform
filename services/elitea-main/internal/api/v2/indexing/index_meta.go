@@ -92,9 +92,9 @@ func (handler *currentIndexMetaHandler) list(writer http.ResponseWriter, request
 	}
 
 	items, err := handler.reader.List(request.Context(), indexmetaapp.Request{
-		ProjectID:   projectID.Int64(),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
-		ToolkitID:   toolkitID.Int64(),
+		ToolkitID:   toolkitID,
 	})
 	if err != nil {
 		writeCurrentIndexMetaError(writer, err, toolkitID)

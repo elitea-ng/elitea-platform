@@ -59,7 +59,7 @@ func (repo *fakeInternalSkillsRepo) ListCurrentApplicationSkills(_ context.Conte
 		if skill.VersionDetails != nil {
 			versionID, _ := strconv.ParseInt(skill.VersionDetails.ID, 10, 32)
 			version := int32(versionID)
-			item.VersionID = new(objectids.ApplicationVersionIDFromInt64(int64(version)))
+			item.VersionID = new(objectids.SkillVersionIDFromInt64(int64(version)))
 			item.VersionName = skill.VersionDetails.Name
 			item.Instructions = skill.VersionDetails.Instructions
 		}

@@ -56,7 +56,7 @@ import (
 type ToolkitCleanupJournal interface {
 	// Enqueue writes the journal row for the toolkit when its type owes one,
 	// and returns the application queued ("" when none).
-	Enqueue(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64, toolkitType string) (app string, err error)
+	Enqueue(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, toolkitType string) (app string, err error)
 }
 
 // MemoryCleanupJournal is the part of the journal a MEMORY toolkit's delete
@@ -64,7 +64,7 @@ type ToolkitCleanupJournal interface {
 // delete records that id. *toolkitcleanup.Journal satisfies it; a journal that
 // does not is simply not asked.
 type MemoryCleanupJournal interface {
-	EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID, toolkitID int64) (app string, err error)
+	EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) (app string, err error)
 }
 
 // WithToolkitCleanupJournal makes Delete row-first with a journal
@@ -118,7 +118,7 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		return err
 	}
 	if journal != nil {
-		if _, err := journal.Enqueue(ctx, tx, project, toolkit, toolkitType); err != nil {
+		if _, err := journal.Enqueue(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit), toolkitType); err != nil {
 			return err
 		}
 		// A memory toolkit's memories are in the vector store, stamped with
@@ -126,7 +126,7 @@ func (r *pgRepo) DeleteToolkitRowFirst(ctx context.Context, projectID, toolkitID
 		// records them, so a rename or a changed namespace setting orphans
 		// nothing.
 		if memory, ok := journal.(MemoryCleanupJournal); ok && toolkitType == "memory" {
-			if _, err := memory.EnqueueMemory(ctx, tx, project, toolkit); err != nil {
+			if _, err := memory.EnqueueMemory(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ToolkitIDFromInt64(toolkit)); err != nil {
 				return err
 			}
 		}

@@ -37,7 +37,7 @@ func NewCurrentNodeRecoveryRoute(useCase CurrentNodeRecoveryUseCase, authConfig 
 			writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 			return
 		}
-		selector := app.Selector{ProjectID: projectID.Int64(), ActorUserID: actor, ResponseMessageID: chi.URLParam(r, "responseMessageID")}
+		selector := app.Selector{ProjectID: projectID, ActorUserID: actor, ResponseMessageID: chi.URLParam(r, "responseMessageID")}
 		if !valid || selector.Validate() != nil {
 			writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 			return

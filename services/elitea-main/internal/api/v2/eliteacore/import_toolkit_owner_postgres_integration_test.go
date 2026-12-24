@@ -35,6 +35,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -340,7 +341,7 @@ VALUES ($1, 'import fixture project', 1, true) ON CONFLICT (id) DO NOTHING`, pro
 	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, tenantSchema(projectID)); err != nil {
 		t.Fatalf("create tenant schema for project %d: %v", projectID, err)
 	}
-	if err := migrate.New(pool, migrations.Files).ApplyTenant(ctx, int64(projectID)); err != nil {
+	if err := migrate.New(pool, migrations.Files).ApplyTenant(ctx, objectids.ProjectIDFromInt64(int64(projectID))); err != nil {
 		t.Fatalf("apply the tenant history to project %d: %v", projectID, err)
 	}
 	// The caller must be a principal this deployment really holds, so that the

@@ -177,7 +177,7 @@ func sortedSet(names []string) []string {
 
 // projectMemberRoles is the person's roles in the project, by name.
 func projectMemberRoles(ctx context.Context, q adminaccess.Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
-	return accessevent.ProjectMemberRoles(ctx, q, projectID.Int64(), userID)
+	return accessevent.ProjectMemberRoles(ctx, q, projectID, userID)
 }
 
 // appendMembershipChange appends the project_membership event of a
@@ -188,7 +188,7 @@ func (h *Handler) appendMembershipChange(
 	if h.accessAudit == nil {
 		return errNoAccessAppender
 	}
-	return accessevent.AppendMembershipChange(ctx, tx, h.accessAudit, r.Context(), projectID.Int64(), userID, before, bulk)
+	return accessevent.AppendMembershipChange(ctx, tx, h.accessAudit, r.Context(), projectID, userID, before, bulk)
 }
 
 // appendProvisionalRoles appends the role_assignment event of the
@@ -218,5 +218,5 @@ func (h *Handler) appendProvisionalMembership(
 		return errNoAccessAppender
 	}
 	return accessevent.AppendProvisionalMembership(ctx, tx, h.accessAudit, r.Context(), caller,
-		projectID.Int64(), userID, roleIDs, bulk)
+		projectID, userID, roleIDs, bulk)
 }

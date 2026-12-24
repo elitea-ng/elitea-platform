@@ -36,7 +36,7 @@ const maxBodyBytes = 16 << 10
 type Service interface {
 	ProposeGrant(ctx context.Context, proposal credentialgrant.Proposal, proposedBy string) (credentialgrant.CredentialUseGrant, error)
 	ListGrants(ctx context.Context, filter credentialgrant.ListFilter) ([]credentialgrant.CredentialUseGrant, error)
-	TransitionGrant(ctx context.Context, tenantProjectID int64, id string, action credentialgrant.Action, actor string) (credentialgrant.CredentialUseGrant, error)
+	TransitionGrant(ctx context.Context, tenantProjectID objectids.ProjectID, id string, action credentialgrant.Action, actor string) (credentialgrant.CredentialUseGrant, error)
 }
 
 var _ Service = (*credentialgrant.Service)(nil)
@@ -146,7 +146,7 @@ func viewGrant(g credentialgrant.CredentialUseGrant) grantView {
 		capabilities[i] = string(c)
 	}
 	view := grantView{
-		ID: g.ID, TenantProjectID: objectids.ProjectIDFromInt64(g.TenantProjectID), AgentBindingID: g.AgentBindingID, ToolkitID: objectids.ToolkitIDFromInt64(g.ToolkitID),
+		ID: g.ID, TenantProjectID: g.TenantProjectID, AgentBindingID: g.AgentBindingID, ToolkitID: g.ToolkitID,
 		CredentialReferenceID: g.CredentialReferenceID, TargetBindingID: g.TargetBindingID,
 		Capabilities: capabilities, OperationScopes: orEmpty(g.OperationScopes),
 		ResourceScopes: orEmpty(g.ResourceScopes), Obligations: orEmpty(g.Obligations),
@@ -172,7 +172,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query()
 	filter := credentialgrant.ListFilter{
-		TenantProjectID: tenant,
+		TenantProjectID: objectids.ProjectIDFromInt64(tenant),
 		AgentBindingID:  query.Get("agent_binding_id"),
 		State:           credentialgrant.GrantState(query.Get("state")),
 	}
@@ -237,7 +237,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		capabilities[i] = credentialgrant.Capability(c)
 	}
 	created, err := h.service.ProposeGrant(r.Context(), credentialgrant.Proposal{
-		TenantProjectID: tenant, AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID.Int64(),
+		TenantProjectID: objectids.ProjectIDFromInt64(tenant), AgentBindingID: body.AgentBindingID, ToolkitID: body.ToolkitID,
 		CredentialReferenceID: body.CredentialReferenceID, TargetBindingID: body.TargetBindingID,
 		Capabilities: capabilities, OperationScopes: body.OperationScopes,
 		ResourceScopes: body.ResourceScopes, Obligations: body.Obligations, ExpiresAt: body.ExpiresAt,
@@ -259,7 +259,7 @@ func (h *Handler) transition(action credentialgrant.Action) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		next, err := h.service.TransitionGrant(r.Context(), tenant, pathID(r, string(action)), action, who)
+		next, err := h.service.TransitionGrant(r.Context(), objectids.ProjectIDFromInt64(tenant), pathID(r, string(action)), action, who)
 		if err != nil {
 			writeDomainError(w, err)
 			return

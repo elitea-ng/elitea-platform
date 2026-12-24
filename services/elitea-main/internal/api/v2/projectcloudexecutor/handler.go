@@ -42,8 +42,8 @@ const (
 
 // Switch is *handoffapp.ProjectSwitchService.
 type Switch interface {
-	State(ctx context.Context, projectID int64) (handoffapp.ProjectSwitchState, error)
-	Set(ctx context.Context, projectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error)
+	State(ctx context.Context, projectID objectids.ProjectID) (handoffapp.ProjectSwitchState, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error)
 }
 
 var _ Switch = (*handoffapp.ProjectSwitchService)(nil)
@@ -59,7 +59,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	state, err := h.projectSwitch.State(r.Context(), projectID.Int64())
+	state, err := h.projectSwitch.State(r.Context(), projectID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -96,7 +96,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "enabled must be true, false or null")
 		return
 	}
-	state, err := h.projectSwitch.Set(r.Context(), projectID.Int64(), actorID, enabled)
+	state, err := h.projectSwitch.Set(r.Context(), projectID, actorID, enabled)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

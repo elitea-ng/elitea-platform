@@ -63,7 +63,7 @@ func (f *fakeStore) Create(_ context.Context, in sharedchat.CreateInput) (shared
 	}, nil
 }
 
-func (f *fakeStore) ListByConversation(context.Context, string, int64) ([]sharedchat.Link, error) {
+func (f *fakeStore) ListByConversation(context.Context, string, objectids.ConversationID) ([]sharedchat.Link, error) {
 	out := []sharedchat.Link{}
 	for _, l := range f.links {
 		out = append(out, sharedchat.Link{ID: l.id, Scope: l.scope, ExpiresAt: l.expiresAt})
@@ -71,9 +71,9 @@ func (f *fakeStore) ListByConversation(context.Context, string, int64) ([]shared
 	return out, nil
 }
 
-func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID, linkID int64) error {
+func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID objectids.ConversationID, linkID int64) error {
 	for _, l := range f.links {
-		if l.id == linkID && l.projectID == projectID && l.conversation == conversationID && !l.revoked {
+		if l.id == linkID && l.projectID == projectID && objectids.ConversationIDFromInt64(l.conversation) == conversationID && !l.revoked {
 			l.revoked = true
 			f.revoked = append(f.revoked, linkID)
 			return nil
@@ -111,7 +111,7 @@ type fakeTranscript struct {
 	sawProject string
 }
 
-func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ int64, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (f *fakeTranscript) SharedTranscript(_ context.Context, projectID string, _ objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
 	f.sawGroups = groupIDs
 	f.sawProject = projectID
 	return f.name, f.messages, nil

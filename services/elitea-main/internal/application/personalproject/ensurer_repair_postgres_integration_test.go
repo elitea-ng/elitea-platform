@@ -12,6 +12,7 @@ package personalproject_test
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,7 +65,7 @@ func TestEnsureRepairSkipsTheActiveWorkCountForAnUnfinishedProject(t *testing.T)
 	seedStrayJob(ctx, t, pool, strandedID)
 
 	// Premise: an explicit delete of this project IS refused by the count.
-	if _, err := provisioner.Deprovision(ctx, strandedID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
+	if _, err := provisioner.Deprovision(ctx, objectids.ProjectIDFromInt64(strandedID)); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("premise: Deprovision err = %v, want ErrProjectWorkActive", err)
 	}
 
@@ -89,7 +90,7 @@ type concurrentDeleteProvisioner struct {
 	*projectprovisioning.Provisioner
 }
 
-func (p concurrentDeleteProvisioner) Deprovision(ctx context.Context, projectID int64, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
+func (p concurrentDeleteProvisioner) Deprovision(ctx context.Context, projectID objectids.ProjectID, options ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
 	if _, err := p.Provisioner.Deprovision(ctx, projectID, options...); err != nil {
 		return projectprovisioning.Result{}, err
 	}

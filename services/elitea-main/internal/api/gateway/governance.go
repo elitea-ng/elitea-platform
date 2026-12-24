@@ -111,7 +111,7 @@ func WithGovernanceCredentialChanges(n credentialchange.Notifier, ownerProjectID
 // the write.
 func (h *GovernanceHandler) announceModels(ctx context.Context) {
 	credentialchange.Notify(h.credentialChanges, func(n credentialchange.Notifier) {
-		n.ModelsChanged(context.WithoutCancel(ctx), h.announceOwner)
+		n.ModelsChanged(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(h.announceOwner))
 	})
 }
 

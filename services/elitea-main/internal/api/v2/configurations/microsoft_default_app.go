@@ -64,7 +64,7 @@ func (h *Handler) resolveDefaultApp(w http.ResponseWriter, r *http.Request, proj
 	}
 	tenant, _ := data[microsoftauth.FieldTenantID].(string)
 	resolved, err := h.microsoftApps.Describe(r.Context(), microsoftapps.Request{
-		AppID: appID, CredentialType: configType, ProjectID: project.Int64(), TenantID: tenant,
+		AppID: appID, CredentialType: configType, ProjectID: project, TenantID: tenant,
 	})
 	if err == nil {
 		return resolved, true

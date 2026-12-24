@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ var ErrNoBinding = errors.New("scimdirectory: the group is not bound to a projec
 // have. It is a distinct type because the operator needs both halves to fix it:
 // a role can be authored on a binding and later removed from the project.
 type RoleMissingError struct {
-	ProjectID int
+	ProjectID objectids.ProjectID
 	RoleName  string
 }
 
@@ -86,7 +87,7 @@ func (e UnknownMemberError) Error() string {
 // UnknownProjectError reports a binding written against a project that does not
 // exist. Only the admin surface can produce one; a push never chooses a project.
 type UnknownProjectError struct {
-	ProjectID int
+	ProjectID objectids.ProjectID
 }
 
 func (e UnknownProjectError) Error() string {
@@ -103,7 +104,7 @@ type Group struct {
 	// SCIM resource too, under this service's own schema extension, so an
 	// operator reading their identity provider's log can see which project a
 	// push affected without opening the admin screen.
-	ProjectID   int
+	ProjectID   objectids.ProjectID
 	ProjectName string
 	RoleName    string
 	// Mode is BindingModeProject or BindingModeAdministration (shared 0291).
@@ -244,7 +245,7 @@ type BindingSpec struct {
 	Mode string
 	// ProjectID is the project of a project binding, and 0 for an
 	// administration binding.
-	ProjectID int
+	ProjectID objectids.ProjectID
 	RoleName  string
 	// ActorUserID is the administrator who writes the binding. The
 	// administration role changes that a move or a delete makes record them
@@ -288,7 +289,7 @@ func (s *Store) verifyBindingRole(ctx context.Context, q queryRower, spec Bindin
 }
 
 // CreateBinding authors a project binding. See CreateBindingChecked.
-func (s *Store) CreateBinding(ctx context.Context, displayName string, projectID int, roleName string) (Group, error) {
+func (s *Store) CreateBinding(ctx context.Context, displayName string, projectID objectids.ProjectID, roleName string) (Group, error) {
 	return s.CreateBindingChecked(ctx, BindingSpec{
 		DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
 	}, nil)
@@ -337,7 +338,7 @@ func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, chec
 }
 
 // UpdateBinding re-authors a project binding. See UpdateBindingChecked.
-func (s *Store) UpdateBinding(ctx context.Context, id int64, displayName string, projectID int, roleName string) (Group, error) {
+func (s *Store) UpdateBinding(ctx context.Context, id int64, displayName string, projectID objectids.ProjectID, roleName string) (Group, error) {
 	return s.UpdateBindingChecked(ctx, id, BindingSpec{
 		DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
 	}, nil)
@@ -515,7 +516,7 @@ func (s *Store) DeleteBindingChecked(ctx context.Context, id int64, actor int64,
 //
 // An empty result is a true answer — the project has no roles — and the screen
 // says so rather than filling the gap.
-func (s *Store) ProjectRoleNames(ctx context.Context, projectID int) ([]string, error) {
+func (s *Store) ProjectRoleNames(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	if s == nil || s.pool == nil {
 		return nil, ErrNoPool
 	}
@@ -1031,7 +1032,7 @@ func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, mem
 		}
 	}
 	if s.memoryUsers != nil && len(left) > 0 {
-		if _, err := s.memoryUsers.EnqueueMemoryUsers(ctx, tx, int64(binding.ProjectID), left...); err != nil {
+		if _, err := s.memoryUsers.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(int64(binding.ProjectID)), left...); err != nil {
 			return err
 		}
 	}
@@ -1046,7 +1047,7 @@ type queryRower interface {
 	QueryRow(ctx context.Context, sql string, arguments ...any) pgx.Row
 }
 
-func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID int, roleName string) error {
+func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) error {
 	var exists bool
 	if err := db.QueryRow(ctx,
 		`SELECT true FROM centry.project WHERE id = $1`, projectID).Scan(&exists); err != nil {
@@ -1065,7 +1066,7 @@ func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID 
 // per-project and is re-created whenever a project is re-provisioned. A binding
 // that stored the id would silently point at another project's role after such
 // a rebuild.
-func resolveRoleID(ctx context.Context, db queryRower, projectID int, roleName string) (int, error) {
+func resolveRoleID(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) (int, error) {
 	var roleID int
 	err := db.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__project_role

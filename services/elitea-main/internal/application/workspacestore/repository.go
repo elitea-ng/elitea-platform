@@ -2,6 +2,7 @@ package workspacestore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
@@ -51,7 +52,7 @@ type SegmentRow struct {
 // project's workspace bucket).
 type GrantRecord struct {
 	ID          string
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	BucketID    int64
 	Key         string
 	MaxBytes    int64
@@ -114,7 +115,7 @@ type FetchRows struct {
 // COMPACT with identical bytes), so only the row is retired.
 type ObjectSweep struct {
 	ID             int64
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	ObjectKey      string
 	PhysicalBucket string
 	Shared         bool
@@ -130,13 +131,13 @@ type Repository interface {
 	// EnsureWorkspaceBucket answers the project's workspace bucket, creating
 	// it on first use. It is found by type; its name is WorkspaceBucketName,
 	// or a suffixed name when a user bucket already holds that one.
-	EnsureWorkspaceBucket(ctx context.Context, projectID int64) (WorkspaceBucket, error)
+	EnsureWorkspaceBucket(ctx context.Context, projectID objectids.ProjectID) (WorkspaceBucket, error)
 	// WorkspaceBucket answers the project's workspace bucket, if any.
-	WorkspaceBucket(ctx context.Context, projectID int64) (WorkspaceBucket, bool, error)
+	WorkspaceBucket(ctx context.Context, projectID objectids.ProjectID) (WorkspaceBucket, bool, error)
 	// WorkspaceBucketIncludingDeleted is WorkspaceBucket, but a soft-deleted
 	// row answers too (a live one first): a project delete soft-deletes the
 	// bucket, and the purge of its objects still needs the name they are under.
-	WorkspaceBucketIncludingDeleted(ctx context.Context, projectID int64) (WorkspaceBucket, bool, error)
+	WorkspaceBucketIncludingDeleted(ctx context.Context, projectID objectids.ProjectID) (WorkspaceBucket, bool, error)
 	// LiveSegment answers the thread's newest live (not superseded) segment
 	// with this digest.
 	LiveSegment(ctx context.Context, thread Thread, sha256 string) (SegmentRow, bool, error)
@@ -145,14 +146,14 @@ type Repository interface {
 	StoredSegment(ctx context.Context, thread Thread, sha256 string) (SegmentRow, bool, error)
 	// ProjectWorkspaceBytes sums the live segments of a project; ThreadWorkspaceBytes
 	// those of one thread.
-	ProjectWorkspaceBytes(ctx context.Context, projectID int64) (int64, error)
+	ProjectWorkspaceBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	ThreadWorkspaceBytes(ctx context.Context, thread Thread) (int64, error)
 	CreateGrant(ctx context.Context, grant GrantRecord) error
 	// OpenGrant answers the newest unconsumed, unexpired upload grant for a
 	// workspace key of the project.
-	OpenGrant(ctx context.Context, projectID int64, key string) (GrantRow, bool, error)
+	OpenGrant(ctx context.Context, projectID objectids.ProjectID, key string) (GrantRow, bool, error)
 	// ReadGrant answers one workspace grant of the project.
-	ReadGrant(ctx context.Context, projectID int64, grantID string) (GrantRow, bool, error)
+	ReadGrant(ctx context.Context, projectID objectids.ProjectID, grantID string) (GrantRow, bool, error)
 	Publish(ctx context.Context, record PublishRecord) (PublishResult, error)
 	FetchRows(ctx context.Context, thread Thread, sinceSeq int64) (FetchRows, error)
 
@@ -164,7 +165,7 @@ type Repository interface {
 	ReleaseObjectSweep(ctx context.Context, ids []int64) error
 	// KeyHasLiveObject reports whether a segment row still needs the object
 	// at key (its object is not deleted) or an open upload grant targets it.
-	KeyHasLiveObject(ctx context.Context, projectID int64, key string) (bool, error)
+	KeyHasLiveObject(ctx context.Context, projectID objectids.ProjectID, key string) (bool, error)
 	// RetireThreadSegments marks every segment of the thread superseded and
 	// object-deleted and removes its refs (the thread erasure's row half).
 	RetireThreadSegments(ctx context.Context, thread Thread) error
@@ -179,14 +180,14 @@ type Repository interface {
 	// most limit. Shared is true when a row of ANOTHER project still needs the
 	// same physical object, so only this project's row is retired. It reads
 	// only the project's rows; a project delete's purge walks it.
-	ProjectSegmentsToPurge(ctx context.Context, projectID, after int64, limit int) ([]ObjectSweep, error)
+	ProjectSegmentsToPurge(ctx context.Context, projectID objectids.ProjectID, after int64, limit int) ([]ObjectSweep, error)
 	// MarkSegmentsPurged records that the objects of these segment rows of the
 	// project are gone (object_deleted_at, and superseded_at when unset), so a
 	// repeated purge does not list them again.
-	MarkSegmentsPurged(ctx context.Context, projectID int64, ids []int64) error
+	MarkSegmentsPurged(ctx context.Context, projectID objectids.ProjectID, ids []int64) error
 	// KeyReferencedByOtherProject reports whether a segment row of a project
 	// other than projectID still needs the object at (physicalBucket, key).
-	KeyReferencedByOtherProject(ctx context.Context, projectID int64, physicalBucket, key string) (bool, error)
+	KeyReferencedByOtherProject(ctx context.Context, projectID objectids.ProjectID, physicalBucket, key string) (bool, error)
 	// WorkspaceProjects answers projects that own a workspace bucket, after
 	// `after`, at most limit.
 	WorkspaceProjects(ctx context.Context, after int64, limit int) ([]int64, error)

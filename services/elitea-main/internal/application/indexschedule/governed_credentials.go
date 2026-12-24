@@ -13,6 +13,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -22,7 +23,7 @@ import (
 // CredentialFreezer freezes one toolkit's governed credential under an
 // agent binding (*agentexecution.GovernedCredentials).
 type CredentialFreezer interface {
-	FreezeToolkit(ctx context.Context, tenantProjectID int64, agentBindingID string, toolkitID int64) (*agentexecutionapp.GovernedCredentialFreeze, error)
+	FreezeToolkit(ctx context.Context, tenantProjectID objectids.ProjectID, agentBindingID string, toolkitID objectids.ToolkitID) (*agentexecutionapp.GovernedCredentialFreeze, error)
 }
 
 // governedCredentialRefusalPrefix leads the initialization failure reason

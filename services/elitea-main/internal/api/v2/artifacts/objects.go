@@ -171,7 +171,7 @@ func (h *Handler) requireBucketChecked(w http.ResponseWriter, r *http.Request, p
 		writeError(w, http.StatusForbidden, "Forbidden", denyMessage(need))
 		return repos.BucketRow{}, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NotFound", "bucket not found")
@@ -212,7 +212,7 @@ func (h *Handler) requireBucketNoBody(w http.ResponseWriter, r *http.Request, pr
 		w.WriteHeader(http.StatusForbidden)
 		return repos.BucketRow{}, false
 	}
-	row, err := h.repo.GetBucket(r.Context(), projectID.Int64(), bucket)
+	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
 			w.WriteHeader(http.StatusNotFound)
@@ -409,7 +409,7 @@ func (h *Handler) ListObjects(w http.ResponseWriter, r *http.Request) {
 // the S3 verb cannot become a way to write past a limit the native route
 // enforces.
 func (h *Handler) resolveObjectSizeLimit(ctx context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, int64, error) {
-	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID.Int64())
+	policy, err := h.repo.GetProjectStoragePolicy(ctx, projectID)
 	if err != nil {
 		return repos.ProjectStoragePolicy{}, 0, err
 	}
@@ -464,7 +464,7 @@ func (h *Handler) storeObject(ctx context.Context, in storeObjectInput) (storage
 	var capR *quotaCapReader
 	existed := false
 	if in.policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, in.projectID.Int64())
+		total, err := h.repo.SumProjectBytes(ctx, in.projectID)
 		if err != nil {
 			h.logInternal(ctx, "sum project bytes", err)
 			return storage.ObjectInfo{}, repos.ObjectRow{}, "Internal", "sum project bytes"
@@ -524,7 +524,7 @@ func (h *Handler) storeObject(ctx context.Context, in storeObjectInput) (storage
 	// the version the caller still believes is there. Rollback failures are
 	// logged, not swallowed.
 	if in.policy.MaxTotalBytes != nil {
-		total, err := h.repo.SumProjectBytes(ctx, in.projectID.Int64())
+		total, err := h.repo.SumProjectBytes(ctx, in.projectID)
 		if err != nil {
 			h.logInternal(ctx, "sum project bytes", err)
 			return storage.ObjectInfo{}, repos.ObjectRow{}, "Internal", "sum project bytes"

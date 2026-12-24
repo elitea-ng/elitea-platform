@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
@@ -18,7 +19,7 @@ type currentWebProviderSource struct {
 	pool            *pgxpool.Pool
 	rows            *repos.CurrentConfigurationsRepository
 	types           *toolkitcatalogue.Store
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 }
 
 func newCurrentWebProviderSource(
@@ -55,19 +56,19 @@ func (s *currentWebProviderSource) WebProviderPolicy(ctx context.Context) (confi
 
 func (s *currentWebProviderSource) FindConfigurationByType(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	configurationType string,
 	sharedOnly bool,
 ) (configurationapp.CurrentExpansionConfiguration, bool, error) {
 	return s.rows.FindByType(ctx, projectID, configurationType, sharedOnly)
 }
 
-func (s *currentWebProviderSource) PublicProjectID(context.Context) (int32, error) {
+func (s *currentWebProviderSource) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	return s.publicProjectID, nil
 }
 
-func (s *currentWebProviderSource) ToolkitTypeAllowed(ctx context.Context, projectID int32, toolkitType string) (bool, error) {
-	filter, err := s.types.ProjectFilter(ctx, int64(projectID))
+func (s *currentWebProviderSource) ToolkitTypeAllowed(ctx context.Context, projectID objectids.ProjectID, toolkitType string) (bool, error) {
+	filter, err := s.types.ProjectFilter(ctx, objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		return false, err
 	}

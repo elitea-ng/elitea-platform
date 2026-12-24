@@ -99,6 +99,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
 	"strings"
@@ -159,7 +160,7 @@ type ApplicationDataRemover interface {
 	// are platformops's: ErrRetryLater (possibly WITH a summary of a partial
 	// deletion), ErrNotSupported, ErrNotAllowed, ErrConfig, or the engine's
 	// failure.
-	DeleteProjectData(ctx context.Context, projectID int64) (summary string, err error)
+	DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (summary string, err error)
 }
 
 // applicationCleanup is one wired application: its name (the step is
@@ -326,9 +327,9 @@ func applicationSteps(apps []string) []cleanupStep {
 // runApplicationStep is the run of one application step. following are the
 // applications from this one on, for the share of the run bound this call may
 // take (applicationCallContext).
-func runApplicationStep(app string, following []string) func(context.Context, *Provisioner, int64, *deletionCleanup) (string, error) {
-	return func(ctx context.Context, p *Provisioner, projectID int64, cleanup *deletionCleanup) (string, error) {
-		attrs := []slog.Attr{slog.String("app", app), slog.Int64("project_id", projectID)}
+func runApplicationStep(app string, following []string) func(context.Context, *Provisioner, objectids.ProjectID, *deletionCleanup) (string, error) {
+	return func(ctx context.Context, p *Provisioner, projectID objectids.ProjectID, cleanup *deletionCleanup) (string, error) {
+		attrs := []slog.Attr{slog.String("app", app), slog.Int64("project_id", projectID.Int64())}
 		remover := p.applicationRemover(app)
 		if remover == nil {
 			if app == AppVector {

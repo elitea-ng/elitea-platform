@@ -1314,7 +1314,7 @@ func (h *Handler) validateBuilderLimitsAndComposition(
 				tx, err := h.pool.Begin(ctx)
 				if err == nil {
 					defer func() { _ = tx.Rollback(ctx) }()
-					checkErr := repos.CheckVersionComposition(ctx, tx, schema, *entityID, (*versionID).Int64(), agentType, instr, true)
+					checkErr := repos.CheckVersionComposition(ctx, tx, schema, objectids.ApplicationIDFromInt64(*entityID), (*versionID), agentType, instr, true)
 					if checkErr != nil {
 						return checkErr.Error()
 					}
@@ -1479,7 +1479,7 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID objectids.Proje
 		h.builderAudit.Record(ctx, audit.Event{
 			Timestamp:  time.Now().UTC(),
 			UserID:     audit.ID(actorID),
-			ProjectID:  audit.ID(projectID.Int64()),
+			ProjectID:  audit.ID(projectID),
 			EventType:  audit.EventTypeAPI,
 			Action:     "builder_apply:" + claimed.EntityType + ":" + claimed.Op,
 			EntityType: claimed.EntityType,

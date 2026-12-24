@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"strconv"
@@ -23,7 +24,7 @@ const (
 )
 
 type CurrentRegenerationResolveRequest struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ResponseMessageID string
 }
@@ -72,7 +73,7 @@ type CurrentRegenerationResolver interface {
 }
 
 type CurrentRegenerationRequest struct {
-	ProjectID              int64
+	ProjectID              objectids.ProjectID
 	ActorUserID            int64
 	ConversationUUID       string
 	QuestionID             string
@@ -144,13 +145,13 @@ func (request CurrentRegenerationRequest) Validate() error {
 // conversation identities never come from the browser without a database
 // ownership and reply-edge recheck in the admission transaction.
 type CurrentRegenerateTurn struct {
-	ProjectID            int64
+	ProjectID            objectids.ProjectID
 	ActorUserID          int64
 	ConversationUUID     string
 	TargetParticipantID  int64
 	Kind                 CurrentRegenerationKind
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
 	ResponseMessageID    string
 	ExecutionGeneration  string
@@ -205,7 +206,7 @@ func (service *CurrentApplicationStartService) RegenerateCurrentAgent(
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
 			slog.String("operation", "Regenerating agent execution response"),
-			slog.Int64("project_id", request.ProjectID),
+			slog.Int64("project_id", request.ProjectID.Int64()),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
 			slog.String("question_id", request.QuestionID),
@@ -244,7 +245,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	projectID := strconv.FormatInt(request.ProjectID, 10)
+	projectID := strconv.FormatInt(request.ProjectID.Int64(), 10)
 	actorID := strconv.FormatInt(request.ActorUserID, 10)
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
@@ -262,7 +263,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	}
 	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
 		"Regenerating agent execution response",
-		slog.Int64("project_id", request.ProjectID),
+		slog.Int64("project_id", request.ProjectID.Int64()),
 		slog.String("conversation_uuid", target.ConversationUUID),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -286,7 +287,7 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 	// out-of-range value would freeze against a DIFFERENT, valid project rather
 	// than fail. Refusing is the only correct answer: the columns are Postgres
 	// `integer`, so such an id cannot denote a real row.
-	projectID32, ok := narrowRowID(request.ProjectID)
+	projectID32, ok := narrowRowID(request.ProjectID.Int64())
 	if !ok {
 		return nil, nil, "", ErrInvalidCurrentAgentStart
 	}
@@ -335,13 +336,13 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			return nil, nil, "", err
 		}
 		// Regeneration admits a new run; capture its resolved source before freeze.
-		if err = service.captureApplicationSource(ctx, request.ProjectID, request.ActorUserID, &resolved); err != nil {
+		if err = service.captureApplicationSource(ctx, request.ProjectID, objectids.ProjectIDFromInt64(request.ActorUserID), &resolved); err != nil {
 			return nil, nil, "", err
 		}
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: projectID32, ActorUserID: actorUserID32,
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
 				VersionDetails: resolved.VersionDetails,
 				InternalTools:  resolved.InternalTools,
 				Delegated:      resolved.DelegatedChild,
@@ -415,13 +416,13 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		if err != nil {
 			return nil, nil, "", err
 		}
-		if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &resolved, snapshot); err != nil {
+		if err = service.captureAdhocSource(ctx, request.ProjectID.Int64(), request.ActorUserID, &resolved, snapshot); err != nil {
 			return nil, nil, "", err
 		}
 		frozen, contextSettings, err := service.freezeVersionWithContext(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
-				ProjectID: projectID32, ActorUserID: actorUserID32,
+				ProjectID: objectids.ProjectIDFromInt64(int64(projectID32)), ActorUserID: int32(actorUserID32),
 				VersionDetails: snapshot,
 			},
 			target.ConversationUUID,

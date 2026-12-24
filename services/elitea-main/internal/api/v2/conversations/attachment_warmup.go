@@ -12,7 +12,7 @@ import (
 // wait for it. It must return at once and never fail the caller.
 // *storage.RuntimeAttachmentObjectService implements it.
 type AttachmentExtractionWarmer interface {
-	WarmAttachmentExtraction(projectID int64, bucket, name string)
+	WarmAttachmentExtraction(projectID objectids.ProjectID, bucket, name string)
 }
 
 // WithAttachmentExtractionWarmer wires the upload-time warm-up. Left nil, an
@@ -37,5 +37,5 @@ func (h *Handler) warmAttachmentExtraction(projectID objectids.ProjectID, bucket
 	if h.warmer == nil || isImageAttachment(fileName) {
 		return
 	}
-	h.warmer.WarmAttachmentExtraction(projectID.Int64(), bucket, key)
+	h.warmer.WarmAttachmentExtraction(projectID, bucket, key)
 }

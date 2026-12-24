@@ -507,7 +507,7 @@ func (h *Handler) annotate(r *http.Request, kind string, versionID objectids.App
 		EntityType: auditEntityType(kind),
 		EntityID:   audit.ID(versionID.Int64()),
 		EntityName: name,
-		ProjectID:  audit.ID(projectID.Int64()),
+		ProjectID:  audit.ID(projectID),
 	})
 }
 

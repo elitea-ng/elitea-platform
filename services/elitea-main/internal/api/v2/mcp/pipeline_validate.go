@@ -927,15 +927,15 @@ func ValidatePipelineYAML(
 
 	// 6. Composition & project DB/HTTP rule checks when pool is wired.
 	if pool != nil && projectID > 0 {
-		if err := repos.CheckHTTPActionOperations(ctx, pool, projectID.Int64(), rawYAML); err != nil {
+		if err := repos.CheckHTTPActionOperations(ctx, pool, projectID, rawYAML); err != nil {
 			report.addError("R_HTTP_RULE", "", "operation", err.Error(), "Select an existing enabled HTTP action rule.")
 		}
-		if err := repos.CheckDBActionOperations(ctx, pool, projectID.Int64(), rawYAML); err != nil {
+		if err := repos.CheckDBActionOperations(ctx, pool, projectID, rawYAML); err != nil {
 			report.addError("R_DB_RULE", "", "operation", err.Error(), "Select an existing enabled DB action rule and valid SQL.")
 		}
 		if appID != nil && verID != nil && *appID > 0 && *verID > 0 {
 			if schema, ok := projectSchema(strconv.FormatInt(projectID.Int64(), 10)); ok {
-				if err := repos.CheckVersionComposition(ctx, pool, schema, appID.Int64(), verID.Int64(), "pipeline", rawYAML, true); err != nil {
+				if err := repos.CheckVersionComposition(ctx, pool, schema, *appID, *verID, "pipeline", rawYAML, true); err != nil {
 					report.addError(applicationcomposition.Code, "", "nodes", err.Error(), "Break cycles or reduce nested depth <= 6.")
 				}
 			}

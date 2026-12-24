@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -31,7 +32,7 @@ func TestStepReferenceKeyNeedsAProjectARunAndAStep(t *testing.T) {
 		"no step":            {7, "exec-1", ""},
 		"not a step ref":     {7, "exec-1", "step-1"},
 	} {
-		if _, ok := StepReferenceKey(c.project, c.run, c.ref); ok {
+		if _, ok := StepReferenceKey(objectids.ProjectIDFromInt64(c.project), c.run, c.ref); ok {
 			t.Errorf("%s: a key", name)
 		}
 	}

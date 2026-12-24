@@ -83,7 +83,7 @@ func boundEdgeRequest(binding int64, header, value string) *http.Request {
 		TokenID:        "900",
 		Name:           "Regular User",
 		AuthType:       "token",
-		TokenProjectID: &binding,
+		TokenProjectID: new(objectids.ProjectIDFromInt64(binding)),
 	}
 	return withEdgeProvenance(req, user)
 }

@@ -900,7 +900,7 @@ func (h *Handler) AvailableTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
 		return
 	}
-	request := discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID, MCPAuthorizationReference: r.Header.Get("X-MCP-Authorization-Reference")}
+	request := discovery.Request{ProjectID: objectids.ProjectIDFromInt64(projectID), ActorUserID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(toolkitID), MCPAuthorizationReference: r.Header.Get("X-MCP-Authorization-Reference")}
 	if request.Validate() != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid toolkit discovery identity"})
 		return

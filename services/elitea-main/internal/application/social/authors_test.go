@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -12,15 +13,12 @@ type currentAuthorsRepositoryStub struct {
 	calls int
 }
 
-func (stub *currentAuthorsRepositoryStub) ListCurrentProjectAuthors(
-	ctx context.Context,
-	projectID int32,
-) ([]CurrentAuthor, error) {
+func (stub *currentAuthorsRepositoryStub) ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]CurrentAuthor, error) {
 	stub.calls++
 	if stub.list == nil {
 		return nil, nil
 	}
-	return stub.list(ctx, projectID)
+	return stub.list(ctx, int32(projectID.Int64()))
 }
 
 func TestCurrentAuthorsServicePreservesRowsAndNormalizesEmptyResult(t *testing.T) {
@@ -81,7 +79,7 @@ func TestCurrentAuthorsServiceValidatesBeforeRepositoryAndPreservesCancellation(
 		{name: "invalid project", ctx: context.Background(), want: ErrInvalidCurrentAuthorsRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if _, gotErr := service.ListCurrentProjectAuthors(test.ctx, test.projectID); !errors.Is(gotErr, test.want) {
+			if _, gotErr := service.ListCurrentProjectAuthors(test.ctx, objectids.ProjectIDFromInt64(int64(test.projectID))); !errors.Is(gotErr, test.want) {
 				t.Fatalf("error=%v want=%v", gotErr, test.want)
 			}
 		})

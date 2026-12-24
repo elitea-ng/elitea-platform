@@ -448,10 +448,10 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 	}
 	if hasGovernor {
 		change, err := governor.RecordMarketplaceChangeTx(ctx, tx, agentlifecycle.NewMarketplaceChange{
-			ProjectID: req.ProjectID.Int64(), ApplicationID: req.ApplicationID.Int64(), Tier: agentlifecycle.Tier(marketplace.MaxTier(tier, req.Target.Requirements.Tier)),
+			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Tier: agentlifecycle.Tier(marketplace.MaxTier(tier, req.Target.Requirements.Tier)),
 			ProposedBy: req.UserID, NeedsChange: true, Kind: agentlifecycle.KindUpgrade,
 			Summary:   fmt.Sprintf("Upgrade %s to %s.", req.Target.ListingName, req.Target.Name),
-			ListingID: req.Held.ListingID, VersionID: req.Target.VersionID, Digest: req.Target.Digest,
+			ListingID: req.Held.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(req.Target.VersionID), Digest: req.Target.Digest,
 			SelfApprove: selfApprove, ApprovalReason: reason, Payload: payload,
 		})
 		if err != nil {
@@ -467,8 +467,8 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 	}
 	if selfApprove {
 		if err := h.ApplyMarketplaceTx(ctx, tx, agentlifecycle.MarketplaceApply{
-			ProjectID: req.ProjectID.Int64(), ApplicationID: req.ApplicationID.Int64(), Kind: agentlifecycle.KindUpgrade,
-			ListingID: req.Held.ListingID, VersionID: req.Target.VersionID, Digest: req.Target.Digest,
+			ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, Kind: agentlifecycle.KindUpgrade,
+			ListingID: req.Held.ListingID, VersionID: objectids.ApplicationVersionIDFromInt64(req.Target.VersionID), Digest: req.Target.Digest,
 			Payload: payload, ActorID: req.UserID,
 		}); err != nil {
 			if refusal, isRefusal := agentlifecycle.AsRefusal(err); isRefusal {

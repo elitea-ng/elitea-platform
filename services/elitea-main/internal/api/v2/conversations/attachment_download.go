@@ -82,7 +82,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID.Int64())
+	bucketName, _, _, err := h.attachments.AttachmentPolicy(r.Context(), projectID)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("get project storage policy: "+err.Error()))
 		return
@@ -91,7 +91,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		bucketName = storage.DefaultAttachmentBucket
 	}
 	key := conversationID + "/" + name
-	info, err := h.attachments.AttachmentObject(r.Context(), projectID.Int64(), bucketName, key)
+	info, err := h.attachments.AttachmentObject(r.Context(), projectID, bucketName, key)
 	if errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
 		return

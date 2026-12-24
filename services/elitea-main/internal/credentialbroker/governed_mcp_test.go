@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 	"net/http"
 	"net/http/httptest"
@@ -106,7 +107,7 @@ func mcpWorld(t *testing.T, a, b *mockMCP) (*world, *targetTokens) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w.targets.targets[id] = credentialgrant.TargetBinding{ID: id, TenantProjectID: tTenant, ProviderType: mcpadapter.ProviderType, TargetIdentity: identity}
+		w.targets.targets[id] = credentialgrant.TargetBinding{ID: id, TenantProjectID: objectids.ProjectIDFromInt64(tTenant), ProviderType: mcpadapter.ProviderType, TargetIdentity: identity}
 	}
 	for _, id := range []string{tReference, tReferenceB} {
 		ref := w.references.refs[id]
@@ -149,7 +150,7 @@ func TestGovernedMCPToolCallRedeemsThroughTheBroker(t *testing.T) {
 	if result.Envelope.Kind != KindOAuthAccess || result.Envelope.TargetIdentity != w.targets.targets[tTargetA].TargetIdentity {
 		t.Fatalf("envelope kind %s target %q", result.Envelope.Kind, result.Envelope.TargetIdentity)
 	}
-	want := provideroauth.GrantKey{TenantProjectID: tTenant, Provider: "mcp", TargetBindingID: tTargetA, SubjectUserID: tUser, AgentBindingID: tBinding}
+	want := provideroauth.GrantKey{TenantProjectID: objectids.ProjectIDFromInt64(tTenant), Provider: "mcp", TargetBindingID: tTargetA, SubjectUserID: tUser, AgentBindingID: tBinding}
 	if len(tokens.keys) != 1 || tokens.keys[0] != want {
 		t.Fatalf("grant keys %+v", tokens.keys)
 	}
@@ -229,7 +230,7 @@ func TestMissingMCPConsentIsAuthorizationRequired(t *testing.T) {
 	if !strings.HasPrefix(denial.AuthorizationReference, governedmcp.ReferencePrefix) || denial.DecisionID == "" {
 		t.Fatalf("denial %+v", denial)
 	}
-	opened, err := refs.Open(denial.AuthorizationReference, tTenant, tUser)
+	opened, err := refs.Open(denial.AuthorizationReference, objectids.ProjectIDFromInt64(tTenant), tUser)
 	if err != nil || opened.Key.TargetBindingID != tTargetA || opened.Key.AgentBindingID != tBinding || opened.ExecutionID != tExecution {
 		t.Fatalf("opened %+v, %v", opened, err)
 	}

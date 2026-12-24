@@ -57,11 +57,11 @@ const gateListLimit = 50
 
 // Gates is *releasegate.Gate.
 type Gates interface {
-	ListSuites(ctx context.Context, tenantProjectID, applicationID int64) ([]releasegate.SuiteConfig, error)
-	PutSuite(ctx context.Context, tenantProjectID int64, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error)
-	DeleteSuite(ctx context.Context, tenantProjectID, applicationID, datasetID int64) (bool, error)
-	ListGates(ctx context.Context, tenantProjectID, applicationID int64, limit int) ([]releasegate.GateResult, error)
-	Result(ctx context.Context, tenantProjectID, gateID int64) (releasegate.GateResult, error)
+	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error)
+	PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error)
+	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
+	ListGates(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]releasegate.GateResult, error)
+	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (releasegate.GateResult, error)
 }
 
 var _ Gates = (*releasegate.Gate)(nil)
@@ -73,7 +73,7 @@ var _ Gates = (*releasegate.Gate)(nil)
 type Governor interface {
 	// CheckDirectPublish refuses (change_request_required) when the
 	// agent's tier needs an approved change request.
-	CheckDirectPublish(ctx context.Context, projectID, applicationID int64) error
+	CheckDirectPublish(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
 
 // Handler serves the routes.
@@ -154,7 +154,7 @@ func (h *Handler) ListSuites(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	suites, err := h.gates.ListSuites(r.Context(), projectID, applicationID)
+	suites, err := h.gates.ListSuites(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -192,7 +192,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	var next *releasegate.SuiteConfig
 	if body.ReleaseGate {
 		next = &releasegate.SuiteConfig{
-			ApplicationID: applicationID, DatasetID: datasetID, Regression: body.Regression,
+			ApplicationID: objectids.ApplicationIDFromInt64(applicationID), DatasetID: datasetID, Regression: body.Regression,
 			Criteria: body.Criteria, ReevaluateEveryDays: body.ReevaluateEveryDays, UpdatedBy: callerID(r),
 		}
 	}
@@ -201,7 +201,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if next == nil {
-		removed, err := h.gates.DeleteSuite(r.Context(), projectID, applicationID, datasetID)
+		removed, err := h.gates.DeleteSuite(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), datasetID)
 		if err != nil {
 			writeError(r.Context(), w, err)
 			return
@@ -214,7 +214,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	stored, err := h.gates.PutSuite(r.Context(), projectID, *next)
+	stored, err := h.gates.PutSuite(r.Context(), objectids.ProjectIDFromInt64(projectID), *next)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -235,7 +235,7 @@ func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID 
 	if h.governor == nil {
 		return true
 	}
-	suites, err := h.gates.ListSuites(r.Context(), projectID.Int64(), applicationID.Int64())
+	suites, err := h.gates.ListSuites(r.Context(), projectID, applicationID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return false
@@ -249,7 +249,7 @@ func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID 
 	if !releasegate.Loosens(current, next) {
 		return true
 	}
-	err = h.governor.CheckDirectPublish(r.Context(), projectID.Int64(), applicationID.Int64())
+	err = h.governor.CheckDirectPublish(r.Context(), projectID, applicationID)
 	if err == nil {
 		return true
 	}
@@ -286,12 +286,12 @@ const AuditActionSuiteUpdated = "agent.gate_suite.updated"
 // annotateSuite names the suite edit in the request's audit event (the
 // /release_gate_suites/ audited surface).
 func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, change string) {
-	project, dataset := projectID.Int64(), datasetID
+	dataset := datasetID
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite", EntityID: &dataset,
 		EntityName: "application:" + applicationID.String() + " dataset:" +
 			strconv.FormatInt(datasetID, 10) + " " + change,
-		ProjectID: &project,
+		ProjectID: &projectID,
 	})
 }
 
@@ -301,7 +301,7 @@ func (h *Handler) ListGates(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gates, err := h.gates.ListGates(r.Context(), projectID, applicationID, gateListLimit)
+	gates, err := h.gates.ListGates(r.Context(), objectids.ProjectIDFromInt64(projectID), objectids.ApplicationIDFromInt64(applicationID), gateListLimit)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -323,12 +323,12 @@ func (h *Handler) GetGate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gate, err := h.gates.Result(r.Context(), projectID, gateID)
+	gate, err := h.gates.Result(r.Context(), objectids.ProjectIDFromInt64(projectID), gateID)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	if gate.ApplicationID != applicationID {
+	if gate.ApplicationID != objectids.ApplicationIDFromInt64(applicationID) {
 		writeError(r.Context(), w, releasegate.ErrGateNotFound)
 		return
 	}

@@ -90,7 +90,7 @@ func (h *Handler) Grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	grant, err := h.service.Grant(r.Context(), workerruncaps.OverrideRequest{
-		ProjectID: projectID.Int64(), ActorUserID: userID,
+		ProjectID: projectID, ActorUserID: userID,
 		ConversationUUID: body.ConversationUUID, MessageID: body.MessageID,
 	})
 	if err != nil {
@@ -98,13 +98,12 @@ func (h *Handler) Grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := grant.ID
-	project := projectID.Int64()
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     AuditAction,
 		EntityType: "run_cap_override",
 		EntityID:   &id,
 		EntityName: grant.Cap,
-		ProjectID:  &project,
+		ProjectID:  &projectID,
 	})
 	writeJSON(w, http.StatusCreated, grantResponse{
 		ID: grant.ID, Cap: grant.Cap, SourceExecutionID: grant.SourceExecutionID,

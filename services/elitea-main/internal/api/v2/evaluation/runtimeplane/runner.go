@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strconv"
 	"time"
@@ -49,23 +50,23 @@ import (
 type Store interface {
 	// PrepareConversation creates the conversation of one case and returns its
 	// uuid and the agent participant's id.
-	PrepareConversation(ctx context.Context, projectID, actorUserID, applicationID, versionID int64, name string) (string, int64, error)
+	PrepareConversation(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string) (string, int64, error)
 	// DiscardConversation removes a conversation whose turn was never admitted.
-	DiscardConversation(ctx context.Context, projectID int64, conversationUUID string)
+	DiscardConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string)
 	// ReadTurn reads the response message group by uuid.
-	ReadTurn(ctx context.Context, projectID int64, responseMessageID string) (Turn, error)
+	ReadTurn(ctx context.Context, projectID objectids.ProjectID, responseMessageID string) (Turn, error)
 	// StepCount counts the steps the run has recorded so far, by the rule of
 	// evaluation.AgentStep.CountsAsStep.
-	StepCount(ctx context.Context, projectID int64, executionID string) (int, error)
+	StepCount(ctx context.Context, projectID objectids.ProjectID, executionID string) (int, error)
 	// StepsSettled reports whether the run's step record is final: the run's
 	// settlement was prepared, so no step is still to arrive.
-	StepsSettled(ctx context.Context, projectID int64, executionID string) (bool, error)
+	StepsSettled(ctx context.Context, projectID objectids.ProjectID, executionID string) (bool, error)
 }
 
 // Authorizer answers whether a person may read the run evidence of a project
 // (the runs.evidence.read permission).
 type Authorizer interface {
-	MayReadRunEvidence(ctx context.Context, userID, projectID int64) (bool, error)
+	MayReadRunEvidence(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
 }
 
 // Starter is the chat start use case.
@@ -82,8 +83,8 @@ type Canceller interface {
 
 // Evidence reads the run's step record (ADR-0042).
 type Evidence interface {
-	Steps(ctx context.Context, projectID int64, runID string) ([]runevidence.Record, error)
-	RecordContentRead(ctx context.Context, userID, projectID int64, runID, stepID string, side runevidence.Side, route string) error
+	Steps(ctx context.Context, projectID objectids.ProjectID, runID string) ([]runevidence.Record, error)
+	RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error
 }
 
 // Guardrails reads the guardrail verdicts the LLM gateway recorded for a run
@@ -91,7 +92,7 @@ type Evidence interface {
 // its own table, keyed by the run id. One read yields the counts and the
 // refusal stage together.
 type Guardrails interface {
-	ReadGuardrails(ctx context.Context, projectID int64, runID string) (evaluation.GuardrailReading, error)
+	ReadGuardrails(ctx context.Context, projectID objectids.ProjectID, runID string) (evaluation.GuardrailReading, error)
 }
 
 // Content reads a step's stored content.
@@ -155,14 +156,14 @@ func (r *Runner) WithAuthorizer(authorizer Authorizer) *Runner {
 // conversationForgetter is the optional part of a Store that deletes a
 // finished validation's conversation.
 type conversationForgetter interface {
-	ForgetConversation(ctx context.Context, projectID int64, conversationUUID string)
+	ForgetConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string)
 }
 
 // forget deletes the conversation of a finished code validation, when the
 // store can. It never fails the case.
 func (r *Runner) forget(ctx context.Context, project int64, conversation string) {
 	if forgetter, ok := r.store.(conversationForgetter); ok && conversation != "" {
-		forgetter.ForgetConversation(ctx, project, conversation)
+		forgetter.ForgetConversation(ctx, objectids.ProjectIDFromInt64(project), conversation)
 	}
 }
 
@@ -211,19 +212,19 @@ type admitted struct {
 
 func (r *Runner) admit(ctx context.Context, project int64, request evaluation.AgentRunRequest) (admitted, error) {
 	name := "Evaluation run " + request.RunID + ", case " + request.CaseID
-	conversation, participant, err := r.store.PrepareConversation(ctx, project,
-		int64(request.ActorUserID), request.ApplicationID.Int64(), request.VersionID.Int64(), name)
+	conversation, participant, err := r.store.PrepareConversation(ctx, objectids.ProjectIDFromInt64(project),
+		int64(request.ActorUserID), request.ApplicationID, request.VersionID, name)
 	if err != nil {
 		return admitted{}, fmt.Errorf("could not prepare the case's conversation: %w", err)
 	}
 	outcome, err := r.starter.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
-		ProjectID: project, ActorUserID: int64(request.ActorUserID), ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromInt64(project), ActorUserID: int64(request.ActorUserID), ConversationUUID: conversation,
 		TargetParticipantID: participant, QuestionID: uuid.NewString(), UserInput: request.Input,
 		// A programmatic start under the author's identity, like an MCP call.
 		TriggerOrigin: executiondomain.TriggerOriginAPI,
 	})
 	if err != nil {
-		r.store.DiscardConversation(ctx, project, conversation)
+		r.store.DiscardConversation(ctx, objectids.ProjectIDFromInt64(project), conversation)
 		return admitted{}, startError(err)
 	}
 	return admitted{outcome: outcome, conversation: conversation}, nil
@@ -267,7 +268,7 @@ func (r *Runner) await(
 			return turn, evaluation.AgentOutcomeTimedOut, "", nil
 		case <-poll.C:
 		}
-		read, err := r.store.ReadTurn(ctx, project, started.ResponseMessageID)
+		read, err := r.store.ReadTurn(ctx, objectids.ProjectIDFromInt64(project), started.ResponseMessageID)
 		if err != nil {
 			if ctx.Err() != nil {
 				return turn, "", "", ctx.Err()
@@ -300,7 +301,7 @@ func (r *Runner) overLimit(
 	ctx context.Context, project int64, started agentexecutionapp.CurrentApplicationStartOutcome, request evaluation.AgentRunRequest,
 ) (string, string) {
 	if request.StepLimit > 0 {
-		if count, err := r.store.StepCount(ctx, project, started.ExecutionID); err == nil && count > request.StepLimit {
+		if count, err := r.store.StepCount(ctx, objectids.ProjectIDFromInt64(project), started.ExecutionID); err == nil && count > request.StepLimit {
 			return evaluation.AgentOutcomeStepLimit, ""
 		}
 	}
@@ -330,7 +331,7 @@ func (r *Runner) stop(ctx context.Context, project, actor int64, responseMessage
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if _, err := r.canceller.Cancel(stopCtx, agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: project, ActorUserID: actor, ResponseMessageID: responseMessageID,
+		ProjectID: objectids.ProjectIDFromInt64(project), ActorUserID: actor, ResponseMessageID: responseMessageID,
 	}); err != nil {
 		// A run that settled between the last read and the stop is not an
 		// error worth more than a log line.
@@ -389,7 +390,7 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 		return nil
 	}
 	for wait := 0; wait < maxSettleWaits; wait++ {
-		settled, err := r.store.StepsSettled(context.WithoutCancel(ctx), project, executionID)
+		settled, err := r.store.StepsSettled(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(project), executionID)
 		if err != nil || settled {
 			break
 		}
@@ -399,7 +400,7 @@ func (r *Runner) collectSteps(ctx context.Context, project int64, request evalua
 		case <-time.After(r.settleWait):
 		}
 	}
-	records, err := r.evidence.Steps(context.WithoutCancel(ctx), project, executionID)
+	records, err := r.evidence.Steps(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(project), executionID)
 	if err != nil {
 		r.logger.Warn("evaluation: could not read a case's run steps",
 			"project_id", project, "execution_id", executionID, "error", err)
@@ -447,7 +448,7 @@ func (r *Runner) collectGuardrails(ctx context.Context, project int64, result *e
 	if r.guardrails == nil {
 		return
 	}
-	reading, err := r.guardrails.ReadGuardrails(context.WithoutCancel(ctx), project, result.ExecutionID)
+	reading, err := r.guardrails.ReadGuardrails(context.WithoutCancel(ctx), objectids.ProjectIDFromInt64(project), result.ExecutionID)
 	if err != nil {
 		r.logger.Warn("evaluation: could not read a case's guardrail verdicts",
 			"project_id", project, "execution_id", result.ExecutionID, "error", err)
@@ -469,7 +470,7 @@ func (r *Runner) mayCopyOutputs(ctx context.Context, project int64, request eval
 	if !request.KeepToolOutputs || r.authorizer == nil || r.content == nil {
 		return false
 	}
-	allowed, err := r.authorizer.MayReadRunEvidence(context.WithoutCancel(ctx), int64(request.ActorUserID), project)
+	allowed, err := r.authorizer.MayReadRunEvidence(context.WithoutCancel(ctx), int64(request.ActorUserID), objectids.ProjectIDFromInt64(project))
 	if err != nil {
 		r.logger.Warn("evaluation: could not check the author's evidence permission; tool outputs are not copied",
 			"project_id", project, "error", err)
@@ -571,7 +572,7 @@ func (r *Runner) storedContent(
 		len(content.Digest) == 0 || content.Size > maxVerifiedOutputBytes {
 		return nil
 	}
-	if err := r.evidence.RecordContentRead(context.WithoutCancel(ctx), int64(request.ActorUserID), project,
+	if err := r.evidence.RecordContentRead(context.WithoutCancel(ctx), int64(request.ActorUserID), objectids.ProjectIDFromInt64(project),
 		record.RunID, record.StepID, side, "evaluation"); err != nil {
 		r.logger.Warn("evaluation: the tool content read could not be audited, so it was not copied",
 			"run_id", record.RunID, "step_id", record.StepID, "side", side, "error", err)

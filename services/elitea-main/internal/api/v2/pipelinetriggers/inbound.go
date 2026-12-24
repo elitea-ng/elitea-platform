@@ -798,7 +798,7 @@ func (h *Handler) recordInbound(
 		EntityType: entityType,
 	}
 	if projectID > 0 {
-		event.ProjectID = audit.ID(projectID.Int64())
+		event.ProjectID = audit.ID(projectID)
 	}
 	if userID > 0 {
 		event.UserID = audit.ID(userID)

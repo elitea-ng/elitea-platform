@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"time"
@@ -27,16 +28,16 @@ const (
 // SeedApp is one entry of the Helm values.
 type SeedApp struct {
 	// Key is the stable name of the row; a re-run updates the row it names.
-	Key              string              `json:"key"`
-	Name             string              `json:"name"`
-	Description      string              `json:"description"`
-	ClientID         string              `json:"clientId"`
-	Authority        string              `json:"authority"`
-	CredentialTypes  []string            `json:"credentialTypes"`
-	ScopeCeiling     map[string][]string `json:"scopeCeiling"`
-	AutoRefreshToken *bool               `json:"autoRefreshToken"`
-	ProjectScope     string              `json:"projectScope"`
-	ProjectIDs       []int64             `json:"projectIds"`
+	Key              string                `json:"key"`
+	Name             string                `json:"name"`
+	Description      string                `json:"description"`
+	ClientID         string                `json:"clientId"`
+	Authority        string                `json:"authority"`
+	CredentialTypes  []string              `json:"credentialTypes"`
+	ScopeCeiling     map[string][]string   `json:"scopeCeiling"`
+	AutoRefreshToken *bool                 `json:"autoRefreshToken"`
+	ProjectScope     string                `json:"projectScope"`
+	ProjectIDs       []objectids.ProjectID `json:"projectIds"`
 	// SecretExpiresAt is an RFC 3339 date or date-time.
 	SecretExpiresAt string `json:"secretExpiresAt"`
 	// Secret is read from the environment, never from the JSON.

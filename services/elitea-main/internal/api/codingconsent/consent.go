@@ -160,7 +160,7 @@ func (c Consent) Offer(ctx context.Context, resource nativeauth.Resource, person
 
 func (c Consent) projectMCPOffer(ctx context.Context, resource nativeauth.Resource) (nativeauth.ResourceOffer, error) {
 	offer := codingScopeOffer(resource.Kind)
-	name := "project " + strconv.FormatInt(resource.ProjectID, 10)
+	name := "project " + strconv.FormatInt(resource.ProjectID.Int64(), 10)
 	if c.db != nil {
 		var projectName string
 		err := c.db.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = $1`, resource.ProjectID).Scan(&projectName)

@@ -70,7 +70,7 @@ var keepaliveInterval = 15 * time.Second
 // OBOValidator enforces signed internal OBO run tokens (eio1.) on InternalToolService
 // alongside mTLS grpcauth.
 type OBOValidator interface {
-	ValidateOBOGRPC(ctx context.Context, token string, targetProjectID int64, requiredOp string) error
+	ValidateOBOGRPC(ctx context.Context, token string, targetProjectID objectids.ProjectID, requiredOp string) error
 }
 
 // Server implements runtimev1.InternalToolServiceServer over the public
@@ -665,7 +665,7 @@ func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID objectids.P
 	if s.oboValidator == nil {
 		return "", status.Error(codes.PermissionDenied, "internal OBO verifier is not configured")
 	}
-	if err := s.oboValidator.ValidateOBOGRPC(ctx, token, projectID.Int64(), requiredOp); err != nil {
+	if err := s.oboValidator.ValidateOBOGRPC(ctx, token, projectID, requiredOp); err != nil {
 		if errors.Is(err, auth.ErrCredentialValidationUnavailable) {
 			return "", status.Error(codes.Unavailable, "internal OBO liveness store unavailable")
 		}

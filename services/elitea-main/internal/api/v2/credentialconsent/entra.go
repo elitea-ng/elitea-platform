@@ -69,7 +69,7 @@ const (
 // EntraCustody is the half of the delegation store the re-consent uses
 // (*delegationstore.Store).
 type EntraCustody interface {
-	RequirementFor(ctx context.Context, reference string, tenantProjectID, actorUserID int64) (delegationstore.Requirement, error)
+	RequirementFor(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64) (delegationstore.Requirement, error)
 	Delegation(ctx context.Context, id string) (mandate.Delegation, error)
 	Delegate(ctx context.Context, r delegationstore.DelegateRequest) (delegationstore.Delegation, error)
 	Revoke(ctx context.Context, delegationID, actor string) (int64, error)
@@ -132,7 +132,7 @@ func (h *Handler) startEntra(w http.ResponseWriter, r *http.Request, body startB
 		writeError(w, http.StatusBadRequest, "the authorization reference is not valid for this request")
 		return
 	}
-	requirement, err := e.custody.RequirementFor(r.Context(), body.AuthorizationReference, body.ProjectID.Int64(), userID)
+	requirement, err := e.custody.RequirementFor(r.Context(), body.AuthorizationReference, body.ProjectID, userID)
 	switch {
 	case errors.Is(err, delegationstore.ErrRequirementNotFound):
 		// Another user's or another project's reference reads as unknown.
@@ -222,7 +222,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 	// The state is single use.
 	e.clearCookie(w)
 	ctx := r.Context()
-	requirement, err := e.custody.RequirementFor(ctx, saved.reference, saved.projectID.Int64(), userID)
+	requirement, err := e.custody.RequirementFor(ctx, saved.reference, saved.projectID, userID)
 	switch {
 	case errors.Is(err, delegationstore.ErrRequirementNotFound):
 		h.refusal(ctx, user, EntraProvider, "consent.state_invalid")
@@ -244,7 +244,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	paused, err := e.custody.Delegation(ctx, requirement.DelegationID)
-	if err != nil || paused.TenantProjectID != saved.projectID.Int64() || len(paused.Audiences) == 0 {
+	if err != nil || paused.TenantProjectID != saved.projectID || len(paused.Audiences) == 0 {
 		h.refusal(ctx, user, EntraProvider, "consent.binding_not_usable")
 		writeError(w, http.StatusConflict, "the delegation of the paused run is gone; start the turn again")
 		return
@@ -260,7 +260,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	delegation, err := e.custody.Delegate(ctx, delegationstore.DelegateRequest{
-		SessionID: sessionID, UserID: userID, TenantProjectID: saved.projectID.Int64(),
+		SessionID: sessionID, UserID: userID, TenantProjectID: saved.projectID,
 		AgentBindingID: paused.AgentBindingID, Audience: paused.Audiences[0], Scopes: paused.Scopes,
 		SignedInAfter: requirement.CreatedAt,
 	})
@@ -280,7 +280,7 @@ func (h *Handler) callbackEntra(w http.ResponseWriter, r *http.Request, user aut
 		return
 	}
 	outcome, err := e.resumer.Resume(ctx, agentexecutionapp.CredentialAuthorizationResume{
-		AuthorizationReference: requirement.Reference, TenantProjectID: saved.projectID.Int64(), ActorUserID: userID,
+		AuthorizationReference: requirement.Reference, TenantProjectID: saved.projectID, ActorUserID: userID,
 		DelegationID: delegation.ID, TriggerOrigin: executiondomain.TriggerOriginManual,
 	})
 	if err != nil {

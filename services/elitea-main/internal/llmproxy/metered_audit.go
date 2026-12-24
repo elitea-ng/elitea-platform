@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strconv"
@@ -137,7 +138,7 @@ func (p *Proxy) recordMeteredAudit(ctx context.Context, rpc gatewayRPC, id Ident
 	p.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  time.Now().UTC(),
 		UserID:     optionalID(id.UserID),
-		ProjectID:  optionalID(id.ProjectID),
+		ProjectID:  optionalProjectID(id.ProjectID),
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
@@ -151,6 +152,14 @@ func (p *Proxy) recordMeteredAudit(ctx context.Context, rpc gatewayRPC, id Ident
 }
 
 // optionalID parses an identity id, nil when it is not a positive integer.
+func optionalProjectID(value string) *objectids.ProjectID {
+	n, err := objectids.ParseProjectID(value)
+	if err != nil || !n.Valid() {
+		return nil
+	}
+	return audit.ID(n)
+}
+
 func optionalID(value string) *int64 {
 	n, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || n <= 0 {

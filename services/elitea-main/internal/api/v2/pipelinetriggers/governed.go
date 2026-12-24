@@ -80,8 +80,8 @@ func (h *Handler) attachedMandate(ctx context.Context, schema, table string, id 
 func scheduleTarget(projectID objectids.ProjectID, schedule scheduleRow) runmandate.Target {
 	input := runmandate.ScheduleInput(schedule.TargetKind, schedule.UserInput, schedule.Target.prompt())
 	return runmandate.Target{
-		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: projectID.Int64(),
-		ResourceID: strconv.FormatInt(schedule.ID, 10), ApplicationVersionID: schedule.VersionID.Int64(),
+		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: projectID,
+		ResourceID: strconv.FormatInt(schedule.ID, 10), ApplicationVersionID: schedule.VersionID,
 		Cron: schedule.Cron, Input: &input,
 	}
 }
@@ -138,8 +138,8 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 // triggerMandateTarget is what a trigger's mandate must cover.
 func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) runmandate.Target {
 	return runmandate.Target{
-		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID.Int64(),
-		ResourceID: strconv.FormatInt(trigger.ID, 10), ApplicationVersionID: trigger.VersionID.Int64(),
+		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID,
+		ResourceID: strconv.FormatInt(trigger.ID, 10), ApplicationVersionID: trigger.VersionID,
 	}
 }
 

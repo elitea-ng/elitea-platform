@@ -114,7 +114,7 @@ func (handler *steeringHandler) target(writer http.ResponseWriter, request *http
 	}
 	projectID, validProject := positiveProjectID(chi.URLParam(request, "projectID"))
 	target := agentexecutionapp.SteeringTarget{
-		ProjectID:   projectID.Int64(),
+		ProjectID:   projectID,
 		ActorUserID: actorUserID,
 		ResponseMessageID: agentexecutionapp.CanonicalCurrentAgentResponseMessageID(
 			chi.URLParam(request, "responseMessageID"),

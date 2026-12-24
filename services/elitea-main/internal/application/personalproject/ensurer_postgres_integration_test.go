@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"os"
 	"strings"
@@ -378,7 +379,7 @@ func (failingDeleteProvisioner) Provision(context.Context, projectprovisioning.R
 	panic("provision must not run while the repair is blocked")
 }
 
-func (failingDeleteProvisioner) Deprovision(context.Context, int64, ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
+func (failingDeleteProvisioner) Deprovision(context.Context, objectids.ProjectID, ...projectprovisioning.DeprovisionOption) (projectprovisioning.Result, error) {
 	return projectprovisioning.Result{}, projectprovisioning.ErrProjectNotRemoved
 }
 

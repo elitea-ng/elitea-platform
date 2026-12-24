@@ -88,7 +88,7 @@ func view(g domain.Grant) Grant {
 		out.Permissions = []string{}
 	}
 	if g.ProjectID > 0 {
-		project := objectids.ProjectIDFromInt64(g.ProjectID)
+		project := g.ProjectID
 		out.ProjectID = &project
 	}
 	if g.Capability != "" {
@@ -135,17 +135,17 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	var filter repos.EntitlementFilter
 	for _, field := range []struct {
-		name   string
-		parse  func(string) (int64, bool)
-		target *int64
-	}{{"user_id", positiveUserID, &filter.UserID}, {"project_id", positiveProjectID, &filter.ProjectID}} {
+		name  string
+		parse func(string) (int64, bool)
+		set   func(int64)
+	}{{"user_id", positiveUserID, func(v int64) { filter.UserID = v }}, {"project_id", positiveProjectID, func(v int64) { filter.ProjectID = objectids.ProjectIDFromInt64(v) }}} {
 		if raw := query.Get(field.name); raw != "" {
 			value, ok := field.parse(raw)
 			if !ok {
 				apierr.WriteStatus(w, http.StatusBadRequest, field.name+" is a positive id")
 				return
 			}
-			*field.target = value
+			field.set(value)
 		}
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()

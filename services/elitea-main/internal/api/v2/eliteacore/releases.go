@@ -21,8 +21,8 @@ import (
 // release and an unpublish never leaves a reverted version's release
 // published. *repos.AgentReleases satisfies it.
 type ReleaseRecorder interface {
-	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID, applicationID, versionID, sourceVersionID int64, name string, actorID int64) (int64, error)
-	WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID int64, versionIDs []int64, actorID int64) error
+	RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error)
+	WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error
 }
 
 // WithReleases wires the release recorder. Unwired, Publish and Unpublish
@@ -65,7 +65,7 @@ func (h *Handler) recordPublishedRelease(ctx context.Context, tx pgx.Tx, actorID
 		return 0, fmt.Errorf("project id %q is not a number", projectID)
 	}
 	source, _ := strconv.ParseInt(sourceVersionID, 10, 64)
-	return h.releases.RecordPublishedTx(ctx, tx, project, int64(applicationID), int64(versionID), source, name, actorID)
+	return h.releases.RecordPublishedTx(ctx, tx, objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(int64(applicationID)), objectids.ApplicationVersionIDFromInt64(int64(versionID)), objectids.ApplicationVersionIDFromInt64(source), name, actorID)
 }
 
 // withdrawReleases withdraws the releases of the versions an unpublish
@@ -78,9 +78,9 @@ func (h *Handler) withdrawReleases(ctx context.Context, tx pgx.Tx, r *http.Reque
 	if err != nil || project <= 0 {
 		return fmt.Errorf("project id %q is not a number", projectID)
 	}
-	ids := make([]int64, 0, len(versionIDs))
+	ids := make([]objectids.ApplicationVersionID, 0, len(versionIDs))
 	for _, id := range versionIDs {
-		ids = append(ids, int64(id))
+		ids = append(ids, id)
 	}
-	return h.releases.WithdrawVersionsTx(ctx, tx, project, ids, releaseActorID(r))
+	return h.releases.WithdrawVersionsTx(ctx, tx, objectids.ProjectIDFromInt64(project), ids, releaseActorID(r))
 }

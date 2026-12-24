@@ -174,7 +174,7 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 		return domain.Selector{}, false
 	}
 	projectID, valid := positiveProjectID(chi.URLParam(r, "projectID"))
-	selector := domain.Selector{ProjectID: projectID.Int64(), ActorUserID: actor, ResponseMessageID: chi.URLParam(r, "responseMessageID")}
+	selector := domain.Selector{ProjectID: projectID, ActorUserID: actor, ResponseMessageID: chi.URLParam(r, "responseMessageID")}
 	if !valid || !selector.Valid() {
 		writeInterruptCode(w, http.StatusNotFound, "agent_interrupt_not_found", "This interrupt does not exist.")
 		return domain.Selector{}, false

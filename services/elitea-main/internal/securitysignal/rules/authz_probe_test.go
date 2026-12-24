@@ -5,6 +5,7 @@ package rules_test
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 
 func probeInput(c *clock, signalType string, project int64) securitysignal.Input {
 	return securitysignal.Input{
-		EventID: uuid.NewString(), Time: c.Now(), Type: signalType, ProjectID: project,
+		EventID: uuid.NewString(), Time: c.Now(), Type: signalType, ProjectID: objectids.ProjectIDFromInt64(project),
 		Disposition: securitysignal.DispositionRejected,
 		Actor:       securitysignal.InputActor{Type: "user", UserID: 777, Role: "subject"},
 	}

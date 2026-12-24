@@ -52,5 +52,5 @@ func (g *memoryAutoGate) AgentTier(ctx context.Context, projectID objectids.Proj
 	if g.err != nil {
 		return "", g.err
 	}
-	return workerapprovalpolicy.ReadTier(ctx, g.tiers, projectID.Int64(), applicationID.Int64())
+	return workerapprovalpolicy.ReadTier(ctx, g.tiers, projectID, applicationID)
 }

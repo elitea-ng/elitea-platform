@@ -53,12 +53,12 @@ const destinationRefused = "DB action rule destination does not resolve to a per
 
 // Repository is the rule store (repos.DBActionRulesRepo).
 type Repository interface {
-	List(ctx context.Context, projectID int64) ([]repos.DBActionRuleRecord, error)
-	Get(ctx context.Context, projectID, ruleID int64) (repos.DBActionRuleRecord, error)
-	ListNames(ctx context.Context, projectID int64) ([]repos.DBActionRuleName, error)
-	LookupConfigurationTarget(ctx context.Context, projectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
-	Create(ctx context.Context, projectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
-	Update(ctx context.Context, projectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleRecord, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error)
+	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleName, error)
+	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -94,7 +94,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.List(r.Context(), projectID)
+	items, err := h.repo.List(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list", err)
 		return
@@ -107,7 +107,7 @@ func (h *Handler) names(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.repo.ListNames(r.Context(), projectID)
+	items, err := h.repo.ListNames(r.Context(), objectids.ProjectIDFromInt64(projectID))
 	if err != nil {
 		h.fail(w, r, "list names", err)
 		return
@@ -124,7 +124,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	record, err := h.repo.Get(r.Context(), projectID, ruleID)
+	record, err := h.repo.Get(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID)
 	if err != nil {
 		h.fail(w, r, "get", err)
 		return
@@ -141,7 +141,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	created, err := h.repo.Create(r.Context(), projectID, actorID, rule, target)
+	created, err := h.repo.Create(r.Context(), objectids.ProjectIDFromInt64(projectID), actorID, rule, target)
 	if err != nil {
 		h.fail(w, r, "create", err)
 		return
@@ -163,7 +163,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	updated, err := h.repo.Update(r.Context(), projectID, ruleID, actorID, rule, *revision, target)
+	updated, err := h.repo.Update(r.Context(), objectids.ProjectIDFromInt64(projectID), ruleID, actorID, rule, *revision, target)
 	if err != nil {
 		h.fail(w, r, "update", err)
 		return
@@ -262,12 +262,12 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		// Verify rule existence in this project before touching configuration
 		// lookup or egress DNS so cross-project and nonexistent rule updates
 		// answer the same 404 without probing external destinations.
-		if _, err := h.repo.Get(r.Context(), projectID.Int64(), updateRuleID); err != nil {
+		if _, err := h.repo.Get(r.Context(), projectID, updateRuleID); err != nil {
 			h.fail(w, r, "update", err)
 			return dbaction.Rule{}, nil, 0, zeroTarget, false
 		}
 	}
-	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID.Int64(), actorID, rule.ConfigurationID, rule.Dialect)
+	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID, actorID, rule.ConfigurationID, rule.Dialect)
 	if err != nil {
 		h.fail(w, r, "lookup configuration", err)
 		return dbaction.Rule{}, nil, 0, zeroTarget, false

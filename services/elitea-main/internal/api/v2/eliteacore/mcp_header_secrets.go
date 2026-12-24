@@ -133,7 +133,7 @@ func (h *Handler) resolveMCPSyncHeaders(w http.ResponseWriter, r *http.Request, 
 // MCPConnectionResolver answers the stored address and headers behind the
 // marks a toolkit form shows (toolkits.Handler.ResolveMCPConnection).
 type MCPConnectionResolver interface {
-	ResolveMCPConnection(ctx context.Context, projectID int64, toolkitType, address string, headers map[string]string) (string, map[string]string, bool, error)
+	ResolveMCPConnection(ctx context.Context, projectID objectids.ProjectID, toolkitType, address string, headers map[string]string) (string, map[string]string, bool, error)
 }
 
 // resolveMCPSyncMarks replaces the marks that a toolkit read serves in the
@@ -151,7 +151,7 @@ func (h *Handler) resolveMCPSyncMarks(w http.ResponseWriter, r *http.Request, to
 	}
 	projectID, validProject := parsePositiveID(chi.URLParam(r, "projectID"))
 	if resolver, ok := h.toolkitSettings.(MCPConnectionResolver); ok && validProject {
-		resolvedAddress, resolvedHeaders, found, err := resolver.ResolveMCPConnection(r.Context(), projectID, toolkitType, *address, *headers)
+		resolvedAddress, resolvedHeaders, found, err := resolver.ResolveMCPConnection(r.Context(), objectids.ProjectIDFromInt64(projectID), toolkitType, *address, *headers)
 		if err == nil && found {
 			*address, *headers = resolvedAddress, resolvedHeaders
 			return true

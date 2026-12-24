@@ -184,7 +184,7 @@ func (h *Handler) registerDescriptor(
 	ctx context.Context, projectID objectids.ProjectID, actor string, req registerDescriptorRequest,
 ) (registerDescriptorResponse, error) {
 	admitted, err := providerhub.Register(ctx, h.pool, providerhub.Registration{
-		ProjectID:  projectID.Int64(),
+		ProjectID:  projectID,
 		ProviderID: req.ProviderName,
 		Origin:     req.ServiceLocationURL,
 		Manifest:   []byte(req.Descriptor),
@@ -251,13 +251,13 @@ func providerActor(r *http.Request) string {
 	return "unknown"
 }
 
-func projectIDFromPath(r *http.Request) (int64, error) {
+func projectIDFromPath(r *http.Request) (objectids.ProjectID, error) {
 	raw := chi.URLParam(r, "projectID")
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 {
 		return 0, fmt.Errorf("project id %q is not a positive integer", raw)
 	}
-	return id, nil
+	return objectids.ProjectIDFromInt64(id), nil
 }
 
 func decodeRegisterRequest(r *http.Request) (registerDescriptorRequest, error) {

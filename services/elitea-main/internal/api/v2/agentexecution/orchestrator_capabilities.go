@@ -224,7 +224,7 @@ func (h *orchestratorCapabilitiesHandler) Search(writer http.ResponseWriter, req
 		return
 	}
 	out, err := h.useCase.SearchCapabilities(request.Context(), agentexecutionapp.SearchCapabilitiesRequest{
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectIDFromInt64(projectID),
 		ActorUserID: actorUserID,
 		Query:       strings.TrimSpace(body.Query),
 		Kinds:       body.Kinds,
@@ -251,11 +251,11 @@ func (h *orchestratorCapabilitiesHandler) Describe(writer http.ResponseWriter, r
 		return
 	}
 	out, err := h.useCase.DescribeCapability(request.Context(), agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID:   projectID,
+		ProjectID:   objectids.ProjectIDFromInt64(projectID),
 		ActorUserID: actorUserID,
 		Kind:        strings.TrimSpace(body.Kind),
 		ID:          body.ID,
-		VersionID:   body.VersionID.Int64(),
+		VersionID:   body.VersionID,
 	})
 	if err != nil {
 		writeCapabilityError(writer, request, err)
@@ -282,14 +282,14 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		return
 	}
 	out, err := h.useCase.AdmitDelegatedLaunch(request.Context(), agentexecutionapp.AdmitDelegatedLaunchRequest{
-		ProjectID:         projectID,
+		ProjectID:         objectids.ProjectIDFromInt64(projectID),
 		ActorUserID:       actorUserID,
 		ParentExecutionID: strings.TrimSpace(body.ParentExecutionID),
 		ParentGeneration:  body.ParentGeneration,
 		Kind:              strings.TrimSpace(body.Kind),
 		ID:                body.ID,
-		VersionID:         body.VersionID.Int64(),
-		ActiveAncestorIDs: body.ActiveAncestorIDs,
+		VersionID:         body.VersionID,
+		ActiveAncestorIDs: ancestorIDs(body.ActiveAncestorIDs),
 		CurrentDepth:      body.CurrentDepth,
 	})
 	if err != nil {
@@ -309,4 +309,16 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		"required_toolkit_types":  out.RequiredToolkitTypes,
 		"required_data_classes":   out.RequiredDataClasses,
 	})
+}
+
+// ancestorIDs reads the numbers of the request into the id type of the agents.
+func ancestorIDs(ids []int64) []objectids.ApplicationID {
+	if ids == nil {
+		return nil
+	}
+	out := make([]objectids.ApplicationID, len(ids))
+	for i, id := range ids {
+		out[i] = objectids.ApplicationIDFromInt64(id)
+	}
+	return out
 }

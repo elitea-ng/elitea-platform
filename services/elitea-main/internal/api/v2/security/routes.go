@@ -222,7 +222,7 @@ func (b routeBody) route() (notify.Route, string) {
 	r := notify.Route{
 		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
 		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
-		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[int64](b.ProjectIDs)),
+		Categories: orNone(b.Categories), ProjectIDs: orNone(convertIDs[objectids.ProjectID](b.ProjectIDs)),
 		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
 		Recipients: notify.Recipients{
 			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),

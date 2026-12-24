@@ -3,6 +3,7 @@ package scheduledeval
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"maps"
@@ -50,8 +51,8 @@ func (s *fakeStore) Candidates(_ context.Context, before time.Time, _ int) ([]Ca
 	}
 	return []Candidate{candidate}, nil
 }
-func (s *fakeStore) DefaultVersions(context.Context, int64, []int64) (map[int64]Version, error) {
-	return map[int64]Version{s.candidate.ApplicationID: s.version}, nil
+func (s *fakeStore) DefaultVersions(context.Context, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]Version, error) {
+	return map[objectids.ApplicationID]Version{s.candidate.ApplicationID: s.version}, nil
 }
 func (s *fakeStore) Observe(_ context.Context, _ Agent, seen *Mark, since, _ time.Time) error {
 	s.candidate.Seen, s.candidate.SeenSince = seen, since
@@ -70,7 +71,7 @@ func (s *fakeStore) RecordRun(_ context.Context, _ Agent, _ int64, run Run, now 
 	if !s.candidate.Scored.matches(run.Version) {
 		s.candidate.SuiteScores = map[int64]time.Time{}
 	}
-	s.candidate.Scored = &Mark{VersionID: run.Version.ID, Digest: run.Version.Digest()}
+	s.candidate.Scored = &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(run.Version.ID), Digest: run.Version.Digest()}
 	s.candidate.SuiteScores[run.DatasetID] = now
 	return nil
 }
@@ -84,7 +85,7 @@ func (s *fakeStore) OpenAttempts(context.Context) ([]OpenAttempt, error) {
 	}
 	return []OpenAttempt{{Agent: s.candidate.Agent, Attempt: s.candidate.Attempt, StartedAt: s.started, RunIDs: s.runIDs}}, nil
 }
-func (s *fakeStore) AttemptRuns(_ context.Context, _ int64, uuids []string) ([]Run, error) {
+func (s *fakeStore) AttemptRuns(_ context.Context, _ objectids.ProjectID, uuids []string) ([]Run, error) {
 	var found []Run
 	for _, id := range uuids {
 		if run, ok := s.runs[id]; ok {
@@ -93,7 +94,7 @@ func (s *fakeStore) AttemptRuns(_ context.Context, _ int64, uuids []string) ([]R
 	}
 	return found, nil
 }
-func (s *fakeStore) ListSuites(context.Context, int64, int64) ([]releasegate.SuiteConfig, error) {
+func (s *fakeStore) ListSuites(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]releasegate.SuiteConfig, error) {
 	return s.suites, nil
 }
 
@@ -178,7 +179,7 @@ func newHarness(t *testing.T) *harness {
 		runs:      map[string]Run{},
 	}
 	h := &harness{store: store, starter: &fakeStarter{store: store, refuse: map[string]error{}}, allowed: true}
-	scheduler, err := New(h.store, h.starter, h.starter, func(_ context.Context, _, user int64) (bool, error) {
+	scheduler, err := New(h.store, h.starter, h.starter, func(_ context.Context, _ objectids.ProjectID, user int64) (bool, error) {
 		return h.allowed && user == 11, nil
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -278,7 +279,7 @@ func TestDue(t *testing.T) {
 	day := 24 * time.Hour
 	version := Version{ID: 30, Instructions: "draft", ModelName: "m"}
 	scored := func(v Version, four, eight time.Duration) Candidate {
-		return Candidate{Scored: &Mark{VersionID: v.ID, Digest: v.Digest()},
+		return Candidate{Scored: &Mark{VersionID: objectids.ApplicationVersionIDFromInt64(v.ID), Digest: v.Digest()},
 			SuiteScores: map[int64]time.Time{4: now.Add(-four), 8: now.Add(-eight)}}
 	}
 	covered := scored(version, 90*day, 90*day)

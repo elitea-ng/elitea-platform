@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +36,7 @@ type fakeStore struct {
 	referenceAsked []string
 }
 
-func (f *fakeStore) GuardrailNoticeReferences(_ context.Context, projectID int64, eventIDs []string) (map[string]string, error) {
+func (f *fakeStore) GuardrailNoticeReferences(_ context.Context, projectID objectids.ProjectID, eventIDs []string) (map[string]string, error) {
 	f.referenceAsked = append(f.referenceAsked, eventIDs...)
 	if f.referenceErr != nil {
 		return nil, f.referenceErr
@@ -49,14 +50,14 @@ func (f *fakeStore) GuardrailNoticeReferences(_ context.Context, projectID int64
 	return out, nil
 }
 
-func (f *fakeStore) GuardrailVerdicts(_ context.Context, projectID int64, runID string, _ int) ([]repos.GuardrailVerdict, error) {
+func (f *fakeStore) GuardrailVerdicts(_ context.Context, projectID objectids.ProjectID, runID string, _ int) ([]repos.GuardrailVerdict, error) {
 	if projectID != f.head.ProjectID || runID != f.head.RunID {
 		return nil, nil
 	}
 	return f.verdicts, nil
 }
 
-func (f *fakeStore) GuardrailNoticeVerdicts(_ context.Context, projectID, userID int64, runID string, _ int) ([]repos.GuardrailNoticeVerdict, error) {
+func (f *fakeStore) GuardrailNoticeVerdicts(_ context.Context, projectID objectids.ProjectID, userID int64, runID string, _ int) ([]repos.GuardrailNoticeVerdict, error) {
 	// The real store filters on the caller's user id; the fake's rows belong to user 8.
 	if projectID != f.head.ProjectID || runID != f.head.RunID || userID != 8 {
 		return nil, nil
@@ -64,14 +65,14 @@ func (f *fakeStore) GuardrailNoticeVerdicts(_ context.Context, projectID, userID
 	return f.notices, nil
 }
 
-func (f *fakeStore) Head(_ context.Context, projectID int64, runID string) (repos.RunHead, error) {
+func (f *fakeStore) Head(_ context.Context, projectID objectids.ProjectID, runID string) (repos.RunHead, error) {
 	if projectID != f.head.ProjectID || runID != f.head.RunID {
 		return repos.RunHead{}, repos.ErrRunNotFound
 	}
 	return f.head, nil
 }
 
-func (f *fakeStore) StepsPage(_ context.Context, _ int64, _ string, after int64, limit int) ([]runevidence.Record, error) {
+func (f *fakeStore) StepsPage(_ context.Context, _ objectids.ProjectID, _ string, after int64, limit int) ([]runevidence.Record, error) {
 	var out []runevidence.Record
 	for _, r := range f.records {
 		if r.Seq > after && len(out) < limit {
@@ -81,7 +82,7 @@ func (f *fakeStore) StepsPage(_ context.Context, _ int64, _ string, after int64,
 	return out, nil
 }
 
-func (f *fakeStore) VerifyRun(ctx context.Context, projectID int64, runID string) (repos.RunVerification, error) {
+func (f *fakeStore) VerifyRun(ctx context.Context, projectID objectids.ProjectID, runID string) (repos.RunVerification, error) {
 	head, err := f.Head(ctx, projectID, runID)
 	if err != nil {
 		return repos.RunVerification{}, err
@@ -95,7 +96,7 @@ func (f *fakeStore) VerifyRun(ctx context.Context, projectID int64, runID string
 	return repos.RunVerification{Head: head, Verified: v.Count(), Break: v.Finish(head.LastSeq, head.LastHash), Acknowledged: f.acknowledged}, nil
 }
 
-func (f *fakeStore) Step(_ context.Context, _ int64, _ string, stepID string) (runevidence.Record, error) {
+func (f *fakeStore) Step(_ context.Context, _ objectids.ProjectID, _ string, stepID string) (runevidence.Record, error) {
 	for _, r := range f.records {
 		if r.StepID == stepID {
 			return r, nil
@@ -104,11 +105,11 @@ func (f *fakeStore) Step(_ context.Context, _ int64, _ string, stepID string) (r
 	return runevidence.Record{}, repos.ErrRunNotFound
 }
 
-func (f *fakeStore) ConversationRuns(context.Context, int64, string) ([]repos.ConversationRun, error) {
+func (f *fakeStore) ConversationRuns(context.Context, objectids.ProjectID, string) ([]repos.ConversationRun, error) {
 	return []repos.ConversationRun{{RunID: "run-1", Steps: 2}}, nil
 }
 
-func (f *fakeStore) RecordContentRead(_ context.Context, userID, _ int64, runID, stepID string, side runevidence.Side, route string) error {
+func (f *fakeStore) RecordContentRead(_ context.Context, userID int64, _ objectids.ProjectID, runID string, stepID string, side runevidence.Side, route string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}

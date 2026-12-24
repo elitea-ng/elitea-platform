@@ -121,9 +121,9 @@ func (handler *currentIndexConfigurationHandler) save(writer http.ResponseWriter
 		return
 	}
 	save := indexmetaapp.ConfigurationRequest{
-		ProjectID:     projectID.Int64(),
+		ProjectID:     projectID,
 		ActorUserID:   actorUserID,
-		ToolkitID:     toolkitID.Int64(),
+		ToolkitID:     toolkitID,
 		IndexName:     chi.URLParam(request, "indexMetaID"),
 		Configuration: body.IndexConfiguration,
 	}

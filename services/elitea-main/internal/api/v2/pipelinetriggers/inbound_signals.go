@@ -77,7 +77,7 @@ var SignalReasons = []string{
 // a project the server resolved the trigger in, or 0.
 func signalRefusal(r *http.Request, projectID objectids.ProjectID, reason string) {
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
-		Kind: accesssignal.KindAuthnFailed, ProjectID: projectID.Int64(), Reason: reason, Plane: SignalPlane,
+		Kind: accesssignal.KindAuthnFailed, ProjectID: projectID, Reason: reason, Plane: SignalPlane,
 	}))
 }
 

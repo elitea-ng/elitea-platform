@@ -65,7 +65,7 @@ var _ Service = (*governance.Service)(nil)
 // compares with the binding's. found is false when the tenant project holds
 // no such version.
 type DefinitionDigests interface {
-	DefinitionDigest(ctx context.Context, tenantProjectID, applicationID, applicationVersionID int64) (digest [32]byte, found bool, err error)
+	DefinitionDigest(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, applicationVersionID objectids.ApplicationVersionID) (digest [32]byte, found bool, err error)
 }
 
 // Handler serves the routes.
@@ -228,8 +228,8 @@ func optional(value string) *string {
 
 func viewBinding(b agentidentity.AgentIdentityBinding) bindingView {
 	return bindingView{
-		ID: b.ID, TenantProjectID: objectids.ProjectIDFromInt64(b.TenantProjectID), ApplicationID: objectids.ApplicationIDFromInt64(b.ApplicationID),
-		ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(b.ApplicationVersionID), DefinitionDigest: hex.EncodeToString(b.DefinitionDigest[:]),
+		ID: b.ID, TenantProjectID: b.TenantProjectID, ApplicationID: b.ApplicationID,
+		ApplicationVersionID: b.ApplicationVersionID, DefinitionDigest: hex.EncodeToString(b.DefinitionDigest[:]),
 		Mode: string(b.Mode), ExternalAgentIdentityID: optional(b.ExternalAgentIdentityID),
 		WorkloadIdentity: b.WorkloadIdentity, State: string(b.State), RevocationEpoch: b.RevocationEpoch,
 		PolicyRevisionID: b.PolicyRevisionID, ProposedBy: b.ProposedBy, ApprovedBy: optional(b.ApprovedBy),
@@ -250,7 +250,7 @@ func (h *Handler) computedDigests(ctx context.Context, views []bindingView) {
 		key := version{views[i].TenantProjectID.Int64(), views[i].ApplicationID.Int64(), views[i].ApplicationVersionID.Int64()}
 		value, ok := seen[key]
 		if !ok {
-			digest, found, err := h.definitions.DefinitionDigest(ctx, key.tenant, key.application, key.version)
+			digest, found, err := h.definitions.DefinitionDigest(ctx, objectids.ProjectIDFromInt64(key.tenant), objectids.ApplicationIDFromInt64(key.application), objectids.ApplicationVersionIDFromInt64(key.version))
 			if err == nil && found {
 				encoded := hex.EncodeToString(digest[:])
 				value = &encoded
@@ -277,7 +277,7 @@ func (h *Handler) ListBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.service.ListBindings(r.Context(), agentidentity.ListFilter{
-		TenantProjectID: window.tenantProjectID.Int64(), State: state, Limit: window.limit, Offset: window.offset,
+		TenantProjectID: window.tenantProjectID, State: state, Limit: window.limit, Offset: window.offset,
 	})
 	if err != nil {
 		writeDomainError(w, err)
@@ -317,8 +317,8 @@ func (h *Handler) CreateBinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proposal := agentidentity.Proposal{
-		TenantProjectID: body.TenantProjectID.Int64(), ApplicationID: body.ApplicationID.Int64(),
-		ApplicationVersionID: body.ApplicationVersionID.Int64(), Mode: agentidentity.IdentityMode(body.Mode),
+		TenantProjectID: body.TenantProjectID, ApplicationID: body.ApplicationID,
+		ApplicationVersionID: body.ApplicationVersionID, Mode: agentidentity.IdentityMode(body.Mode),
 		ExternalAgentIdentityID: body.ExternalAgentIdentityID, WorkloadIdentity: body.WorkloadIdentity,
 	}
 	copy(proposal.DefinitionDigest[:], raw)
@@ -423,7 +423,7 @@ func (h *Handler) viewMandate(m mandate.Mandate) mandateView {
 		resources = []string{}
 	}
 	return mandateView{
-		ID: m.ID, TenantProjectID: objectids.ProjectIDFromInt64(m.TenantProjectID), Kind: string(m.Kind), AgentBindingID: m.AgentBindingID,
+		ID: m.ID, TenantProjectID: m.TenantProjectID, Kind: string(m.Kind), AgentBindingID: m.AgentBindingID,
 		SubjectUserID: m.SubjectUserID, DelegationID: m.DelegationID, OperationScopes: m.OperationScopes,
 		ResourceScopes: resources, NotBefore: m.NotBefore.UTC().Format(time.RFC3339Nano),
 		ExpiresAt: m.ExpiresAt.UTC().Format(time.RFC3339Nano), State: string(m.EffectiveState(h.now())),
@@ -442,7 +442,7 @@ func (h *Handler) ListMandates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.service.ListMandates(r.Context(), mandate.ListFilter{
-		TenantProjectID: window.tenantProjectID.Int64(), AgentBindingID: r.URL.Query().Get("agent_binding_id"),
+		TenantProjectID: window.tenantProjectID, AgentBindingID: r.URL.Query().Get("agent_binding_id"),
 		State: state, Limit: window.limit, Offset: window.offset,
 	})
 	if err != nil {
@@ -479,7 +479,7 @@ func (h *Handler) CreateMandate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req := mandate.Request{
-		TenantProjectID: body.TenantProjectID.Int64(), Kind: mandate.Kind(body.Kind), AgentBindingID: body.AgentBindingID,
+		TenantProjectID: body.TenantProjectID, Kind: mandate.Kind(body.Kind), AgentBindingID: body.AgentBindingID,
 		SubjectUserID: body.SubjectUserID, DelegationID: body.DelegationID,
 		OperationScopes: body.OperationScopes, ResourceScopes: body.ResourceScopes,
 	}
@@ -544,7 +544,7 @@ func (h *Handler) DefinitionDigestOf(w http.ResponseWriter, r *http.Request) {
 		}
 		ids[i] = value
 	}
-	digest, found, err := h.definitions.DefinitionDigest(r.Context(), ids[0], ids[1], ids[2])
+	digest, found, err := h.definitions.DefinitionDigest(r.Context(), objectids.ProjectIDFromInt64(ids[0]), objectids.ApplicationIDFromInt64(ids[1]), objectids.ApplicationVersionIDFromInt64(ids[2]))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "agent identity admin: internal error")
 		return

@@ -63,7 +63,7 @@ type ParticipantCandidateStore interface {
 	// everyone), ordered by their sort key then id, strictly after `after`
 	// when it is non-nil. The sort key of each row is returned beside it so
 	// the caller can build the next cursor.
-	ListProjectMemberCandidates(ctx context.Context, projectID int64, query string, after *CandidateCursor, limit int) ([]ParticipantCandidate, []string, error)
+	ListProjectMemberCandidates(ctx context.Context, projectID objectids.ProjectID, query string, after *CandidateCursor, limit int) ([]ParticipantCandidate, []string, error)
 }
 
 // WithParticipantCandidates wires the candidate read. Left nil, the route
@@ -124,7 +124,7 @@ func (h *Handler) ListParticipantCandidates(w http.ResponseWriter, r *http.Reque
 	}
 
 	// One row past the page says whether another page exists.
-	rows, keys, err := h.candidates.ListProjectMemberCandidates(r.Context(), projectID.Int64(), needle, after, limit+1)
+	rows, keys, err := h.candidates.ListProjectMemberCandidates(r.Context(), projectID, needle, after, limit+1)
 	if err != nil {
 		apierr.Write(w, err)
 		return

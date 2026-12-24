@@ -47,7 +47,7 @@ type ConversationReadMarker interface {
 // ReadEvents tells the reader's other devices about a new read marker
 // (conversationactivity.Notifier.Read). Optional.
 type ReadEvents interface {
-	Read(ctx context.Context, projectID, readerID, conversationID int64, conversationUUID string, readAt string)
+	Read(ctx context.Context, projectID objectids.ProjectID, readerID int64, conversationID objectids.ConversationID, conversationUUID string, readAt string)
 }
 
 // WithReadEvents wires the read frame. A nil value (or a typed nil) sends
@@ -117,7 +117,7 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.readEvents != nil {
-		h.readEvents.Read(r.Context(), project.Int64(), state.ReaderID, state.ConversationID.Int64(), state.ConversationUUID, state.ReadAt)
+		h.readEvents.Read(r.Context(), project, state.ReaderID, state.ConversationID, state.ConversationUUID, state.ReadAt)
 	}
 	response := map[string]any{
 		"conversation_id": state.ConversationID,

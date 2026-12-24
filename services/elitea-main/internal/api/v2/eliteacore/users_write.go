@@ -446,7 +446,7 @@ func (h *Handler) inviteOne(
 		return 0, false, err
 	}
 	if provisional != nil {
-		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, int64(projectID), int64(userID),
+		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, int64(userID),
 			roleIDs, time.Now()); err != nil {
 			return 0, false, err
 		}
@@ -828,7 +828,7 @@ func (h *Handler) usersDelete(w http.ResponseWriter, r *http.Request, mode strin
 		for i, id := range userIDs {
 			ids[i] = int64(id)
 		}
-		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, int64(projectID), ids...); err != nil {
+		if _, err := h.memoryUsers.EnqueueMemoryUsers(ctx, tx, objectids.ProjectIDFromInt64(int64(projectID)), ids...); err != nil {
 			slog.ErrorContext(ctx, "could not journal the removed users' personal-memory cleanup", "project_id", projectID, "err", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove users"})
 			return

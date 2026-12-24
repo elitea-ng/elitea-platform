@@ -107,13 +107,13 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 			if err := pipelinelimits.Check(state.instructions); err != nil {
 				return internalApplicationBadRequest(err.Error())
 			}
-			if err := repos.CheckHTTPActionOperations(ctx, tx, projectID.Int64(), state.instructions); err != nil {
+			if err := repos.CheckHTTPActionOperations(ctx, tx, projectID, state.instructions); err != nil {
 				if refusal := pipelinelimits.Refusal(err); refusal != nil {
 					return internalApplicationBadRequest(refusal.Message)
 				}
 				return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
 			}
-			if err := repos.CheckDBActionOperations(ctx, tx, projectID.Int64(), state.instructions); err != nil {
+			if err := repos.CheckDBActionOperations(ctx, tx, projectID, state.instructions); err != nil {
 				if refusal := pipelinelimits.Refusal(err); refusal != nil {
 					return internalApplicationBadRequest(refusal.Message)
 				}
@@ -228,13 +228,13 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 		if err := pipelinelimits.Check(updatedInstructions); err != nil {
 			return internalApplicationBadRequest(err.Error())
 		}
-		if err := repos.CheckHTTPActionOperations(ctx, tx, projectID.Int64(), updatedInstructions); err != nil {
+		if err := repos.CheckHTTPActionOperations(ctx, tx, projectID, updatedInstructions); err != nil {
 			if refusal := pipelinelimits.Refusal(err); refusal != nil {
 				return internalApplicationBadRequest(refusal.Message)
 			}
 			return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
 		}
-		if err := repos.CheckDBActionOperations(ctx, tx, projectID.Int64(), updatedInstructions); err != nil {
+		if err := repos.CheckDBActionOperations(ctx, tx, projectID, updatedInstructions); err != nil {
 			if refusal := pipelinelimits.Refusal(err); refusal != nil {
 				return internalApplicationBadRequest(refusal.Message)
 			}
@@ -934,7 +934,7 @@ func validInternalAgentType(value string) bool {
 func refuseInternalComposition(ctx context.Context, tx pgx.Tx, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	agentType, instructions string, instructionsWritten bool,
 ) (*internalApplicationExecution, error) {
-	err := repos.CheckVersionComposition(ctx, tx, schema, applicationID.Int64(), versionID.Int64(), agentType, instructions, instructionsWritten)
+	err := repos.CheckVersionComposition(ctx, tx, schema, applicationID, versionID, agentType, instructions, instructionsWritten)
 	var refusal *apierr.APIError
 	if errors.As(err, &refusal) && refusal.Code == applicationcomposition.Code {
 		refused, encodeErr := jsonExecution(http.StatusBadRequest, map[string]any{"error": refusal.Message, "code": refusal.Code})

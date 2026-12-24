@@ -58,6 +58,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"time"
 
@@ -523,7 +524,7 @@ func scopeDigestPair(ctx context.Context, scope recipientScope, projects map[str
 	)
 	for i, event := range p.events {
 		project, ok := projects[event]
-		if !ok || !scope.allows(ctx, p.user, project) {
+		if !ok || !scope.allows(ctx, objectids.ProjectIDFromInt64(p.user), objectids.ProjectIDFromInt64(project)) {
 			dropped = append(dropped, event)
 			continue
 		}

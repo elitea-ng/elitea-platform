@@ -115,7 +115,7 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 	since := now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
 	request := app.HostsQuery{Since: since, Source: source, Limit: app.MaxHostsRows}
 	if projectID != nil {
-		request.ProjectID = projectID.Int64()
+		request.ProjectID = *projectID
 	}
 	report, err := h.store.Hosts(r.Context(), request)
 	if err != nil {
@@ -129,26 +129,17 @@ func (h *Handler) Hosts(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, host := range report.Reached {
 		view.Reached = append(view.Reached, reachedView{
-			ProjectID: objectids.ProjectIDFromInt64(host.ProjectID), AgentID: agentOf(host.AgentID), Host: host.Host, Port: host.Port,
+			ProjectID: host.ProjectID, AgentID: host.AgentID, Host: host.Host, Port: host.Port,
 			Connections: host.Connections, Executions: host.Executions, LastSeen: host.LastSeen.UTC().Format(time.RFC3339),
 		})
 	}
 	for _, host := range report.Refused {
 		view.Refused = append(view.Refused, refusedView{
-			ProjectID: objectids.ProjectIDFromInt64(host.ProjectID), AgentID: agentOf(host.AgentID), Host: host.Host, Port: host.Port, Reason: host.Reason,
+			ProjectID: host.ProjectID, AgentID: host.AgentID, Host: host.Host, Port: host.Port, Reason: host.Reason,
 			Count: host.Count, Executions: host.Executions, LastSeen: host.LastSeen.UTC().Format(time.RFC3339),
 		})
 	}
 	writeJSON(w, http.StatusOK, view)
-}
-
-// agentOf is the agent of a row, or nil for a row of no agent.
-func agentOf(id *int64) *objectids.ApplicationID {
-	if id == nil {
-		return nil
-	}
-	agent := objectids.ApplicationIDFromInt64(*id)
-	return &agent
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

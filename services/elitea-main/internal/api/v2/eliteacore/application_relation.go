@@ -351,7 +351,7 @@ func (h *Handler) UpdateApplicationRelation(w http.ResponseWriter, r *http.Reque
 		if refused := h.refuseComposition(ctx, w, transaction, s, parentApplicationID, objectids.ApplicationVersionIDFromInt64(parentVersionID),
 			applicationcomposition.Attachment{
 				Alias:    childName,
-				Identity: applicationcomposition.Identity{ApplicationID: childAppNumber, VersionID: childVersionNumber},
+				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(childAppNumber), VersionID: objectids.ApplicationVersionIDFromInt64(childVersionNumber)},
 			}); refused {
 			return
 		}
@@ -422,7 +422,7 @@ func (h *Handler) delegationHook(ctx context.Context, tx pgx.Tx, attach bool, pr
 	principal, _ := auth.UserFromContext(ctx)
 	actor, _ := principal.OwningUserID()
 	event := repos.DelegationAttach{
-		ProjectID: project, CallerID: parentApplicationID.Int64(), CalleeID: childApplicationID.Int64(), CalleeVersionID: childVersionID.Int64(),
+		ProjectID: objectids.ProjectIDFromInt64(project), CallerID: parentApplicationID.Int64(), CalleeID: childApplicationID.Int64(), CalleeVersionID: childVersionID,
 		Pipeline: parentAgentType == "pipeline", Actor: actor,
 	}
 	// A savepoint: a grant that cannot be recorded (a read of the callee, an
@@ -449,7 +449,7 @@ func (h *Handler) refuseComposition(ctx context.Context, w http.ResponseWriter, 
 	parentApplicationID objectids.ApplicationID, parentVersionID objectids.ApplicationVersionID, attachment applicationcomposition.Attachment,
 ) bool {
 	source := repos.NewCompositionSource(q, schema)
-	root := applicationcomposition.Identity{ApplicationID: parentApplicationID.Int64(), VersionID: parentVersionID.Int64()}
+	root := applicationcomposition.Identity{ApplicationID: parentApplicationID, VersionID: parentVersionID}
 	parent, ok, err := source.Version(ctx, root)
 	if err == nil && ok {
 		parent.Attachments = append(parent.Attachments, attachment)

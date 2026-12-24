@@ -103,7 +103,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 	// before: the listings of older publishes are built on the first read.
 	listingID, listingDigest, listed := h.marketplaceVersion(ctx, body.PublicVersionID)
 	if listed {
-		if version, err := marketplace.LoadVersion(ctx, h.pool, listingID, int64(body.PublicVersionID)); err == nil && !version.Hireable() {
+		if version, err := marketplace.LoadVersion(ctx, h.pool, listingID, objectids.ApplicationVersionIDFromInt64(int64(body.PublicVersionID)).Int64()); err == nil && !version.Hireable() {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error": "version_not_hireable",
 				"msg":   "This version was yanked, withdrawn or delisted. Choose another version.",
@@ -130,8 +130,8 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		// The project holds the version: its snapshot stays while it does.
 		project, _ := strconv.ParseInt(projectID, 10, 64)
 		if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-			ProjectID: project, EntityKind: marketplace.KindSkill, EntityID: int64(localSkillID),
-			ListingID: listingID, VersionID: int64(body.PublicVersionID), Digest: listingDigest,
+			ProjectID: objectids.ProjectIDFromInt64(project).Int64(), EntityKind: marketplace.KindSkill, EntityID: int64(localSkillID),
+			ListingID: listingID, VersionID: objectids.ApplicationVersionIDFromInt64(int64(body.PublicVersionID)).Int64(), Digest: listingDigest,
 			Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: int64(userID),
 		}); err != nil {
 			slog.WarnContext(ctx, "attach public skill: the marketplace record failed", "error", err)

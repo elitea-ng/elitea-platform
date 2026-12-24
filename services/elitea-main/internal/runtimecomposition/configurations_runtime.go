@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -18,7 +19,7 @@ import (
 // index-ingest dependency; those systems consume this capability rather than
 // owning provider credentials.
 type CurrentConfigurationsRuntime struct {
-	publicProjectID  int32
+	publicProjectID  objectids.ProjectID
 	rows             *repos.CurrentConfigurationsRepository
 	scope            *repos.CurrentExpansionScopeRepository
 	unsecreter       *storage.CurrentVaultUnsecreter
@@ -46,7 +47,7 @@ type CurrentConfigurationsRuntime struct {
 // no master key is set, and the E2E stack seeds it deliberately.
 func NewCurrentConfigurationsRuntime(
 	pool *pgxpool.Pool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	ring *vaultkey.Ring,
 ) (*CurrentConfigurationsRuntime, error) {
 	if pool == nil || publicProjectID <= 0 {
@@ -105,7 +106,7 @@ func NewCurrentConfigurationsRuntime(
 	reader, err := configurationapp.NewCurrentConfigurationReadService(
 		rowReader,
 		options,
-		publicProjectID,
+		int32(publicProjectID.Int64()),
 	)
 	if err != nil {
 		destroyCurrentConfigurationsPersistence(vaultLoader, vaultWriter, mutationRows)
@@ -321,6 +322,6 @@ func (runtime *CurrentConfigurationsRuntime) NewPlatformModelDefaults(
 		return nil, fmt.Errorf("construct platform default model rows: %w", err)
 	}
 	return configurationapp.NewPlatformModelDefaultService(
-		candidates, store, runtime.vaultWriter, rows, rows, vaults, runtime.publicProjectID,
+		candidates, store, runtime.vaultWriter, rows, rows, vaults, int32(runtime.publicProjectID.Int64()),
 	)
 }

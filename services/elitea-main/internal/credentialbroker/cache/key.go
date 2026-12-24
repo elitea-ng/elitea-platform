@@ -9,6 +9,7 @@ package cache
 
 import (
 	"crypto/sha256"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 )
@@ -16,7 +17,7 @@ import (
 // PartitionKey is the full security key of a cached credential. Two
 // requests that differ in any field never share an entry.
 type PartitionKey struct {
-	TenantProjectID       int64
+	TenantProjectID       objectids.ProjectID
 	AgentBindingID        string
 	SubjectPrincipalRef   string
 	AuthorityID           string // mandate or delegation id

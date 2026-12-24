@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
@@ -102,7 +103,7 @@ type fakeReviewer struct {
 	calls  int
 }
 
-func (f *fakeReviewer) DelegationReview(context.Context, int64, int64, int64) (Review, error) {
+func (f *fakeReviewer) DelegationReview(context.Context, objectids.ProjectID, int64, int64) (Review, error) {
 	f.calls++
 	return f.review, f.err
 }
@@ -157,7 +158,7 @@ type fakePermissions struct {
 	err     error
 }
 
-func (f fakePermissions) HasProjectPermission(context.Context, int64, int64, string) (bool, error) {
+func (f fakePermissions) HasProjectPermission(context.Context, int64, objectids.ProjectID, string) (bool, error) {
 	return f.allowed, f.err
 }
 
@@ -166,7 +167,7 @@ type fakeEditors struct {
 	err   error
 }
 
-func (f fakeEditors) EditorNames(context.Context, int64, int64, int) ([]string, error) {
+func (f fakeEditors) EditorNames(context.Context, objectids.ProjectID, objectids.ApplicationID, int) ([]string, error) {
 	return f.names, f.err
 }
 
@@ -239,7 +240,9 @@ type namingEditors struct {
 	name string
 }
 
-func (n namingEditors) AgentName(context.Context, int64, int64) (string, error) { return n.name, nil }
+func (n namingEditors) AgentName(context.Context, objectids.ProjectID, objectids.ApplicationID) (string, error) {
+	return n.name, nil
+}
 
 func TestALiveFrameNamesTheCallingAgentAndAStoredNoticeKeepsItsName(t *testing.T) {
 	edge := map[string]any{"caller_id": float64(2), "caller_name": "elitea-agent"}

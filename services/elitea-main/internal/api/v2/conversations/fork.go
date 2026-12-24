@@ -271,7 +271,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 	if err != nil || projectID <= 0 {
 		return apierr.BadRequest("invalid project id")
 	}
-	_, _, policyRetention, err := h.attachments.AttachmentPolicy(ctx, projectID.Int64())
+	_, _, policyRetention, err := h.attachments.AttachmentPolicy(ctx, projectID)
 	if err != nil {
 		return apierr.Internal("get project storage policy")
 	}
@@ -282,7 +282,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
 	buckets := map[string]int64{}
 	for _, item := range copies {
-		info, err := h.attachments.AttachmentObject(ctx, projectID.Int64(), item.Bucket, item.From)
+		info, err := h.attachments.AttachmentObject(ctx, projectID, item.Bucket, item.From)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
 		}
@@ -299,7 +299,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 		}
 		bucketID, known := buckets[item.Bucket]
 		if !known {
-			bucketID, err = h.attachments.LookupAttachmentBucket(ctx, projectID.Int64(), item.Bucket)
+			bucketID, err = h.attachments.LookupAttachmentBucket(ctx, projectID, item.Bucket)
 			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}

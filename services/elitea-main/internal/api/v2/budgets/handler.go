@@ -248,7 +248,7 @@ func callerID(r *http.Request) (int64, bool) {
 // page the caller is entitled to. Here the error propagates and the caller
 // answers 500.
 func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
-	isAdmin, err := repos.NewAmountVisibility(h.pool).IsProjectAdmin(ctx, projectID.Int64(), userID)
+	isAdmin, err := repos.NewAmountVisibility(h.pool).IsProjectAdmin(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)
 	}

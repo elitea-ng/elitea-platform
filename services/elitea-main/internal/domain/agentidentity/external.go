@@ -3,6 +3,7 @@ package agentidentity
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
 	"strings"
 	"time"
@@ -143,8 +144,8 @@ func (r ExternalRef) Validate(provisioned bool) error {
 // (for example the Entra blueprint); it is never a credential.
 type ExternalAgentIdentity struct {
 	ID                string // uuid v7
-	TenantProjectID   int64
-	ApplicationID     int64
+	TenantProjectID   objectids.ProjectID
+	ApplicationID     objectids.ApplicationID
 	Mode              IdentityMode
 	Ref               ExternalRef
 	ProviderConfigKey string
@@ -161,8 +162,8 @@ type ExternalAgentIdentity struct {
 
 // ExternalIdentityRequest is what an operator supplies to create a record.
 type ExternalIdentityRequest struct {
-	TenantProjectID   int64
-	ApplicationID     int64
+	TenantProjectID   objectids.ProjectID
+	ApplicationID     objectids.ApplicationID
 	Mode              IdentityMode
 	Provider          string
 	ProviderTenant    string
@@ -291,8 +292,8 @@ func (e ExternalAgentIdentity) Transition(action ExternalAction, actor string, r
 
 // ExternalListFilter narrows a listing. Zero fields do not filter.
 type ExternalListFilter struct {
-	TenantProjectID int64
-	ApplicationID   int64
+	TenantProjectID objectids.ProjectID
+	ApplicationID   objectids.ApplicationID
 	State           ExternalIdentityState
 	Limit           int
 	Offset          int

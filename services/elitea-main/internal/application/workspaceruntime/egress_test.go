@@ -2,6 +2,7 @@ package workspaceruntime
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ type recordingMinter struct {
 	ttl   time.Duration
 }
 
-func (m *recordingMinter) Mint(_ string, _ int64, _ []string, ttl time.Duration) (string, error) {
+func (m *recordingMinter) Mint(_ string, _ objectids.ProjectID, _ []string, ttl time.Duration) (string, error) {
 	m.calls++
 	m.ttl = ttl
 	return "tok", nil

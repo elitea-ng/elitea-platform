@@ -58,7 +58,7 @@ type Flow interface {
 // the authenticated user in the tenant project the body names. Any error
 // is a reference that is not the caller's to use.
 type AuthorizationReferences interface {
-	Open(reference string, tenantProjectID, userID int64) (provideroauth.AuthorizationRequirement, error)
+	Open(reference string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error)
 }
 
 // Handler serves the consent routes.
@@ -173,7 +173,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := provideroauth.StartRequest{
-		UserID: userID, Provider: provider(r, ":start"), TenantProjectID: body.ProjectID.Int64(),
+		UserID: userID, Provider: provider(r, ":start"), TenantProjectID: body.ProjectID,
 		AgentBindingID: body.AgentBindingID, TargetBindingID: body.TargetBindingID,
 	}
 	if body.AuthorizationReference != "" {
@@ -216,8 +216,8 @@ func (h *Handler) resolveReference(body startBody, start *provideroauth.StartReq
 	if h.references == nil || body.AgentBindingID != "" || body.TargetBindingID != "" {
 		return false
 	}
-	requirement, err := h.references.Open(body.AuthorizationReference, body.ProjectID.Int64(), start.UserID)
-	if err != nil || requirement.Key.Provider != start.Provider || requirement.Key.TenantProjectID != body.ProjectID.Int64() ||
+	requirement, err := h.references.Open(body.AuthorizationReference, body.ProjectID, start.UserID)
+	if err != nil || requirement.Key.Provider != start.Provider || requirement.Key.TenantProjectID != body.ProjectID ||
 		requirement.Key.SubjectUserID != start.UserID {
 		return false
 	}
@@ -259,11 +259,11 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			return
 		}
 		query := r.URL.Query()
-		authorize := func(ctx context.Context, tenantProject int64) (int64, error) {
+		authorize := func(ctx context.Context, tenantProject objectids.ProjectID) (int64, error) {
 			if resolver == nil {
 				return 0, errNotPermitted
 			}
-			resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(tenantProject, 10))
+			resolution, err := resolver.ResolvePermissions(ctx, user, mode, strconv.FormatInt(tenantProject.Int64(), 10))
 			if errors.Is(err, auth.ErrPermissionDenied) {
 				return 0, errNotPermitted
 			}
@@ -332,7 +332,7 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			return
 		}
 		writeJSON(w, http.StatusOK, callbackView{
-			Status: "connected", Provider: result.Provider, ProjectID: objectids.ProjectIDFromInt64(result.TenantProjectID),
+			Status: "connected", Provider: result.Provider, ProjectID: result.TenantProjectID,
 			AgentBindingID: result.AgentBindingID, TargetBindingID: result.TargetBindingID,
 		})
 	}

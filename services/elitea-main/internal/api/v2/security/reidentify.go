@@ -348,7 +348,7 @@ func annotateReidentify(ctx context.Context, signal SignalSubjects, body Reident
 		annotation.EntityID = &id
 	}
 	if signal.ProjectID > 0 {
-		project := signal.ProjectID.Int64()
+		project := signal.ProjectID
 		annotation.ProjectID = &project
 	}
 	audit.Annotate(ctx, annotation)

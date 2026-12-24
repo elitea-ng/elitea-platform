@@ -36,7 +36,7 @@ var _ CurrentModelCatalogReader = (*configurationapp.CurrentModelCatalogService)
 // can_see_amounts rule itself: a caller who may not see amounts for the project
 // gets no prices, and a name it cannot price unambiguously is absent.
 type ModelPriceReader interface {
-	ModelPrices(ctx context.Context, projectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error)
+	ModelPrices(ctx context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error)
 }
 
 // CurrentModelCatalogOption configures optional route dependencies.
@@ -174,7 +174,7 @@ func (h *currentModelCatalogHandler) applyPrices(
 	for _, item := range items {
 		names = append(names, item.Name)
 	}
-	prices, err := h.prices.ModelPrices(r.Context(), int64(projectID), userID, names)
+	prices, err := h.prices.ModelPrices(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), userID, names)
 	if err != nil {
 		slog.WarnContext(r.Context(), "model catalog price read failed; serving unpriced",
 			"project_id", projectID, "error", err)

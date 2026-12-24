@@ -954,7 +954,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		agentJobs, err = repos.NewAgentExecutionJobsRepository(
 			dependencies.AdmissionPool,
 			agentDispatchPolicy,
-			catalogueProjectID,
+			int32(catalogueProjectID.Int64()),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("construct agent execution jobs: %w", err)
@@ -1042,7 +1042,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// (issue 4233): the run is stamped with the project's model.
 		if catalog := dependencies.CurrentConfigurations.ModelCatalog(); catalog != nil {
 			projectImageModels, imageModelsErr := configurationapp.NewProjectImageModels(
-				catalog, dependencies.CurrentConfigurations.publicProjectID)
+				catalog, int32(dependencies.CurrentConfigurations.publicProjectID.Int64()))
 			if imageModelsErr != nil {
 				return nil, fmt.Errorf("construct project image models: %w", imageModelsErr)
 			}
@@ -2428,7 +2428,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			}
 			systemIdentity, identityErr :=
 				storage.NewProjectSystemIdentityService(
-					dependencies.ProjectSystemTokenSource,
+					currentProjectSystemIdentityAdapter{source: dependencies.ProjectSystemTokenSource},
 				)
 			if identityErr != nil {
 				return nil, fmt.Errorf(
@@ -3124,6 +3124,6 @@ func contentGRPCPolicy() runtimegrpc.GRPCServerPolicy {
 // which still names the project by its number.
 type secretsHeaderByNumber struct{ vault *secretsapi.Handler }
 
-func (s secretsHeaderByNumber) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID int64) (string, error) {
-	return s.vault.ResolveProjectSecretsHeaderValue(ctx, objectids.ProjectIDFromInt64(projectID))
+func (s secretsHeaderByNumber) ResolveProjectSecretsHeaderValue(ctx context.Context, projectID objectids.ProjectID) (string, error) {
+	return s.vault.ResolveProjectSecretsHeaderValue(ctx, projectID)
 }

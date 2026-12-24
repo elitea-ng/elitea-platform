@@ -88,7 +88,7 @@ func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (int64,
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
 		return 0, 0, false
 	}
-	return settings.ProjectID, userID, true
+	return settings.ProjectID.Int64(), userID, true
 }
 
 // ListResponse is the widget's `TConversationsResponse`, plus the pagination

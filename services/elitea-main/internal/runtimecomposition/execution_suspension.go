@@ -2,6 +2,7 @@ package runtimecomposition
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/nats-io/nats.go"
@@ -62,7 +63,7 @@ func (s suspensionAgentAdmissionStore) AdmitAgentExecution(
 	ctx context.Context, admission agentexecutionapp.Admission,
 ) (executionapp.AdmissionOutcome, error) {
 	ctx, err := fence(ctx, s.gate, safety.Subject{
-		ProjectID:     projectOf(admission.Record.Job.ResourceProjectID),
+		ProjectID:     objectids.ProjectIDFromInt64(projectOf(admission.Record.Job.ResourceProjectID)),
 		ApplicationID: admission.ApplicationID(),
 	})
 	if err != nil {
@@ -79,7 +80,7 @@ type suspensionIndexAdmissionStore struct {
 func (s suspensionIndexAdmissionStore) AdmitIndexIngest(
 	ctx context.Context, admission indexingapp.Admission,
 ) (indexingapp.AdmissionOutcome, error) {
-	ctx, err := fence(ctx, s.gate, safety.Subject{ProjectID: projectOf(admission.Record.Job.ResourceProjectID)})
+	ctx, err := fence(ctx, s.gate, safety.Subject{ProjectID: objectids.ProjectIDFromInt64(projectOf(admission.Record.Job.ResourceProjectID))})
 	if err != nil {
 		return indexingapp.AdmissionOutcome{}, err
 	}
@@ -97,7 +98,7 @@ type suspensionToolkitExecuteStore struct {
 func (s suspensionToolkitExecuteStore) AdmitToolkitExecuteRead(
 	ctx context.Context, admission toolkitexecutionapp.Admission,
 ) (executionapp.AdmissionOutcome, error) {
-	ctx, err := fence(ctx, s.gate, safety.Subject{ProjectID: projectOf(admission.Record.Job.ResourceProjectID)})
+	ctx, err := fence(ctx, s.gate, safety.Subject{ProjectID: objectids.ProjectIDFromInt64(projectOf(admission.Record.Job.ResourceProjectID))})
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
@@ -113,7 +114,7 @@ func (s suspensionToolkitCallToolStore) AdmitToolkitCallTool(
 	ctx context.Context, admission toolkitcalltoolapp.Admission,
 ) (executionapp.AdmissionOutcome, error) {
 	ctx, err := fence(ctx, s.gate, safety.Subject{
-		ProjectID:   projectOf(admission.Record.Job.ResourceProjectID),
+		ProjectID:   objectids.ProjectIDFromInt64(projectOf(admission.Record.Job.ResourceProjectID)),
 		ToolkitType: admission.Binding.ToolkitType,
 	})
 	if err != nil {

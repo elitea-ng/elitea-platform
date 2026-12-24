@@ -466,7 +466,7 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.BadRequest("project_id must be a positive integer"))
 			return
 		}
-		filter.TenantProjectID = project.Int64()
+		filter.TenantProjectID = project
 	}
 	if raw := r.URL.Query().Get("since"); raw != "" {
 		if filter.Since, err = time.Parse(time.RFC3339, raw); err != nil {
@@ -482,9 +482,9 @@ func (h *Handler) ListWouldDeny(w http.ResponseWriter, r *http.Request) {
 	out := WouldDenyList{WouldDeny: make([]WouldDeny, 0, len(found.Rows)), Total: found.Total, ReasonCount: found.ReasonCount, Limit: limit, Offset: offset}
 	for _, row := range found.Rows {
 		out.WouldDeny = append(out.WouldDeny, WouldDeny{
-			TenantProjectID:      objectids.ProjectIDFromInt64(row.TenantProjectID),
-			ApplicationVersionID: objectids.ApplicationVersionIDFromInt64(row.ApplicationVersionID),
-			ToolkitID:            objectids.ToolkitIDFromInt64(row.ToolkitID),
+			TenantProjectID:      row.TenantProjectID,
+			ApplicationVersionID: row.ApplicationVersionID,
+			ToolkitID:            row.ToolkitID,
 			Reasons:              row.Reasons, FirstSeen: row.FirstSeen.UTC(), LastSeen: row.LastSeen.UTC(), Occurrences: row.Occurrences,
 			LastExecutionID: row.LastExecutionID,
 		})
