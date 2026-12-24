@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -77,14 +78,14 @@ VALUES ($1::uuid, 7, $2::uuid, 23, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['shar
 		egressGovGrant, egressGovBinding, egressGovReference, egressGovSharePoint)
 
 	stored := &runtimev1.ExecutionSecurityContextV1{
-		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7, AgentBindingId: egressGovBinding,
+		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String(), AgentBindingId: egressGovBinding,
 		CredentialReferences: []*runtimev1.GovernedCredentialReferenceV1{
 			// Frozen with its target.
-			{ToolkitId: 21, CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1497", TargetBindingId: egressGovJira},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(21).String(), CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1497", TargetBindingId: egressGovJira},
 			// Digest-only: the grant is resolved per operation.
-			{ToolkitId: 23},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(23).String()},
 			// Another tenant's target is never read.
-			{ToolkitId: 22, CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1498", TargetBindingId: egressGovForeign},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(22).String(), CredentialReferenceId: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1498", TargetBindingId: egressGovForeign},
 		},
 	}
 	contextBytes, err := proto.Marshal(stored)

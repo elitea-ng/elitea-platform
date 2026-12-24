@@ -17,15 +17,16 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
 
 // seedAgent writes one application and one ordinary AGENT version that
 // declares the given variables, and returns the version id.
-func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64, variables ...string) int64 {
+func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64, variables ...string) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, owner).Scan(&applicationID); err != nil {
@@ -39,7 +40,7 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int6
 	if err != nil {
 		t.Fatal(err)
 	}
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, llm_settings, meta, created_at)
 VALUES ($1, 'latest', 'published', $2, 'openai', '{}'::jsonb, $3::jsonb, now() AT TIME ZONE 'UTC')
@@ -52,11 +53,11 @@ RETURNING id`, schema), applicationID, owner, string(meta)).Scan(&versionID); er
 // mintAgentTrigger creates an agent version and its trigger in the given mode,
 // and returns the version id, the secret and the url the settings route
 // handed out.
-func (h *harness) mintAgentTrigger(t *testing.T, name, modeBody string, variables ...string) (int64, string, string) {
+func (h *harness) mintAgentTrigger(t *testing.T, name, modeBody string, variables ...string) (objectids.ApplicationVersionID, string, string) {
 	t.Helper()
 	versionID := seedAgent(t, h.pool, homeSchema, name, ownerUserID, variables...)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), modeBody, nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), modeBody, nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint agent trigger: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -78,7 +79,7 @@ func (h *harness) mappingSettings(t *testing.T, conversationUUID string, partici
 SELECT mapping.entity_settings::text
   FROM %[1]s.chat_participant_mapping AS mapping
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = mapping.conversation_id
- WHERE conversation.uuid = $1::uuid AND mapping.participant_id = $2`, homeSchema),
+ WHERE conversation.id = $1::uuid AND mapping.participant_id = $2`, homeSchema),
 		conversationUUID, participantID).Scan(&raw); err != nil {
 		t.Fatalf("read the agent mapping: %v", err)
 	}
@@ -123,7 +124,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}
-	if body := decode(t, response); body["version_id"] != float64(versionID) {
+	if body := decode(t, response); body["version_id"] != versionID.String() {
 		t.Fatalf("version_id = %v, want %d", body["version_id"], versionID)
 	}
 
@@ -142,7 +143,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 	}
 
 	settings := h.mappingSettings(t, request.ConversationUUID, request.TargetParticipantID)
-	if settings["version_id"] != float64(versionID) {
+	if settings["version_id"] != versionID.String() {
 		t.Fatalf("mapped version = %v, want %d", settings["version_id"], versionID)
 	}
 	encoded, _ := json.Marshal(settings["variables"])
@@ -265,7 +266,7 @@ func TestAnAgentTriggerRefusesEveryUnusableCredential(t *testing.T) {
 
 	// Revoked: the same refusal, no run.
 	revoke := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if revoke.Code != http.StatusOK {
 		t.Fatalf("revoke: status = %d, body = %s", revoke.Code, revoke.Body.String())
 	}
@@ -285,7 +286,7 @@ func TestTheScheduleStaysPipelineOnly(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedAgent(t, h.pool, homeSchema, "Not schedulable", ownerUserID)
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		`{"cron":"0 * * * *","active":true,"input":"hello"}`, nil)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404; body = %s", response.Code, response.Body.String())
@@ -295,7 +296,7 @@ func TestTheScheduleStaysPipelineOnly(t *testing.T) {
 // seedAgentVariableRows declares variables the way a legacy-migrated,
 // imported or forked agent declares them: `application_variables` rows and
 // NO `meta.variables` mirror.
-func seedAgentVariableRows(t *testing.T, pool *pgxpool.Pool, schema string, versionID int64, names ...string) {
+func seedAgentVariableRows(t *testing.T, pool *pgxpool.Pool, schema string, versionID objectids.ApplicationVersionID, names ...string) {
 	t.Helper()
 	for _, name := range names {
 		if _, err := pool.Exec(context.Background(), fmt.Sprintf(

@@ -3,13 +3,14 @@ package handoffcontinue
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
 func TestRouteThreadFollowsTheFloor(t *testing.T) {
 	model := ThreadCandidate{ParticipantID: 10}
-	coder := ThreadCandidate{ParticipantID: 11, Agent: true, VersionID: 31}
-	reviewer := ThreadCandidate{ParticipantID: 12, Agent: true, VersionID: 41}
+	coder := ThreadCandidate{ParticipantID: 11, Agent: true, VersionID: objectids.ApplicationVersionIDFromTestNumber(31)}
+	reviewer := ThreadCandidate{ParticipantID: 12, Agent: true, VersionID: objectids.ApplicationVersionIDFromTestNumber(41)}
 	team := []ThreadCandidate{model, coder, reviewer}
 	lead := turntaking.Settings{Policy: turntaking.PolicyLead, Lead: reviewer.ParticipantID}
 	gone := turntaking.Settings{Policy: turntaking.PolicyLead, Lead: 99}

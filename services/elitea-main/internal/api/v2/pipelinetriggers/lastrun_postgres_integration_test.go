@@ -22,7 +22,7 @@ INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
- WHERE conversation.uuid = $1::uuid
+ WHERE conversation.id = $1::uuid
  LIMIT 1`, homeSchema), conversationUUID, streaming, meta, executionID); err != nil {
 		t.Fatalf("seed the run's answer: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestTriggerReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 		`{"is_error": true, "error": "The run stopped", "error_code": "approval_required_unattended"}`)
 
 	view := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 	want := [3]any{"failed", "approval_required_unattended", request.ConversationUUID}
 	if got := lastRunFields(view); got != want {
 		t.Fatalf("trigger last run = %v, want %v", got, want)

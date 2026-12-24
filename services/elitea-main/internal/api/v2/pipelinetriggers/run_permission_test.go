@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -25,7 +26,7 @@ func TestHoldsRunPermissionIsTheOneRunIdentityCheck(t *testing.T) {
 	ctx := context.Background()
 
 	held := &recordedResolver{permissions: []string{"other", RunPermission}}
-	if ok, err := HoldsRunPermission(ctx, held, 12, 7); err != nil || !ok {
+	if ok, err := HoldsRunPermission(ctx, held, objectids.ProjectIDFromTestNumber(12), 7); err != nil || !ok {
 		t.Fatalf("a held run permission = %v, %v", ok, err)
 	}
 	if held.mode != RunPermissionMode || held.project != "12" || held.user.ID != "7" || held.user.UserID != "7" {
@@ -33,27 +34,27 @@ func TestHoldsRunPermissionIsTheOneRunIdentityCheck(t *testing.T) {
 	}
 
 	missing := &recordedResolver{permissions: []string{"other"}}
-	if ok, err := HoldsRunPermission(ctx, missing, 12, 7); err != nil || ok {
+	if ok, err := HoldsRunPermission(ctx, missing, objectids.ProjectIDFromTestNumber(12), 7); err != nil || ok {
 		t.Fatalf("a missing run permission = %v, %v", ok, err)
 	}
 
 	boom := errors.New("rbac down")
-	if ok, err := HoldsRunPermission(ctx, &recordedResolver{err: boom}, 12, 7); !errors.Is(err, boom) || ok {
+	if ok, err := HoldsRunPermission(ctx, &recordedResolver{err: boom}, objectids.ProjectIDFromTestNumber(12), 7); !errors.Is(err, boom) || ok {
 		t.Fatalf("a resolver error = %v, %v", ok, err)
 	}
 
-	if ok, err := HoldsRunPermission(ctx, nil, 12, 7); !errors.Is(err, ErrNoRunPermissionResolver) || ok {
+	if ok, err := HoldsRunPermission(ctx, nil, objectids.ProjectIDFromTestNumber(12), 7); !errors.Is(err, ErrNoRunPermissionResolver) || ok {
 		t.Fatalf("a nil resolver = %v, %v", ok, err)
 	}
 
 	// The trigger path keeps failing closed on both a refusal and an error.
 	for _, resolver := range []auth.PermissionResolver{missing, &recordedResolver{err: boom}, nil} {
 		h := &Handler{permissions: resolver}
-		if err := h.authorizeRunIdentity(ctx, 12, 7); !errors.Is(err, ErrRunForbidden) {
+		if err := h.authorizeRunIdentity(ctx, objectids.ProjectIDFromTestNumber(12), 7); !errors.Is(err, ErrRunForbidden) {
 			t.Fatalf("authorizeRunIdentity(%T) = %v", resolver, err)
 		}
 	}
-	if err := (&Handler{permissions: held}).authorizeRunIdentity(ctx, 12, 7); err != nil {
+	if err := (&Handler{permissions: held}).authorizeRunIdentity(ctx, objectids.ProjectIDFromTestNumber(12), 7); err != nil {
 		t.Fatalf("authorizeRunIdentity with the permission = %v", err)
 	}
 }

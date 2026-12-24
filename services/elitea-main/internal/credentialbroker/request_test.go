@@ -21,26 +21,26 @@ func TestViewOfFreezesEveryReferenceLikeCredentialReferenceFor(t *testing.T) {
 	message := &runtimev1.ExecutionSecurityContextV1{}
 	for id := int64(1); id <= securitycontext.MaxCredentialReferences; id++ {
 		message.CredentialReferences = append(message.CredentialReferences, &runtimev1.GovernedCredentialReferenceV1{
-			ToolkitId: id, CredentialReferenceId: "ref", TargetBindingId: "target", Generation: id, ToolkitDigest: sha(byte(id)),
+			ToolkitId: objectids.ToolkitIDFromTestNumber(uint64(id)).String(), CredentialReferenceId: "ref", TargetBindingId: "target", Generation: id, ToolkitDigest: sha(byte(id)),
 		})
 	}
 	message.CredentialReferences[2].ToolkitDigest = &runtimev1.DigestV1{Value: []byte{1}}
 	message.CredentialReferences = append(message.CredentialReferences,
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 2, Generation: 99, ToolkitDigest: sha(9)},
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 3, Generation: 99, ToolkitDigest: sha(9)})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(2).String(), Generation: 99, ToolkitDigest: sha(9)},
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(3).String(), Generation: 99, ToolkitDigest: sha(9)})
 
 	view := viewOf(message)
 	if len(view.frozen) != securitycontext.MaxCredentialReferences-1 {
 		t.Fatalf("frozen = %d", len(view.frozen))
 	}
 	for id := int64(1); id <= securitycontext.MaxCredentialReferences+1; id++ {
-		want, wantOK := securitycontext.CredentialReferenceFor(message, objectids.ToolkitIDFromInt64(id))
-		got, ok := view.frozen[id]
+		want, wantOK := securitycontext.CredentialReferenceFor(message, objectids.ToolkitIDFromTestNumber(uint64(id)))
+		got, ok := view.frozen[objectids.ToolkitIDFromTestNumber(uint64(id))]
 		if ok != wantOK || got != want {
 			t.Fatalf("toolkit %d: %+v %v, want %+v %v", id, got, ok, want, wantOK)
 		}
 	}
-	if view.frozen[2].Generation != 2 {
+	if view.frozen[objectids.ToolkitIDFromTestNumber(2)].Generation != 2 {
 		t.Fatal("a later duplicate replaced the first entry")
 	}
 }

@@ -11,16 +11,18 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
-func (h *harness) putSchedule(t *testing.T, versionID int64, body map[string]any) (int, map[string]any) {
+func (h *harness) putSchedule(t *testing.T, versionID objectids.ApplicationVersionID, body map[string]any) (int, map[string]any) {
 	t.Helper()
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), string(raw), nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), string(raw), nil)
 	var parsed map[string]any
 	_ = json.Unmarshal(response.Body.Bytes(), &parsed)
 	return response.Code, parsed

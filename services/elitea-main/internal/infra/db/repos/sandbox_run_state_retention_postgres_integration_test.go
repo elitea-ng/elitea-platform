@@ -7,6 +7,8 @@ package repos
 import (
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Run as a subtest of TestCompiledSnapshotPostgresLifecycle: the fixture
@@ -49,11 +51,11 @@ VALUES('t1',$1,$2,1,'boom',clock_timestamp()-make_interval(secs => $3::float8))`
 	store := NewSandboxRunState(f.pool)
 	cutoff := time.Now().Add(-30 * day)
 	// The limit is honoured: one run first, then the rest.
-	first, err := store.PurgeSettledRuns(f.ctx, 7, cutoff, []string{"held"}, 1)
+	first, err := store.PurgeSettledRuns(f.ctx, objectids.ProjectIDFromTestNumber(7), cutoff, []string{"held"}, 1)
 	if err != nil || first != 1 {
 		t.Fatalf("first batch = %d, %v; want 1", first, err)
 	}
-	second, err := store.PurgeSettledRuns(f.ctx, 7, cutoff, []string{"held"}, 10)
+	second, err := store.PurgeSettledRuns(f.ctx, objectids.ProjectIDFromTestNumber(7), cutoff, []string{"held"}, 10)
 	if err != nil || second != 1 {
 		t.Fatalf("second batch = %d, %v; want 1", second, err)
 	}

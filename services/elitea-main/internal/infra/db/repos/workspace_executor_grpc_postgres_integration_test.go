@@ -241,7 +241,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	h, _, reader := newEnvHarnessOn(t, pool)
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: executorConversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	}
 	snapshotBytes := []byte("snapshot e2e")
 	handoffSHA := h.publishSnapshot(t, thread, owner, 1, "e2e")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: handoffSHA}); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 			"30000000-0000-4000-8000-0000000000e1", response1, "fix the build", "exec-cloud-1")
 	})
 	seedCloudTurnExecution(t, pool, "exec-cloud-1", response1)
-	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: 1, ActorID: "11", ConversationUUID: executorConversation}
+	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: "11", ConversationUUID: executorConversation}
 	field, err := contexts.ResolveWorkspaceContext(ctx, claim1)
 	if err != nil || field == nil {
 		t.Fatalf("claim 1 = %+v %v", field, err)
@@ -312,7 +312,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	}
 	// Another execution of the thread is refused while this turn runs.
 	if _, err := contexts.ResolveWorkspaceContext(ctx, workspaceruntime.TurnClaim{ExecutionID: "exec-other", Generation: 1,
-		ProjectID: 1, ConversationUUID: executorConversation}); !errors.Is(err, workspaceruntime.ErrNotCloudTurn) {
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); !errors.Is(err, workspaceruntime.ErrNotCloudTurn) {
 		t.Fatalf("a second turn = %v", err)
 	}
 
@@ -397,7 +397,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := holder.Exec(ctx, `SELECT 1 FROM elitea_runtime.workspace_handoffs WHERE project_id = 1 AND conversation_uuid = $1::uuid FOR UPDATE`,
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM elitea_runtime.workspace_handoffs WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid FOR UPDATE`,
 		executorConversation); err != nil {
 		t.Fatal(err)
 	}
@@ -439,8 +439,8 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	time.Sleep(5 * time.Millisecond) // the regenerate is admitted after the finish
 	withTenantTx(t, pool, func(tx pgx.Tx) {
 		if err := resetCurrentAgentResponse(ctx, tx, sqlcgen.New(tx), "exec-cloud-2", agentexecutionapp.CurrentRegenerateTurn{
-			ProjectID: 1, ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: 21,
-			Kind: agentexecutionapp.CurrentRegenerationKind("application"), ApplicationID: 31, ApplicationVersionID: 41,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: 21,
+			Kind: agentexecutionapp.CurrentRegenerationKind("application"), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: question1, ResponseMessageID: response1, ExecutionGeneration: uuid.NewString(),
 		}); err != nil {
 			t.Fatal(err)
@@ -452,7 +452,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 		t.Fatalf("regenerated answer meta = %v", meta)
 	}
 	seedCloudTurnExecution(t, pool, "exec-cloud-2", response1)
-	claim2 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-2", Generation: 1, ProjectID: 1, ConversationUUID: executorConversation}
+	claim2 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-2", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	field, err = contexts.ResolveWorkspaceContext(ctx, claim2)
 	if err != nil || !field.Rewind || field.RewindTo == nil || *field.RewindTo != handoffSHA ||
 		field.ExpectedOldCloud == nil || *field.ExpectedOldCloud != commit2 {
@@ -536,7 +536,7 @@ func withTenantTx(t *testing.T, pool *pgxpool.Pool, body func(pgx.Tx)) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+	if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	body(tx)
@@ -572,7 +572,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: executorConversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -586,7 +586,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 		t.Fatal(err)
 	}
 	snapshot := h.publishSnapshot(t, thread, owner, 1, "take back")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: snapshot}); err != nil {
 		t.Fatal(err)
 	}
@@ -597,7 +597,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 	})
 	seedCloudTurnExecution(t, pool, "exec-take-back", response)
 	if _, ok, err := adapter.ResolveCloudTurn(ctx, workspaceruntime.TurnClaim{ExecutionID: "exec-take-back", Generation: 1,
-		ProjectID: 1, ConversationUUID: executorConversation}); err != nil || !ok {
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); err != nil || !ok {
 		t.Fatalf("claim = %v %v", ok, err)
 	}
 	if signalled, err := adapter.WrapUpRequested(ctx, "exec-take-back"); err != nil || signalled {
@@ -640,7 +640,7 @@ func TestPostgresTakeBackDuringACloudTurnSignalsTheWorkerAndFallsBack(t *testing
 }
 
 type recordedStateEvent struct {
-	project  int64
+	project  objectids.ProjectID
 	audience []int64
 	event    workspacehandoff.StateEvent
 }
@@ -653,7 +653,7 @@ type recordingStateEvents struct {
 func (r *recordingStateEvents) HandoffChanged(_ context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, recordedStateEvent{projectID.Int64(), audience, event})
+	r.events = append(r.events, recordedStateEvent{projectID, audience, event})
 }
 
 // Scope B: every committed transition, request-driven or the sweeper's, is
@@ -671,7 +671,7 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 	h := newHandoffHarness(t, pool)
 	live := &recordingStateEvents{}
 	h.service.WithStateEvents(live)
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: executorConversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -685,12 +685,12 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := h.publishSnapshot(t, thread, owner, 1, "live")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: snapshot}); err != nil {
 		t.Fatal(err)
 	}
 	// A refused transition publishes nothing.
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: snapshot}); err == nil {
 		t.Fatal("a stale complete succeeded")
 	}
@@ -701,13 +701,13 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 	})
 	seedCloudTurnExecution(t, pool, "exec-live", response)
 	if _, ok, err := adapter.ResolveCloudTurn(ctx, workspaceruntime.TurnClaim{ExecutionID: "exec-live", Generation: 1,
-		ProjectID: 1, ConversationUUID: executorConversation}); err != nil || !ok {
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); err != nil || !ok {
 		t.Fatalf("claim = %v %v", ok, err)
 	}
 	// #1311: a replay changes nothing and publishes nothing; each retry
 	// below sits right after the call it repeats.
 	if _, ok, err := adapter.ResolveCloudTurn(ctx, workspaceruntime.TurnClaim{ExecutionID: "exec-live", Generation: 1,
-		ProjectID: 1, ConversationUUID: executorConversation}); err != nil || !ok {
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); err != nil || !ok {
 		t.Fatalf("repeated redemption = %v %v", ok, err)
 	}
 	for range 2 {
@@ -747,7 +747,7 @@ func TestPostgresEveryHandoffTransitionPublishesOneLiveEvent(t *testing.T) {
 		t.Fatalf("live events = %+v, want %d", live.events, len(want))
 	}
 	for i, got := range live.events {
-		if got.project != 1 || len(got.audience) != 1 || got.audience[0] != owner ||
+		if got.project != objectids.ProjectIDFromTestNumber(1) || len(got.audience) != 1 || got.audience[0] != owner ||
 			got.event.ConversationUUID != executorConversation ||
 			(step{got.event.State, got.event.Epoch, got.event.ReclaimPending}) != want[i] {
 			t.Fatalf("event %d = %+v, want %+v", i, got, want[i])
@@ -799,13 +799,13 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
 		t.Fatal(err)
 	}
 	client := dialExecutorStore(t, adapter)
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: executorConversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	began, err := service.Begin(ctx, beginRequest(thread, owner))
 	if err != nil {
 		t.Fatal(err)
 	}
 	snapshot := h.publishSnapshot(t, thread, owner, 1, "audit")
-	if _, err := service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: snapshot}); err != nil {
 		t.Fatal(err)
 	}
@@ -816,7 +816,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
 	})
 	seedCloudTurnExecution(t, pool, "exec-audit", response)
 	if _, ok, err := adapter.ResolveCloudTurn(ctx, workspaceruntime.TurnClaim{ExecutionID: "exec-audit", Generation: 1,
-		ProjectID: 1, ConversationUUID: executorConversation}); err != nil || !ok {
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); err != nil || !ok {
 		t.Fatalf("claim = %v %v", ok, err)
 	}
 	wire := executorClaim("exec-audit", 2)
@@ -908,7 +908,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHandoffHarness(t, pool)
-	thread := workspacestore.Thread{ProjectID: 1, ConversationUUID: executorConversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}
 	repo, err := NewWorkspaceHandoffsRepository(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -922,7 +922,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := h.publishSnapshot(t, thread, owner, 1, "reaper")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: snapshot}); err != nil {
 		t.Fatal(err)
 	}
@@ -946,7 +946,7 @@ func TestPostgresTheSweeperReapsACloudTurnWhoseWorkerDied(t *testing.T) {
 		seedCloudTurnExecution(t, pool, execution, response)
 		seedCloudTurnClaim(t, pool, execution, leaseEnd)
 		if _, ok, err := adapter.ResolveCloudTurn(ctx, workspaceruntime.TurnClaim{ExecutionID: execution, Generation: 1,
-			ProjectID: 1, ConversationUUID: executorConversation}); err != nil || !ok {
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: executorConversation}); err != nil || !ok {
 			t.Fatalf("claim %d = %v %v", n, ok, err)
 		}
 		// The turn has been running for a while.

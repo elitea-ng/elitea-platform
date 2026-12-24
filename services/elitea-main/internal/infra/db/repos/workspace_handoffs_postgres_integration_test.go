@@ -212,7 +212,7 @@ WHERE execution_id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'`); err != nil {
 
 	// HANDING_OFF → CLOUD_IDLE needs the refs.
 	complete := workspacehandoff.CompleteRequest{
-		ProjectID: 1, HandoffID: began.Handoff.HandoffID, ActorUserID: owner, Epoch: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID, ActorUserID: owner, Epoch: 1,
 		HandoffRef: workspacestore.RefHandoff1, SHA: sha1Of("nothing"),
 	}
 	if _, err := h.service.Complete(ctx, complete); !errors.Is(err, workspacehandoff.ErrRefsMissing) {
@@ -366,7 +366,7 @@ func TestPostgresWorkspaceHandoffEraseCancelsRunningTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := h.publishSnapshot(t, thread, owner, 1, "erase")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: sha}); err != nil {
 		t.Fatal(err)
 	}

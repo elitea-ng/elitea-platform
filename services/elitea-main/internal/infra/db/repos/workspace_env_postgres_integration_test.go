@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -59,7 +60,7 @@ func newEnvHarnessOn(t *testing.T, pool *pgxpool.Pool) (handoffHarness, *Workspa
 
 func secretPresent(t *testing.T, reader *storage.PostgresSecretVaultLoader, name string) bool {
 	t.Helper()
-	vault, err := reader.LoadProjectVault(context.Background(), 1)
+	vault, err := reader.LoadProjectVault(context.Background(), objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +135,7 @@ func TestPostgresWorkspaceEnvLifecycle(t *testing.T) {
 
 	// The redeem answers only the running turn of the claim's epoch.
 	sha := h.publishSnapshot(t, thread, owner, 1, "env")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: sha}); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +211,7 @@ func TestPostgresWorkspaceEnvErasedOnCancelAndEraseAndReplacedOrCleared(t *testi
 		t.Fatal(err)
 	}
 	h.publishSnapshot(t, thread, owner, first.Handoff.Epoch, "a")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: first.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: first.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: first.Handoff.Epoch, HandoffRef: workspacestore.RefHandoff1, SHA: sha1Of("snapshot a")}); err != nil {
 		t.Fatal(err)
 	}

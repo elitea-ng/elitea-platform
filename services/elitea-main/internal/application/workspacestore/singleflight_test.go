@@ -97,7 +97,7 @@ func flightService(t *testing.T, repo *flightRepo) (*workspacestore.Service, wor
 		t.Fatal(err)
 	}
 	return service, workspacestore.PublishRequest{
-		Thread: workspacestore.Thread{ProjectID: objectids.ProjectIDFromInt64(flightProject), ConversationUUID: flightThread},
+		Thread: workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(uint64(flightProject)), ConversationUUID: flightThread},
 		Caller: workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: flightOwner},
 		Epoch:  1, Kind: workspacestore.KindCompact, SHA256: sha, Bytes: int64(len(content)),
 		Prerequisites: []string{}, ObjectFormat: workspacestore.ObjectFormatSHA1,

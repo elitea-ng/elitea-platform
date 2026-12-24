@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -27,7 +28,7 @@ func TestPostgresWorkspaceExecutorSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := h.publishSnapshot(t, thread, owner, 1, "exec")
-	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: 1, HandoffID: began.Handoff.HandoffID,
+	if _, err := h.service.Complete(ctx, workspacehandoff.CompleteRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: began.Handoff.HandoffID,
 		ActorUserID: owner, Epoch: 1, HandoffRef: workspacestore.RefHandoff1, SHA: sha}); err != nil {
 		t.Fatal(err)
 	}

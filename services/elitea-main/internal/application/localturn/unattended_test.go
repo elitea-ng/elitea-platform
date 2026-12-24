@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -34,7 +35,7 @@ func (s *grantFakeStore) StartLocalTurn(ctx context.Context, record StartRecord)
 
 func grantStartRequest(chainRoot string, maxContinuations int64) StartRequest {
 	return StartRequest{
-		ProjectID: 1, ActorUserID: 2, TokenID: "70", ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 2, TokenID: "70", ConversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d",
 		QuestionID: "4d6f8b0c-2e3a-4b7c-9d1e-3f5a7b9c1d2e", ParticipantID: 5, UserInput: "go",
 		Unattended: &unattended.Request{
 			GrantID: "5e7a9c1d-3f4b-4c8d-8e2f-4a6b8c0d2e3f", ChainRootExecutionID: chainRoot,

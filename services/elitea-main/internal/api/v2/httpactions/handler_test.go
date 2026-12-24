@@ -125,7 +125,7 @@ func serve(t *testing.T, h *Handler, method, path string, body any) *httptest.Re
 	return recorder
 }
 
-const rulesPath = "/httpactions/prompt_lib/3/rules"
+const rulesPath = "/httpactions/prompt_lib/00000000-0000-0000-0000-000000000003/rules"
 
 func TestCreateValidationBoundaries(t *testing.T) {
 	queryNames := func(n int) []string {
@@ -239,7 +239,7 @@ func TestNilGuardRefusesWrites(t *testing.T) {
 
 func TestNilRepositoryAnswersUnavailable(t *testing.T) {
 	h := NewHandler(nil, testGuard(t, ""), grantAll{})
-	for _, path := range []string{rulesPath, rulesPath + "/4", "/httpactions/prompt_lib/3/rule-names"} {
+	for _, path := range []string{rulesPath, rulesPath + "/4", "/httpactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
 		if response := serve(t, h, http.MethodGet, path, nil); response.Code != http.StatusServiceUnavailable {
 			t.Fatalf("GET %s without a repository = %d", path, response.Code)
 		}
@@ -321,7 +321,7 @@ func TestWritesAnnotateTheAuditRow(t *testing.T) {
 	}
 	annotation, ok := slot.Read()
 	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityID == nil || *annotation.EntityID != 41 ||
-		annotation.ProjectID == nil || *annotation.ProjectID != 3 {
+		annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(3) {
 		t.Fatalf("annotation = %+v (%v)", annotation, ok)
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestBrowserSecondsSinceSumsTheProjectsLedgerRows(t *testing.T) {
@@ -61,11 +63,11 @@ VALUES ($1, 41, 7, '/llm/v1/metered/settle', 'POST', 200, 10, 'browser', 'engine
 	if err != nil {
 		t.Fatal(err)
 	}
-	used, err := sources.BrowserSecondsSince(ctx, 41, monthStart)
+	used, err := sources.BrowserSecondsSince(ctx, objectids.ProjectIDFromTestNumber(41), monthStart)
 	if err != nil || used != 150 {
 		t.Fatalf("used=%d err=%v, want 150", used, err)
 	}
-	if used, err := sources.BrowserSecondsSince(ctx, 43, monthStart); err != nil || used != 0 {
+	if used, err := sources.BrowserSecondsSince(ctx, objectids.ProjectIDFromTestNumber(43), monthStart); err != nil || used != 0 {
 		t.Fatalf("an empty project used=%d err=%v", used, err)
 	}
 }
@@ -119,7 +121,7 @@ func TestBrowserTriggerOriginReadsTheJob(t *testing.T) {
 	if origin, err := sources.TriggerOrigin(ctx, "exec-browser-absent"); err != nil || origin != "manual" {
 		t.Fatalf("origin=%q err=%v", origin, err)
 	}
-	if setting, err := sources.BrowserProjectSetting(ctx, 987654); err != nil || setting.Enabled {
+	if setting, err := sources.BrowserProjectSetting(ctx, objectids.ProjectIDFromTestNumber(987654)); err != nil || setting.Enabled {
 		t.Fatalf("a project without a tenant table: setting=%+v err=%v", setting, err)
 	}
 }

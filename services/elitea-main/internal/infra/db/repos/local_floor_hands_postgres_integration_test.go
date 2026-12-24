@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -108,7 +109,7 @@ func (h *localHands) seedAgent(key, name, executor string) int64 {
 
 func (h *localHands) start(participant int64, addressed []int64, floor *localturn.FloorTurnRef) (localturn.StartOutcome, error) {
 	return h.service.Start(context.Background(), localturn.StartRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, TokenID: h.credential.TokenID, NativeClientID: h.credential.NativeClientID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, TokenID: h.credential.TokenID, NativeClientID: h.credential.NativeClientID,
 		ConversationUUID: h.uuid, QuestionID: uuid.NewString(), UserInput: "Fix the build",
 		ParticipantID: participant, AddressedTo: addressed, FloorTurn: floor,
 	})
@@ -125,14 +126,14 @@ func (h *localHands) mustStart(participant int64, addressed []int64, floor *loca
 
 func (h *localHands) hand(execution string, to []int64, consults ...turntaking.Turn) (localturn.HandResult, error) {
 	return h.hands.Hand(context.Background(), localturn.HandRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
 		ParticipantIDs: to, Message: "over to you", Consults: consults,
 	})
 }
 
 func (h *localHands) commit(execution, user string, consults ...localturn.Consult) error {
 	_, err := h.service.Commit(context.Background(), localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser, Credential: h.credential, ExecutionID: execution,
 		UserMessage: user, AssistantMessage: "done", Consults: consults,
 	})
 	return err
@@ -193,7 +194,7 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 	mira, doctor, cloudy := h.ids["mira"], h.ids["doctor"], h.ids["cloudy"]
 
 	first := h.mustStart(mira, []int64{mira}, nil)
-	if first.Floor == nil || len(first.Floor.Agents) != 3 || first.Floor.Agents[0].ApplicationID != 50 {
+	if first.Floor == nil || len(first.Floor.Agents) != 3 || first.Floor.Agents[0].ApplicationID != objectids.ApplicationIDFromTestNumber(50) {
 		t.Fatalf("first floor = %+v", first.Floor)
 	}
 	question := first.QuestionID
@@ -215,11 +216,11 @@ func TestPostgresLocalFloorHandsQueueAdmitAndRefuse(t *testing.T) {
 		t.Fatalf("a committed turn's hand = %v, want ErrNotLive", err)
 	}
 	// Another user's or another credential's execution is not found.
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: 1, ActorUserID: localHandsUser + 1, Credential: h.credential,
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser + 1, Credential: h.credential,
 		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's hand = %v, want ErrNotFound", err)
 	}
-	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: 1, ActorUserID: localHandsUser,
+	if _, err := h.hands.Hand(ctx, localturn.HandRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: localHandsUser,
 		Credential:  localturn.Credential{TokenID: "other", NativeClientID: h.credential.NativeClientID},
 		ExecutionID: first.ExecutionID, ParticipantIDs: []int64{doctor}, Message: "x"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another credential's hand = %v, want ErrNotFound", err)
@@ -326,12 +327,12 @@ func TestPostgresLocalFloorHandsStopSkipAndConsults(t *testing.T) {
 	if err != nil || len(handed.HandedTo) != 2 {
 		t.Fatal(handed, err)
 	}
-	skipped, err := h.hands.Skip(ctx, 1, localHandsUser, first.QuestionID, []string{handed.HandedTo[0].HandID},
+	skipped, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), localHandsUser, first.QuestionID, []string{handed.HandedTo[0].HandID},
 		localturn.SkipStoppedByPerson)
 	if err != nil || !slices.Equal(skipped, []string{handed.HandedTo[0].HandID}) {
 		t.Fatalf("skip = %v, %v", skipped, err)
 	}
-	if _, err := h.hands.Skip(ctx, 1, localHandsUser+1, first.QuestionID, []string{handed.HandedTo[1].HandID},
+	if _, err := h.hands.Skip(ctx, objectids.ProjectIDFromTestNumber(1), localHandsUser+1, first.QuestionID, []string{handed.HandedTo[1].HandID},
 		localturn.SkipSkippedByPerson); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's skip = %v", err)
 	}
@@ -536,7 +537,7 @@ func TestPostgresHandCasesFixtureCloudAndLocal(t *testing.T) {
 				routed = append(routed, cloudID(r))
 			}
 			f.admitExchange(cloudQuestion, cloudID(c.First), routed...)
-			run := storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: cloudID(c.First),
+			run := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: cloudID(c.First),
 				ExecutionID: f.runOf(cloudID(c.First), cloudQuestion)}
 			var cloud answer
 			for index2, step := range c.Steps {
@@ -549,7 +550,7 @@ WHERE question_id = $1::uuid AND to_participant_id = $2 AND state = 'QUEUED' ORD
 						cloudQuestion, cloudID(step.From)).Scan(&position, &turnQuestion); err != nil {
 						t.Fatalf("cloud step %d: the queued turn: %v", index2, err)
 					}
-					run = storage.HandFloorRun{ProjectID: 1, ConversationUUID: f.conversation, ParticipantID: cloudID(step.From),
+					run = storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: cloudID(step.From),
 						ExecutionID: f.runOf(cloudID(step.From), turnQuestion)}
 					f.exec(`UPDATE elitea_runtime.agent_floor_turns SET state = 'STARTED', execution_id = $1
 WHERE question_id = $2::uuid AND position = $3`, run.ExecutionID, cloudQuestion, position)

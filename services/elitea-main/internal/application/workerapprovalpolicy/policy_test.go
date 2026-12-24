@@ -49,7 +49,7 @@ type tierStub struct {
 
 func (s *tierStub) AgentRiskTier(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (string, error) {
 	s.reads.Add(1)
-	return s.tiers[[2]int64{projectID.Int64(), applicationID.Int64()}], s.err
+	return s.tiers[[2]int64{testNumber(projectID), testNumber(applicationID)}], s.err
 }
 
 func agentInput(t *testing.T, application string) []byte {
@@ -216,17 +216,17 @@ func TestAdmitPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	err = admission.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil)
+	err = admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", skipsTheHITL), nil)
 	if refusal := approvalpolicy.Refusal(err); refusal == nil || refusal.Code != approvalpolicy.CodeHITLRequired {
 		t.Fatalf("a high-tier pipeline that skips the hitl node is admitted: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", passesTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", passesTheHITL), nil); err != nil {
 		t.Fatalf("a pipeline with the hitl node is refused: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 6, frozen(t, "pipeline", skipsTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(6), frozen(t, "pipeline", skipsTheHITL), nil); err != nil {
 		t.Fatalf("a low-tier pipeline is refused: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, frozen(t, "react", skipsTheHITL), nil); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "react", skipsTheHITL), nil); err != nil {
 		t.Fatalf("an agent that is not a pipeline is refused: %v", err)
 	}
 	// The default policy requires no hitl node, and reads no registry.
@@ -235,7 +235,7 @@ func TestAdmitPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := defaults.AdmitPipeline(ctx, 17, 5, frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads.Load() != 0 {
+	if err := defaults.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), frozen(t, "pipeline", skipsTheHITL), nil); err != nil || off.reads.Load() != 0 {
 		t.Fatalf("the default policy refused (%v) or read the registry (%d)", err, off.reads.Load())
 	}
 }
@@ -290,10 +290,10 @@ func TestAdmitPipelineChildren(t *testing.T) {
 	reader := func(reads *int) ChildVersions {
 		return func(_ context.Context, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (json.RawMessage, error) {
 			*reads++
-			if applicationID.Int64() != 40+versionID.Int64() {
+			if testNumber(applicationID) != 40+testNumber(versionID) {
 				return nil, errors.New("wrong identity")
 			}
-			if version, ok := versions[versionID.Int64()]; ok {
+			if version, ok := versions[testNumber(versionID)]; ok {
 				return version, nil
 			}
 			return nil, errors.New("not found")
@@ -317,7 +317,7 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		"an ad hoc agent attaches a high-tier pipeline":       {0, withChild(t, "react", "be helpful", "Sender", 1), true},
 	} {
 		reads := 0
-		err := admission.AdmitPipeline(ctx, 17, objectids.ApplicationIDFromInt64(test.application), test.version, reader(&reads))
+		err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(uint64(test.application)), test.version, reader(&reads))
 		if refused := approvalpolicy.Refusal(err) != nil; refused != test.refused || (!refused && err != nil) {
 			t.Errorf("%s: err = %v, want refused %t", name, err, test.refused)
 		}
@@ -337,22 +337,22 @@ func TestAdmitPipelineChildren(t *testing.T) {
 		"too many levels": withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 4),
 	} {
 		reads := 0
-		if err := admission.AdmitPipeline(ctx, 17, 5, root, reader(&reads)); approvalpolicy.Refusal(err) == nil {
+		if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), root, reader(&reads)); approvalpolicy.Refusal(err) == nil {
 			t.Errorf("%s is admitted: %v", name, err)
 		}
 	}
 	// Three levels below the root are admitted.
 	reads := 0
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 5), reader(&reads)); err != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", reviewsThenRunsSender, "Sender", 5), reader(&reads)); err != nil {
 		t.Errorf("three levels are refused: %v", err)
 	}
 
 	// A child that cannot be read, and a missing reader, fail the start.
 	reads = 0
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", runsSender, "Sender", 9), reader(&reads)); err == nil || approvalpolicy.Refusal(err) != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", runsSender, "Sender", 9), reader(&reads)); err == nil || approvalpolicy.Refusal(err) != nil {
 		t.Errorf("an unreadable child: %v", err)
 	}
-	if err := admission.AdmitPipeline(ctx, 17, 5, withChild(t, "pipeline", runsSender, "Sender", 1), nil); err == nil || approvalpolicy.Refusal(err) != nil {
+	if err := admission.AdmitPipeline(ctx, objectids.ProjectIDFromTestNumber(17), objectids.ApplicationIDFromTestNumber(5), withChild(t, "pipeline", runsSender, "Sender", 1), nil); err == nil || approvalpolicy.Refusal(err) != nil {
 		t.Errorf("no reader: %v", err)
 	}
 }

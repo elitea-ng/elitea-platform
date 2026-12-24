@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
@@ -20,7 +21,7 @@ func TestInboundTriggerAnswersEveryUnknownAddressInTheSameWay(t *testing.T) {
 	if want.Code != http.StatusUnauthorized {
 		t.Fatalf("an unknown trigger: %d %s", want.Code, want.Body)
 	}
-	expectOne(t, sink, pipelinetriggers.SignalReasonTriggerUnknown, 0)
+	expectOne(t, sink, pipelinetriggers.SignalReasonTriggerUnknown, objectids.ProjectID{})
 	for name, target := range map[string]string{
 		"an unknown project":                               inboundTarget(unknownProject, tokenID),
 		"an unknown project and trigger":                   inboundTarget(unknownProject, "deadbeef"),
@@ -35,7 +36,7 @@ func TestInboundTriggerAnswersEveryUnknownAddressInTheSameWay(t *testing.T) {
 			if got.Code != want.Code || got.Body.String() != want.Body.String() || !reflect.DeepEqual(got.Header(), want.Header()) {
 				t.Fatalf("got %d %v %s, want %d %v %s", got.Code, got.Header(), got.Body, want.Code, want.Header(), want.Body)
 			}
-			expectOne(t, sink, pipelinetriggers.SignalReasonTriggerUnknown, 0)
+			expectOne(t, sink, pipelinetriggers.SignalReasonTriggerUnknown, objectids.ProjectID{})
 		})
 	}
 

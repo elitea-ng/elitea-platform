@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
 
@@ -56,15 +57,15 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	coder, reviewer := ids["coder"], ids["reviewer"]
 
 	repo := NewLocalTurnsRepo(pool)
-	floor, err := readLocalTurnFloor(ctx, pool, "p_1", 1, user, conversationUUID)
+	floor, err := readLocalTurnFloor(ctx, pool, "p_1", objectids.ProjectIDFromTestNumber(1), user, conversationUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(floor.Agents) != 2 || floor.Agents[0] != (localturn.FloorAgent{ParticipantID: coder, Name: "Coder", Executor: "local", ApplicationID: 5}) ||
-		floor.Agents[1] != (localturn.FloorAgent{ParticipantID: reviewer, Name: "Reviewer", Executor: "cloud", ApplicationID: 7}) {
+	if len(floor.Agents) != 2 || floor.Agents[0] != (localturn.FloorAgent{ParticipantID: coder, Name: "Coder", Executor: "local", ApplicationID: objectids.ApplicationIDFromTestNumber(5)}) ||
+		floor.Agents[1] != (localturn.FloorAgent{ParticipantID: reviewer, Name: "Reviewer", Executor: "cloud", ApplicationID: objectids.ApplicationIDFromTestNumber(7)}) {
 		t.Fatalf("floor agents = %+v", floor.Agents)
 	}
-	if _, err := readLocalTurnFloor(ctx, pool, "p_1", 1, user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := readLocalTurnFloor(ctx, pool, "p_1", objectids.ProjectIDFromTestNumber(1), user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's floor read = %v, want ErrNotFound", err)
 	}
 
@@ -81,14 +82,14 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	credential := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
 	request := func(question string, participant int64) localturn.StartRequest {
 		return localturn.StartRequest{
-			ProjectID: 1, ActorUserID: user, TokenID: credential.TokenID, NativeClientID: credential.NativeClientID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: credential.TokenID, NativeClientID: credential.NativeClientID,
 			ConversationUUID: conversationUUID, QuestionID: question, UserInput: "Review the change", ParticipantID: participant,
 		}
 	}
 	commit := func(executionID, answer string) localturn.CommittedTurn {
 		t.Helper()
 		committed, err := service.Commit(ctx, localturn.CommitRequest{
-			ProjectID: 1, ActorUserID: user, Credential: credential, ExecutionID: executionID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: credential, ExecutionID: executionID,
 			UserMessage: "Review the change", AssistantMessage: answer,
 		})
 		if err != nil {
@@ -155,8 +156,8 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	if err != nil {
 		t.Fatal(err)
 	}
-	if turn, err := live.Live(ctx, 1, user, credential, laterStarted.ExecutionID); err != nil || !turn.Cloud ||
-		turn.ApplicationID != 7 || turn.VersionID != 8 {
+	if turn, err := live.Live(ctx, objectids.ProjectIDFromTestNumber(1), user, credential, laterStarted.ExecutionID); err != nil || !turn.Cloud ||
+		turn.ApplicationID != objectids.ApplicationIDFromTestNumber(7) || turn.VersionID != objectids.ApplicationVersionIDFromTestNumber(8) {
 		t.Fatalf("live cloud turn = %+v, %v", turn, err)
 	}
 	laterCommit := commit(laterStarted.ExecutionID, "Reviewer's answer")

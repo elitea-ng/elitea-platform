@@ -32,12 +32,14 @@ func (f *fakeStore) Maintenance(context.Context) bool { return false }
 func (f *fakeStore) Settings(context.Context) (platformconfig.ProactivitySettings, error) {
 	return platformconfig.DefaultProactivitySettings(), nil
 }
-func (f *fakeStore) Projects(context.Context) ([]int64, error) { return []int64{1}, nil }
+func (f *fakeStore) Projects(context.Context) ([]objectids.ProjectID, error) {
+	return []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}, nil
+}
 func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, error) {
 	return true, nil
 }
 func (f *fakeStore) DueAgents(context.Context, objectids.ProjectID, time.Time, int) ([]Agent, error) {
-	return []Agent{{ProjectID: 1, ApplicationID: 31, OwnerUserID: 11, MandateID: "m"}}, nil
+	return []Agent{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), OwnerUserID: 11, MandateID: "m"}}, nil
 }
 func (f *fakeStore) Claim(context.Context, Agent, time.Time, time.Time) (bool, error) {
 	return !f.unclaimed, nil
@@ -122,7 +124,7 @@ func run(t *testing.T, store *fakeStore, completer runbrief.Completer, g *gate, 
 }
 
 func personalRelease() Release {
-	return Release{ReleaseID: 5, VersionID: 42, Personal: true,
+	return Release{ReleaseID: 5, VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Personal: true,
 		Meta: map[string]any{"proactivity": map[string]any{"mode": "heartbeat"}}}
 }
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
 
@@ -53,7 +54,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 	}
 	desktop := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
 	started, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: desktop.TokenID, NativeClientID: desktop.NativeClientID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: desktop.TokenID, NativeClientID: desktop.NativeClientID,
 		ConversationUUID: conversationUUID, QuestionID: "7a1c2d3e-4a5b-4c6d-8e7f-901234567890",
 		UserInput: "Fix the build", AuditRoute: "/start",
 	})
@@ -61,7 +62,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 		t.Fatalf("start: %v", err)
 	}
 	commit := localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage:      "Fix the build",
 		SteeringMessages: []string{"Skip the tests.", "Only the build."},
 		AssistantMessage: "The build passes.",

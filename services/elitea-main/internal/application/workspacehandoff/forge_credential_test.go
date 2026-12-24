@@ -75,14 +75,14 @@ func forgeService(t *testing.T, row Handoff, found bool, policy Policy) (*Servic
 }
 
 func cloudRow() Handoff {
-	return Handoff{ProjectID: 1, ConversationUUID: forgeThread, OwnerUserID: 7, State: workspacestore.StateCloudIdle, Epoch: 2}
+	return Handoff{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread, OwnerUserID: 7, State: workspacestore.StateCloudIdle, Epoch: 2}
 }
 
 var pullRequestsOn = Policy{Enabled: true, PullRequests: true, PullRequestApproval: true}
 
 func TestSetForgeCredentialChecksTheReferenceAndAuditsNoSecret(t *testing.T) {
 	service, store, resolver, recorder := forgeService(t, cloudRow(), true, pullRequestsOn)
-	thread := Thread{ProjectID: 1, ConversationUUID: forgeThread}
+	thread := Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread}
 	credential := &ForgeCredential{Type: "github", EliteaTitle: "gh-team", Private: true}
 	updated, err := service.SetForgeCredential(context.Background(), SetForgeCredentialRequest{
 		Thread: thread, ActorUserID: 7, Credential: credential, AuditRoute: "/route",
@@ -106,7 +106,7 @@ func TestSetForgeCredentialChecksTheReferenceAndAuditsNoSecret(t *testing.T) {
 }
 
 func TestSetForgeCredentialRefusals(t *testing.T) {
-	thread := Thread{ProjectID: 1, ConversationUUID: forgeThread}
+	thread := Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: forgeThread}
 	credential := &ForgeCredential{Type: "github", EliteaTitle: "gh"}
 	local := cloudRow()
 	local.State = workspacestore.StateLocal

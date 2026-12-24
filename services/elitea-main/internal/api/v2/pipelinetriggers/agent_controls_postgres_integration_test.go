@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 )
 
@@ -41,7 +42,7 @@ func signedGitHubHeaders(secret, body, event string) map[string]string {
 	}
 }
 
-func (h *harness) setAgentType(t *testing.T, versionID int64, agentType string) {
+func (h *harness) setAgentType(t *testing.T, versionID objectids.ApplicationVersionID, agentType string) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
 		`UPDATE %s.application_versions SET agent_type = $2 WHERE id = $1`, homeSchema),
@@ -137,7 +138,7 @@ func TestAPingAndAnUnlistedEventStartNoAgentRun(t *testing.T) {
 func TestTheTriggerReadReportsItsControls(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedAgent(t, h.pool, homeSchema, "Reported", ownerUserID)
-	path := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	path := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 
 	if refused := h.do(t, http.MethodPost, path, `{"events":["push"]}`, nil); refused.Code != http.StatusBadRequest {
 		t.Fatalf("a custom trigger with an event filter: status = %d, want 400", refused.Code)
@@ -245,7 +246,7 @@ func TestATriggerIsRefusedAfterItsVersionChangesKind(t *testing.T) {
 	}
 
 	// A writer re-issues it for the agent.
-	path := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	path := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 	rotated := decode(t, h.do(t, http.MethodPost, path, "", nil))
 	if rotated["target_kind"] != "agent" {
 		t.Fatalf("rotated target_kind = %v, want agent", rotated["target_kind"])
@@ -276,7 +277,7 @@ func TestAPipelineTriggerIgnoresVariables(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Pipeline with a body", ownerUserID)
 	minted := decode(t, h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID),
 		`{"allow_variable_overrides":true}`, nil))
 	secret, _ := minted["secret"].(string)
 	tokenID, _ := minted["token_id"].(string)

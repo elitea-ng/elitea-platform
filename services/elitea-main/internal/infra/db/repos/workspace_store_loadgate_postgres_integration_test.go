@@ -512,7 +512,7 @@ FROM generate_series(1, $1), unnest(ARRAY['refs/elitea/base', 'refs/elitea/hando
 		t.Fatalf("grow workspace_refs: %v", err)
 	}
 	for _, table := range []string{"workspace_segments", "workspace_refs"} {
-		if _, err := conn.Exec(ctx, `DELETE FROM elitea_runtime.`+table+` WHERE project_id = 0`); err != nil {
+		if _, err := conn.Exec(ctx, `DELETE FROM elitea_runtime.`+table+` WHERE project_id = '00000000-0000-0000-0000-000000000000'`); err != nil {
 			t.Fatalf("grow %s: %v", table, err)
 		}
 	}

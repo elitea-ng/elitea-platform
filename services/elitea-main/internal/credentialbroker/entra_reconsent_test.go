@@ -243,7 +243,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 		t.Fatalf("callback body %s", rec.Body)
 	}
 	if d := custody.delegates[len(custody.delegates)-1]; d.AgentBindingID != tBinding || d.Audience != "api://middle" ||
-		d.TenantProjectID.Int64() != tTenant || d.UserID != tUser {
+		testNumber(d.TenantProjectID) != tTenant || d.UserID != tUser {
 		t.Fatalf("delegate request %+v", d)
 	}
 	if len(continuer.requests) != 1 {
@@ -251,7 +251,7 @@ func TestAnEntraAuthorizationReferenceResumesThePausedRun(t *testing.T) {
 	}
 	if c := continuer.requests[0]; c.Kind != agentexecutionapp.CurrentContinuationAuthorization ||
 		c.AuthorizationID != denial.AuthorizationReference || c.Action != "authorize" || c.ActorUserID != tUser ||
-		c.ProjectID.Int64() != tTenant {
+		testNumber(c.ProjectID) != tTenant {
 		t.Fatalf("continuation %+v", c)
 	}
 	if custody.resolved[denial.AuthorizationReference] != tDelegation2 {

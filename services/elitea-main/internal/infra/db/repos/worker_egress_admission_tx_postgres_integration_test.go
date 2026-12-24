@@ -18,6 +18,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
@@ -105,7 +106,7 @@ func TestPostgresWorkerEgressSourcesReadThroughTheAdmissionTransaction(t *testin
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
-	stored := &runtimev1.ExecutionSecurityContextV1{SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7}
+	stored := &runtimev1.ExecutionSecurityContextV1{SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String()}
 	contextBytes, err := proto.Marshal(stored)
 	if err != nil {
 		t.Fatal(err)

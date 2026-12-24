@@ -28,6 +28,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
@@ -53,10 +54,10 @@ import (
 )
 
 const (
-	homeProject  = "1"
-	homeSchema   = "p_1"
-	otherProject = "2"
-	otherSchema  = "p_2"
+	homeProject  = "00000000-0000-0000-0000-000000000001"
+	homeSchema   = "p_00000000000000000000000000000001"
+	otherProject = "00000000-0000-0000-0000-000000000002"
+	otherSchema  = "p_00000000000000000000000000000002"
 
 	ownerUserID = int64(41)
 )
@@ -316,11 +317,11 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 
 // mintTrigger creates a pipeline version and its trigger, and returns the
 // version id and the secret the caller was shown once.
-func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (int64, string, string) {
+func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (objectids.ApplicationVersionID, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", project, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", project, versionID), "", nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint trigger: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -367,7 +368,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// (internal/api/v2/agentexecution/route.go): same project, same actor, a
 	// conversation uuid, a participant id, a question uuid, and the caller's
 	// text. Nothing extra and nothing missing.
-	if request.ProjectID != 1 {
+	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("ProjectID = %d, want 1", request.ProjectID)
 	}
 	if request.ActorUserID != ownerUserID {
@@ -390,18 +391,18 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	// The rows are ones the RUNTIME RESOLVER can use: the agent participant is
 	// mapped to this conversation and its mapping carries the version. This is
 	// the join ResolveCurrentApplicationTurn performs.
-	var mappedVersion int64
+	var mappedVersion objectids.ApplicationVersionID
 	err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-SELECT (mapping.entity_settings ->> 'version_id')::bigint
+SELECT (mapping.entity_settings ->> 'version_id')::uuid
   FROM %[1]s.chat_participant_mapping AS mapping
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = mapping.conversation_id
- WHERE conversation.uuid = $1::uuid AND mapping.participant_id = $2`, homeSchema),
+ WHERE conversation.id = $1::uuid AND mapping.participant_id = $2`, homeSchema),
 		request.ConversationUUID, request.TargetParticipantID).Scan(&mappedVersion)
 	if err != nil {
 		t.Fatalf("the admitted turn's participant mapping is not resolvable: %v", err)
 	}
 	if mappedVersion != versionID {
-		t.Fatalf("mapped version = %d, want %d — the run must be pinned to the trigger's version",
+		t.Fatalf("mapped version = %s, want %s — the run must be pinned to the trigger's version",
 			mappedVersion, versionID)
 	}
 
@@ -548,7 +549,7 @@ func TestInboundTriggerRefusesEveryUnusableCredential(t *testing.T) {
 
 	// Revoke the FIRST trigger so the revoked row can be exercised.
 	revoke := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if revoke.Code != http.StatusOK {
 		t.Fatalf("revoke: status = %d, body = %s", revoke.Code, revoke.Body.String())
 	}
@@ -727,7 +728,7 @@ func TestRotationInvalidatesThePreviousSecretImmediately(t *testing.T) {
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	rotate := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if rotate.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotate.Code, rotate.Body.String())
 	}
@@ -767,7 +768,7 @@ func TestTheReadDoesNotCarryTheSecretAndTheRevealDoes(t *testing.T) {
 	versionID, _, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	read := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 	if _, present := read["secret"]; present {
 		t.Fatal("the plain read carries the credential; a view-only member could copy a working URL")
 	}
@@ -779,7 +780,7 @@ func TestTheReadDoesNotCarryTheSecretAndTheRevealDoes(t *testing.T) {
 	}
 
 	revealed := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/secret/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_triggers/secret/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 	if revealed["secret"] != secret {
 		t.Fatalf("reveal returned %v, want the stored credential", revealed["secret"])
 	}
@@ -795,12 +796,12 @@ func TestAPipelineWithNoTriggerAnswers200(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Untriggered", ownerUserID)
 
 	trigger := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if trigger.Code != http.StatusOK || decode(t, trigger)["configured"] != false {
 		t.Fatalf("trigger read: status = %d, body = %s", trigger.Code, trigger.Body.String())
 	}
 	schedule := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if schedule.Code != http.StatusOK || decode(t, schedule)["configured"] != false {
 		t.Fatalf("schedule read: status = %d, body = %s", schedule.Code, schedule.Body.String())
 	}
@@ -821,7 +822,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Runtime-less", ownerUserID)
 
 	created := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if created.Code != http.StatusOK {
 		t.Fatalf("create trigger: status = %d, body = %s", created.Code, created.Body.String())
 	}
@@ -833,7 +834,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 	}
 
 	saved := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		`{"cron":"0 9 * * 1","active":true}`, nil)
 	if saved.Code != http.StatusOK || decode(t, saved)["configured"] != true {
 		t.Fatalf("save schedule: status = %d, body = %s", saved.Code, saved.Body.String())
@@ -854,7 +855,7 @@ func TestSettingsWorkWithoutTheExecutionRuntime(t *testing.T) {
 func TestScheduleWriteRefusesAnExpressionTheRunnerCannotParse(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID)
 
 	for _, expression := range []string{"", "@daily", "* * *", "not a cron", "99 * * * *"} {
 		body, _ := json.Marshal(map[string]any{"cron": expression, "active": true})
@@ -881,21 +882,21 @@ func TestScheduleWriteRefusesAnExpressionTheRunnerCannotParse(t *testing.T) {
 
 /* ── the schedule tick ─────────────────────────────────────────────────── */
 
-func (h *harness) saveSchedule(t *testing.T, versionID int64, cron string, active bool) {
+func (h *harness) saveSchedule(t *testing.T, versionID objectids.ApplicationVersionID, cron string, active bool) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{"cron": cron, "active": active, "input": "scheduled"})
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID),
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID),
 		string(body), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("save schedule: status = %d, body = %s", response.Code, response.Body.String())
 	}
 }
 
-func (h *harness) readSchedule(t *testing.T, versionID int64) map[string]any {
+func (h *harness) readSchedule(t *testing.T, versionID objectids.ApplicationVersionID) map[string]any {
 	t.Helper()
 	return decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), "", nil))
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), "", nil))
 }
 
 // TestScheduleTickDispatchesAndStampsOnlyOnDispatch covers three of the four
@@ -975,7 +976,7 @@ func TestAScheduleWithNoInputDispatches(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
 	body, _ := json.Marshal(map[string]any{"cron": "*/5 * * * *", "active": true, "input": ""})
 	response := h.do(t, http.MethodPut,
-		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), string(body), nil)
+		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%s", homeProject, versionID), string(body), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("save schedule: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -1235,16 +1236,16 @@ func newPool(t *testing.T) *pgxpool.Pool {
 // seedPipeline writes one application and one PIPELINE version, and returns the
 // version id. The `agent_type` matters: both entry points refuse a version that
 // is not a pipeline.
-func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) int64 {
+func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
-	var applicationID int64
+	var applicationID objectids.ApplicationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at) VALUES ($1, '', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		name, owner).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	var versionID int64
+	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, llm_settings, created_at)
 VALUES ($1, 'latest', 'published', $2, 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC')
@@ -1262,7 +1263,7 @@ INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, TRUE, '{}'::jsonb, now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
- WHERE conversation.uuid = $1::uuid
+ WHERE conversation.id = $1::uuid
  LIMIT 1`, schema), conversationUUID); err != nil {
 		t.Fatalf("seed a streaming response group: %v", err)
 	}
@@ -1290,11 +1291,11 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, value); err !=
 // settings route handed out — which is the ONE url a sender is given.
 func (h *harness) mintSignedTrigger(
 	t *testing.T, project, schema, name string, owner int64, body string,
-) (int64, string, string, string) {
+) (objectids.ApplicationVersionID, string, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", project, versionID), body, nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", project, versionID), body, nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("mint signed trigger: status = %d, body = %s", response.Code, response.Body.String())
 	}
@@ -1347,7 +1348,7 @@ func TestGitHubTriggerAcceptsItsOwnSignature(t *testing.T) {
 	// The stored row says what the settings tab renders, and the plain read
 	// carries it: which header the sender must be configured with.
 	read := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	stored := decode(t, read)
 	if stored["auth_mode"] != pipelinetriggers.AuthModeHMACSHA256 {
 		t.Fatalf("auth_mode = %v, want %q", stored["auth_mode"], pipelinetriggers.AuthModeHMACSHA256)
@@ -1466,7 +1467,7 @@ func TestBearerTriggerIsUnchangedByTheSignatureMode(t *testing.T) {
 	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
 
 	read := h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	stored := decode(t, read)
 	if stored["auth_mode"] != pipelinetriggers.AuthModeToken {
 		t.Fatalf("auth_mode = %v, want %q for a create with no body", stored["auth_mode"], pipelinetriggers.AuthModeToken)
@@ -1518,7 +1519,7 @@ func TestRotatingATriggerRewritesItsMode(t *testing.T) {
 	}
 
 	rotated := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), `{"type":"custom"}`, nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), `{"type":"custom"}`, nil)
 	if rotated.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotated.Code, rotated.Body.String())
 	}
@@ -1545,7 +1546,7 @@ func TestRotatingATriggerRewritesItsMode(t *testing.T) {
 func TestSignatureModeRefusesAModeThisServiceDoesNotImplement(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Repository webhook", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 
 	for _, body := range []string{
 		// `gitlab` is a supported preset since legacy issue 6664
@@ -1638,7 +1639,7 @@ func TestABodylessRotateKeepsTheStoredSignatureMode(t *testing.T) {
 
 	// THE ROTATION THE PRODUCT ACTUALLY SENDS: no body at all.
 	rotated := h.do(t, http.MethodPost,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID), "", nil)
+		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil)
 	if rotated.Code != http.StatusOK {
 		t.Fatalf("rotate: status = %d, body = %s", rotated.Code, rotated.Body.String())
 	}

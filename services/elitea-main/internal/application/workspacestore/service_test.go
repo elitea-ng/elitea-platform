@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAllowedRefsPerWriterAndState(t *testing.T) {
@@ -34,7 +36,7 @@ func TestValidatePublish(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	commit := strings.Repeat("b", 40)
 	valid := PublishRequest{
-		Thread: Thread{ProjectID: 1, ConversationUUID: "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"},
+		Thread: Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"},
 		Caller: Caller{Writer: WriterDesktop, UserID: 3}, Epoch: 1, Kind: KindCompact, SHA256: sha, Bytes: 10,
 		Refs: []RefUpdate{{Name: RefBase, New: commit}}, ObjectFormat: ObjectFormatSHA1,
 	}

@@ -32,7 +32,7 @@ type projectStub struct {
 
 func (p *projectStub) WorkerEgressProjectEntries(_ context.Context, projectID objectids.ProjectID) ([]string, error) {
 	p.calls++
-	return p.entries[projectID.Int64()], p.err
+	return p.entries[testNumber(projectID)], p.err
 }
 
 type inputStub struct {

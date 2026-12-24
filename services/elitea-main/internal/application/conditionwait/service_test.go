@@ -179,7 +179,7 @@ func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, int64, ob
 }
 
 func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
-	return Toolkit{ID: 7, Type: "github", Source: t.source}, t.err
+	return Toolkit{ID: objectids.ToolkitIDFromTestNumber(7), Type: "github", Source: t.source}, t.err
 }
 
 type fixedSettings struct{ settings externalwait.Settings }
@@ -242,13 +242,13 @@ func (s *suspendAll) Check(context.Context, safety.Subject) error {
 }
 
 func run() RunContext {
-	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: 3, ActorUserID: 9,
+	return RunContext{ExecutionID: strings.Repeat("a", 32), Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9,
 		ConversationUUID: "11111111-1111-4111-8111-111111111111", ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
 }
 
 func admit(t *testing.T, h *harness, spec string) AdmitResult {
 	t.Helper()
-	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: 7, ToolCallID: "call-1",
+	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "call-1",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(spec)})
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +312,7 @@ func TestGovernedRunCannotWaitOnAnotherRepository(t *testing.T) {
 	h := newHarness(t)
 	governed := run()
 	governed.Governed = true
-	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: governed, ToolkitID: 7, ToolCallID: "c",
+	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: governed, ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "c",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":1,"repository":"other/repo"}`)})
 	if err != nil || result.Reason != externalwait.RefusalRepositoryNotAllowed || h.github.opens != 0 {
 		t.Fatalf("governed = %+v %v", result, err)
@@ -321,12 +321,12 @@ func TestGovernedRunCannotWaitOnAnotherRepository(t *testing.T) {
 
 func armedTarget(waits ...TargetWait) Target {
 	return Target{ID: "t1", Repository: "owner/name", SHA: shaA, Host: "api.github.com", CredentialKey: "toolkit:3:7",
-		ProjectID: 3, ToolkitID: 7, PollCount: 1, Waits: waits}
+		ProjectID: objectids.ProjectIDFromTestNumber(3), ToolkitID: objectids.ToolkitIDFromTestNumber(7), PollCount: 1, Waits: waits}
 }
 
 func targetWait(id string, spec externalwait.Spec, created time.Time) TargetWait {
-	return TargetWait{WaitID: id, ProjectID: 3, ActorUserID: 9, Spec: spec, CreatedAt: created,
-		WaitUntil: created.Add(3 * time.Hour), ToolkitID: 7}
+	return TargetWait{WaitID: id, ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9, Spec: spec, CreatedAt: created,
+		WaitUntil: created.Add(3 * time.Hour), ToolkitID: objectids.ToolkitIDFromTestNumber(7)}
 }
 
 // TestPendingThenCompletedDecidesOnce: the first poll sees CI running, the
@@ -529,7 +529,7 @@ func TestNoPollerRefusesEveryWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: 7, ToolCallID: "c",
+	result, err := service.Admit(context.Background(), AdmitRequest{Run: run(), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "c",
 		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":5}`)})
 	if err != nil || result.Reason != externalwait.RefusalPollerUnavailable || len(h.store.inserted) != 0 ||
 		!strings.Contains(string(result.Result), "run.external_wait.poller_unavailable") {

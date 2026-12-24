@@ -33,7 +33,7 @@ const (
 // remoteBody is a well-formed call naming the live turn, the version it runs
 // and the toolkit reference, plus whatever extra fields a test adds.
 func remoteBody(extra string) string {
-	body := `"execution_id":"` + remoteExecution + `","application_id":11,"version_id":12,"toolkit_ref":"` + remoteRef + `"`
+	body := `"execution_id":"` + remoteExecution + `","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012","toolkit_ref":"` + remoteRef + `"`
 	if extra != "" {
 		body += "," + extra
 	}
@@ -123,7 +123,7 @@ func (r *recordedAudit) Record(_ context.Context, event audit.Event) {
 // whose authorizer grants a non-sensitive github tool, unless a test swaps
 // either out.
 func remoteHandler(runs RemoteToolkitUseCase, worker string) (*remoteToolkitHandler, *fakeTurns, *fakeAuthorizer, *recordedAudit) {
-	turns := &fakeTurns{turn: localturn.LiveTurn{ApplicationID: 11, VersionID: 12}}
+	turns := &fakeTurns{turn: localturn.LiveTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}}
 	authorizer := &fakeAuthorizer{grant: storage.RemoteToolGrant{
 		ToolkitType: "github", ToolkitName: "gh",
 		LLMModel: "version-model", LLMSettings: json.RawMessage(`{"temperature":0.2}`),
@@ -149,7 +149,7 @@ func (f *fakeToolRuns) RunTool(_ context.Context, request toolkitcalltoolapp.Run
 	return f.outcome, f.err
 }
 
-const remoteURL = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/3/61"
+const remoteURL = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000061"
 
 func desktopToken() *auth.User {
 	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
@@ -181,8 +181,8 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 	// The authorization is asked of the TURN's agent, for the version and
 	// reference the call names.
 	if turns.calls != 1 || authorizer.request != (storage.RemoteToolAuthorization{
-		ProjectID: 3, ActorID: 7, TurnApplicationID: 11, TurnVersionID: 12, ApplicationID: 11, VersionID: 12,
-		ToolkitID: 61, ToolkitRef: remoteRef, ToolName: "create_issue",
+		ProjectID: objectids.ProjectIDFromTestNumber(3), ActorID: 7, TurnApplicationID: objectids.ApplicationIDFromTestNumber(11), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(12), ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12),
+		ToolkitID: objectids.ToolkitIDFromTestNumber(61), ToolkitRef: remoteRef, ToolName: "create_issue",
 	}) {
 		t.Fatalf("authorization = %+v (turn reads %d)", authorizer.request, turns.calls)
 	}
@@ -191,7 +191,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 	}
 	event := recorder.events[0]
 	if event.EntityType != remoteToolkitAuditEntity || *event.EntityID != 61 || event.EntityName != "create_issue" ||
-		*event.UserID != 7 || *event.ProjectID != 3 || *event.StatusCode != http.StatusOK ||
+		*event.UserID != 7 || *event.ProjectID != objectids.ProjectIDFromTestNumber(3) || *event.StatusCode != http.StatusOK ||
 		!strings.Contains(event.Action, remoteExecution) || !strings.Contains(event.Action, `"github.create_issue": ok`) ||
 		!strings.Contains(event.Action, "confirmation none") || !strings.Contains(event.Action, "arguments sha256 ") ||
 		strings.Contains(event.Action, "title") {
@@ -241,10 +241,10 @@ func TestRemoteToolkitBoundsTheRequest(t *testing.T) {
 		"arguments not object":  {remoteBody(`"tool_name":"t","arguments":[1]`), http.StatusBadRequest},
 		"two values":            {remoteBody(`"tool_name":"t"`) + ` {}`, http.StatusBadRequest},
 		"too large":             {remoteBody(`"tool_name":"t","arguments":{"x":"` + strings.Repeat("a", 1<<20) + `"}`), http.StatusRequestEntityTooLarge},
-		"no execution id":       {`{"application_id":11,"version_id":12,"toolkit_ref":"` + remoteRef + `","tool_name":"t"}`, http.StatusBadRequest},
-		"no version":            {`{"execution_id":"` + remoteExecution + `","application_id":11,"toolkit_ref":"` + remoteRef + `","tool_name":"t"}`, http.StatusBadRequest},
-		"no toolkit ref":        {`{"execution_id":"` + remoteExecution + `","application_id":11,"version_id":12,"tool_name":"t"}`, http.StatusBadRequest},
-		"malformed ref":         {`{"execution_id":"` + remoteExecution + `","application_id":11,"version_id":12,"toolkit_ref":"tkr1_x","tool_name":"t"}`, http.StatusBadRequest},
+		"no execution id":       {`{"application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012","toolkit_ref":"` + remoteRef + `","tool_name":"t"}`, http.StatusBadRequest},
+		"no version":            {`{"execution_id":"` + remoteExecution + `","application_id":"00000000-0000-0000-0000-000000000011","toolkit_ref":"` + remoteRef + `","tool_name":"t"}`, http.StatusBadRequest},
+		"no toolkit ref":        {`{"execution_id":"` + remoteExecution + `","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012","tool_name":"t"}`, http.StatusBadRequest},
+		"malformed ref":         {`{"execution_id":"` + remoteExecution + `","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012","toolkit_ref":"tkr1_x","tool_name":"t"}`, http.StatusBadRequest},
 		"refused confirmation":  {remoteBody(`"tool_name":"t","confirmation":{"approved":false,"approved_at":"2026-10-08T10:00:00Z"}`), http.StatusBadRequest},
 		"undated confirmation":  {remoteBody(`"tool_name":"t","confirmation":{"approved":true,"interrupt_id":"hitl_00112233445566778899aabbccddeeff"}`), http.StatusBadRequest},
 		"unbound confirmation":  {remoteBody(`"tool_name":"t","confirmation":{"approved":true,"approved_at":"2026-10-08T10:00:00Z"}`), http.StatusBadRequest},

@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
@@ -104,7 +105,7 @@ VALUES (gen_random_uuid(), 7, $1::uuid, $2, $3::uuid, $4::uuid, ARRAY['use'], AR
 	targetsOf := func(executionID string, frozen ...*runtimev1.GovernedCredentialReferenceV1) []string {
 		t.Helper()
 		contextBytes, err := proto.Marshal(&runtimev1.ExecutionSecurityContextV1{
-			SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7, AgentBindingId: gatewayBinding,
+			SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String(), AgentBindingId: gatewayBinding,
 			CredentialReferences: frozen,
 		})
 		if err != nil {
@@ -129,12 +130,12 @@ VALUES ($1, $2, 'elitea.runtime.security-context.v1', $3, $4)`,
 
 	gateway := provideroauth.AtlassianAPIURL
 	oauth := targetsOf("egress-gateway-oauth",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 21, CredentialReferenceId: gatewayOAuth, TargetBindingId: gatewayJira})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(21).String(), CredentialReferenceId: gatewayOAuth, TargetBindingId: gatewayJira})
 	if want := []string{"https://acme.atlassian.net", gateway}; !slices.Equal(oauth, want) {
 		t.Fatalf("oauth targets %v, want %v", oauth, want)
 	}
 	static := targetsOf("egress-gateway-static",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 22, CredentialReferenceId: gatewayStaticRef, TargetBindingId: gatewayStatic})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(22).String(), CredentialReferenceId: gatewayStaticRef, TargetBindingId: gatewayStatic})
 	if want := []string{"https://pat.atlassian.net"}; !slices.Equal(static, want) {
 		t.Fatalf("static targets %v, want %v", static, want)
 	}
@@ -142,28 +143,28 @@ VALUES ($1, $2, 'elitea.runtime.security-context.v1', $3, $4)`,
 	// reference for the same target, even with a live grant, does not
 	// open the gateway.
 	shared := targetsOf("egress-gateway-shared",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 23, CredentialReferenceId: gatewaySharedStatic, TargetBindingId: gatewayShared})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(23).String(), CredentialReferenceId: gatewaySharedStatic, TargetBindingId: gatewayShared})
 	if want := []string{"https://shared.atlassian.net"}; !slices.Equal(shared, want) {
 		t.Fatalf("shared targets %v, want %v", shared, want)
 	}
 	// The same toolkit frozen without a reference resolves to its usable
 	// grants: the retired OAuth reference still does not count.
 	unresolved := targetsOf("egress-gateway-unresolved",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 23, TargetBindingId: gatewayShared})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(23).String(), TargetBindingId: gatewayShared})
 	if want := []string{"https://shared.atlassian.net"}; !slices.Equal(unresolved, want) {
 		t.Fatalf("unresolved targets %v, want %v", unresolved, want)
 	}
 	// An active OAuth reference whose only grant has expired does not open
 	// the gateway.
 	expired := targetsOf("egress-gateway-expired",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 25, CredentialReferenceId: gatewayExpiredRef, TargetBindingId: gatewayExpired})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(25).String(), CredentialReferenceId: gatewayExpiredRef, TargetBindingId: gatewayExpired})
 	if slices.Contains(expired, gateway) {
 		t.Fatalf("an expired grant opened the gateway: %v", expired)
 	}
 	// A frozen OAuth reference of another toolkit than its grant's does not
 	// open it either.
 	other := targetsOf("egress-gateway-other-toolkit",
-		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: 26, CredentialReferenceId: gatewayOAuth, TargetBindingId: gatewayJira})
+		&runtimev1.GovernedCredentialReferenceV1{ToolkitId: objectids.ToolkitIDFromTestNumber(26).String(), CredentialReferenceId: gatewayOAuth, TargetBindingId: gatewayJira})
 	if slices.Contains(other, gateway) {
 		t.Fatalf("a reference without a grant for its toolkit opened the gateway: %v", other)
 	}

@@ -74,30 +74,30 @@ INSERT INTO p_7.entity_tool_mapping (tool_id, entity_id, entity_version_id, enti
 
 	// The closure: the input's own toolkit and every version reached through
 	// attachments, the cycle walked once, an attached agent never a toolkit.
-	reachable, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{
-		ToolkitIDs: []objectids.ToolkitID{7},
-		Versions:   []applicationcomposition.Identity{{ApplicationID: 5, VersionID: 9}},
+	reachable, err := sources.ReachableToolkits(ctx, objectids.ProjectIDFromTestNumber(7), workerdelegation.ClosureSeeds{
+		ToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(7)},
+		Versions:   []applicationcomposition.Identity{{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9)}},
 	})
-	if err != nil || !slices.Equal(reachable, []objectids.ToolkitID{7, 8, 9}) {
+	if err != nil || !slices.Equal(reachable, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("reachable = %v, err = %v; want [7 8 9]", reachable, err)
 	}
 	// An ad hoc conversation seeds toolkits only.
-	adhoc, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{ToolkitIDs: []objectids.ToolkitID{99, 7}})
-	if err != nil || !slices.Equal(adhoc, []objectids.ToolkitID{7, 99}) {
+	adhoc, err := sources.ReachableToolkits(ctx, objectids.ProjectIDFromTestNumber(7), workerdelegation.ClosureSeeds{ToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(99), objectids.ToolkitIDFromTestNumber(7)}})
+	if err != nil || !slices.Equal(adhoc, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(99)}) {
 		t.Fatalf("ad hoc = %v, err = %v", adhoc, err)
 	}
 	// A closure past the version limit is refused, never truncated.
 	var many []applicationcomposition.Identity
 	for i := 0; i <= workerdelegation.MaxClosureVersions; i++ {
-		many = append(many, applicationcomposition.Identity{ApplicationID: objectids.ApplicationID(int64(1000 + i)), VersionID: objectids.ApplicationVersionID(int64(2000 + i))})
+		many = append(many, applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(int64(1000 + i))), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(int64(2000 + i)))})
 	}
-	if _, err := sources.ReachableToolkits(ctx, 7, workerdelegation.ClosureSeeds{Versions: many}); !errors.Is(err, workerdelegation.ErrPrincipalBoundTooLarge) {
+	if _, err := sources.ReachableToolkits(ctx, objectids.ProjectIDFromTestNumber(7), workerdelegation.ClosureSeeds{Versions: many}); !errors.Is(err, workerdelegation.ErrPrincipalBoundTooLarge) {
 		t.Fatalf("oversize closure: %v", err)
 	}
 
 	// Without the social folder tables project RBAC is the authority: nothing
 	// is hidden.
-	if hidden, err := sources.HiddenToolkits(ctx, 7, 31, reachable); err != nil || len(hidden) != 0 {
+	if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable); err != nil || len(hidden) != 0 {
 		t.Fatalf("no folder access: hidden = %v, err = %v", hidden, err)
 	}
 	exec(`
@@ -111,28 +111,28 @@ INSERT INTO p_7.folder_access_overrides (id, folder_id, user_id, access_level) V
     (1, 3, 31, 'no_access'), (2, 4, 31, 'no_access'), (3, 3, 32, 'view')`)
 	// User 31 is hidden toolkits 8 (an MCP item) and 9; an agent folder with the
 	// same id as toolkit 7 hides nothing. User 32 and an unnamed user see all.
-	hidden, err := sources.HiddenToolkits(ctx, 7, 31, reachable)
-	if err != nil || !slices.Equal(hidden, []objectids.ToolkitID{8, 9}) {
+	hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable)
+	if err != nil || !slices.Equal(hidden, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden = %v, err = %v; want [8 9]", hidden, err)
 	}
 	for _, user := range []int64{32, 0} {
-		if hidden, err := sources.HiddenToolkits(ctx, 7, user, reachable); err != nil || len(hidden) != 0 {
+		if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), user, reachable); err != nil || len(hidden) != 0 {
 			t.Fatalf("user %d hidden = %v, err = %v", user, hidden, err)
 		}
 	}
 	// An approver of a delegation grant is asked about the whole project, with no
 	// id filter: the same two toolkits for user 31, none for the others.
-	if all, err := sources.HiddenToolkitsForUser(ctx, 7, 31); err != nil || !slices.Equal(all, []objectids.ToolkitID{8, 9}) {
+	if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), 31); err != nil || !slices.Equal(all, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden in the project = %v, err = %v; want [8 9]", all, err)
 	}
 	for _, user := range []int64{32, 0} {
-		if all, err := sources.HiddenToolkitsForUser(ctx, 7, user); err != nil || len(all) != 0 {
+		if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), user); err != nil || len(all) != 0 {
 			t.Fatalf("user %d hidden in the project = %v, err = %v", user, all, err)
 		}
 	}
 	// Overrides without their dependencies are refused, not read as open.
 	exec(`DROP TABLE p_7.social_folder_items`)
-	if _, err := sources.HiddenToolkits(ctx, 7, 31, reachable); err == nil {
+	if _, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), 31, reachable); err == nil {
 		t.Fatal("a partial folder access projection must be refused")
 	}
 
@@ -177,14 +177,14 @@ VALUES (('0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e16' || $1::text)::uuid, 7, $2::uuid, $
 	grant("02", 8, principalRefExpired, "active", "2000-01-01T00:00:00Z")
 	grant("03", 9, principalRefSuspend, "suspended", "")
 	grant("04", 99, principalRefOutside, "active", "")
-	references, err := sources.UsableCredentialReferences(ctx, 7, reachable)
+	references, err := sources.UsableCredentialReferences(ctx, objectids.ProjectIDFromTestNumber(7), reachable)
 	if err != nil || !slices.Equal(references, []string{principalRefLive}) {
 		t.Fatalf("references = %v, err = %v; want only the live reference", references, err)
 	}
 	// The project-wide read (the approver's side) lists every active, unexpired
 	// (toolkit, reference) pair, and none of another project's (#2215).
-	wantUses := []ToolkitCredential{{ToolkitID: 7, Reference: principalRefLive}, {ToolkitID: 99, Reference: principalRefOutside}}
-	if all, err := sources.UsableCredentialsInProject(ctx, 7); err != nil || !slices.Equal(all, wantUses) {
+	wantUses := []ToolkitCredential{{ToolkitID: objectids.ToolkitIDFromTestNumber(7), Reference: principalRefLive}, {ToolkitID: objectids.ToolkitIDFromTestNumber(99), Reference: principalRefOutside}}
+	if all, err := sources.UsableCredentialsInProject(ctx, objectids.ProjectIDFromTestNumber(7)); err != nil || !slices.Equal(all, wantUses) {
 		t.Fatalf("project uses = %v, err = %v; want %v", all, err, wantUses)
 	}
 	// The read is bounded by the DISTINCT live pairs, not by the grant rows: a project with a long history of
@@ -197,13 +197,13 @@ INSERT INTO elitea_identity.credential_use_grants
 SELECT gen_random_uuid(), 7, $1::uuid, 7, $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.read'],
        'revoked', 1, CASE WHEN n % 2 = 0 THEN NULL ELSE '2000-01-01T00:00:00Z'::timestamptz END, '100', '200', '200'
 FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressGovJira)
-	if all, err := sources.UsableCredentialsInProject(ctx, 7); err != nil || !slices.Equal(all, wantUses) {
+	if all, err := sources.UsableCredentialsInProject(ctx, objectids.ProjectIDFromTestNumber(7)); err != nil || !slices.Equal(all, wantUses) {
 		t.Fatalf("project uses after a long grant history = %v, err = %v; want %v", all, err, wantUses)
 	}
-	if all, err := sources.UsableCredentialsInProject(ctx, 8); err != nil || len(all) != 0 {
+	if all, err := sources.UsableCredentialsInProject(ctx, objectids.ProjectIDFromTestNumber(8)); err != nil || len(all) != 0 {
 		t.Fatalf("another project read the grants: %v, err = %v", all, err)
 	}
-	if references, err := sources.UsableCredentialReferences(ctx, 8, reachable); err != nil || len(references) != 0 {
+	if references, err := sources.UsableCredentialReferences(ctx, objectids.ProjectIDFromTestNumber(8), reachable); err != nil || len(references) != 0 {
 		t.Fatalf("another project read the grants: %v, err = %v", references, err)
 	}
 
@@ -218,11 +218,11 @@ FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressG
 		t.Fatalf("an actor that is no user = %+v, err = %v", principal, err)
 	}
 	stored := &runtimev1.ExecutionSecurityContextV1{
-		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: 7,
+		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String(),
 		SubjectPrincipalRef: "44", MandateId: "mandate-1",
 		CredentialReferences: []*runtimev1.GovernedCredentialReferenceV1{
-			{ToolkitId: 7, CredentialReferenceId: principalRefLive},
-			{ToolkitId: 8},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(7).String(), CredentialReferenceId: principalRefLive},
+			{ToolkitId: objectids.ToolkitIDFromTestNumber(8).String()},
 		},
 	}
 	contextBytes, err := proto.Marshal(stored)

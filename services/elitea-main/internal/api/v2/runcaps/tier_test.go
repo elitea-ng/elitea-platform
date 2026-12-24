@@ -22,12 +22,12 @@ type fakeTierCaps struct {
 }
 
 func (f *fakeTierCaps) TierCaps(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, platformconfig.TierRunCaps, error) {
-	f.project, f.application = projectID.Int64(), applicationID.Int64()
+	f.project, f.application = testNumber(projectID), testNumber(applicationID)
 	if f.err != nil {
 		return "", platformconfig.TierRunCaps{}, f.err
 	}
 	tier := agentlifecycle.TierLow
-	if applicationID == 42 {
+	if applicationID == objectids.ApplicationIDFromTestNumber(42) {
 		tier = agentlifecycle.TierHigh
 	}
 	return tier, platformconfig.TierRunCaps{MaxToolCalls: 200, MaxModelTurns: 50, MaxRecordsRead: 100000, MaxSpend: 5}, nil
@@ -43,7 +43,7 @@ func serveTierCaps(handler *runcaps.TierCapsHandler, path string) *httptest.Resp
 
 func TestTierCapsReadAnswersTheTierAndEveryCap(t *testing.T) {
 	reader := &fakeTierCaps{}
-	recorder := serveTierCaps(runcaps.NewTierCapsHandler(reader), "/elitea_core/run_caps/prompt_lib/7/42")
+	recorder := serveTierCaps(runcaps.NewTierCapsHandler(reader), "/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007/42")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d %s, want 200", recorder.Code, recorder.Body)
 	}
@@ -64,7 +64,7 @@ func TestTierCapsReadAnswersTheTierAndEveryCap(t *testing.T) {
 
 func TestTierCapsReadOfANewAgentAsksForApplicationZero(t *testing.T) {
 	reader := &fakeTierCaps{}
-	recorder := serveTierCaps(runcaps.NewTierCapsHandler(reader), "/elitea_core/run_caps/prompt_lib/7/0")
+	recorder := serveTierCaps(runcaps.NewTierCapsHandler(reader), "/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007/0")
 	if recorder.Code != http.StatusOK || reader.application != 0 {
 		t.Fatalf("status = %d, application = %d; want 200 and 0", recorder.Code, reader.application)
 	}
@@ -73,17 +73,17 @@ func TestTierCapsReadOfANewAgentAsksForApplicationZero(t *testing.T) {
 func TestTierCapsReadRefusesABadIDAndReportsAFailedRead(t *testing.T) {
 	for path, want := range map[string]int{
 		"/elitea_core/run_caps/prompt_lib/x/1":  http.StatusBadRequest,
-		"/elitea_core/run_caps/prompt_lib/7/-1": http.StatusBadRequest,
+		"/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007/-1": http.StatusBadRequest,
 	} {
 		if got := serveTierCaps(runcaps.NewTierCapsHandler(&fakeTierCaps{}), path).Code; got != want {
 			t.Errorf("%s = %d, want %d", path, got, want)
 		}
 	}
 	failing := &fakeTierCaps{err: errors.New("down")}
-	if got := serveTierCaps(runcaps.NewTierCapsHandler(failing), "/elitea_core/run_caps/prompt_lib/7/1").Code; got != http.StatusInternalServerError {
+	if got := serveTierCaps(runcaps.NewTierCapsHandler(failing), "/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007/1").Code; got != http.StatusInternalServerError {
 		t.Errorf("failed read = %d, want 500", got)
 	}
-	if got := serveTierCaps(runcaps.NewTierCapsHandler(nil), "/elitea_core/run_caps/prompt_lib/7/1").Code; got != http.StatusServiceUnavailable {
+	if got := serveTierCaps(runcaps.NewTierCapsHandler(nil), "/elitea_core/run_caps/prompt_lib/00000000-0000-0000-0000-000000000007/1").Code; got != http.StatusServiceUnavailable {
 		t.Errorf("no reader = %d, want 503", got)
 	}
 }

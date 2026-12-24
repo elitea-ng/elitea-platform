@@ -33,7 +33,7 @@ func (p *plane) Present(context.Context) bool {
 
 func (p *plane) Latest(_ context.Context, projectID objectids.ProjectID, providerID string) (providerhub.Admitted, bool, error) {
 	p.latestCalls++
-	p.lastProject, p.lastProvider = projectID.Int64(), providerID
+	p.lastProject, p.lastProvider = testNumber(projectID), providerID
 	if p.err != nil {
 		return providerhub.Admitted{}, false, p.err
 	}
@@ -51,7 +51,7 @@ func gate(t *testing.T, store admission.Store, posture facade.AdmissionPosture, 
 	t.Helper()
 	return admission.New(admission.Config{
 		Store:      store,
-		ProjectID:  1,
+		ProjectID:  objectids.ProjectIDFromTestNumber(1),
 		ProviderID: func() string { return "wikis" },
 		Posture:    posture,
 		Clock:      clock,
@@ -176,20 +176,20 @@ func TestAnAbsentPlaneAllowsWithoutEverBeingQueried(t *testing.T) {
 	// stack is in (no public project). Each must allow, and none may reach a
 	// revision query.
 	for name, cfg := range map[string]admission.Config{
-		"no store": {ProjectID: 1, ProviderID: func() string { return "wikis" }},
+		"no store": {ProjectID: objectids.ProjectIDFromTestNumber(1), ProviderID: func() string { return "wikis" }},
 		"no public project": {
-			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: 0,
+			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: objectids.ProjectID{},
 			ProviderID: func() string { return "wikis" },
 		},
 		"nothing registered yet": {
-			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: 1,
+			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: objectids.ProjectIDFromTestNumber(1),
 			ProviderID: func() string { return "" },
 		},
 		"no provider id resolver": {
-			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: 1,
+			Store: &plane{present: true, status: "revoked", found: true}, ProjectID: objectids.ProjectIDFromTestNumber(1),
 		},
 		"0107 not migrated": {
-			Store: &plane{present: false, status: "revoked", found: true}, ProjectID: 1,
+			Store: &plane{present: false, status: "revoked", found: true}, ProjectID: objectids.ProjectIDFromTestNumber(1),
 			ProviderID: func() string { return "wikis" },
 		},
 	} {

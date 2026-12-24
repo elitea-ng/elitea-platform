@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -113,7 +114,7 @@ func newDevicePool(t *testing.T) *pgxpool.Pool {
 		buildCtx, buildCancel := dbtest.BuildContext(context.Background())
 		defer buildCancel()
 		deviceTemplate, deviceTemplateErr = dbtest.EnsureTemplate(buildCtx, adminPool, dbtest.Spec{
-			Files: platformmigrations.Files, Seed: deviceSeedSQL, Tenants: []int64{1},
+			Files: platformmigrations.Files, Seed: deviceSeedSQL, Tenants: []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)},
 		})
 	})
 	if deviceTemplateErr != nil {
@@ -235,14 +236,14 @@ func (h *deviceHarness) commitTurn(
 	h.questions++
 	question := fmt.Sprintf("6f1c2d3e-4a5b-4c6d-8e7f-%012d", 2700+h.questions)
 	started, err := h.service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: deviceUser, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: deviceUser, TokenID: "77", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: h.conversation, QuestionID: question, UserInput: "Fill in the form", AuditRoute: "/start",
 	})
 	if err != nil {
 		h.t.Fatalf("start: %v", err)
 	}
 	commit := localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: deviceUser, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: deviceUser, ExecutionID: started.ExecutionID,
 		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fill in the form", AssistantMessage: "I could not type into the password field.",
 		ToolCalls: json.RawMessage(toolCalls), HITLExchanges: exchanges, AuditRoute: "/commit",
@@ -391,7 +392,7 @@ func derivedDeviceSignals(t *testing.T, executionID, toolCalls string) []securit
 	}
 	slices.Sort(keys)
 	commit := localturn.DeviceCommit{
-		ProjectID: 1, ActorUserID: deviceUser, ExecutionID: executionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: deviceUser, ExecutionID: executionID,
 		SignalContract: localturn.SignalContractOutcomeKinds,
 	}
 	for _, key := range keys {
@@ -486,7 +487,7 @@ func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 	for _, s := range signals {
 		if s.Signal.Type != securitysignal.TypeDeviceSecureFieldRefused || s.Signal.Severity != securitysignal.SeverityMedium ||
 			s.Signal.Origin != securitysignal.OriginClient || s.Signal.Disposition != securitysignal.DispositionBlocked ||
-			s.ProjectID != 1 {
+			s.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 			t.Fatalf("signal = %+v", s)
 		}
 		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == strconv.FormatInt(deviceUser, 10) || s.Actor.Role != "subject" {

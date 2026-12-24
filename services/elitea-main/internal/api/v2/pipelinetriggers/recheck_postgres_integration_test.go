@@ -75,7 +75,7 @@ func (rc *recheckHarness) deliver(t *testing.T, event, body string) int {
 func TestARecheckTriggerIsGitHubHmacOnlyAndKeepsItsTargetOnRotation(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedAgent(t, h.pool, homeSchema, "CI re-check", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 	// A bearer-token trigger of this target is refused at creation.
 	for name, body := range map[string]string{
 		"bearer":         `{"target_kind":"external_condition_recheck"}`,
@@ -216,7 +216,7 @@ func TestARecheckFailureReleasesTheDeliveryForARetry(t *testing.T) {
 func TestACreateThatWouldReplaceATriggerOfAnotherKindIsRefused(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedAgent(t, h.pool, homeSchema, "Has a trigger", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%d", homeProject, versionID)
+	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID)
 	if response := h.do(t, http.MethodPost, target, `{"type":"github"}`, nil); response.Code != http.StatusOK {
 		t.Fatalf("push trigger: %d", response.Code)
 	}

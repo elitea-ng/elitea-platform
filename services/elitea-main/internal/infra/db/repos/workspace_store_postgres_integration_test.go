@@ -578,7 +578,7 @@ func TestPostgresWorkspaceStoreChecksumBoundPublish(t *testing.T) {
 		return fixture.thread
 	}
 	objectRef := func(thread workspacestore.Thread, sha string) storage.ObjectRef {
-		ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID.Int64(), 10), storage.WorkspaceBucketName,
+		ref, err := storage.NewObjectRef(thread.ProjectID.String(), storage.WorkspaceBucketName,
 			workspacestore.ObjectKey(thread.ConversationUUID, sha))
 		if err != nil {
 			t.Fatal(err)
@@ -914,7 +914,7 @@ func TestPostgresWorkspaceStorePublishWaitsOutAShortRowLock(t *testing.T) {
 		}
 		// What Reclaim does: lock the row and set reclaim_pending.
 		if _, err := holder.Exec(ctx, `UPDATE elitea_runtime.workspace_handoffs SET updated_at = clock_timestamp()
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, fixture.thread.ConversationUUID); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, fixture.thread.ConversationUUID); err != nil {
 			t.Fatal(err)
 		}
 		go func() {

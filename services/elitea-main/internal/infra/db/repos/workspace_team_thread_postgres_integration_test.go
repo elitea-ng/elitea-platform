@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // addThreadAgent adds an application participant mapped at version to the
@@ -76,12 +78,12 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		commitLocalTurn(t, pool, owner, conversation, coder)
 		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "lead", "lead_participant_id": `+strconv.FormatInt(reviewer, 10)+`}`)
 
-		target, err := repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner)
+		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != reviewer || !target.Agent || target.ConversationUUID != conversation {
 			t.Fatalf("continue target = %+v, %v; want the lead %d", target, err, reviewer)
 		}
-		thread, err := repo.ThreadTarget(ctx, 1, conversation)
-		if err != nil || thread.ParticipantID != reviewer || !thread.Agent || thread.VersionID != 41 {
+		thread, err := repo.ThreadTarget(ctx, objectids.ProjectIDFromTestNumber(1), conversation)
+		if err != nil || thread.ParticipantID != reviewer || !thread.Agent || thread.VersionID != objectids.ApplicationVersionIDFromTestNumber(41) {
 			t.Fatalf("thread target = %+v, %v; want the lead %d at version 41", thread, err, reviewer)
 		}
 	})
@@ -95,7 +97,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		commitLocalTurn(t, pool, owner, conversation, reviewer)
 		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "addressed"}`)
 
-		target, err := repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner)
+		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != reviewer || !target.Agent {
 			t.Fatalf("continue target = %+v, %v; want %d", target, err, reviewer)
 		}
@@ -110,7 +112,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		commitLocalTurn(t, pool, owner, conversation, coder)
 		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "lead", "lead_participant_id": 999999}`)
 
-		target, err := repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner)
+		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != coder {
 			t.Fatalf("continue target = %+v, %v; want %d", target, err, coder)
 		}
@@ -125,7 +127,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		commitLocalTurn(t, pool, owner, conversation, reviewer)
 		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "lead"}`)
 
-		target, err := repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner)
+		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != reviewer {
 			t.Fatalf("continue target = %+v, %v; want %d", target, err, reviewer)
 		}
@@ -135,12 +137,12 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		const owner int64 = 5605
 		f := newHandoffContinueFixture(t, pool, owner)
 		// No agent: the model participant, as before.
-		target, err := repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner)
+		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != f.model || target.Agent {
 			t.Fatalf("model thread = %+v, %v; want the model %d", target, err, f.model)
 		}
 		coder := addThreadAgent(t, pool, f.thread.conversationID, 5, 31, "Coder")
-		if target, err = repo.HandoffContinueTarget(ctx, 1, f.handoffID, owner); err != nil || target.ParticipantID != coder || !target.Agent {
+		if target, err = repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner); err != nil || target.ParticipantID != coder || !target.Agent {
 			t.Fatalf("one agent = %+v, %v; want %d", target, err, coder)
 		}
 	})

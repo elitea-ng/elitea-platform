@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -59,22 +60,22 @@ VALUES (gen_random_uuid(), 7, $1::uuid, 11, $2::uuid, $3::uuid, ARRAY['use'], AR
 	grant(4, binding, "https://suspended.example", "", "suspended", "")
 	grant(5, other, "https://other.example", "", "active", "")
 
-	ceiling, err := store.SessionCeiling(ctx, 7, binding)
+	ceiling, err := store.SessionCeiling(ctx, objectids.ProjectIDFromTestNumber(7), binding)
 	require.NoError(t, err)
 	require.Equal(t, []string{"api://jira-a", "https://b.example"}, ceiling)
-	empty, err := store.SessionCeiling(ctx, 8, binding)
+	empty, err := store.SessionCeiling(ctx, objectids.ProjectIDFromTestNumber(8), binding)
 	require.NoError(t, err)
 	require.Empty(t, empty)
 
 	// Resolution: two usable grants of the toolkit are ambiguous; the other
 	// binding's one is the answer; another operation or toolkit has none.
-	_, err = store.ResolveCredentialReference(ctx, 7, binding, 11, "jira.issue.read")
+	_, err = store.ResolveCredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), binding, objectids.ToolkitIDFromTestNumber(11), "jira.issue.read")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
-	ref, err := store.ResolveCredentialReference(ctx, 7, other, 11, "jira.issue.read")
+	ref, err := store.ResolveCredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), other, objectids.ToolkitIDFromTestNumber(11), "jira.issue.read")
 	require.NoError(t, err)
 	require.Equal(t, "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e4d05", ref)
-	_, err = store.ResolveCredentialReference(ctx, 7, other, 11, "jira.issue.write")
+	_, err = store.ResolveCredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), other, objectids.ToolkitIDFromTestNumber(11), "jira.issue.write")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
-	_, err = store.ResolveCredentialReference(ctx, 7, other, 12, "jira.issue.read")
+	_, err = store.ResolveCredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), other, objectids.ToolkitIDFromTestNumber(12), "jira.issue.read")
 	require.ErrorIs(t, err, ErrReferenceUnresolved)
 }

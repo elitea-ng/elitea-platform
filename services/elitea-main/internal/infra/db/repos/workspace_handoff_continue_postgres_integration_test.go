@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
@@ -72,7 +73,7 @@ func (f handoffContinueFixture) submit(owner int64, sha string, chain *agentapp.
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentAdhocCapability,
 		ClientStreamID: f.thread.thread.ConversationUUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
 		CurrentAdhocTurn: &agentapp.CurrentAdhocTurn{
-			ProjectID: 1, ActorUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
 			TargetParticipantID: f.model, QuestionID: question, QuestionItemID: uuid.NewString(),
 			ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "Finish the migration.",
 		},
@@ -100,7 +101,7 @@ func (f handoffContinueFixture) fenceOpen(t *testing.T, handoffID string, epoch 
 	if _, err := tx.Exec(ctx, `SET LOCAL search_path TO p_1, public`); err != nil {
 		t.Fatal(err)
 	}
-	open, err := pgxExecutor{queryer: tx}.HandingOffFence(ctx, 1, conversation, handoffID, epoch)
+	open, err := pgxExecutor{queryer: tx}.HandingOffFence(ctx, objectids.ProjectIDFromTestNumber(1), conversation, handoffID, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func handoffContinueAdmissions(t *testing.T, pool *pgxpool.Pool) *agentapp.Admis
 	t.Helper()
 	policy := testAgentDispatchPolicy()
 	policy.MaxOutstanding = 1024
-	repo, err := NewAgentExecutionJobsRepository(pool, policy, 1)
+	repo, err := NewAgentExecutionJobsRepository(pool, policy, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +296,7 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 	}
 	var flag bool
 	if err := pool.QueryRow(ctx, `
-SELECT take_back_when_done FROM elitea_runtime.workspace_handoffs WHERE project_id = 1 AND conversation_uuid = $1::uuid`,
+SELECT take_back_when_done FROM elitea_runtime.workspace_handoffs WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`,
 		f.thread.thread.ConversationUUID).Scan(&flag); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +317,7 @@ func seedDesktopChain(t *testing.T, pool *pgxpool.Pool, f handoffContinueFixture
 		t.Fatal(err)
 	}
 	if err := startRunChain(ctx, tx, unattended.ChainStart{
-		RootExecutionID: root, ProjectID: 1, OwnerUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
+		RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: owner, ConversationUUID: f.thread.thread.ConversationUUID,
 		Origin: unattended.OriginDesktop, TriggerOrigin: "manual", Grant: grant,
 		Limits: unattended.Limits{MaxContinuations: maxContinuations, Deadline: time.Hour},
 	}); err != nil {
@@ -344,7 +345,7 @@ func handoffContinuation(chain unattended.Chain, f handoffContinueFixture, owner
 	return &agentapp.UnattendedAdmission{
 		Continue: &unattended.ChainContinue{
 			RootExecutionID: chain.RootExecutionID, Kind: unattended.LinkHandoff, OwnerUserID: owner,
-			GrantID: chain.GrantID, ProjectID: 1, ConversationUUID: chain.ConversationUUID,
+			GrantID: chain.GrantID, ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: chain.ConversationUUID,
 			ResponseMessageID: response,
 			Start:             &unattended.CloudStart{Contract: agentapp.CloudStartContractAdhoc, ParticipantID: f.model},
 		},
@@ -419,7 +420,7 @@ func TestPostgresHandoffContinueCarriesTheDesktopChainIntoTheCloud(t *testing.T)
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.workspace_handoffs SET take_back_when_done = FALSE
-WHERE project_id = 1 AND conversation_uuid = $1::uuid`, f.thread.thread.ConversationUUID); err != nil {
+WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`, f.thread.thread.ConversationUUID); err != nil {
 		t.Fatal(err)
 	}
 	if view, err := f.harness.service.State(ctx, f.thread.thread); err != nil || view.LastCloudRun != nil {
@@ -432,7 +433,7 @@ WHERE project_id = 1 AND conversation_uuid = $1::uuid`, f.thread.thread.Conversa
 func (f handoffContinueFixture) completeStopped(t *testing.T, owner int64, root string) workspacehandoff.Handoff {
 	t.Helper()
 	handoff, err := f.harness.service.Complete(context.Background(), workspacehandoff.CompleteRequest{
-		ProjectID: 1, HandoffID: f.handoffID, ActorUserID: owner, Epoch: f.epoch,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), HandoffID: f.handoffID, ActorUserID: owner, Epoch: f.epoch,
 		HandoffRef: workspacestore.RefHandoff1, SHA: f.snapshotSHA, AuditRoute: "/complete",
 		StoppedChainRootExecutionID: root,
 	})

@@ -32,7 +32,7 @@ func seedLocalWorkThread(t *testing.T, pool *pgxpool.Pool, owner int64, source s
 	t.Helper()
 	ctx := context.Background()
 	var fixture workspaceThreadFixture
-	fixture.thread.ProjectID = 1
+	fixture.thread.ProjectID = objectids.ProjectIDFromTestNumber(1)
 	ensureWorkspaceTestUser(t, pool, owner)
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_1.chat_conversations (uuid, name, author_id, source, created_at)
@@ -128,7 +128,7 @@ func sha1Of(seed string) string {
 func uploadSegment(t *testing.T, store *workspacestoretest.Store, thread workspacestore.Thread, content []byte, at time.Time) string {
 	t.Helper()
 	sha := digestOf(content)
-	ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID.Int64(), 10), storage.WorkspaceBucketName,
+	ref, err := storage.NewObjectRef(thread.ProjectID.String(), storage.WorkspaceBucketName,
 		workspacestore.ObjectKey(thread.ConversationUUID, sha))
 	if err != nil {
 		t.Fatal(err)

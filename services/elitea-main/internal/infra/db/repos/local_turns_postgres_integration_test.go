@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/memories"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -101,7 +102,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 	}
 	const questionID = "6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
 	start := localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "77", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: fixture.conversationUUID,
 		QuestionID:       questionID, UserInput: "Fix the failing test", AuditRoute: "/start",
 	}
@@ -124,7 +125,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 	// row, on with the opt-in; only the starting credential's open turn
 	// takes an upload.
 	repo := NewLocalTurnsRepo(pool)
-	if on, err := repo.UploadScreenshots(ctx, 1); err != nil || on {
+	if on, err := repo.UploadScreenshots(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil || on {
 		t.Fatalf("upload without a setting row = %v, %v; want off", on, err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -133,13 +134,13 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, 1, 'Computer use', 'comput
         '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::integer, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
 	}
-	if on, err := repo.UploadScreenshots(ctx, 1); err != nil || !on {
+	if on, err := repo.UploadScreenshots(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil || !on {
 		t.Fatalf("upload with the opt-in = %v, %v; want on", on, err)
 	}
-	if conversation, err := repo.ScreenshotTurn(ctx, 1, user, started.ExecutionID, desktop); err != nil || conversation != fixture.conversationUUID {
+	if conversation, err := repo.ScreenshotTurn(ctx, objectids.ProjectIDFromTestNumber(1), user, started.ExecutionID, desktop); err != nil || conversation != fixture.conversationUUID {
 		t.Fatalf("screenshot turn = %q, %v", conversation, err)
 	}
-	if _, err := repo.ScreenshotTurn(ctx, 1, user, started.ExecutionID, localturn.Credential{TokenID: "99"}); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := repo.ScreenshotTurn(ctx, objectids.ProjectIDFromTestNumber(1), user, started.ExecutionID, localturn.Credential{TokenID: "99"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another credential's screenshot turn = %v, want ErrNotFound", err)
 	}
 	// A turn's uploads are counted from the conversation's attachment rows
@@ -162,7 +163,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 			t.Fatal(err)
 		}
 	}
-	if count, size, err := repo.CountConversationAttachments(ctx, 1, prefix); err != nil || count != 2 || size != 150 {
+	if count, size, err := repo.CountConversationAttachments(ctx, objectids.ProjectIDFromTestNumber(1), prefix); err != nil || count != 2 || size != 150 {
 		t.Fatalf("turn screenshots = %d, %d bytes, %v; want 2 and 150", count, size, err)
 	}
 
@@ -198,7 +199,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	policy.allowed = false
 	assertVerified("1", strconv.FormatInt(user, 10), false)
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage: "Fix the failing test", AssistantMessage: "x",
 	}); !errors.Is(err, localturn.ErrLocalWorkDisabled) {
 		t.Fatalf("commit with local work off = %v, want ErrLocalWorkDisabled", err)
@@ -236,7 +237,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 
 	exitCode := 1
 	commit := localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage:      "Fix the failing test",
 		AssistantMessage: "Fixed: the assertion compared the wrong field.",
 		ToolCalls: json.RawMessage(`{"run-1": {"run_id": "run-1", "tool_name": "shell",
@@ -302,7 +303,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	if _, err := service.Start(ctx, start); !errors.Is(err, localturn.ErrAlreadyCommitted) {
 		t.Fatalf("a start after the commit = %v, want ErrAlreadyCommitted", err)
 	}
-	if _, err := repo.ScreenshotTurn(ctx, 1, user, started.ExecutionID, desktop); !errors.Is(err, localturn.ErrAlreadyCommitted) {
+	if _, err := repo.ScreenshotTurn(ctx, objectids.ProjectIDFromTestNumber(1), user, started.ExecutionID, desktop); !errors.Is(err, localturn.ErrAlreadyCommitted) {
 		t.Fatalf("a screenshot after the commit = %v, want ErrAlreadyCommitted", err)
 	}
 
@@ -409,7 +410,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 		t.Fatal(err)
 	}
 	started, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "78", ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "78", ConversationUUID: conversationUUID,
 		QuestionID: "11111111-2222-4333-8444-555555555555", UserInput: "hello",
 	})
 	if err != nil {
@@ -429,7 +430,7 @@ WHERE execution_id = $1`, started.ExecutionID); err != nil {
 		t.Fatalf("an expired local turn verified as live (%v, %v)", live, err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: localturn.Credential{TokenID: "78"}, ExecutionID: started.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: localturn.Credential{TokenID: "78"}, ExecutionID: started.ExecutionID,
 		UserMessage: "hello", AssistantMessage: "hi",
 	}); !errors.Is(err, localturn.ErrExpired) {
 		t.Fatalf("commit after the deadline = %v, want ErrExpired", err)
@@ -497,7 +498,7 @@ UPDATE p_1.personal_memory_entries SET created_at = now() - make_interval(mins =
 	}
 	const input = "Book a restaurant for dinner, same preference as before."
 	first, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
 		QuestionID: "21111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
@@ -526,7 +527,7 @@ RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: 1, ActorUserID: user, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: first.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: first.ExecutionID,
 		UserMessage: input, AssistantMessage: "Booked.",
 	}); err != nil {
 		t.Fatalf("commit turn N: %v", err)
@@ -545,7 +546,7 @@ WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-5555555
 			during, questionAt, answerAt)
 	}
 	second, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: 1, ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
 		QuestionID: "31111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
@@ -600,7 +601,7 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entit
 	start := func(executionID, questionID string, participant int64) {
 		t.Helper()
 		if _, err := repo.StartLocalTurn(ctx, localturn.StartRecord{
-			ExecutionID: executionID, ProjectID: 1, ActorUserID: user, TokenID: "77",
+			ExecutionID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "77",
 			ConversationUUID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: localturn.ResponseMessageID(questionID), ParticipantID: participant,
 			TTL: time.Hour,
@@ -615,8 +616,8 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entit
 	start(foreignTurn, "22222222-2222-4222-8222-222222222222", participants["foreign"])
 	start(modelTurn, "33333333-3333-4333-8333-333333333333", 0)
 
-	binding, err := repo.ReadLocalTurnBinding(ctx, 1, user, agentTurn)
-	if err != nil || binding != (localturn.StoredBinding{ApplicationID: 5, VersionID: 6, Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+	binding, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user, agentTurn)
+	if err != nil || binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("agent turn binding = %+v, %v", binding, err)
 	}
 	// The version is PINNED at start: switching the participant to another
@@ -626,33 +627,33 @@ UPDATE p_1.chat_participant_mapping SET entity_settings = '{"version_id": 9}'::j
 WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participants["agent"]); err != nil {
 		t.Fatal(err)
 	}
-	if binding, err := repo.ReadLocalTurnBinding(ctx, 1, user, agentTurn); err != nil ||
-		binding != (localturn.StoredBinding{ApplicationID: 5, VersionID: 6, Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+	if binding, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user, agentTurn); err != nil ||
+		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("binding after a mid-turn version switch = %+v, %v; want the pinned version 6", binding, err)
 	}
 	// A turn started after the switch runs the new version.
 	switched := strings.Repeat("4", 32)
 	start(switched, "44444444-4444-4444-8444-444444444444", participants["agent"])
-	if binding, err := repo.ReadLocalTurnBinding(ctx, 1, user, switched); err != nil ||
-		binding != (localturn.StoredBinding{ApplicationID: 5, VersionID: 9, Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+	if binding, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user, switched); err != nil ||
+		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("binding of a turn started after the switch = %+v, %v", binding, err)
 	}
 	for name, id := range map[string]string{"catalogue agent": foreignTurn, "model": modelTurn} {
-		binding, err := repo.ReadLocalTurnBinding(ctx, 1, user, id)
+		binding, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user, id)
 		if err != nil || binding != (localturn.StoredBinding{Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
 			t.Fatalf("%s turn binding = %+v, %v; want no agent", name, binding, err)
 		}
 	}
-	if _, err := repo.ReadLocalTurnBinding(ctx, 1, user+1, agentTurn); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user+1, agentTurn); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another caller's turn = %v, want ErrNotFound", err)
 	}
-	if _, err := repo.ReadLocalTurnBinding(ctx, 2, user, agentTurn); err == nil {
+	if _, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(2), user, agentTurn); err == nil {
 		t.Fatal("the turn read from another project must not be found")
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.local_turn_executions SET committed_at = now(), commit_digest = sha256(''::bytea) WHERE execution_id = $1`, agentTurn); err != nil {
 		t.Fatal(err)
 	}
-	if binding, err := repo.ReadLocalTurnBinding(ctx, 1, user, agentTurn); err != nil || !binding.Committed {
+	if binding, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(1), user, agentTurn); err != nil || !binding.Committed {
 		t.Fatalf("committed binding = %+v, %v", binding, err)
 	}
 }
@@ -686,15 +687,15 @@ INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, creat
 	}
 	execution := strings.Repeat("5", 32)
 	if _, err := repo.StartLocalTurn(ctx, localturn.StartRecord{
-		ExecutionID: execution, ProjectID: 1, ActorUserID: user, TokenID: "90",
+		ExecutionID: execution, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "90",
 		ConversationUUID: conversationUUID, QuestionID: "55555555-5555-4555-8555-555555555555",
 		ResponseMessageID: localturn.ResponseMessageID("55555555-5555-4555-8555-555555555555"), TTL: time.Hour,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	call := localturn.ConfirmationCall{ExecutionID: execution, ToolkitID: 61, ApplicationID: 11, VersionID: 12,
+	call := localturn.ConfirmationCall{ExecutionID: execution, ToolkitID: objectids.ToolkitIDFromTestNumber(61), ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12),
 		ToolName: "delete_file", ArgumentsSHA256: strings.Repeat("a", 64)}.Digest()
-	other := localturn.ConfirmationCall{ExecutionID: execution, ToolkitID: 61, ApplicationID: 11, VersionID: 12,
+	other := localturn.ConfirmationCall{ExecutionID: execution, ToolkitID: objectids.ToolkitIDFromTestNumber(61), ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12),
 		ToolName: "delete_file", ArgumentsSHA256: strings.Repeat("b", 64)}.Digest()
 
 	first, err := repo.NextConfirmationInterruptID(ctx, execution, call)
