@@ -50,9 +50,7 @@ import { useCallback, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
 import AddLinkIcon from '@mui/icons-material/AddLink';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 import type { Theme } from '@mui/material/styles';
 
@@ -60,6 +58,7 @@ import { useMutation } from '@tanstack/react-query';
 
 import { createModerationRequest } from '@/shared/api/generated/admin/admin';
 import type { ModerationRequestCreate } from '@/shared/api/generated/model';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -348,22 +347,17 @@ export function RequestModelConnection({ projectId }: RequestModelConnectionProp
         />
       )}
 
-      <Snackbar
-        open={toast !== null}
+      <ResultToast
+        toast={
+          toast === null
+            ? undefined
+            : toast === 'error'
+              ? { severity: 'error', message: t('ai-configuration.requestModelConnection.sendFailed', 'The request could not be sent') }
+              : { severity: 'success', message: t('ai-configuration.requestModelConnection.sent', 'Your model connection request has been sent') }
+        }
         autoHideDuration={TOAST_AUTO_HIDE_MS}
         onClose={handleCloseToast}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          onClose={handleCloseToast}
-          severity={toast === 'error' ? 'error' : 'success'}
-          variant="filled"
-        >
-          {toast === 'error'
-            ? t('ai-configuration.requestModelConnection.sendFailed', 'The request could not be sent')
-            : t('ai-configuration.requestModelConnection.sent', 'Your model connection request has been sent')}
-        </Alert>
-      </Snackbar>
+      />
     </>
   );
 }

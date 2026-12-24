@@ -4,6 +4,7 @@
  * host. A host sets the client profile once, then uses the pieces it needs.
  */
 export * from "./client-profile.ts";
+export * from "./ids.ts";
 export * from "./headers.ts";
 export * from "./origin.ts";
 export * from "./pkce.ts";

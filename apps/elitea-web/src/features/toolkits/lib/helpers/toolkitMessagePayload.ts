@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * `useToolkitChat`'s `buildMessagePayload` seam — the `chat_predict` body
  * for a toolkit/index run.
@@ -50,7 +51,7 @@ export interface BuildToolkitMessagePayloadInput {
   readonly conversation_uuid: string | undefined;
   readonly interaction_uuid: string;
   readonly projectId: string | undefined;
-  readonly selectedModel: { readonly name?: string; readonly project_id?: string | number } | null;
+  readonly selectedModel: { readonly name?: string; readonly project_id?: ProjectId } | null;
   readonly participant: ToolkitPayloadParticipant | undefined;
   readonly llmSettings: Readonly<Record<string, unknown>>;
   readonly participants: readonly unknown[];

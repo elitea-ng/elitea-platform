@@ -21,6 +21,7 @@ import { MAX_PREFILL } from '@/features/intents/intentRouter';
 import { useProjectLabel } from '@/features/projects/ProjectChip';
 import { useProjectSelection } from '@/features/projects/useProjectSelection';
 import { Button } from '@/ui';
+import { parseObjectId } from '@/api/ids';
 
 /**
  * One public agent, in a sheet over Discover: what it is, and a chat with it in the ACTIVE project
@@ -34,7 +35,7 @@ export default function PublicAgentScreen() {
   const { projectId } = useProjectSelection();
   const projectLabel = useProjectLabel();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const agentId = typeof id === 'string' && /^\d{1,15}$/.test(id) ? Number(id) : null;
+  const agentId = parseObjectId(id);
   const agent = useCachedPublicAgent(projectId, agentId);
   const detail = usePublicAgentDetail(projectId, agent);
   const [busy, setBusy] = useState<string | null>(null);

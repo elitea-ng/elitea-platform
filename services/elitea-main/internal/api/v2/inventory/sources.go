@@ -26,14 +26,14 @@ package inventory
 // this file: WHICH ids may be expanded, which types, and which fields cross.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -105,6 +105,28 @@ var SourceKinds = map[string]material.Kind{
 	},
 }
 
+// Expander is the expander the facade expands a source with. The Inventory
+// auto-refresh poller asks the same one (Admit) before it reads a credential,
+// so the two cannot disagree about the git allowlist or the source types.
+func (cfg SourcesConfig) Expander(toolkits material.ToolkitReader, settings material.SettingsResolver) material.Expander {
+	return material.Expander{
+		Toolkits:     toolkits,
+		Settings:     settings,
+		Egress:       cfg.GitEgress,
+		Kinds:        SourceKinds,
+		Allowed:      cfg.SourceTypes,
+		SourcesField: "sources",
+		AllowlistEnv: SourceTypesEnv,
+		Confirm:      refreshapp.Confirm,
+	}
+}
+
+// searchGuard refuses an `inventory_search` toolkit with no usable Inventory.
+func (s *Sources) searchGuard() material.ReferenceGuard {
+	return material.ReferenceGuard{Toolkits: s.Expander.Toolkits, Family: "inventory_search", Field: "inventory_toolkit", Target: "inventory",
+		NotConfigured: faults.InventorySourceNotConfigured, Unavailable: faults.InventorySourceUnavailable}
+}
+
 // Sources rewrites an Inventory invoke body.
 type Sources struct{ material.SourceRewriter }
 
@@ -124,23 +146,15 @@ func NewSources(
 			material.ErrSourceUnavailable)
 	}
 	return &Sources{SourceRewriter: material.SourceRewriter{
-		Provider: "inventory",
-		Expander: material.Expander{
-			Toolkits:     toolkits,
-			Settings:     settings,
-			Egress:       cfg.GitEgress,
-			Kinds:        SourceKinds,
-			Allowed:      cfg.SourceTypes,
-			SourcesField: "sources",
-			AllowlistEnv: SourceTypesEnv,
-		},
+		Provider:     "inventory",
+		Expander:     cfg.Expander(toolkits, settings),
 		Minter:       minter,
 		CallbackBase: material.PlatformRouteBase,
 		Lifetime:     cfg.CallbackTokenTTL,
 		OwnerField:   "application_id",
 		SourceArg:    "toolkit_id",
 		OutputField:  "source",
-		Decorate:     mergeSourceConfig,
+		Decorate:     material.MergeSourceConfig,
 		Grants:       grants,
 		// An `inventory_search` toolkit reads the sources of the Inventory
 		// toolkit its `inventory_toolkit` names: the provider bridge (#3992)
@@ -151,39 +165,13 @@ func NewSources(
 	}}, nil
 }
 
-// mergeSourceConfig applies the invoking toolkit's per-source configuration.
-//
-// PRECEDENCE IS LEGACY'S, both halves of it: the patterns in `source_configs`
-// WIN over the caller's (`source_config.get("file_patterns") or
-// file_patterns`), and the caller's branch wins over the stored one
-// (`if source_config.get("branch") and not branch`).
-func mergeSourceConfig(
-	source, ownerSettings map[string]any,
-	tool map[string]json.RawMessage,
-	sourceID int32,
-) {
-	stored := material.ObjectOf(
-		material.ObjectOf(ownerSettings["source_configs"])[strconv.Itoa(int(sourceID))])
-	for _, key := range []string{"file_patterns", "exclude_patterns"} {
-		if value := material.Text(stored[key]); value != "" {
-			source[key] = value
-		} else if value := material.String(tool, key); value != "" {
-			source[key] = value
-		}
-	}
-	branch := material.String(tool, "branch")
-	if branch == "" {
-		branch = material.Text(stored["branch"])
-	}
-	if branch != "" {
-		source["branch"] = branch
-		source["active_branch"] = branch
-	}
-}
-
 // sourcesError maps a refusal to a status a caller can act on.
 func sourcesError(err error) (int, string) {
 	switch {
+	case errors.Is(err, refreshapp.ErrSourceChanged):
+		return http.StatusConflict, "The source toolkit changed after automatic refresh was confirmed."
+	case errors.Is(err, refreshapp.ErrNotConfirmed):
+		return http.StatusConflict, "The source's settings changed after automatic refresh was confirmed."
 	case errors.Is(err, material.ErrSourceNotAdmitted):
 		return http.StatusForbidden,
 			"That toolkit is not one of this Inventory toolkit's configured sources."
@@ -207,7 +195,7 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 	if s == nil {
 		return nil
 	}
-	return material.Invocation{
+	return s.searchGuard().Wrap(material.Invocation{
 		Provider: "Inventory",
 		Rewrite:  s.Rewrite,
 		// The grant-only tools get the callback block alone, as DeepWiki's
@@ -225,5 +213,5 @@ func (s *Sources) invoke(forward material.Forwarder, logger *slog.Logger) http.H
 		Logger:      logger,
 		Tools:       slices.Concat(ExpandingTools, GrantTools),
 		FamilyTools: SearchFamilyReadTools,
-	}.Handler()
+	}.Handler())
 }

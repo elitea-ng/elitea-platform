@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { clientProfile } from "./client-profile.ts";
 import { ApiError, sleepFor, type ApiClient } from "./api.ts";
+import { parseObjectId, type ObjectId } from "./ids.ts";
 import { normalizeOrigin } from "./origin.ts";
 import { asRecord, asString } from "./pause.ts";
 import { plainId, safeLine, safeText } from "./safe-text.ts";
@@ -47,7 +48,7 @@ export function newQuestionId(): string {
 }
 
 /** One line of the question, so the conversation list says what was asked (the server allows 128 characters). */
-function conversationName(agentId: number, question: string): string {
+function conversationName(agentId: ObjectId, question: string): string {
   const oneLine = question.replace(/\s+/g, " ").trim();
   const head = oneLine.length > 60 ? `${[...oneLine].slice(0, 59).join("")}…` : oneLine;
   return `${clientProfile().conversationLabel} — agent #${agentId}: ${head}`;
@@ -71,10 +72,10 @@ export async function repeatablePost<T>(client: ApiClient, path: string, body: u
 }
 
 /** The participant row of `agentId` in a conversation the server returned. */
-export function agentParticipant(participants: unknown, agentId: number): { id: number; agent: string } | null {
+export function agentParticipant(participants: unknown, agentId: ObjectId): { id: number; agent: string } | null {
   for (const raw of Array.isArray(participants) ? participants : []) {
     const row = asRecord(raw);
-    if (row?.entity_name !== "application" || Number(asRecord(row.entity_meta)?.id) !== agentId) continue;
+    if (row?.entity_name !== "application" || parseObjectId(asRecord(row.entity_meta)?.id) !== agentId) continue;
     const id = Number(row.id);
     if (!Number.isSafeInteger(id) || id <= 0) continue;
     const name = asString(asRecord(row.meta)?.name);
@@ -85,7 +86,7 @@ export function agentParticipant(participants: unknown, agentId: number): { id: 
 
 export async function createConversation(
   client: ApiClient,
-  input: { agentId: number; projectId: number; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
+  input: { agentId: ObjectId; projectId: ObjectId; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
 ): Promise<ConversationRef> {
   const created = await repeatablePost<Record<string, unknown>>(
     client,
@@ -111,7 +112,7 @@ export async function createConversation(
 /** Send the question; the same `questionId` and body always name the same run. */
 export async function sendQuestion(
   client: ApiClient,
-  input: { conversation: ConversationRef; projectId: number; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
+  input: { conversation: ConversationRef; projectId: ObjectId; question: string; questionId: string; signal?: AbortSignal; stepMs?: number },
 ): Promise<TurnRef> {
   const started = await repeatablePost<Record<string, unknown>>(
     client,
@@ -156,7 +157,7 @@ export interface AskDetails {
   conversationId: string;
   answerId: string;
   executionId: string;
-  projectId: number;
+  projectId: ObjectId;
   /** `parked` and `running`: why, and how to go on. */
   reason?: string;
   resumeHint?: string;

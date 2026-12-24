@@ -5,6 +5,7 @@ import { agentEntityId } from '@/features/intents/intentRouter';
 import { log } from '@/lib/log';
 import { maySurfaceWorkspace } from '@/features/surfaces/surfaceGate';
 import { registerWipeHook } from '@/security/endSession';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The agents Siri and Shortcuts may offer for "New chat with <agent>" and
@@ -25,7 +26,7 @@ const MAX_NAME = 80;
 
 export interface CatalogInput {
   workspaceId: string;
-  projectId: number;
+  projectId: ObjectId;
   allowTitles: boolean;
   agents: readonly Agent[];
 }
@@ -33,7 +34,7 @@ export interface CatalogInput {
 export function buildAgentCatalog(input: CatalogInput): AppIntents.AppIntentEntity[] {
   if (!input.allowTitles) return [];
   const out: AppIntents.AppIntentEntity[] = [];
-  const seen = new Set<number>();
+  const seen = new Set<ObjectId>();
   for (const agent of input.agents) {
     if (out.length >= MAX_CATALOG_AGENTS) break;
     if (seen.has(agent.id)) continue;

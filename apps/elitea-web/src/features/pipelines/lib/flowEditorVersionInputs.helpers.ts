@@ -1,3 +1,4 @@
+import { idOrNone } from '@elitea/client-core/ids';
 import type { AiAssistantLlmSettings } from '../api/aiAssistantPredict';
 import type { PipelineToolEntry } from '../ui/select/pipelineToolEntry.types';
 
@@ -59,10 +60,6 @@ function asBoolean(value: unknown): boolean | undefined {
   return typeof value === 'boolean' ? value : undefined;
 }
 
-function asPositiveNumber(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
 function asToolNameList(value: unknown): readonly (string | { readonly name?: string })[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.filter((entry): entry is string | { readonly name?: string } => typeof entry === 'string' || (typeof entry === 'object' && entry !== null));
@@ -107,13 +104,13 @@ function resolveToolSettings(
     asStringArray(configBlob.selected_tools) ?? asStringArray(settingsBlob.selected_tools),
   );
   const applicationId =
-    asPositiveNumber(settingsBlob.application_id) ??
-    asPositiveNumber(configBlob.application_id) ??
-    asPositiveNumber(tool.application_id);
+    idOrNone(settingsBlob.application_id) ??
+    idOrNone(configBlob.application_id) ??
+    idOrNone(tool.application_id);
   const applicationVersionId =
-    asPositiveNumber(settingsBlob.application_version_id) ??
-    asPositiveNumber(configBlob.application_version_id) ??
-    asPositiveNumber(tool.application_version_id);
+    idOrNone(settingsBlob.application_version_id) ??
+    idOrNone(configBlob.application_version_id) ??
+    idOrNone(tool.application_version_id);
 
   if (selectedTools === undefined && applicationId === undefined && applicationVersionId === undefined) {
     return undefined;

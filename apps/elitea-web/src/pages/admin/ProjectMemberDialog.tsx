@@ -56,6 +56,7 @@ import {
   type ProjectMemberRow,
 } from './api/adminProjectsApi';
 import { useProjectMemberWrites } from './projectMemberWrites';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface ProjectMemberDialogProps {
   /** The project to act on, or `null` when the dialog is closed. */
@@ -212,7 +213,7 @@ function RemoveMemberButton({
   setFeedback,
   clearEmail,
 }: {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly member: ProjectMemberRow | undefined;
   readonly disabled: boolean;
   readonly setFeedback: (feedback: Feedback) => void;

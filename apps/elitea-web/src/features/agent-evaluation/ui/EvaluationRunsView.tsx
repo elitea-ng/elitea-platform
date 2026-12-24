@@ -34,6 +34,7 @@ import { RunScorecard } from './RunScorecard';
 import { RunSuitesPanel } from './RunSuitesPanel';
 import { UnscoredDimensionsNote } from './UnscoredDimensionsNote';
 import { RunStartForm } from './RunStartForm';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 const rootSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
 const alertSx: SxProps<Theme> = { color: 'role.danger' };
@@ -83,9 +84,9 @@ function RunLimitsToggle(props: {
 
 export interface EvaluationRunsViewProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The version a new run scores. Without it there is nothing to run. */
-  readonly applicationVersionId: number | undefined;
+  readonly applicationVersionId: VersionId | undefined;
   /** The agent's versions, to name the one a run scored. */
   readonly versions?: readonly VersionName[] | undefined;
   /** Opens the Analytics page of a run. Without it the menu has no such item. */

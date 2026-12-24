@@ -33,10 +33,11 @@ import {
   useRemoveAdminTrimmingItem,
   type AdminTrimmingFilters,
 } from './api/adminCredentialReviewApi';
+import { hasId } from '@elitea/client-core/ids';
 
 /** The agent in the main app; the `/:projectId/` prefix switches to its project first (ROUTE-070). */
 function agentHref(item: PermissionTrimmingItem): string | undefined {
-  return item.application_id > 0 ? `/${item.project_id}/agents/all/${item.application_id}` : undefined;
+  return hasId(item.application_id) ? `/${item.project_id}/agents/all/${item.application_id}` : undefined;
 }
 
 export function AdminPermissionTrimming(): ReactNode {

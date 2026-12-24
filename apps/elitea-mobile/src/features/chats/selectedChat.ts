@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 import { registerStoredWipeHook, registerWipeHook } from '@/security/endSession';
+import { isObjectId, parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * The Chats tab's selected conversation (issue #15): the chat open in the detail column at
@@ -14,11 +15,11 @@ import { registerStoredWipeHook, registerWipeHook } from '@/security/endSession'
  */
 export interface ChatScope {
   workspaceId: string | null;
-  projectId: number | null;
+  projectId: ObjectId | null;
 }
 
 interface Selection extends ChatScope {
-  id: number;
+  id: ObjectId;
 }
 
 let selection: Selection | null = null;
@@ -36,14 +37,14 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** The selected conversation id in `scope`, or null (none, or another workspace's or project's). */
-export function getSelectedChat(scope: ChatScope): number | null {
+export function getSelectedChat(scope: ChatScope): ObjectId | null {
   if (selection === null || scope.projectId === null) return null;
   return selection.workspaceId === scope.workspaceId && selection.projectId === scope.projectId ? selection.id : null;
 }
 
 /** Selects conversation `id` in `scope` (a project must be known). */
-export function selectChat(scope: ChatScope, id: number): void {
-  if (scope.projectId === null || !Number.isSafeInteger(id) || id <= 0) return;
+export function selectChat(scope: ChatScope, id: ObjectId): void {
+  if (scope.projectId === null || !isObjectId(id)) return;
   if (selection?.id === id && selection.workspaceId === scope.workspaceId && selection.projectId === scope.projectId) return;
   selection = { workspaceId: scope.workspaceId, projectId: scope.projectId, id };
   emit();
@@ -54,18 +55,19 @@ export function selectChat(scope: ChatScope, id: number): void {
  * uuid; only an id is comparable with the list's rows, so a uuid leaves the selection alone.
  */
 export function rememberOpenChat(scope: ChatScope, ref: string): void {
-  if (/^[1-9]\d{0,15}$/.test(ref)) selectChat(scope, Number(ref));
+  const id = parseObjectId(ref);
+  if (id !== null) selectChat(scope, id);
 }
 
 /** Clears the selection if it is `id` in `scope` (that chat was deleted), or entirely with no arguments. */
-export function clearSelectedChat(scope?: ChatScope, id?: number): void {
+export function clearSelectedChat(scope?: ChatScope, id?: ObjectId): void {
   if (selection === null) return;
   if (scope !== undefined && getSelectedChat(scope) !== id) return;
   selection = null;
   emit();
 }
 
-export function useSelectedChat(scope: ChatScope): number | null {
+export function useSelectedChat(scope: ChatScope): ObjectId | null {
   const { workspaceId, projectId } = scope;
   const read = useCallback(() => getSelectedChat({ workspaceId, projectId }), [workspaceId, projectId]);
   return useSyncExternalStore(subscribe, read, read);

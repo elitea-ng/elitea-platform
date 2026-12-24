@@ -12,6 +12,7 @@ import type {
   PickerToolEntry,
   ToolkitListRow,
 } from './toolPicker.types';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export function DUPLICATE_NAME_REASON(name: string): string {
   return `Another toolkit is also named "${name}". Nodes bind toolkits by name, so rename one of them to use it.`;
@@ -176,7 +177,7 @@ export function buildApplicationPickerItems({
   excludeId,
   hostTier,
 }: BuildApplicationPickerItemsParams): PickerItem<PickerToolEntry | ApplicationListRow>[] {
-  const attachedIdByName = new Map<string, number | undefined>(
+  const attachedIdByName = new Map<string, AgentId | undefined>(
     allAttachedTools
       .filter(isApplicationTool)
       .map((tool) => [tool.name ?? '', tool.settings?.application_id]),

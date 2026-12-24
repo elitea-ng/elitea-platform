@@ -38,6 +38,7 @@ use chrono::{DateTime, Utc};
 use elitea_agent_runtime::untrusted::{
     EnvelopeHeader, MessageAuthorKind, Provenance, ProvenanceFields, write_envelope,
 };
+use elitea_object_ids::ApplicationId;
 use serde_json::{Value, json};
 
 use crate::d0::brief::{tagged, tagged_envelope};
@@ -244,7 +245,7 @@ pub struct Reader<'a> {
     pub participant_id: Option<i64>,
     /// The reader's application: an answer from another participant row of
     /// the same application (another pinned version) is still its own.
-    pub application_id: Option<i64>,
+    pub application_id: Option<ApplicationId>,
     /// The person asking (a `user` participant's `entity_meta.id`): their
     /// questions are unlabelled, other people's carry their name.
     pub asker_user_id: Option<i64>,
@@ -271,10 +272,13 @@ impl Reader<'_> {
         let entity_id = field("entity_meta")
             .and_then(|meta| meta.get("id"))
             .and_then(Value::as_i64);
+        let entity_application = entity_id.map(ApplicationId::from_i64);
         let (kind, key) = match field("entity_name").and_then(Value::as_str) {
             Some("user") if entity_id.is_some() && entity_id == self.asker_user_id => return None,
             Some("user") => (MessageAuthorKind::Person, "user_name"),
-            Some("application") if entity_id.is_some() && entity_id == self.application_id => {
+            Some("application")
+                if entity_application.is_some() && entity_application == self.application_id =>
+            {
                 return None;
             }
             _ => (MessageAuthorKind::Agent, "name"),
@@ -791,7 +795,7 @@ mod tests {
         transcript[3]["author_participant_id"] = json!(21);
         let reader = Reader {
             participant_id: Some(20),
-            application_id: Some(5),
+            application_id: Some(ApplicationId::from_i64(5)),
             asker_user_id: Some(7),
             participants: &participants,
         };

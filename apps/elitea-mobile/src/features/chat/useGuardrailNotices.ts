@@ -18,6 +18,7 @@ import {
 } from '@/features/chat/blockedNotice';
 import type { LiveTurn } from '@/features/chat/turnController';
 import type { TurnState } from '@/features/chat/turnReducer';
+import type { ObjectId } from '@/api/ids';
 
 /** What the thread shows under the turn just watched. */
 export interface TurnGuardrailNotices {
@@ -38,7 +39,7 @@ const ATTEMPTS = 2;
 
 /** Reads the notices of a run, asking once more when the first read finds none. */
 export async function readGuardrailNotices(
-  projectId: number,
+  projectId: ObjectId,
   runId: string,
   signal: AbortSignal,
   fetcher: typeof fetchGuardrailNotices = fetchGuardrailNotices,
@@ -91,7 +92,7 @@ export function turnNotices(live: LiveTurn | null, route: RunNotices): TurnGuard
  * turn that paused, or was handed to the outbox, has none yet. A failure
  * frame's notice shows at once, before the read.
  */
-export function useGuardrailNotices(projectId: number | null, live: LiveTurn | null): TurnGuardrailNotices | null {
+export function useGuardrailNotices(projectId: ObjectId | null, live: LiveTurn | null): TurnGuardrailNotices | null {
   const [found, setFound] = useState<{ runId: string; route: RunNotices } | null>(null);
   const runId = live?.execution?.executionId ?? null;
   const ended = live !== null && !live.queued && turnAsksForNotices(live.turn);

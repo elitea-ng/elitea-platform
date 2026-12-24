@@ -7,6 +7,7 @@
 //! access, MCP disabled) is [`ToolCallError::Refused`].
 
 use bytes::Bytes;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId, SkillVersionId};
 use elitea_trace_grpc::TraceClient;
 use tonic::transport::Channel;
 
@@ -22,7 +23,7 @@ pub const REFUSAL_TRAILER: &str = "elitea-internal-tool-refusal-bin";
 /// The endpoint a call names: `/app/{project_id}/mcp/{scope}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scope {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The path below `/mcp/` (`applications`); empty is the bare endpoint.
     pub scope: String,
 }
@@ -30,7 +31,7 @@ pub struct Scope {
 impl Scope {
     fn message(&self) -> pb::InternalToolScopeV1 {
         pb::InternalToolScopeV1 {
-            project_id: self.project_id,
+            project_id: self.project_id.as_i64(),
             scope: self.scope.clone(),
         }
     }
@@ -338,7 +339,7 @@ impl InternalToolClient {
     ) -> Result<Bytes, ToolCallError> {
         use pb::internal_tool_invoke_frame_v1::Frame;
         let mut request = bearer.request(pb::InternalToolInvokeRequestV1 {
-            project_id: invoke.project_id,
+            project_id: invoke.project_id.as_i64(),
             toolkit_id: invoke.toolkit_id,
             tool_name: invoke.tool_name,
             tool_params_json: invoke.tool_params,
@@ -373,7 +374,7 @@ impl InternalToolClient {
         req: SearchCapabilitiesRequest,
     ) -> Result<SearchCapabilitiesResponse, ToolCallError> {
         let request = bearer.request(pb::SearchCapabilitiesRequestV1 {
-            project_id: req.project_id,
+            project_id: req.project_id.as_i64(),
             query: req.query,
             kinds: req.kinds,
             tags: req.tags,
@@ -415,7 +416,7 @@ impl InternalToolClient {
         req: DescribeCapabilityRequest,
     ) -> Result<DescribeCapabilityResponse, ToolCallError> {
         let request = bearer.request(pb::DescribeCapabilityRequestV1 {
-            project_id: req.project_id,
+            project_id: req.project_id.as_i64(),
             kind: req.kind,
             id: req.id,
             version_id: req.version_id,
@@ -449,13 +450,17 @@ impl InternalToolClient {
         req: AdmitDelegatedLaunchRequest,
     ) -> Result<AdmitDelegatedLaunchResponse, ToolCallError> {
         let request = bearer.request(pb::AdmitDelegatedLaunchRequestV1 {
-            project_id: req.project_id,
+            project_id: req.project_id.as_i64(),
             parent_execution_id: req.parent_execution_id,
             parent_generation: req.parent_generation,
             kind: req.kind,
-            id: req.id,
-            version_id: req.version_id,
-            active_ancestor_ids: req.active_ancestor_ids,
+            id: req.id.as_i64(),
+            version_id: req.version_id.as_i64(),
+            active_ancestor_ids: req
+                .active_ancestor_ids
+                .into_iter()
+                .map(ApplicationId::as_i64)
+                .collect(),
             current_depth: req.current_depth,
         });
         let resp = self
@@ -469,8 +474,8 @@ impl InternalToolClient {
             admitted: resp.admitted,
             refusal_code: resp.refusal_code,
             refusal_message: resp.refusal_message,
-            application_id: resp.application_id,
-            version_id: resp.version_id,
+            application_id: ApplicationId::from_i64(resp.application_id),
+            version_id: ApplicationVersionId::from_i64(resp.version_id),
             kind: resp.kind,
             name: resp.name,
             frozen_application_json: resp.frozen_application_json,
@@ -491,9 +496,9 @@ impl InternalToolClient {
         req: ReadSkillFileRequest,
     ) -> Result<ReadSkillFileResponse, ToolCallError> {
         let request = bearer.request(pb::ReadSkillFileRequestV1 {
-            project_id: req.project_id,
-            skill_id: req.skill_id,
-            skill_version_id: req.skill_version_id,
+            project_id: req.project_id.as_i64(),
+            skill_id: req.skill_id.as_i64(),
+            skill_version_id: req.skill_version_id.as_i64(),
             manifest_sha256: req.manifest_sha256,
             path: req.path,
             offset_bytes: req.offset_bytes,
@@ -536,7 +541,7 @@ pub struct CapabilityEntry {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchCapabilitiesRequest {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub query: String,
     pub kinds: Vec<String>,
     pub tags: Vec<String>,
@@ -551,7 +556,7 @@ pub struct SearchCapabilitiesResponse {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DescribeCapabilityRequest {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub kind: String,
     pub id: i64,
     pub version_id: i64,
@@ -570,13 +575,14 @@ pub struct DescribeCapabilityResponse {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AdmitDelegatedLaunchRequest {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub parent_execution_id: String,
     pub parent_generation: u64,
+    /// `agent` or `pipeline`: both are applications.
     pub kind: String,
-    pub id: i64,
-    pub version_id: i64,
-    pub active_ancestor_ids: Vec<i64>,
+    pub id: ApplicationId,
+    pub version_id: ApplicationVersionId,
+    pub active_ancestor_ids: Vec<ApplicationId>,
     pub current_depth: u32,
 }
 
@@ -585,8 +591,8 @@ pub struct AdmitDelegatedLaunchResponse {
     pub admitted: bool,
     pub refusal_code: String,
     pub refusal_message: String,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     pub kind: String,
     pub name: String,
     pub frozen_application_json: Bytes,
@@ -597,9 +603,9 @@ pub struct AdmitDelegatedLaunchResponse {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ReadSkillFileRequest {
-    pub project_id: i64,
-    pub skill_id: i64,
-    pub skill_version_id: i64,
+    pub project_id: ProjectId,
+    pub skill_id: SkillId,
+    pub skill_version_id: SkillVersionId,
     pub manifest_sha256: String,
     pub path: String,
     pub offset_bytes: u64,
@@ -624,7 +630,7 @@ pub struct ReadSkillFileResponse {
 /// One saved-toolkit tool run ([`InternalToolClient::invoke_toolkit`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeToolkit {
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub toolkit_id: String,
     pub tool_name: String,
     /// The JSON object of the tool's arguments; empty is `{}`.

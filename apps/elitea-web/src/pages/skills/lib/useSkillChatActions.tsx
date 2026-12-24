@@ -10,6 +10,7 @@ import { SkillToChatDialog, type SkillRecord } from '@/features/skills';
 import { t } from '@/shared/i18n';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { useTrySkill } from '@/pages/marketplace/useTrySkill';
+import { wireId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface SkillChatActions {
   readonly onTry: ((skill: SkillRecord) => void) | undefined;
@@ -18,8 +19,8 @@ export interface SkillChatActions {
 }
 
 function skillIdOf(skill: SkillRecord): number | undefined {
-  const id = Number(skill.id);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
+  const id = parseObjectId(skill.id);
+  return id === null ? undefined : wireId(id);
 }
 
 export function useSkillChatActions(projectId: string | undefined): SkillChatActions {

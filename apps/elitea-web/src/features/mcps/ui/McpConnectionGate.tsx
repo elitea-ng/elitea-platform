@@ -16,9 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Portal from '@mui/material/Portal';
-import Snackbar from '@mui/material/Snackbar';
 
 import type { McpConnectionProps, McpConnectionTarget } from '@/entities/mcp';
 import { t } from '@/shared/i18n';
@@ -32,6 +30,8 @@ import { McpAuthModal } from './McpAuthModal';
 import { McpLogInButton } from './McpLogInButton';
 import { McpLogInLink } from './McpLogInLink';
 import { McpLogoutButton } from './McpLogoutButton';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type LoginValues = NonNullable<UseGetRemoteMcpToolsOptions['values']>;
 
@@ -51,7 +51,7 @@ function toLoginValues(mcp: McpConnectionTarget): LoginValues {
 
 interface McpConnectionLoginProps {
   readonly values: LoginValues;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly variant: 'button' | 'link';
   readonly tokenOptions: McpTokenChangeOptions;
 }
@@ -60,11 +60,9 @@ interface McpConnectionLoginRunProps {
   /** Bumped on every click of Log in: each bump starts one tools load. */
   readonly attempt: number;
   readonly values: LoginValues;
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly onRunningChange: (running: boolean) => void;
 }
-
-const snackbarAnchor = { vertical: 'bottom', horizontal: 'center' } as const;
 
 /**
  * The tools load behind Log in, its consent dialog and its failure toast.
@@ -94,11 +92,10 @@ function McpConnectionLoginRun({ attempt, values, projectId, onRunningChange }: 
       {modalProps.open && <McpAuthModal {...modalProps} />}
       {/* Portalled: the link variant sits inside a sentence (a <p>). */}
       <Portal>
-        <Snackbar open={error !== undefined} autoHideDuration={6000} onClose={clearError} anchorOrigin={snackbarAnchor}>
-          <Alert onClose={clearError} severity="error" variant="filled">
-            {t('mcps.connection.loginFailed', 'Could not connect to the MCP server: {{message}}', { message: error ?? '' })}
-          </Alert>
-        </Snackbar>
+        <ErrorToast
+          message={error === undefined ? undefined : t('mcps.connection.loginFailed', 'Could not connect to the MCP server: {{message}}', { message: error })}
+          onClose={clearError}
+        />
       </Portal>
     </>
   );

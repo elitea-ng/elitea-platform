@@ -28,6 +28,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use elitea_object_ids::ProjectId;
 use reqwest::Method;
 use serde_json::Value;
 
@@ -40,7 +41,7 @@ pub const CATALOGUE_TTL: Duration = Duration::from_secs(60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogueModel {
     pub name: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     pub openai_compatible: Option<bool>,
     /// The row as the catalogue answered it (the context limits are read
     /// from it).
@@ -69,7 +70,7 @@ impl Catalogue {
         self.low_tier.and_then(|index| self.models.get(index))
     }
 
-    pub(super) fn from_body(body: &Value, project_id: i64) -> Self {
+    pub(super) fn from_body(body: &Value, project_id: ProjectId) -> Self {
         let mut models: Vec<CatalogueModel> = body
             .get("items")
             .and_then(Value::as_array)
@@ -87,7 +88,9 @@ impl Catalogue {
                 }
                 Some(CatalogueModel {
                     name,
-                    project_id: item.get("project_id").and_then(Value::as_i64).unwrap_or(0),
+                    project_id: ProjectId::from_i64(
+                        item.get("project_id").and_then(Value::as_i64).unwrap_or(0),
+                    ),
                     openai_compatible: item.get("openai_compatible").and_then(Value::as_bool),
                     row: item.clone(),
                 })
@@ -102,7 +105,8 @@ impl Catalogue {
             .and_then(|name| {
                 let owner = body
                     .get("low_tier_default_model_project_id")
-                    .and_then(Value::as_i64);
+                    .and_then(Value::as_i64)
+                    .map(ProjectId::from_i64);
                 models.iter().position(|model| {
                     model.name == name && owner.is_none_or(|owner| model.project_id == owner)
                 })
@@ -216,7 +220,7 @@ fn definitive(status: u16) -> bool {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CatalogueKey {
     pub identity: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
 }
 
 /// The catalogues read in this app session, each for [`CATALOGUE_TTL`].
@@ -259,7 +263,11 @@ impl Catalogues {
 
 /// The chat models of `project_id`, from the cache or the platform; `None`
 /// when the catalogue could not answer now (module docs).
-pub async fn read(api: &PlatformApi, kept: &Catalogues, project_id: i64) -> Option<Arc<Catalogue>> {
+pub async fn read(
+    api: &PlatformApi,
+    kept: &Catalogues,
+    project_id: ProjectId,
+) -> Option<Arc<Catalogue>> {
     let key = api.credentials().identity().map(|identity| CatalogueKey {
         identity,
         project_id,
@@ -309,7 +317,7 @@ mod tests {
                 {"name": "newer", "project_id": 1, "reasoning_control": "adaptive"},
                 {"name": "plain", "project_id": 1}
             ]}),
-            1,
+            ProjectId::from_i64(1),
         );
         let qwen = model_reasoning(catalogue.find("qwen")).expect("toggle");
         assert_eq!(qwen.control.as_str(), "toggle");
@@ -333,7 +341,7 @@ mod tests {
                 {"name": "embed", "project_id": 1, "type": "embedding_model"},
                 {"name": "chat", "project_id": 1, "type": "llm_model"},
             ]}),
-            1,
+            ProjectId::from_i64(1),
         );
         let names: Vec<&str> = catalogue.models.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["mine", "chat", "shared"]);
@@ -366,12 +374,18 @@ mod tests {
                 "low_tier_default_model_project_id": project,
             })
         };
-        let shared = Catalogue::from_body(&body(json!("small"), json!(2)), 1);
+        let shared = Catalogue::from_body(&body(json!("small"), json!(2)), ProjectId::from_i64(1));
         let chosen = shared.low_tier_default().unwrap();
-        assert_eq!((chosen.name.as_str(), chosen.project_id), ("small", 2));
+        assert_eq!(
+            (chosen.name.as_str(), chosen.project_id),
+            ("small", ProjectId::from_i64(2))
+        );
         // No project id: the project's own model first.
-        let own = Catalogue::from_body(&body(json!("small"), json!("")), 1);
-        assert_eq!(own.low_tier_default().unwrap().project_id, 1);
+        let own = Catalogue::from_body(&body(json!("small"), json!("")), ProjectId::from_i64(1));
+        assert_eq!(
+            own.low_tier_default().unwrap().project_id,
+            ProjectId::from_i64(1)
+        );
         // None configured, or one the catalogue does not list.
         for (name, project) in [
             (json!(""), json!("")),
@@ -380,7 +394,7 @@ mod tests {
             (json!("small"), json!(9)),
         ] {
             assert!(
-                Catalogue::from_body(&body(name.clone(), project), 1)
+                Catalogue::from_body(&body(name.clone(), project), ProjectId::from_i64(1))
                     .low_tier_default()
                     .is_none(),
                 "{name}"
@@ -422,7 +436,7 @@ mod tests {
                 {"name": "no-discount", "project_id": 1, "input_cost_per_1m_tokens": 1,
                  "cached_input_cost_per_1m_tokens": 1},
             ]}),
-            1,
+            ProjectId::from_i64(1),
         );
         let qualifies = |name: &str| caches_paid_prompts(catalogue.find(name), name);
         assert!(qualifies("claude-sonnet-4-5"));

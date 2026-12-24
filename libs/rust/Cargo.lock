@@ -2417,6 +2417,7 @@ dependencies = [
  "elitea-connectors",
  "elitea-egress-guard",
  "elitea-llm-wire",
+ "elitea-object-ids",
  "elitea-office-core",
  "elitea-platform-rpc",
  "elitea-untrusted-envelope",
@@ -2675,6 +2676,7 @@ dependencies = [
  "elitea-doc-extract",
  "elitea-engine-core",
  "elitea-graph-algos",
+ "elitea-object-ids",
  "indexmap",
  "md-5",
  "serde",
@@ -2763,7 +2765,7 @@ dependencies = [
  "lsp-types",
  "nucleo-matcher",
  "portable-pty",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "regex",
  "rmcp",
  "rustix",
@@ -2839,12 +2841,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-object-ids"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "elitea-office-core"
 version = "0.1.0"
 dependencies = [
  "image",
  "peak_alloc",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "resvg 0.49.0",
  "thiserror 2.0.21",
  "zavora-docx",
@@ -2868,6 +2878,7 @@ name = "elitea-platform-rpc"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "elitea-object-ids",
  "elitea-platform-rpc",
  "elitea-trace-grpc",
  "futures-util",
@@ -2889,6 +2900,7 @@ dependencies = [
  "base64 0.23.1",
  "elitea-connectors",
  "elitea-engine-core",
+ "elitea-object-ids",
  "elitea-platform-rpc",
  "gix",
  "regex",
@@ -2971,6 +2983,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "bytes",
+ "elitea-object-ids",
  "flate2",
  "gix-features",
  "gix-hash",
@@ -6278,9 +6291,9 @@ dependencies = [
 
 [[package]]
 name = "mio"
-version = "1.2.4"
+version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1788edb87fdc09c7e26304471e2f5be8cdefb1b6930d6e3985fc02ff53bf86ee"
+checksum = "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b"
 dependencies = [
  "libc",
  "log",
@@ -7554,6 +7567,15 @@ dependencies = [
  "encoding_rs",
  "memchr",
  "serde",
+]
+
+[[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
@@ -9659,9 +9681,9 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
@@ -9670,7 +9692,7 @@ dependencies = [
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]

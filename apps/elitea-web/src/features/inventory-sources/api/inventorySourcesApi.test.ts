@@ -151,7 +151,7 @@ describe('useSaveSourceScope (issue 3889)', () => {
         toolkit: { id: 42, name: 'E2E Inventory', type: 'inventory' },
         settings: SETTINGS,
         sourceId: '9111',
-        scope: { branch: ' dev ', include: 'src/*.ts\ndocs/*', exclude: '' },
+        scope: { branch: ' dev ', include: 'src/*.ts\ndocs/*', exclude: '', autoRefresh: false, minIntervalMinutes: '' },
       });
     });
 
@@ -166,6 +166,23 @@ describe('useSaveSourceScope (issue 3889)', () => {
         '9110': { branch: 'main', file_patterns: '**/*.py' },
         '9111': { preset: 'typescript', branch: 'dev', file_patterns: 'src/*.ts,docs/*' },
       },
+    });
+  });
+
+  it('keeps auto-refresh and its interval of the sources that stay when another is removed', () => {
+    const next = settingsWithSources(
+      {
+        ...SETTINGS,
+        sources: ['9110', '9111'],
+        source_configs: {
+          '9110': { auto_refresh: true, min_interval_minutes: 30, auto_refresh_reason: 'up_to_date' },
+          '9111': { auto_refresh: true },
+        },
+      },
+      ['9110'],
+    );
+    expect(next['source_configs']).toEqual({
+      '9110': { auto_refresh: true, min_interval_minutes: 30, auto_refresh_reason: 'up_to_date' },
     });
   });
 });

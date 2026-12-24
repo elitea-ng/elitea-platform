@@ -161,6 +161,7 @@ describe('suspensionBody', () => {
     expect(suspensionBody({ ...base, scope: 'project', projectId: String(MAX_SUSPENSION_ID) })).toMatchObject({
       project_id: MAX_SUSPENSION_ID,
     });
+    expect(suspensionBody({ ...base, scope: 'project', projectId: 'abc' })).toBeUndefined();
     expect(suspensionBody({ ...base, scope: 'toolkit_type', toolkitType: ' GitHub ' })).toMatchObject({
       toolkit_type: 'github',
     });

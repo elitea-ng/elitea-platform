@@ -5,6 +5,7 @@ import { defaultRunVersionId } from '@/entities/version';
 import type { AgentPipelineVersionOption } from '../lib/types';
 
 import { useSetDefaultVersion } from './useSetDefaultVersion';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The state behind the two commands the agent version menu offers: "Set as
@@ -49,8 +50,8 @@ interface SetDefaultDialogProps {
 interface DeleteDialogProps {
   readonly open: boolean;
   readonly projectId: string | undefined;
-  readonly applicationId: number;
-  readonly versionId: number | undefined;
+  readonly applicationId: AgentId;
+  readonly versionId: VersionId | undefined;
   readonly versionName: string;
   readonly onClose: () => void;
   readonly onDeleted: () => void;
@@ -60,7 +61,7 @@ interface DeleteDialogProps {
 export interface VersionBarCommands {
   /** The version list the menu renders — see `withoutDeleted`. */
   readonly visibleVersions: readonly AgentPipelineVersionOption[];
-  readonly defaultVersionId: number | undefined;
+  readonly defaultVersionId: VersionId | undefined;
   /** `undefined` when the command is not on offer, which is how the menu decides whether to render the item at all. */
   readonly onSetDefaultVersion: ((version: AgentPipelineVersionOption) => void) | undefined;
   readonly onDeleteVersion: ((version: AgentPipelineVersionOption) => void) | undefined;
@@ -130,8 +131,8 @@ function withRunDefault(
  */
 async function runSetDefault(
   version: AgentPipelineVersionOption | undefined,
-  doSetDefaultVersion: (versionId: number) => Promise<boolean>,
-  onDone: (versionId: number) => void,
+  doSetDefaultVersion: (versionId: VersionId) => Promise<boolean>,
+  onDone: (versionId: VersionId) => void,
 ): Promise<void> {
   if (version === undefined) return;
   const ok = await doSetDefaultVersion(version.id);
@@ -160,7 +161,7 @@ function toDeleteDialogProps(params: {
   return {
     open: params.enabled && params.pending !== undefined,
     projectId: params.projectId,
-    applicationId: Number(params.applicationId),
+    applicationId: wireId(params.applicationId),
     versionId: params.pending?.id,
     versionName: params.pending?.name ?? '',
     onClose: params.onClose,
@@ -182,7 +183,7 @@ export function useVersionBarCommands(input: VersionBarCommandsInput): VersionBa
   // is made with — the same guard `DeleteVersionDialog` states for its ids.
   const { doSetDefaultVersion, isSettingDefaultVersion, errorMessage, resetError } = useSetDefaultVersion({
     projectId: projectId ?? '',
-    applicationId: Number(applicationId),
+    applicationId: wireId(applicationId),
   });
 
   const requestSetDefault = useCallback(
@@ -195,7 +196,7 @@ export function useVersionBarCommands(input: VersionBarCommandsInput): VersionBa
 
   const confirmSetDefault = useCallback((): void => {
     void runSetDefault(pendingDefault, doSetDefaultVersion, (versionId) => {
-      setJustSetDefaultId(versionId);
+      setJustSetDefaultId(wireId(versionId));
       setPendingDefault(undefined);
     });
   }, [doSetDefaultVersion, pendingDefault]);

@@ -3,6 +3,7 @@ import { routeForMarketplaceLink } from '@/linking/marketplaceLink';
 import { routeForSignalLink } from '@/linking/securitySignalLink';
 import { parseSurfaceLink, routeForSurfaceLink } from '@/features/surfaces/surfaceLinks';
 import { getSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * expo-router hands every URL the OS opens the app with to
@@ -29,7 +30,7 @@ import { getSession } from '@/state/session';
 export function rewriteSystemPath(
   path: string,
   initial: boolean,
-  session: () => { workspaceId: string | null; hydrated: boolean; projectId?: number | null } = getSession,
+  session: () => { workspaceId: string | null; hydrated: boolean; projectId?: ObjectId | null } = getSession,
 ): string | null {
   if (isOAuthRedirect(path)) return initial ? '/' : null;
   const surface = parseSurfaceLink(path);

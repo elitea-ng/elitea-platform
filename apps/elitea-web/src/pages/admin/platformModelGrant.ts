@@ -21,6 +21,7 @@
 import { t } from '@/shared/i18n';
 
 import type { PlatformModel } from './api/adminLlmPlatformModelsApi';
+import { idOrNone } from '@elitea/client-core/ids';
 
 /** The three grants a platform model can carry. */
 export type ShareScope = 'all' | 'none' | 'projects';
@@ -38,7 +39,7 @@ export function shareScopeOf(model: Pick<PlatformModel, 'share_scope'>): ShareSc
 
 /** One row's granted project ids, as a plain array the form can hold. */
 export function sharedWithOf(model: Pick<PlatformModel, 'shared_with'>): readonly number[] {
-  return (model.shared_with ?? []).filter((id) => Number.isInteger(id) && id > 0);
+  return (model.shared_with ?? []).filter((id) => idOrNone(id) !== undefined);
 }
 
 /** The words each choice gets in the dialog's select. */

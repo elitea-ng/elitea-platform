@@ -29,6 +29,17 @@ export interface ConfiguredSource {
   readonly filePatterns: string;
   readonly excludePatterns: string;
   readonly preset: string;
+  readonly autoRefresh: boolean;
+  readonly minIntervalMinutes: string;
+  readonly refreshReason: string;
+  readonly refreshCheckedAt: string;
+}
+
+/** The commit and time of a source's last completed run (`get_index_status`). */
+export interface IndexedCommit {
+  readonly toolkitId: string;
+  readonly commitSha: string;
+  readonly indexedAt: string;
 }
 
 /** One reported status, in the shape `get_sources_status` answers. */
@@ -52,6 +63,12 @@ function orphanRow(status: ReportedStatus): InventorySource {
     filePatterns: '',
     excludePatterns: '',
     preset: '',
+    autoRefresh: false,
+    minIntervalMinutes: '',
+    refreshReason: '',
+    refreshCheckedAt: '',
+    commitSha: '',
+    indexedAt: '',
     status: status.status,
     entityCount: status.entityCount,
     relationCount: status.relationCount,
@@ -60,7 +77,22 @@ function orphanRow(status: ReportedStatus): InventorySource {
   };
 }
 
-function configuredRow(source: ConfiguredSource, status: ReportedStatus | undefined): InventorySource {
+/** The fields a row takes from the provider's status, empty for a source it has not reported. */
+function statusPart(status: ReportedStatus | undefined) {
+  return {
+    status: status?.status ?? '',
+    entityCount: status?.entityCount ?? null,
+    relationCount: status?.relationCount ?? null,
+    lastUpdated: status?.lastUpdated ?? '',
+    errorMessage: status?.errorMessage ?? '',
+  };
+}
+
+function configuredRow(
+  source: ConfiguredSource,
+  status: ReportedStatus | undefined,
+  indexed: IndexedCommit | undefined,
+): InventorySource {
   return {
     toolkitId: source.toolkitId,
     // The id is the fallback label, never the empty string: a row a user
@@ -71,11 +103,13 @@ function configuredRow(source: ConfiguredSource, status: ReportedStatus | undefi
     filePatterns: source.filePatterns,
     excludePatterns: source.excludePatterns,
     preset: source.preset,
-    status: status?.status ?? '',
-    entityCount: status?.entityCount ?? null,
-    relationCount: status?.relationCount ?? null,
-    lastUpdated: status?.lastUpdated ?? '',
-    errorMessage: status?.errorMessage ?? '',
+    autoRefresh: source.autoRefresh,
+    minIntervalMinutes: source.minIntervalMinutes,
+    refreshReason: source.refreshReason,
+    refreshCheckedAt: source.refreshCheckedAt,
+    commitSha: indexed?.commitSha ?? '',
+    indexedAt: indexed?.indexedAt ?? '',
+    ...statusPart(status),
   };
 }
 
@@ -86,6 +120,7 @@ function configuredRow(source: ConfiguredSource, status: ReportedStatus | undefi
 export function joinSources(
   configured: readonly ConfiguredSource[],
   statuses: readonly ReportedStatus[],
+  indexed: readonly IndexedCommit[] = [],
 ): readonly InventorySource[] {
   const claimed = new Set<string>();
   const rows: InventorySource[] = [];
@@ -93,7 +128,7 @@ export function joinSources(
   for (const source of configured) {
     const status = statusForSource(statuses, source);
     if (status !== undefined) claimed.add(status.source);
-    rows.push(configuredRow(source, status));
+    rows.push(configuredRow(source, status, indexed.find((row) => row.toolkitId === source.toolkitId)));
   }
   for (const status of statuses) {
     if (!claimed.has(status.source)) rows.push(orphanRow(status));

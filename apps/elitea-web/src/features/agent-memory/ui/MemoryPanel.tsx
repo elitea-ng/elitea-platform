@@ -14,15 +14,15 @@
  */
 import type { ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import Snackbar from '@mui/material/Snackbar';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
 
+import Alert from '@mui/material/Alert';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
@@ -34,14 +34,15 @@ import { MemoryEditDialog } from './MemoryEditDialog';
 import { MemoryEntryRow } from './MemoryEntryRow';
 import { MemoryFiltersBar } from './MemoryFiltersBar';
 import { MemoryHistoryDialog } from './MemoryHistoryDialog';
+import { hasId, type AgentId } from '@elitea/client-core/ids';
 
 export interface MemoryPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function MemoryPanel({ projectId, applicationId }: MemoryPanelProps): ReactNode {
-  if (projectId === undefined || projectId === '' || applicationId === undefined || applicationId <= 0) {
+  if (projectId === undefined || projectId === '' || !hasId(applicationId)) {
     return (
       <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-memory-unsaved">
         {t('features.agentMemory.unsaved', 'Save the agent first: its memory starts with its first conversation.')}
@@ -51,7 +52,7 @@ export function MemoryPanel({ projectId, applicationId }: MemoryPanelProps): Rea
   return <MemoryPanelBody projectId={projectId} applicationId={applicationId} />;
 }
 
-function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: string; readonly applicationId: number }): ReactNode {
+function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: string; readonly applicationId: AgentId }): ReactNode {
   const panel = useMemoryPanel(projectId, applicationId);
   const { list, rows, dialogs, page } = panel;
   return (
@@ -111,11 +112,7 @@ function MemoryPanelBody({ projectId, applicationId }: { readonly projectId: str
         }}
         data-testid="agent-memory-clear-dialog"
       />
-      <Snackbar open={panel.notice !== undefined} autoHideDuration={6000} onClose={panel.closeNotice}>
-        <Alert severity={panel.notice?.severity ?? 'success'} onClose={panel.closeNotice} data-testid="agent-memory-notice">
-          {panel.notice?.message}
-        </Alert>
-      </Snackbar>
+      <ResultToast toast={panel.notice} onClose={panel.closeNotice} testIds={{ success: 'agent-memory-notice', error: 'agent-memory-notice' }} />
     </Box>
   );
 }

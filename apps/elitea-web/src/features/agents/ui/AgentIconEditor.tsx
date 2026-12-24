@@ -44,10 +44,11 @@ import {
 } from '../api/applicationIconApi';
 
 import { EntityIcon } from './EntityIcon';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface AgentIconEditorProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The agent VERSION the icon binds to; absent (still-unsaved draft) disables the control — `UpdateIcon` addresses a version, so there is nothing to bind to yet. */
   readonly versionId: string | undefined;
   readonly agentName: string;

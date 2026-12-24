@@ -21,6 +21,7 @@ import { MuiFormLabel } from './MuiFormLabel';
 import { MuiIconButton } from './MuiIconButton';
 import { MuiInput } from './MuiInput';
 import { MuiInputLabel } from './MuiInputLabel';
+import { MuiLink } from './MuiLink';
 import { MuiList } from './MuiList';
 import { MuiListItemText } from './MuiListItemText';
 import { MuiMenu } from './MuiMenu';
@@ -100,6 +101,7 @@ export function muiOverrides(): EliteaComponents {
     MuiIconButton,
     MuiInput,
     MuiInputLabel,
+    MuiLink,
     MuiList,
     MuiListItemText,
     MuiMenu,

@@ -27,6 +27,7 @@ use adk_core::{Tool, ToolContext, Toolset};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use elitea_agent_runtime::hand_floor;
+use elitea_object_ids::ProjectId;
 use serde_json::{Value, json};
 
 use super::api::{FloorAgent, PlatformApi};
@@ -43,7 +44,7 @@ const GUARD_SUFFIX: &str = " Answer the person yourself.";
 #[derive(Clone)]
 pub struct HandFloorContext {
     pub api: Arc<PlatformApi>,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The handing turn's execution.
     pub execution_id: String,
     /// The person's message the exchange answers.
@@ -273,7 +274,7 @@ impl Tool for HandFloorTool {
 /// a failure only leaves them to Main's own sweep.
 pub fn skip_hands(
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     question: String,
     hand_ids: Vec<String>,
     code: &'static str,

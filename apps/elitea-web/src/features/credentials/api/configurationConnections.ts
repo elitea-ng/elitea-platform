@@ -9,12 +9,13 @@
  */
 import { fetchData, withSignal } from './configurations';
 import type { ConfigurationWire } from './configurations';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /* ── shared model-row shaping (API-157/159) ──────────────────────────────── */
 
 interface ModelRowWire {
   readonly name: string;
-  readonly project_id?: string | number;
+  readonly project_id?: ProjectId;
   readonly [key: string]: unknown;
 }
 
@@ -45,7 +46,7 @@ function withModelId(row: ModelRowWire): ModelRow {
 /* ── API-154: POST /configurations/check_connection/{projectId}/{configType} ── */
 
 export async function testConfigurationConnection(
-  projectId: string | number,
+  projectId: ProjectId,
   configType: string,
   body: Readonly<Record<string, unknown>>,
 ): Promise<{ readonly error?: string } & Record<string, unknown>> {
@@ -72,7 +73,7 @@ export interface BatchTestResultRow {
 }
 
 export async function batchTestConfigurationConnection(
-  projectId: string | number,
+  projectId: ProjectId,
   items: readonly BatchTestConnectionItem[],
 ): Promise<BatchTestResultRow[]> {
   return fetchData<BatchTestResultRow[]>(`/configurations/check_connections/${projectId}`, {
@@ -85,7 +86,7 @@ export async function batchTestConfigurationConnection(
 /* ── API-156: PUT /configurations/configuration/{projectId}/{configId} (share toggle) ── */
 
 export async function toggleConfigurationSharing(
-  projectId: string | number,
+  projectId: ProjectId,
   configId: string | number,
   shared: boolean,
 ): Promise<ConfigurationWire> {
@@ -99,7 +100,7 @@ export async function toggleConfigurationSharing(
 /* ── API-157: GET /configurations/models/{projectId} ─────────────────────── */
 
 export async function listModels(
-  projectId: string | number,
+  projectId: ProjectId,
   options: { readonly include_shared?: boolean; readonly section?: string } = {},
   signal?: AbortSignal,
 ): Promise<ModelList> {
@@ -120,7 +121,7 @@ export interface CredentialTypesResponse {
 }
 
 export async function listCredentialTypes(
-  projectId: string | number,
+  projectId: ProjectId,
   signal?: AbortSignal,
 ): Promise<CredentialTypesResponse> {
   return fetchData<CredentialTypesResponse>(`/configurations/types/${projectId}`, withSignal(signal));
@@ -129,9 +130,9 @@ export async function listCredentialTypes(
 /* ── API-159: POST /configurations/models/{projectId} ─────────────────────── */
 
 export interface SetProjectDefaultModelParams {
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
   readonly name: string;
-  readonly target_project_id: string | number;
+  readonly target_project_id: ProjectId;
   readonly section?: string;
 }
 
@@ -148,7 +149,7 @@ export async function setProjectDefaultModel(params: SetProjectDefaultModelParam
 /* ── API-160: GET /configurations/tts_voices/{projectId} ─────────────────── */
 
 export async function getTtsVoices(
-  projectId: string | number,
+  projectId: ProjectId,
   modelName: string | undefined,
   signal?: AbortSignal,
 ): Promise<unknown> {

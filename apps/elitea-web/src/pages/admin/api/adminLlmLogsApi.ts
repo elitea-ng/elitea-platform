@@ -42,6 +42,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import type { UsageWindow } from './usageWindow';
 import { keepWhilePaging } from './keepWhilePaging';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 const LOGS_URL = '/admin/gateway/logs';
 
@@ -49,7 +50,7 @@ export interface LlmRequestLogRow {
   /** A string because the id is a BIGSERIAL. */
   readonly id: string;
   readonly occurred_at: string;
-  readonly project_id: number | null;
+  readonly project_id: ProjectId | null;
   readonly user_id: number | null;
   /** The chi route pattern, never a raw URL. */
   readonly route: string;

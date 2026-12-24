@@ -18,6 +18,7 @@ import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
 
 import { gapOf, gapText } from '../lib/analyticsGap';
+import { isRunOfOtherAgent } from '../lib/runOwner';
 import { runLabels, runTitle, type VersionName } from '../lib/runLabels';
 import { isRunTerminal, useEvalDatasets, useEvalRun } from '../model/useEvalRuns';
 import { useEvalSuites } from '../model/useEvalSuites';
@@ -25,6 +26,7 @@ import { useEvaluationPermissions } from '../model/useEvaluationPermissions';
 import { useRunAnalytics } from '../model/useRunInsights';
 import { HealthTab, ToolsTab } from './analytics/ActivityTabs';
 import { CostsTab, TokensTab } from './analytics/UsageTabs';
+import type { AgentId } from '@elitea/client-core/ids';
 
 const RUN_ANALYTICS_TABS = ['costs', 'tokens', 'tools', 'health'] as const;
 type RunAnalyticsTab = (typeof RUN_ANALYTICS_TABS)[number];
@@ -105,7 +107,7 @@ function AnalyticsBody({ projectId, run, tab }: { readonly projectId: string | u
 
 export interface RunAnalyticsViewProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly runId: string | undefined;
   /** The agent's versions, to name the one the run scored. */
   readonly versions: readonly VersionName[] | undefined;
@@ -123,7 +125,7 @@ export function RunAnalyticsView({ projectId, applicationId, runId, versions, ta
   const active = tabOf(tab);
 
   // The address names the agent too: a run of another agent is not on its page.
-  const isOtherAgent = typeof run?.application_id === 'number' && run.application_id !== applicationId;
+  const isOtherAgent = isRunOfOtherAgent(run?.application_id, applicationId);
 
   if (runQuery.isError || isOtherAgent) {
     return (

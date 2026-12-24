@@ -80,6 +80,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { wireId } from "../../../libs/ts/client-core/src/ids/index";
+
 import {
   chromium,
   type APIRequestContext,
@@ -89,6 +91,12 @@ import {
 } from "playwright";
 
 import { BASE_URL, STORAGE_STATE } from "../playwright.config";
+
+/** An id for a SQL literal: digits only, so nothing but a number can reach the statement. */
+function sqlId(id: string): string {
+  if (!/^[1-9][0-9]*$/.test(id)) throw new Error(`not a numeric id: ${id}`);
+  return id;
+}
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(SCRIPT_DIR, "..");
@@ -611,8 +619,8 @@ async function attachToolkitToAgent(
     "PATCH",
     `/elitea_core/tool/prompt_lib/${PROJECT_ID}/${toolkitId}`,
     {
-      entity_id: Number(agentId),
-      entity_version_id: Number(agentVersionId),
+      entity_id: wireId(agentId),
+      entity_version_id: wireId(agentVersionId),
       entity_type: "agent",
       has_relation: true,
     },
@@ -816,7 +824,7 @@ async function mintProjectScopedToken(
     await api(request, baseUrl, "POST", "/auth/token/", {
       name,
       expires: null,
-      project_id: Number(projectId),
+      project_id: wireId(projectId),
     }),
     [200, 201],
   );
@@ -1105,7 +1113,7 @@ function createWikiToolkit(
     INSERT INTO p_${projectId}.elitea_tools (name, type, description, owner_id, author_id, settings)
     SELECT '${name.replace(/'/g, "''")}', 'wikis',
            'Seeded by scripts/docs-seed.ts (embedded-docs unit W4b)',
-           ${Number(projectId)}, ${Number(ownerUserId)},
+           ${sqlId(projectId)}, ${Number(ownerUserId)},
            '${settings.replace(/'/g, "''")}'::jsonb
     WHERE NOT EXISTS (
       SELECT 1 FROM p_${projectId}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}'

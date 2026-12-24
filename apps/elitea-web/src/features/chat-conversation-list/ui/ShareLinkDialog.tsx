@@ -36,6 +36,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { buildSharedConversationUrl, getConversationShareBasename } from '../lib/shareUrl';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 const EXPIRY_OPTIONS: readonly { readonly value: ShareLinkExpiry; readonly label: string }[] = [
   { value: '1h', label: t('features.chatConversationList.shareLink.expiry.1h', '1 hour') },
@@ -74,8 +75,8 @@ function effectiveExpiry(chosen: ShareLinkExpiry, offered: readonly ShareLinkExp
 
 export interface ShareLinkDialogProps {
   readonly open: boolean;
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   readonly conversationName?: string;
   readonly onClose: () => void;
 }
@@ -292,8 +293,8 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
 }
 
 function MessagePicker(props: {
-  readonly projectId: string | number;
-  readonly conversationId: string | number;
+  readonly projectId: ProjectId;
+  readonly conversationId: ChatId;
   readonly selectedIds: ReadonlySet<number>;
   readonly onToggle: (id: number) => void;
 }): React.JSX.Element {

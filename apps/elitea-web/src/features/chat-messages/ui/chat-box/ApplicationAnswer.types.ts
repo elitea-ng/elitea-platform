@@ -12,6 +12,7 @@ import type { BuilderEntityOpener } from '../../lib/builderResult';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import type { StaticPauseBinding } from '../../lib/staticPipelinePause.types';
+import type { ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * The current authored pause of this answer and its continue action. The
@@ -103,7 +104,7 @@ export interface ApplicationAnswerContinuation {
 
 /** What a fan-out sign-in card's slot needs (FU-250). */
 export interface LedgerSignInSlotProps {
-  readonly toolkitId: number;
+  readonly toolkitId: ToolkitId;
   readonly toolkitType: string | undefined;
   readonly serverUrl: string;
   readonly message: string;

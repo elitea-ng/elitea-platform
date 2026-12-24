@@ -4,6 +4,7 @@ import { ROLES } from '@/shared/lib/enums';
 
 import { useChatSessionStore } from '../../model/chatSessionStore';
 import type { StreamingChatHistoryItem } from '../wire';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/chat/useChatStreaming.js` (unit
@@ -15,8 +16,8 @@ import type { StreamingChatHistoryItem } from '../wire';
  */
 
 export interface UseChatStreamingParams {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly chatHistory: readonly StreamingChatHistoryItem[] | undefined;
   readonly onStopStreaming?: (message: StreamingChatHistoryItem) => (() => void) | undefined;
   readonly isChatStreaming?: boolean;

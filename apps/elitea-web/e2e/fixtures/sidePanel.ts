@@ -12,15 +12,19 @@ import { expect, type Page } from '@playwright/test';
 export async function openSidePanelTab(page: Page, tab: string): Promise<void> {
   const chip = page.getByTestId(`side-panel-chip-${tab}`);
   const toggle = page.getByTestId('shell-side-panel-toggle');
-  // Asked again until the tab shows: a panel that opens by itself between the
-  // question and the click is closed by that click.
+  // Asked again until the tab shows and is selected: a panel that opens by itself between the question and
+  // the click is closed by that click, and a panel that closes by itself after a resize takes its tab with it.
+  // Each step has a time limit, because a question to a tab that is gone would wait for it until the test ends.
+  const step = { timeout: 2_000 };
   await expect(async () => {
-    if (await chip.isVisible()) return;
-    await expect(toggle).toBeVisible({ timeout: 2_000 });
-    if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
-    await expect(chip).toBeVisible({ timeout: 2_000 });
+    if (!(await chip.isVisible())) {
+      await expect(toggle).toBeVisible(step);
+      if ((await toggle.getAttribute('aria-pressed', step)) !== 'true') await toggle.click(step);
+      await expect(chip).toBeVisible(step);
+    }
+    if ((await chip.getAttribute('aria-selected', step)) !== 'true') await chip.click(step);
+    await expect(chip).toHaveAttribute('aria-selected', 'true', step);
   }).toPass({ timeout: 20_000 });
-  if ((await chip.getAttribute('aria-selected')) !== 'true') await chip.click();
 }
 
 /** Hides the side panel (the title row's toggle) when it is shown. */

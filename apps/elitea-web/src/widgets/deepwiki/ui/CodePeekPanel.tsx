@@ -35,11 +35,12 @@ import { ResizableDrawer } from '@/shared/ui/ResizableDrawer';
 
 import { readSource, type SourceFile } from '../api/readSourceApi';
 import { citationHref, rangeLabel, type CitationSource, type WikiCitation } from '../lib/citationMarkup';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 type FileCitation = Extract<WikiCitation, { kind: 'file' }>;
 
 export interface CodePeekPanelProps {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly settings: ToolkitSettings;
   /** The open wiki version: its commit pins the read, its id keys it. */
   readonly wiki: CitationSource & Pick<WikiManifest, 'wiki_id'>;

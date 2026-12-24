@@ -17,6 +17,7 @@ use adk_core::{
 };
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
+use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
 use futures::StreamExt as _;
 use ring::digest;
 use serde::{Deserialize, Serialize};
@@ -87,9 +88,9 @@ pub struct SkillFileManifestEntry {
 pub struct ResolvedSkillSnapshot {
     pub id: String,
     pub name: String,
-    pub skill_id: Option<i64>,
-    pub skill_version_id: Option<i64>,
-    pub publisher_project_id: Option<i64>,
+    pub skill_id: Option<SkillId>,
+    pub skill_version_id: Option<SkillVersionId>,
+    pub publisher_project_id: Option<ProjectId>,
     pub source_scope: String,
     pub untrusted: bool,
     pub disable_model_invocation: bool,
@@ -132,9 +133,9 @@ struct Snapshot {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     author_is_actor: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    skill_version_id: Option<i64>,
+    skill_version_id: Option<SkillVersionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    publisher_project_id: Option<i64>,
+    publisher_project_id: Option<ProjectId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     manifest_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -695,7 +696,7 @@ impl Snapshot {
         {
             object.insert("loaded_by_model".to_owned(), Value::Bool(true));
             if let Some(version) = self.skill_version_id {
-                object.insert("skill_version_id".to_owned(), Value::from(version));
+                object.insert("skill_version_id".to_owned(), Value::from(version.as_i64()));
             }
         }
         public
@@ -707,7 +708,7 @@ impl Snapshot {
         ResolvedSkillSnapshot {
             id: self.id.clone(),
             name: self.name.clone(),
-            skill_id: self.skill_id.as_i64(),
+            skill_id: self.skill_id.as_i64().map(SkillId::from_i64),
             skill_version_id: self.skill_version_id,
             publisher_project_id: self.publisher_project_id,
             source_scope: self.source_scope.clone(),
@@ -1094,7 +1095,7 @@ impl Tool for InstructionTool {
             if source.is_from_catalogue() {
                 obj.insert("loaded_by_model".to_owned(), Value::Bool(true));
                 if let Some(version) = source.skill_version_id {
-                    obj.insert("skill_version_id".to_owned(), Value::from(version));
+                    obj.insert("skill_version_id".to_owned(), Value::from(version.as_i64()));
                 }
             }
             if let Some(manifest) = &source.manifest_sha256 {
@@ -1356,8 +1357,14 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
         untrusted,
         record: marks.record,
         author_is_actor: marks.author_is_actor,
-        skill_version_id: object.get("skill_version_id").and_then(Value::as_i64),
-        publisher_project_id: object.get("publisher_project_id").and_then(Value::as_i64),
+        skill_version_id: object
+            .get("skill_version_id")
+            .and_then(Value::as_i64)
+            .map(SkillVersionId::from_i64),
+        publisher_project_id: object
+            .get("publisher_project_id")
+            .and_then(Value::as_i64)
+            .map(ProjectId::from_i64),
         manifest_sha256: object
             .get("manifest_sha256")
             .and_then(Value::as_str)

@@ -9,14 +9,15 @@ import { HANDOFF_CONTRACT } from '@/features/localWork/model';
 import { getWorkspaceInfo } from '@/state/workspaceInfo';
 import { getSession, subscribeSession, type SessionState } from '@/state/session';
 import { SyncManager } from '@/sync/syncManager';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
-const changeListeners = new Set<(projectId: number) => void>();
+const changeListeners = new Set<(projectId: ObjectId) => void>();
 
 /**
  * Told after a sync run changed stored data of a project (the widget
  * snapshot is rewritten after sync, src/features/surfaces/).
  */
-export function subscribeSyncChanges(listener: (projectId: number) => void): () => void {
+export function subscribeSyncChanges(listener: (projectId: ObjectId) => void): () => void {
   changeListeners.add(listener);
   return () => {
     changeListeners.delete(listener);
@@ -100,13 +101,13 @@ export function startSync(): void {
  * uuid) for offline use and bring its transcript up to date. No-op while the
  * store is closed.
  */
-export function rememberConversation(projectId: number, detail: ConversationDetail): void {
+export function rememberConversation(projectId: ObjectId, detail: ConversationDetail): void {
   const db = offlineStore.get();
   if (db === null) return;
   saveConversationDetail(db, projectId, detail)
     .then(() => {
-      const id = Number(detail.id);
-      if (Number.isSafeInteger(id) && id > 0) return syncManager.syncTranscript(projectId, id);
+      const id = parseObjectId(detail.id);
+      if (id !== null) return syncManager.syncTranscript(projectId, id);
     })
     .catch((error: unknown) => log.warn('conversation not kept offline', { error }));
 }

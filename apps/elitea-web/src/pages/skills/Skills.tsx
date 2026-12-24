@@ -24,14 +24,17 @@ import { triggerBlobDownload } from '@/shared/lib/download';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { EntitySelectionProvider } from '@/shared/ui/EntityCardList';
+import { NoticeToast } from '@/shared/ui/NoticeToast';
 import { EntityListFiltersBody, useRailTagSelection } from '@/shared/ui/EntityRail';
 import { EntityFolderDnd, EntityFolderPanel, EntityFolderScope, MoveSelectionControl, useFolderFilter } from '@/widgets/entity-folders';
 import { EntityListSidebar, ListSelectionSection, pageBodySx, pageSx, useListSearchQuery, useListSelection } from '@/widgets/page-header';
 import { usePermissionSet } from '@/widgets/sidebar';
 
+import { leaveImportNotice } from './lib/importedNotice';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useSkillChatActions } from './lib/useSkillChatActions';
 import { SkillsLoadMore } from './SkillsLoadMore';
+import { type SkillId } from '@elitea/client-core/ids';
 
 /**
  * Client-side tag filter for the skills list.
@@ -65,10 +68,10 @@ export function sortSkills<T extends { readonly id?: string | number; readonly n
   items: readonly T[],
   sortBy: string | undefined,
   ascending: boolean,
-  pinnedIds: readonly number[] = [],
+  pinnedIds: readonly SkillId[] = [],
 ): T[] {
-  const pinned = new Set(pinnedIds);
-  const pinRank = (item: T): number => (item.id !== undefined && pinned.has(Number(item.id)) ? 0 : 1);
+  const pinned = new Set(pinnedIds.map(String));
+  const pinRank = (item: T): number => (item.id !== undefined && pinned.has(String(item.id)) ? 0 : 1);
   const unsorted = (sortBy === undefined || sortBy === '') && !ascending;
   const direction = ascending ? 1 : -1;
   const key = (item: T): string => (sortBy === 'name' ? item.name : (item.created_at ?? ''));
@@ -115,6 +118,7 @@ export function Skills(): ReactNode {
   const [pendingDelete, setPendingDelete] = useState<SkillRecord>();
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [actionError, setActionError] = useState<string>();
+  const [importNotice, setImportNotice] = useState<string>();
   const skills = useSkills(projectId, query);
   const mutations = useSkillMutations(projectId);
   const bulk = useSkillBulkActions(projectId);
@@ -169,9 +173,17 @@ export function Skills(): ReactNode {
         newAction={createAction}
         secondaryActions={
           <SkillImportButton
+            projectId={projectId}
             isImporting={mutations.importFile.isPending}
-            onImport={async (file) => {
-              await mutations.importFile.mutateAsync(file);
+            onImport={(request) => mutations.importFile.mutateAsync(request)}
+            onImported={({ message, skillId }) => {
+              if (skillId === undefined) {
+                setImportNotice(message);
+                return;
+              }
+              // The skill opens on its own route, which shows the sentence.
+              leaveImportNotice(message);
+              void navigate({ to: '/skills/$tab/$skillId', params: { tab: 'all', skillId } });
             }}
           />
         }
@@ -279,6 +291,7 @@ export function Skills(): ReactNode {
         )}
       </Box>
       {chat.dialog}
+      <NoticeToast message={importNotice} onClose={() => setImportNotice(undefined)} testId="skill-import-notice" />
       <DeleteEntityModal
         open={pendingDelete !== undefined}
         {...(pendingDelete ? { name: pendingDelete.name } : {})}

@@ -10,6 +10,7 @@ import type { ExecutionEventData } from '@/shared/api/sse';
 
 import type { ChatBoxActiveConversation } from './ChatBox.helpers';
 import type { ChatBoxTurnSink } from './hooks/useTurnActivity';
+import type { ChatId } from '@elitea/client-core/ids';
 
 /**
  * `ChatBoxProps.extensions.onAgentEvent` — the sink for a host that renders
@@ -45,7 +46,7 @@ export interface ChatBoxConversationProp {
 export function unwrapChatBoxConversation(conversation: ChatBoxConversationProp | undefined): {
   readonly activeConversation: ChatBoxActiveConversation | undefined;
   readonly isLoadingConversation: boolean | undefined;
-  readonly pendingConversationId: string | number | undefined;
+  readonly pendingConversationId: ChatId | undefined;
   readonly onConversationCreated: ChatBoxConversationProp['onCreated'];
   readonly onTurn: ChatBoxConversationProp['onTurn'];
 } {

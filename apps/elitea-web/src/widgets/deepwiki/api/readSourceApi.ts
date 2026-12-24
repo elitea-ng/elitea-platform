@@ -19,6 +19,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import { generationParameters } from '../lib/generationParameters';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 const WIKI_TOOLKIT_NAME = 'wikis';
 const TOOL = 'read_source';
@@ -29,7 +30,7 @@ const MAX_POLLS = 240;
 
 /** What the peek asks for. */
 export interface SourceRequest {
-  readonly projectId: number;
+  readonly projectId: ProjectId;
   readonly settings: ToolkitSettings;
   readonly path: string;
   readonly startLine: number | undefined;
@@ -99,8 +100,8 @@ const pause = (ms: number, signal?: AbortSignal) =>
   });
 
 /** A read nobody waits for any more is stopped, so its clone stops too. */
-function stopRead(projectId: number, id: string): void {
-  void cancelDeepWikiInvocation(projectId, WIKI_TOOLKIT_NAME, TOOL, id).catch(() => undefined);
+function stopRead(projectId: ProjectId, id: string): void {
+  void cancelDeepWikiInvocation(wireId(projectId), WIKI_TOOLKIT_NAME, TOOL, id).catch(() => undefined);
 }
 
 /** The read's tool parameters: the range, its context and the commit. */
@@ -128,7 +129,7 @@ export async function readSource(request: SourceRequest, signal?: AbortSignal): 
   const parameters = generationParameters(request.settings);
   if (parameters === null)
     throw new Error(t('deepwiki.peek.noSource', 'The toolkit names no repository to read the file from.'));
-  const response = await invokeDeepWikiTool(request.projectId, WIKI_TOOLKIT_NAME, TOOL, {
+  const response = await invokeDeepWikiTool(wireId(request.projectId), WIKI_TOOLKIT_NAME, TOOL, {
     configuration: { parameters },
     parameters: readParameters(request),
   });
@@ -139,7 +140,7 @@ export async function readSource(request: SourceRequest, signal?: AbortSignal): 
   try {
     for (let attempt = 0; attempt < MAX_POLLS; attempt += 1) {
       if (signal?.aborted) throw aborted();
-      const poll = unwrapBody(await getDeepWikiInvocation(request.projectId, WIKI_TOOLKIT_NAME, TOOL, id)) as
+      const poll = unwrapBody(await getDeepWikiInvocation(wireId(request.projectId), WIKI_TOOLKIT_NAME, TOOL, id)) as
         | InvocationPoll
         | undefined;
       if (isTerminalPoll(poll)) return fileOf(poll);

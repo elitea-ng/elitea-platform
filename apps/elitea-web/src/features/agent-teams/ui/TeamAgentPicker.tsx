@@ -23,6 +23,7 @@ import { Monogram } from '@/shared/ui/Monogram';
 import { MAX_TEAM_MEMBERS, hasMember, type TeamDraft } from '../lib/teamDraft';
 import { memberAvatarOf } from '../model/useTeamMemberAvatars';
 import type { RenderMemberAvatar } from './TeamAvatarStack';
+import { wireId } from '@elitea/client-core/ids';
 
 /**
  * The matches one search shows. The page asks for room for every member
@@ -58,7 +59,7 @@ export function TeamAgentPicker({
   const params = { agents_type: 'classic', limit: PICKER_PAGE_SIZE + MAX_TEAM_MEMBERS, ...(search === '' ? {} : { query: search }) };
   const list = useListApplications(projectId, params, { query: { enabled: projectId !== '' } });
   const { rows: matches, total } = unwrapListPage<Application>(list.data, 'listApplications(team picker)');
-  const agents = matches.filter((agent) => !hasMember(draft, Number(agent.id), Number(agent.project_id ?? projectId)));
+  const agents = matches.filter((agent) => !hasMember(draft, wireId(agent.id), wireId(agent.project_id ?? projectId)));
   const more = total > matches.length;
 
   const pick = (_event: SyntheticEvent, agent: Application | null): void => {

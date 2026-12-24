@@ -24,10 +24,11 @@ import { floorOf, metaWithLead } from '@elitea/client-core/conversation';
 import { conversationApi } from '@/entities/conversation';
 import { t } from '@/shared/i18n';
 import { toParticipant, useChatBoxLlmSettingsDialog } from '@/widgets/chat-box';
+import type { ChatId } from '@elitea/client-core/ids';
 
 export interface UseConversationLeadParams {
   readonly projectId: string | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly conversationId: ChatId | undefined;
   readonly meta: unknown;
 }
 
@@ -57,7 +58,7 @@ export function useConversationLead({ projectId, conversationId, meta }: UseConv
 }
 
 /** "Model in this thread…" for one agent row (#3145): the participant's model settings dialog. */
-function useParticipantModelDialog(projectId: string | undefined, conversationId: string | number | undefined, participants: readonly unknown[] | undefined) {
+function useParticipantModelDialog(projectId: string | undefined, conversationId: ChatId | undefined, participants: readonly unknown[] | undefined) {
   const [participantId, setParticipantId] = useState<number | null>(null);
   const raw = participantId === null ? undefined : (participants ?? []).find((row) => Number((row as { readonly id?: unknown } | null)?.id) === participantId);
   const llm = useChatBoxLlmSettingsDialog({ projectId, conversationId, participant: toParticipant(raw) });
@@ -76,7 +77,7 @@ function useParticipantModelDialog(projectId: string | undefined, conversationId
 export function useAgentLeadSlot(
   projectId: string | undefined,
   conversation: { readonly id?: string | number; readonly isNew?: boolean; readonly meta?: unknown; readonly participants?: readonly unknown[] } | undefined,
-): { renderAgentLead?: (props: { conversationId: string | number; participantId: number }) => ReactNode; dialog: ReactNode } {
+): { renderAgentLead?: (props: { conversationId: ChatId; participantId: number }) => ReactNode; dialog: ReactNode } {
   const conversationId = conversation?.isNew === true ? undefined : conversation?.id;
   const { leadParticipantId, setLead, isSaving } = useConversationLead({ projectId, conversationId, meta: conversation?.meta });
   const model = useParticipantModelDialog(projectId, conversationId, conversation?.participants);

@@ -29,8 +29,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The link has a contrast of 3.13:1 on the notice in the dark scheme (4.5:1 is necessary): MUI gives a link the primary
-// colour, and the theme has no lighter one for text. The cause is in the theme, so it is not worked around here.
+// The link reads on the page and on a card (MuiLink.contrast.test.ts), but the notice's own background is not
+// computed there yet, so the check stays a todo until that surface is proven.
 const LINK_CONTRAST = { a11y: { test: 'todo' } } as const;
 
 /** An editor of the calling agent gets the link to the review, by keyboard too. */

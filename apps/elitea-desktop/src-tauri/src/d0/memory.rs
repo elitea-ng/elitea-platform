@@ -24,6 +24,7 @@ use async_trait::async_trait;
 use elitea_agent_runtime::host::{
     HostError, HostErrorCode, MemoryEntry, MemoryRecall, MemoryStore,
 };
+use elitea_object_ids::ProjectId;
 use reqwest::Method;
 use serde_json::{Value, json};
 
@@ -33,7 +34,7 @@ use super::recorder::Recorder;
 /// The memories of the person in one turn's project.
 pub struct PlatformMemoryStore {
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     recall: MemoryRecall,
     writes: bool,
     recorder: Arc<Recorder>,
@@ -44,7 +45,7 @@ impl PlatformMemoryStore {
     #[must_use]
     pub fn new(
         api: Arc<PlatformApi>,
-        project_id: i64,
+        project_id: ProjectId,
         recall: MemoryRecall,
         writes: bool,
         recorder: Arc<Recorder>,

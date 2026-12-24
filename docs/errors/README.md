@@ -312,6 +312,20 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `inventory.not_enabled` | Inventory is not enabled in this deployment. | Ask an administrator to configure the Inventory service if it is needed. | user | no | elitea-main |
+| `inventory.refresh_actor_lost_access` | The person whose access runs this source's automatic refresh can no longer use it. | Ask a project administrator to restore that person's access, or turn the automatic refresh off for this source. | both | no | elitea-main |
+| `inventory.refresh_branch_unavailable` | GitHub did not give the head of this source's branch. | Check that the branch exists and that the source's credential can read the repository. | both | no | elitea-main |
+| `inventory.refresh_confirmation_required` | The refresh would read more than the confirmation threshold allows, so it was recorded and not run. | Narrow the source's patterns, or run the ingestion by hand and confirm it. | both | no | elitea-main |
+| `inventory.refresh_credential_unavailable` | The credential of this source's toolkit cannot be used for the automatic refresh. | Share the credential with the person who switched the automatic refresh on, or choose another one in the source toolkit. | both | no | elitea-main |
+| `inventory.refresh_host_not_allowed` | This deployment may not read from the repository host of this source, so refresh does not run. | Ask an operator to add the host to the Inventory git allowlist, or use another source. | both | no | elitea-main |
+| `inventory.refresh_not_confirmed` | No person has confirmed automatic refresh for this source since it last changed, so it does not run. | Switch automatic refresh on again for the source and save the toolkit. | both | no | elitea-main |
+| `inventory.refresh_not_indexed` | This source has no completed run yet, so the automatic refresh waits for the first one. | Run the ingestion once by hand; the refresh follows the branch after that. | both | no | elitea-main |
+| `inventory.refresh_run_failed` | The last automatic refresh run ended with an error and was not repeated. | Fix the cause shown by the last run, then run the ingestion by hand. | both | no | elitea-main |
+| `inventory.refresh_run_stuck` | A run of this source has held the graph for far longer than a run takes, so no new refresh can start. | Ask an operator to check the Inventory engine, then run the ingestion by hand. | both | no | elitea-main |
+| `inventory.refresh_source_changed` | The source toolkit changed where it reads from after automatic refresh was switched on, so refresh stopped. | Check the source toolkit, then switch automatic refresh off and on again to confirm it. | both | no | elitea-main |
+| `inventory.refresh_source_missing` | The source toolkit of this source is gone or is not visible to the person who switched refresh on, so there is no branch to follow. | Remove the source from the Inventory toolkit, or choose a source toolkit that exists. | both | no | elitea-main |
+| `inventory.refresh_source_unsupported` | The automatic refresh follows GitHub repositories only, and this source is another kind. | Run the ingestion by hand, or turn the automatic refresh off for this source. | both | no | elitea-main |
+| `inventory.source_not_configured` | This Inventory Search toolkit has no Inventory toolkit chosen, so it has no index to read and no answer from it means anything. | Open the toolkit and set its Inventory Toolkit field (inventory_toolkit) to an Inventory toolkit that has been ingested. | both | no | elitea-main |
+| `inventory.source_unavailable` | The Inventory toolkit chosen on this Inventory Search toolkit does not exist or you cannot read it. | Open the toolkit and set its Inventory Toolkit field (inventory_toolkit) to an Inventory toolkit you can read. | both | no | elitea-main |
 
 ### llmproxy
 
@@ -560,6 +574,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `sandbox.signal_report.unconfigured` | The sandbox supervisor cannot report security signals to Main. | Set every ELITEA_SANDBOX_SIGNAL_REPORT_* variable or none, and check the client certificate files they name. | operator | no | elitea-worker-rust |
 | `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
+### skill
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `skill.base_not_draft` | The skill chosen to be replaced has a base version that is not a draft, so it cannot be replaced. | Create a duplicate under a new name instead. | user | no | elitea-main |
+| `skill.name_exists` | A skill with this name already exists in the project. | Choose Replace, create a duplicate under a new name, or cancel the import. | user | no | elitea-main |
+| `skill.replace_ambiguous` | The archive holds several skills of one name, so Replace cannot tell which one is meant. | Create duplicates instead, or remove the repeated skill from the archive. | user | no | elitea-main |
+| `skill.target_changed` | The skill chosen to be replaced is gone, was renamed or has changed since the import dialog checked it. | Check the import again and choose from the fresh list. | user | no | elitea-main |
+
 ### start
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -587,8 +610,10 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `toolkit.allowed_targets_invalid` | The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved. | Write each entry in the form this toolkit type shows in the field, then save again. | user | no | elitea-main |
 | `toolkit.always_draft_invalid` | The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved. | Turn the setting on or off in the toolkit form, then save again. | user | no | elitea-main |
 | `toolkit.credential_unavailable` | The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit. | Select an available credential in the toolkit, then save it again. | user | no | all |
+| `toolkit.default_target_outside_allowed_targets` | The toolkit's default repository or project is not in its list of allowed targets, so the toolkit was not saved. | Add the default to the list of allowed targets, or change the default, then save again. | user | no | elitea-main |
 | `toolkit.mcp_connection_closed` | The MCP server closed the connection before it answered, so its tools could not be listed. | Check that the URL names an MCP endpoint. | both | yes | elitea-main |
 | `toolkit.mcp_connection_refused` | The MCP server refused the connection, so its tools could not be listed. | Check the port in the URL and that the server is running. | both | yes | elitea-main |
 | `toolkit.mcp_host_unreachable` | The MCP server's host name does not resolve, or its host or port is not one this deployment connects to, so its tools could not be listed. | Check the host name and port in the URL; an administrator can allow a private host in the egress rules. | both | no | elitea-main |
@@ -598,6 +623,8 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `toolkit.mcp_tls_untrusted` | The MCP server's TLS certificate is not trusted or does not match its host name, so its tools could not be listed. | Check the URL, or ask an administrator to add the server's certificate authority. | both | no | elitea-main |
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
 | `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `toolkit.reuse_forbidden` | You may not attach the existing toolkit chosen for this import. | Create a new toolkit instead, or ask for the permission to edit toolkits. | user | no | elitea-main |
+| `toolkit.reuse_unavailable` | The existing toolkit chosen for this import is no longer available in the project. | Run the import preview again and choose a toolkit from the fresh list, or create a new one. | user | no | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
 | `toolkit.web_provider_not_shareable` | This search provider's terms allow only a project's own key, so its key cannot be set for the whole platform. | Set the key in the project's own credentials instead. | both | no | elitea-main |
 

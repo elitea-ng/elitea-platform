@@ -6,6 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import { unwrap } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
+import { type ObjectId, objectIdSchema } from '@/api/ids';
 
 /**
  * The chat models a project can use (`listConfigurationModels`), and the
@@ -18,7 +19,7 @@ export interface ChatModel {
   name: string;
   displayName: string;
   /** The project the model belongs to (another one when it is shared). */
-  projectId: number;
+  projectId: ObjectId;
   isDefault: boolean;
 }
 
@@ -31,7 +32,7 @@ export interface ModelCatalogue {
 const ModelRow = z.looseObject({
   name: z.string().max(500),
   display_name: z.string().max(500).nullish(),
-  project_id: z.number().int().positive(),
+  project_id: objectIdSchema,
   default: z.boolean().nullish(),
   // `compat` deployments list every model section; only chat models apply.
   section: z.string().nullish(),
@@ -40,11 +41,11 @@ const ModelRow = z.looseObject({
 const Catalogue = z.looseObject({
   items: z.array(z.unknown()).nullish(),
   default_model_name: z.string().nullish().catch(null),
-  default_model_project_id: z.number().nullish().catch(null),
+  default_model_project_id: objectIdSchema.nullish().catch(null),
 });
 
 export async function fetchModels(
-  projectId: number,
+  projectId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<ModelCatalogue> {
@@ -78,7 +79,7 @@ export async function fetchModels(
   return { models, defaultModel: models[0] ?? null };
 }
 
-export function useModels(projectId: number | null, enabled: boolean = true) {
+export function useModels(projectId: ObjectId | null, enabled: boolean = true) {
   return useQuery({
     queryKey: queryKeys.models(projectId ?? 0),
     enabled: enabled && projectId !== null,
@@ -114,10 +115,10 @@ export class StartModelConversationError extends Error {
 
 /** Creates a private conversation with `model`; returns its id (route reference). */
 export async function startConversationWithModel(
-  projectId: number,
+  projectId: ObjectId,
   model: ChatModel,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: number; uuid: string | null }> {
+): Promise<{ id: ObjectId; uuid: string | null }> {
   const body: CreateConversationRequest = {
     name: clipToLimit(model.displayName, NAME_MAX_LENGTH),
     is_private: true,

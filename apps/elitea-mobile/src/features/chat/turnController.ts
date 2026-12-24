@@ -31,6 +31,7 @@ import { FRAME_TYPE, STEERING_ERROR, STEERING_STATE, isSteeringCarryOver, joinSt
 import { applyAgentStateFrame, type AvatarStates } from '@elitea/client-core/conversation';
 import { registerWipeHook } from '@/security/endSession';
 import { getSession } from '@/state/session';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * One chat turn from send to settle (plan-app §4 "Send and stream"):
@@ -162,7 +163,7 @@ export interface TurnDeps {
   /** Set by `TurnController.regeneration`. */
   regeneration?: { answerUuid: string; regenerationId: string };
   /** The server stop (client contract 1.3); injectable for tests. */
-  stopOnServer?: (projectId: number, responseMessageId: string) => Promise<StopOutcome>;
+  stopOnServer?: (projectId: ObjectId, responseMessageId: string) => Promise<StopOutcome>;
   /** The pause was answered elsewhere (409 `*_already_resolved`). */
   onAlreadyResolved?: () => void;
   /**
@@ -329,7 +330,7 @@ export class TurnController {
    * to the outbox) and streams the rest of the turn like a send.
    */
   static continuation(
-    target: { projectId: number; conversationUuid: string },
+    target: { projectId: ObjectId; conversationUuid: string },
     contract: ContinueContract,
     body: Parameters<typeof continueTurn>[1],
     deps: Omit<TurnDeps, 'start' | 'handOff' | 'maxSendAttempts'> = {},
@@ -450,7 +451,7 @@ export class TurnController {
     const responseMessageId = this.state.execution?.responseMessageId ?? null;
     if (!this.isActive || this.state.turn.phase !== 'streaming' || responseMessageId === null) return 'not_ready';
     this.sendSteeringOnStop = options.sendSteering === true;
-    const stopOnServer = this.deps.stopOnServer ?? ((projectId: number, id: string) => stopTurn(projectId, id, this.deps.client));
+    const stopOnServer = this.deps.stopOnServer ?? ((projectId: ObjectId, id: string) => stopTurn(projectId, id, this.deps.client));
     const outcome = await stopOnServer(this.prepared.request.projectId, responseMessageId);
     if (outcome !== 'stopped') return outcome;
     // The stream would still deliver the CANCELLED frame; it is not needed.
@@ -941,7 +942,7 @@ function notifyRegistry() {
   for (const listener of [...registryListeners]) listener();
 }
 
-export function turnKey(projectId: number, conversationUuid: string): string {
+export function turnKey(projectId: ObjectId, conversationUuid: string): string {
   return `${projectId}:${conversationUuid}`;
 }
 

@@ -7,6 +7,7 @@
  * types STOP and chooses a reason code. The server refuses it without that
  * word too (`confirmation_required`), so the word is sent with the body.
  */
+import { parseObjectId, wireId } from '@elitea/client-core/ids';
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
@@ -78,9 +79,11 @@ const EMPTY: FormState = {
 /** The largest project or agent id the API accepts (a PostgreSQL integer). */
 export const MAX_SUSPENSION_ID = 2_147_483_647;
 
-const positive = (value: string): number | undefined => {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_SUSPENSION_ID ? parsed : undefined;
+const idField = (value: string): number | undefined => {
+  const id = parseObjectId(value.trim());
+  if (id === null) return undefined;
+  const wire = wireId(id);
+  return wire <= MAX_SUSPENSION_ID ? wire : undefined;
 };
 
 /** The request body, or undefined while the form is not complete. */
@@ -92,12 +95,12 @@ export function suspensionBody(form: FormState): ExecutionSuspensionCreate | und
     case 'platform':
       return { ...base, confirm: PLATFORM_STOP_CONFIRMATION };
     case 'project': {
-      const projectId = positive(form.projectId);
+      const projectId = idField(form.projectId);
       return projectId === undefined ? undefined : { ...base, project_id: projectId };
     }
     case 'agent': {
-      const projectId = positive(form.projectId);
-      const applicationId = positive(form.applicationId);
+      const projectId = idField(form.projectId);
+      const applicationId = idField(form.applicationId);
       return projectId === undefined || applicationId === undefined
         ? undefined
         : { ...base, project_id: projectId, application_id: applicationId };

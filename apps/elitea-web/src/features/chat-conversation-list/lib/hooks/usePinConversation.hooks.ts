@@ -9,6 +9,7 @@ import { pinEntity, unpinEntity } from '@/shared/api/generated/social/social';
 
 import type { DateGroupListItem, FolderListItem } from './conversationListState.types';
 import { useLatestRef } from './useLatestRef';
+import { wireId } from '@elitea/client-core/ids';
 
 function removeFromDateGroups(setDateGroups: Dispatch<SetStateAction<readonly DateGroupListItem[]>>, conversationId: string): void {
   setDateGroups((prev) =>
@@ -132,7 +133,7 @@ function useTogglePinConversation(projectId: string | undefined): UseMutationRes
   return useMutation({
     mutationFn: async ({ entityId, shouldPin }: TogglePinInput) => {
       if (projectId === undefined) throw new Error('No active project');
-      const numericEntityId = Number(entityId);
+      const numericEntityId = wireId(entityId);
       return shouldPin ? pinEntity(projectId, 'conversation', numericEntityId) : unpinEntity(projectId, 'conversation', numericEntityId);
     },
   });

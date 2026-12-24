@@ -22,6 +22,7 @@ import { useValidatePipelineVersion } from '../lib/useValidatePipelineVersion';
 export type { EditorPanelHandle } from './EditorPanel';
 import type { usePipelineEditorCreate } from '../lib/usePipelineEditorCreate';
 import type { PipelineDraftValues, PipelineFieldChange } from '../model/types';
+import { wireId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * `PipelineEditor.tsx`'s presentational sub-components — split into this
@@ -55,9 +56,9 @@ export interface PipelineEditorShellProps {
 }
 
 interface PipelineConfigurationPanelSlotProps {
-  readonly applicationId: string | number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly viewMode: 'Owner' | 'Public';
-  readonly entityProjectId: string | number | undefined;
+  readonly entityProjectId: ProjectId | undefined;
   readonly onAttachmentToolChange: (() => void) | undefined;
 }
 
@@ -178,7 +179,7 @@ interface ConfigurationTabProps {
   readonly isPublic: boolean;
   readonly pipelineId: string | number | undefined;
   readonly projectId: string | undefined;
-  readonly entityProjectId: string | number | undefined;
+  readonly entityProjectId: ProjectId | undefined;
   readonly onAttachmentToolChange: (() => void) | undefined;
   readonly deps: PipelineEditorDeps;
 }
@@ -247,9 +248,9 @@ export function PipelineEditorTabs({ isCreateMode, activeTab, onTabChange }: Pip
 interface PipelineEditorIdentity {
   readonly pipelineId: string | number | undefined;
   readonly projectId: string | undefined;
-  readonly entityProjectId: string | number | undefined;
+  readonly entityProjectId: ProjectId | undefined;
   readonly validateProjectId: string | undefined;
-  readonly versionId: string | number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 export interface PipelineEditorBodyProps {
@@ -297,7 +298,7 @@ export function PipelineEditorBody({
   const triggerScope: PipelineTriggerScope = {
     // The pipeline's OWN project (issue 3962), not the selected one: ids are per project.
     projectId: validateProjectId,
-    versionId: versionId === undefined ? undefined : Number(versionId),
+    versionId: versionId === undefined ? undefined : wireId(versionId),
     versionInstructions: versionDetails?.instructions ?? undefined,
   };
   return (

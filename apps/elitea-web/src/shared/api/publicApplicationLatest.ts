@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { AgentId } from '@elitea/client-core/ids';
 
 interface PublicApplicationLatest {
   readonly id?: string | number;
@@ -28,7 +29,7 @@ interface Envelope {
   readonly status: number;
 }
 
-export function usePublicApplicationLatest(applicationId: number | undefined, enabled: boolean) {
+export function usePublicApplicationLatest(applicationId: AgentId | undefined, enabled: boolean) {
   return useQuery({
     queryKey: ['public-application-latest', applicationId],
     enabled: enabled && applicationId !== undefined,

@@ -31,14 +31,15 @@ import { t } from '@/shared/i18n';
 
 import { refusalMessage } from '../api/agentHeartbeatApi';
 import { useAgentHeartbeat, useAgentHeartbeatHistory, useSaveAgentHeartbeat } from '../model/useAgentHeartbeat';
+import { hasId, type AgentId } from '@elitea/client-core/ids';
 
 export interface HeartbeatPanelProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function HeartbeatPanel({ projectId, applicationId }: HeartbeatPanelProps): ReactNode {
-  if (projectId === undefined || projectId === '' || applicationId === undefined || applicationId <= 0) {
+  if (projectId === undefined || projectId === '' || !hasId(applicationId)) {
     return (
       <Typography variant="bodyMedium" color="text.secondary" data-testid="agent-heartbeat-unsaved">
         {t('features.agentHeartbeat.unsaved', 'Save and publish the agent first: the heartbeat runs the published release.')}
@@ -70,7 +71,7 @@ function reasonText(reason: string | undefined): string {
   return reason !== undefined ? (REASON_TEXT[reason]?.() ?? '') : '';
 }
 
-function HeartbeatPanelBody({ projectId, applicationId }: { readonly projectId: string; readonly applicationId: number }): ReactNode {
+function HeartbeatPanelBody({ projectId, applicationId }: { readonly projectId: string; readonly applicationId: AgentId }): ReactNode {
   const settings = useAgentHeartbeat(projectId, applicationId);
   if (settings.isPending) {
     return <CircularProgress size="1.5rem" data-testid="agent-heartbeat-loading" />;
@@ -87,7 +88,7 @@ function HeartbeatPanelBody({ projectId, applicationId }: { readonly projectId: 
 
 interface SettingsViewProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   readonly data: AgentHeartbeatSettings;
 }
 

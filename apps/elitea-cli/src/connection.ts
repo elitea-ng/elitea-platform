@@ -6,6 +6,7 @@ import { FileTokenStore } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
 import { OVERRIDE_CODE, readBinding, BINDING_DIRECTORY, BINDING_FILE } from "./core/binding.ts";
 import { ApiError } from "./core/api.ts";
+import { parseObjectId } from "./core/ids.ts";
 import { ProjectResolver, type ProjectOverride, type Resolution } from "./core/projects.ts";
 import { NotSignedIn } from "./failure.ts";
 import type { Runtime } from "./io.ts";
@@ -48,8 +49,8 @@ export async function connect(rt: Runtime, flagUrl: string | undefined, options:
 export function projectOverride(rt: Runtime, flag: string | undefined): () => Promise<ProjectOverride | null> {
   return async () => {
     if (flag !== undefined) {
-      const id = Number(flag);
-      if (!/^\d+$/.test(flag.trim()) || !Number.isSafeInteger(id) || id <= 0) throw new UsageError("--project needs a project id: a positive whole number");
+      const id = parseObjectId(flag.trim());
+      if (id === null) throw new UsageError("--project needs a project id");
       return { projectId: id, source: "flag", label: "--project" };
     }
     const binding = await readBinding(rt.cwd);

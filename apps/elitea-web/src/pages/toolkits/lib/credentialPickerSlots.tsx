@@ -18,6 +18,7 @@ import { useCallback, type ReactNode } from 'react';
 
 import { ToolkitCredentialPicker } from './credentialPicker';
 import type { SelectedCredentialRefusal } from './credentialPicker';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The subset of `features/toolkits`' `CredentialLikeFieldContext` a credential picker reads. A SUPERTYPE of the real context, so the supplier stays assignable to the slot under `strictFunctionTypes`. */
 interface CredentialFieldContextLike {
@@ -32,7 +33,7 @@ interface CredentialFieldContextLike {
   readonly helperText: string | undefined;
   readonly value: unknown;
   readonly onChange: (value: unknown, options?: unknown) => void;
-  readonly specifiedProjectId: string | number | undefined;
+  readonly specifiedProjectId: ProjectId | undefined;
 }
 
 /** The subset of `features/toolkits`' `CredentialsSelectSlotProps` this supplier reads. */

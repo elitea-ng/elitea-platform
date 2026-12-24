@@ -28,13 +28,12 @@ import { memo, useCallback, useMemo, useState } from 'react';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
-import Snackbar from '@mui/material/Snackbar';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
+import { ResultToast } from '@/shared/ui/ResultToast';
 import { t } from '@/shared/i18n';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
@@ -271,13 +270,7 @@ export const WebhooksContent = memo(function WebhooksContent() {
         secret={revealSecret ?? ''}
         onClose={() => setRevealSecret(null)}
       />
-      <Snackbar open={toast !== null} autoHideDuration={4000} onClose={closeToast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        {toast ? (
-          <Alert onClose={closeToast} severity={toast.severity} variant="filled">
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <ResultToast toast={toast ?? undefined} autoHideDuration={4000} onClose={closeToast} />
     </Paper>
   );
 });

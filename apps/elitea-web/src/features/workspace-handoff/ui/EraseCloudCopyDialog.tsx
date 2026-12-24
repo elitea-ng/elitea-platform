@@ -17,6 +17,7 @@ import type { HandoffIpc } from '@/shared/desktop/handoffIpc';
 import { t } from '@/shared/i18n';
 
 import { describeHandoffError } from '../model/describeHandoffError';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 export interface EraseCloudCopyDialogProps {
   open: boolean;
@@ -24,7 +25,7 @@ export interface EraseCloudCopyDialogProps {
   ipc: HandoffIpc;
   conversationUuid: string;
   /** The thread's project, for a thread this computer holds no record of. */
-  projectId?: number;
+  projectId?: ProjectId;
   onErased: () => void;
 }
 

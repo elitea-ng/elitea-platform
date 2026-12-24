@@ -30,6 +30,7 @@ import { dimensionWriteInput, caseWriteInput, draftVersionBody, draftVersionName
 import type { EvalDimension } from '../model/types';
 import { updateEvalDimension } from './evaluationApi';
 import { fetchEvalDataset } from './evaluationRunsApi';
+import { wireId, type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 function body<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -209,7 +210,7 @@ export interface VersionBase {
   readonly name: string;
 }
 
-export async function fetchVersionBase(projectId: string, applicationId: number, versionId: number): Promise<VersionBase> {
-  const detail = body<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
+export async function fetchVersionBase(projectId: string, applicationId: AgentId, versionId: VersionId): Promise<VersionBase> {
+  const detail = body<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, wireId(applicationId), wireId(versionId)));
   return { instructions: detail.instructions ?? '', status: detail.status, name: detail.name };
 }

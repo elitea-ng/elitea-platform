@@ -6,28 +6,29 @@
 import { getAgentHeartbeat, listAgentHeartbeats, saveAgentHeartbeat } from '@/shared/api/generated/applications/applications';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { AgentHeartbeatList, AgentHeartbeatSave, AgentHeartbeatSettings } from '@/shared/api/generated/model';
+import { wireId, type AgentId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
 }
 
 /* manifest: agentHeartbeat.get */
-export async function fetchAgentHeartbeat(projectId: string, applicationId: number): Promise<AgentHeartbeatSettings> {
-  return bodyOf<AgentHeartbeatSettings>(await getAgentHeartbeat(projectId, applicationId));
+export async function fetchAgentHeartbeat(projectId: string, applicationId: AgentId): Promise<AgentHeartbeatSettings> {
+  return bodyOf<AgentHeartbeatSettings>(await getAgentHeartbeat(projectId, wireId(applicationId)));
 }
 
 /* manifest: agentHeartbeat.save */
 export async function storeAgentHeartbeat(
   projectId: string,
-  applicationId: number,
+  applicationId: AgentId,
   save: AgentHeartbeatSave,
 ): Promise<AgentHeartbeatSettings> {
-  return bodyOf<AgentHeartbeatSettings>(await saveAgentHeartbeat(projectId, applicationId, save));
+  return bodyOf<AgentHeartbeatSettings>(await saveAgentHeartbeat(projectId, wireId(applicationId), save));
 }
 
 /* manifest: agentHeartbeat.history */
-export async function fetchAgentHeartbeats(projectId: string, applicationId: number, limit: number): Promise<AgentHeartbeatList> {
-  return bodyOf<AgentHeartbeatList>(await listAgentHeartbeats(projectId, applicationId, { limit }));
+export async function fetchAgentHeartbeats(projectId: string, applicationId: AgentId, limit: number): Promise<AgentHeartbeatList> {
+  return bodyOf<AgentHeartbeatList>(await listAgentHeartbeats(projectId, wireId(applicationId), { limit }));
 }
 
 /** The server's sentence of a refused save (422), or undefined. */

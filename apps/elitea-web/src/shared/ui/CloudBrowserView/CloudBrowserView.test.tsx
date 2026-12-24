@@ -45,6 +45,9 @@ describe('CloudBrowserView', () => {
     expect(screen.getByTestId('cloud-browser-address')).toHaveTextContent('https://shop.test/cart');
     expect(screen.getByTestId('cloud-browser-pill')).toHaveTextContent('Agent');
     expect(screen.getByTestId('cloud-browser-canvas')).toHaveAttribute('aria-label', 'Cart');
+    // The address has a hidden word before it and no role: `status` belongs to the message.
+    expect(screen.getByText('Address')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('takes over, sends input in frame pixels, and hands back with a note', async () => {

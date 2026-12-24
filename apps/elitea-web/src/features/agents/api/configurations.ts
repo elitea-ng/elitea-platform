@@ -24,6 +24,7 @@
  * exists for this resource").
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   const envelope = await eliteaFetch<{ data: T }>(url, options);
@@ -49,7 +50,7 @@ export interface CreateConfigurationBody {
 
 /** API-149 (`credentials.createConfiguration`). */
 export async function createConfiguration(
-  projectId: string | number,
+  projectId: ProjectId,
   body: CreateConfigurationBody,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configurations/${projectId}`, {
@@ -69,7 +70,7 @@ export interface TestConnectionResult {
 
 /** API-154 (`credentials.testConfigurationConnection`). */
 export async function testConfigurationConnection(
-  projectId: string | number,
+  projectId: ProjectId,
   configType: string,
   body: Readonly<Record<string, unknown>>,
 ): Promise<TestConnectionResult> {
@@ -98,7 +99,7 @@ export interface ConfigurationPageWire {
 /** The baseline's own picker page size (`useCredentialsData.hooks.js`: 500) — a resolution check reads every row, it does not paginate. */
 const CREDENTIAL_PAGE_SIZE = 500;
 
-export function buildConfigurationsListUrl(projectId: string | number, section: string): string {
+export function buildConfigurationsListUrl(projectId: ProjectId, section: string): string {
   const search = new URLSearchParams({
     include_shared: 'true',
     shared_offset: '0',
@@ -110,6 +111,6 @@ export function buildConfigurationsListUrl(projectId: string | number, section: 
   return `/configurations/configurations/${projectId}?${search.toString()}`;
 }
 
-export async function getConfigurationsList(projectId: string | number, section: string, signal?: AbortSignal): Promise<ConfigurationPageWire> {
+export async function getConfigurationsList(projectId: ProjectId, section: string, signal?: AbortSignal): Promise<ConfigurationPageWire> {
   return fetchData<ConfigurationPageWire>(buildConfigurationsListUrl(projectId, section), signal ? { signal } : {});
 }

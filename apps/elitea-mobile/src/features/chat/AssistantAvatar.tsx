@@ -13,6 +13,7 @@ import { fetchAgentMedia, packMediaPlan, type AgentMedia } from '@/features/chat
 import { fetchPublicAgentIcon } from '@/features/discover/agentIconData';
 import { useVettedMedia, useVettedMediaReload } from '@/features/media/vettedMedia';
 import { Avatar } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * The agent's own icon as a checked `data:` URI, or null (no icon, another host, a refused or
@@ -20,7 +21,7 @@ import { Avatar } from '@/ui';
  * refused, only PNG/JPEG/WebP bytes reach `<Image>`. Cached under the project's agent queries, so
  * the session wipe drops it with them. A null `iconPath` downloads nothing.
  */
-export function useAgentIconUri(projectId: number | null, iconPath: string | null, fetchIcon = fetchPublicAgentIcon): string | null {
+export function useAgentIconUri(projectId: ObjectId | null, iconPath: string | null, fetchIcon = fetchPublicAgentIcon): string | null {
   return useVettedMedia(projectId, 'icon', iconPath, fetchIcon);
 }
 
@@ -45,7 +46,7 @@ export type FetchAgentMedia = (uri: string) => Promise<AgentMedia | null>;
  * the file itself stays in the app's caches (`agentMediaFiles`). The session wipe and a project
  * switch drop the query.
  */
-export function useAgentMedia(projectId: number | null, path: string | null, fetchMedia: FetchAgentMedia = fetchAgentMedia): AgentMedia | null {
+export function useAgentMedia(projectId: ObjectId | null, path: string | null, fetchMedia: FetchAgentMedia = fetchAgentMedia): AgentMedia | null {
   return useVettedMedia(projectId, 'media', path, fetchMedia, true);
 }
 
@@ -53,7 +54,7 @@ export function useAgentMedia(projectId: number | null, path: string | null, fet
  * Drops the cached answer for a pack media path whose file would not load (the OS may evict the
  * caches folder under a kept query), so the next read downloads it again.
  */
-export function useReloadAgentMedia(projectId: number | null): (path: string | null) => void {
+export function useReloadAgentMedia(projectId: ObjectId | null): (path: string | null) => void {
   return useVettedMediaReload(projectId, 'media');
 }
 
@@ -129,7 +130,7 @@ export function PackAvatar({
   size,
   fetchMedia,
 }: {
-  projectId: number | null;
+  projectId: ObjectId | null;
   /** The participant's validated pack (`avatarPacksById`); undefined for none or a server before 1.46. */
   pack: AvatarPack | undefined;
   motion: AvatarMotion;

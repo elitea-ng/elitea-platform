@@ -7,11 +7,12 @@
  * Port of `apps/elitea-ui/src/hooks/chat/useEditCanvas.js`.
  */
 import { useCallback, useState } from 'react';
+import type { ProjectId } from '@elitea/client-core/ids';
 
 /** @public Params for `useEditCanvas`. */
 export interface UseEditCanvasParams {
   /** The project ID. */
-  readonly projectId: string | number;
+  readonly projectId: ProjectId;
 }
 
 /** @public Result of `useEditCanvas`. */

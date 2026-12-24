@@ -18,6 +18,7 @@ import type { AnalyticsEvaluationRun, EvalRun, EvalSuite } from '@/shared/api/ge
 
 import { EVAL_ENGINE, type EvalDimension } from '../model/types';
 import { costOf, type CostFigure } from './settledCost';
+import type { VersionId } from '@elitea/client-core/ids';
 
 /** How many comparable runs are read: one gives the estimate, the rest its range. */
 const MAX_COMPARABLE_RUNS = 5;
@@ -30,7 +31,7 @@ export interface EstimateRequest {
   readonly mode: EvalRun['execution_mode'];
   /** The dimensions the AI judge scores. A human dimension makes no model call. */
   readonly judgedDimensionIds: readonly string[];
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 /** A lowest and a highest figure over several runs. */
@@ -73,7 +74,7 @@ interface Selection {
   readonly dimensions: readonly EvalDimension[];
   readonly mode: string;
   readonly suite: EvalSuite | undefined;
-  readonly versionId: number | undefined;
+  readonly versionId: VersionId | undefined;
 }
 
 /** What the form would start, or `undefined` while it is not complete. */

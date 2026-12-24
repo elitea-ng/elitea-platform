@@ -13,12 +13,12 @@ import { useState } from 'react';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import Snackbar from '@mui/material/Snackbar';
 
 import { t } from '@/shared/i18n';
 
 import { useAdminConsole } from './api/adminConsoleApi';
 import { downloadEntitlementsCsv } from './api/adminEntitlementsApi';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 export function AdminEntitlementsExportButton() {
   const [exporting, setExporting] = useState(false);
@@ -49,12 +49,10 @@ export function AdminEntitlementsExportButton() {
       >
         {t('pages.admin.users.action.exportEntitlements', 'Export entitlements')}
       </Button>
-      <Snackbar
-        open={failed}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={failed ? t('pages.admin.users.error.exportEntitlements', 'Failed to export entitlements.') : undefined}
         onClose={() => setFailed(false)}
-        message={t('pages.admin.users.error.exportEntitlements', 'Failed to export entitlements.')}
-        data-testid="admin-entitlements-export-error"
+        testId="admin-entitlements-export-error"
       />
     </>
   );

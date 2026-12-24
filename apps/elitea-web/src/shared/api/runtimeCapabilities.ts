@@ -4,6 +4,7 @@ import { QueryClient, QueryClientContext } from '@tanstack/react-query';
 
 import { useGetRuntimeCapabilities } from '@/shared/api/generated/toolkits/toolkits';
 import type { RuntimeCapabilities } from '@/shared/api/generated/model';
+import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 const standaloneClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -24,15 +25,15 @@ const standaloneClient = new QueryClient({ defaultOptions: { queries: { retry: f
  * internal tool the worker could not run answered as if nothing had
  * happened. This hook is what both surfaces now read instead.
  */
-export function useRuntimeCapabilities(projectId?: string | number): RuntimeCapabilities | undefined {
+export function useRuntimeCapabilities(projectId?: ProjectId): RuntimeCapabilities | undefined {
   // The app always mounts a provider; a surface rendered on its own (the
   // pipeline add-node menu in a unit test) reads through this private client
   // instead of throwing.
   //
   // Client contract 1.147: with a project the answer is about that project of the caller (an image model the
   // project holds itself turns image generation on). A project that is not a positive whole number is no project.
-  const project = Number(projectId);
-  const params = Number.isSafeInteger(project) && project >= 1 ? { project_id: project } : undefined;
+  const project = wireIdOrNone(projectId);
+  const params = project === undefined ? undefined : { project_id: project };
   const client = useContext(QueryClientContext) ?? standaloneClient;
   const projectQuery = useGetRuntimeCapabilities(params, { query: { enabled: params !== undefined } }, client);
   // A member whose role cannot read the project's configuration is refused the project's answer; they still get the

@@ -13,6 +13,7 @@
  */
 import { getArtifactSource, type RepositoryIdentity, type ToolkitSettings } from '@/entities/wiki';
 import { readCommonSettings } from '@/features/wiki-settings';
+import { parseObjectId, type ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * The run arguments a generation sends itself (the popover's choice), never
@@ -39,10 +40,8 @@ export function generationDefaults(settings: ToolkitSettings | undefined): {
   return { planner: saved.planner === '' ? 'cluster' : saved.planner, excludeTests: saved.skipTests ?? true };
 }
 
-function codeToolkitOf(settings: ToolkitSettings): number | null {
-  const raw = settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit'];
-  const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-  return Number.isInteger(id) && id > 0 ? id : null;
+function codeToolkitOf(settings: ToolkitSettings): ToolkitId | null {
+  return parseObjectId(settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit']);
 }
 
 /**

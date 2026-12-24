@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use elitea_object_ids::ProjectId;
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -105,7 +106,7 @@ impl BusyRetry {
 pub struct RestStore {
     client: reqwest::Client,
     origin: String,
-    project_id: i64,
+    project_id: ProjectId,
     conversation_uuid: String,
     tokens: Arc<dyn TokenSource>,
     headers: Vec<(String, String)>,
@@ -127,7 +128,7 @@ impl RestStore {
         Self {
             client,
             origin: origin.trim_end_matches('/').to_owned(),
-            project_id,
+            project_id: ProjectId::from_i64(project_id),
             conversation_uuid: conversation_uuid.to_owned(),
             tokens,
             headers: Vec::new(),

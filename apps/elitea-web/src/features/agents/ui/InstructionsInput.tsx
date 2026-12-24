@@ -22,6 +22,7 @@ import { instructionsProseExtension, instructionsSizingExtension } from './Instr
 import { InstructionsSkillMentionList } from './InstructionsSkillMentionList';
 import { InstructionsSlashSuggestionList } from './InstructionsSlashSuggestionList';
 import { InstructionsCopyButton, InstructionsPreview, InstructionsViewToggle, type InstructionsViewMode } from './InstructionsViewToggle';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/[fsd]/features/agent/ui/agent-details/
@@ -81,10 +82,10 @@ export interface InstructionsInputProps {
   readonly instructions: string | undefined;
   readonly onInstructionsChange: (value: string) => void;
   readonly disabled?: boolean | undefined;
-  readonly applicationId?: number | string | undefined;
+  readonly applicationId?: AgentId | string | undefined;
   readonly entityProjectId?: string | undefined;
   /** The version whose `tools[]` populate the "/" mention list and gate the "~" skill list — `version_details.id` at the caller. */
-  readonly versionId?: string | number | undefined;
+  readonly versionId?: VersionId | undefined;
   /** `version_details.tools` at the caller — drives both the "/" mention picker and its highlight decorations. */
   readonly tools?: readonly MentionableTool[] | undefined;
   /** See `useInstructionsMention`'s own doc comment, deviation 2 — optional injected MCP-login-state predicate. Omit to treat every MCP tool as logged in (no additional filtering). */

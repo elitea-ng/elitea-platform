@@ -11,11 +11,12 @@
 import { FLOOR_POLICY } from '@elitea/client-core/conversation';
 
 import type { AgentTeam, Application } from '@/shared/api/generated/model';
+import { sameId, type AgentId, type ProjectId, type VersionId } from '@elitea/client-core/ids';
 
 /** One member of a team thread, on the version the team pinned. */
 interface WorkTeamMember {
-  applicationId: number;
-  versionId: number;
+  applicationId: AgentId;
+  versionId: VersionId;
   name: string;
 }
 
@@ -41,11 +42,11 @@ export type TeamChoice = { id: number; name: string; team: WorkTeam } | { id: nu
  * The picker's row for `team` in the thread's bound project: runnable when every member is one of the project's agents
  * (`agents`) and none is a pipeline (`pipelineIds`).
  */
-export function teamChoice(team: AgentTeam, projectId: number, agents: readonly Application[], pipelineIds: ReadonlySet<string>): TeamChoice {
+export function teamChoice(team: AgentTeam, projectId: ProjectId, agents: readonly Application[], pipelineIds: ReadonlySet<string>): TeamChoice {
   const members = team.members;
   if (members.length === 0) return { id: team.id, name: team.name, unavailable: 'no_members' };
   const known = new Set(agents.map((agent) => agent.id));
-  if (members.some((member) => member.project_id !== projectId)) return { id: team.id, name: team.name, unavailable: 'other_project' };
+  if (members.some((member) => !sameId(member.project_id, projectId))) return { id: team.id, name: team.name, unavailable: 'other_project' };
   // An agent of this project the picker's list does not hold (gone, or past the list's first page): it cannot be told
   // apart from a pipeline, nor picked.
   if (members.some((member) => !known.has(String(member.application_id)))) return { id: team.id, name: team.name, unavailable: 'not_listed' };

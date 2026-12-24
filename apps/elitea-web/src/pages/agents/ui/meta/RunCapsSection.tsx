@@ -16,6 +16,7 @@ import type { RunCapRefusalText } from '../../lib/agentSaveErrorMessage';
 import type { EditApplicationVersionFieldsState } from '../../lib/useEditApplicationVersionFields';
 import { useTierRunCaps } from '../../lib/useTierRunCaps';
 import { MetaNumberField, useMetaBlock, type MetaSectionProps } from './metaControls';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /** One object for "no caps known", so the effect below does not re-run on every render. */
 const NO_TIER_CAPS: TierRunCaps = {};
@@ -23,7 +24,7 @@ const NO_TIER_CAPS: TierRunCaps = {};
 interface RunCapsSectionProps extends MetaSectionProps {
   readonly versionFields: MetaSectionProps['versionFields'] & Pick<EditApplicationVersionFieldsState, 'setTierRunCaps'>;
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   /** The cap the last save was refused for, shown under its field (issue 4110). */
   readonly refusal?: RunCapRefusalText | undefined;
 }

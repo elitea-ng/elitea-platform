@@ -12,6 +12,7 @@ import type { GetToolkitNameFn, PickerToolEntry } from '../lib/tool-picker/toolP
 import { useApplyPipelineAttachments } from '../lib/tool-picker/useApplyPipelineAttachments';
 import { usePipelineAttachmentsStore } from './pipelineAttachmentsStore';
 import { usePipelineYamlStore } from './pipelineYamlStore';
+import type { AgentId, VersionId } from '@elitea/client-core/ids';
 
 /** @public What the pipeline editor page reads off its attachments. */
 export interface PipelineAttachmentsPlane {
@@ -29,13 +30,13 @@ export interface PipelineAttachmentsPlane {
    * nothing. `false` when a relation write failed, and then the version must not be saved. Idempotent,
    * so a failed Save can be retried.
    */
-  readonly apply: (applicationId: number, versionId: number) => Promise<boolean>;
+  readonly apply: (applicationId: AgentId, versionId: VersionId) => Promise<boolean>;
   /**
    * The half of Save that runs after the PUT succeeded: detaches what no node uses and narrows each
    * toolkit to the tools its nodes call. A failure leaves the version a superset of its graph, and the
    * next Save finishes it.
    */
-  readonly settle: (applicationId: number, versionId: number) => Promise<boolean>;
+  readonly settle: (applicationId: AgentId, versionId: VersionId) => Promise<boolean>;
 }
 
 /** The attachments matched to the nodes as they are now (issue 3545). Derived: the store keeps every pick. */
@@ -111,7 +112,7 @@ export function usePipelineAttachmentsPlane(
   const [isApplying, setIsApplying] = useState(false);
 
   const write = useCallback(
-    async (applicationId: number, versionId: number, target: (current: readonly PickerToolEntry[]) => readonly PickerToolEntry[]) => {
+    async (applicationId: AgentId, versionId: VersionId, target: (current: readonly PickerToolEntry[]) => readonly PickerToolEntry[]) => {
       const state = usePipelineAttachmentsStore.getState();
       const current = reconcileWithYaml(state.tools, state.initialTools, getToolkitNameFromSchema);
       state.setError(undefined);
@@ -129,12 +130,12 @@ export function usePipelineAttachmentsPlane(
   );
 
   const apply = useCallback(
-    (applicationId: number, versionId: number) =>
+    (applicationId: AgentId, versionId: VersionId) =>
       write(applicationId, versionId, (current) => widenAttachments(usePipelineAttachmentsStore.getState().initialTools, current)),
     [write],
   );
   const settle = useCallback(
-    (applicationId: number, versionId: number) => write(applicationId, versionId, (current) => current),
+    (applicationId: AgentId, versionId: VersionId) => write(applicationId, versionId, (current) => current),
     [write],
   );
 

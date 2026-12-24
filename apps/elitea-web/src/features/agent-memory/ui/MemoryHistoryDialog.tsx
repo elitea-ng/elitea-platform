@@ -14,10 +14,11 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { useAgentMemoryEntry } from '../model/useAgentMemory';
 import { kindLabel, statusLabel } from './MemoryEditDialog';
+import type { AgentId } from '@elitea/client-core/ids';
 
 export interface MemoryHistoryDialogProps {
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
   /** The entry whose history is shown; `undefined` closes the dialog. */
   readonly entryId: number | undefined;
   /** User id → display name, from the list's `people`. */

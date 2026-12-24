@@ -2,12 +2,11 @@ import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { closestCenter, DndContext, DragOverlay, pointerWithin, rectIntersection, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useEntityFolderMutations, useEntityFolders, type EntityFolderKind } from '@/entities/entity-folder';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { t } from '@/shared/i18n';
 import { buildDndAnnouncements, dndInstructions, droppableKeyboardCoordinates, useGroupDnd } from '@/shared/lib/dnd';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
@@ -16,6 +15,7 @@ import { entityFolderAccess } from '../lib/access';
 import { EntityFolderDndContext, entityAnnouncementLabels, entityDndPolicy, entityDragId, entityIdOfDragId } from '../lib/entityDnd';
 import type { FolderOrder } from '../lib/useFolderOrder';
 import { useFolderReorder, type FolderReorder } from '../lib/useFolderReorder';
+import { wireId, type EntityId } from '@elitea/client-core/ids';
 
 export interface EntityFolderDndProps {
   readonly projectId: string | undefined;
@@ -85,10 +85,10 @@ function ActiveDnd({
   const folders = useEntityFolders(projectId, kind).data;
   const { moveQuiet, refreshEntities } = useEntityFolderMutations(projectId, kind);
   const names = useRef(new Map<number, string>());
-  const register = useCallback((entityId: number, name: string): void => {
-    names.current.set(entityId, name);
+  const register = useCallback((entityId: EntityId, name: string): void => {
+    names.current.set(wireId(entityId), name);
   }, []);
-  const nameOf = useCallback((entityId: number): string => names.current.get(entityId) ?? String(entityId), []);
+  const nameOf = useCallback((entityId: EntityId): string => names.current.get(wireId(entityId)) ?? String(entityId), []);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
   const moved = useRef(0);
@@ -172,23 +172,13 @@ function ActiveDnd({
       <Box component="output" data-testid="entity-folder-dnd-status" sx={visuallyHidden}>
         {status}
       </Box>
-      <Snackbar
-        open={error !== undefined}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={error}
         onClose={() => {
           setError(undefined);
         }}
-      >
-        <Alert
-          severity="error"
-          data-testid="entity-folder-dnd-error"
-          onClose={() => {
-            setError(undefined);
-          }}
-        >
-          {error}
-        </Alert>
-      </Snackbar>
+        testId="entity-folder-dnd-error"
+      />
     </DndContext>
   );
 }

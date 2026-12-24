@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
+import { objectIdSchema } from '@/api/ids';
 
 /**
  * The caller's signed-in devices (listNativeDevices, revokeNativeDevice; ADR-0025 decision 4):
@@ -65,7 +66,7 @@ const Row = z.looseObject({
   current: z.boolean().optional(),
   // Display-only: a value that does not fit is dropped, never the row.
   resource: z.string().max(512).nullish().catch(null),
-  default_project_id: z.number().int().positive().nullish().catch(null),
+  default_project_id: objectIdSchema.nullish().catch(null),
   default_project_name: line(80).nullish().catch(null),
 });
 const Envelope = z.looseObject({ devices: z.array(z.unknown()).max(500) });

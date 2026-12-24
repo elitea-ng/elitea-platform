@@ -20,14 +20,15 @@ import { t } from '@/shared/i18n';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
 import { readAgentContexts } from '../lib/agentContexts';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 /** Warn at the worker's 90% compaction trigger, like the panel. */
 const HIGH_PERCENTAGE = 90;
 
 /** @public */
 export interface AgentContextMeterProps {
-  readonly projectId: string | number | undefined;
-  readonly conversationId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
+  readonly conversationId: ChatId | undefined;
   /** The agent's chat participant id (the participant row's `id`). */
   readonly participantId: number | undefined;
 }

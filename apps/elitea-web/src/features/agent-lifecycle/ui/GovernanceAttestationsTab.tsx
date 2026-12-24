@@ -21,6 +21,7 @@ import { useAgentAttestations, useRevokeAttestation } from '../api/attestationsA
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
 import { AttestationAddForm } from './AttestationAddForm';
 import { attestationKindLabel, formatWhen } from './governanceLabels';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The Attestations tab: reviews done outside the platform (architecture,
@@ -31,7 +32,7 @@ import { attestationKindLabel, formatWhen } from './governanceLabels';
  */
 export interface GovernanceAttestationsTabProps {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
 }
 
 export function GovernanceAttestationsTab({ projectId, applicationId }: GovernanceAttestationsTabProps): ReactNode {

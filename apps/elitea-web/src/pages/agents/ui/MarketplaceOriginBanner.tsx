@@ -9,6 +9,7 @@ import { BindingsEditorDialog, UpgradeDialog, UpgradePolicyControl, UpstreamRevi
 
 import type { MarketplaceOrigin } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The origin notices on top of a hired agent's editor (ADR-0051 decisions 3 and 4).
@@ -23,7 +24,7 @@ export interface MarketplaceOriginBannerProps {
   readonly origin: MarketplaceOrigin;
   /** With both, the banner offers Edit bindings: the toolkits an installed agent uses stay a project setting. */
   readonly projectId?: string | undefined;
-  readonly applicationId?: number | undefined;
+  readonly applicationId?: AgentId | undefined;
 }
 
 function yankedNext(installed: boolean): string {
@@ -124,7 +125,7 @@ function StateNotices({ origin }: { readonly origin: MarketplaceOrigin }): React
 interface ActionProps {
   readonly origin: MarketplaceOrigin;
   readonly projectId: string;
-  readonly applicationId: number;
+  readonly applicationId: AgentId;
 }
 
 /** An installed agent: Upgrade to... and its policy. */

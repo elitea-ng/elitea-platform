@@ -18,6 +18,7 @@ import {
 import { serverErrorOf } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { EntityRowSlotProvider, type EntityListItem, type EntityRowSlot } from '@/shared/ui/EntityCardList';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { NoticeToast } from '@/shared/ui/NoticeToast';
 
 import { entityFolderAccess } from '../lib/access';
@@ -28,6 +29,7 @@ import type { FolderReorder } from '../lib/useFolderReorder';
 import { DragHandle } from './DragHandle';
 import { MoveToFolderControl, type StepControl } from './MoveToFolderControl';
 import { PinToggle } from './PinToggle';
+import { type EntityId, parseObjectId } from '@elitea/client-core/ids';
 
 export interface EntityFolderScopeProps {
   readonly projectId: string | undefined;
@@ -61,17 +63,17 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   const createAndMove = useCreateAndMove(projectId, kind, setNotice, setHalfDone);
   const slot = useMemo<EntityRowSlot>(() => {
     const known = folders ?? [];
-    const pinned = new Set(pinnedIds ?? []);
+    const pinned = new Set((pinnedIds ?? []).map(String));
     const control = (item: EntityListItem, current: EntityFolder | undefined): ReactNode => {
-      const entityId = Number(item.id);
-      if (!Number.isInteger(entityId)) return null;
+      const entityId = parseObjectId(item.id);
+      if (entityId === null) return null;
       return (
         <Box sx={controlsSx}>
           <DragHandle entityId={entityId} entityName={item.name} />
           {access.project && (
             <PinToggle
               entityName={item.name}
-              pinned={pinned.has(entityId)}
+              pinned={pinned.has(String(entityId))}
               onToggle={(next) => {
                 pinEntity({ entityId, pinned: next });
               }}
@@ -95,7 +97,7 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
     return {
       columnLabel: t('widgets.entityFolders.column', 'Folder'),
       renderCardAction: (item) => control(item, folderOfEntity(known, item.id)),
-      isPinned: (item) => pinned.has(Number(item.id)),
+      isPinned: (item) => pinned.has(String(item.id)),
       renderCell: (item) => {
         const current = folderOfEntity(known, item.id);
         return (
@@ -115,25 +117,18 @@ export function EntityFolderScope({ projectId, kind, permissions, children }: En
   return (
     <EntityRowSlotProvider value={slot}>
       {children}
-      <Snackbar
-        open={move.isError || pin.isError}
-        autoHideDuration={6000}
+      <ErrorToast
+        message={
+          move.isError || pin.isError
+            ? (serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.'))
+            : undefined
+        }
         onClose={() => {
           move.reset();
           pin.reset();
         }}
-      >
-        <Alert
-          severity="error"
-          data-testid="entity-folder-move-error"
-          onClose={() => {
-            move.reset();
-          pin.reset();
-          }}
-        >
-          {serverErrorOf(move.error ?? pin.error) ?? t('widgets.entityFolders.moveFailed', 'The item could not be moved to that folder.')}
-        </Alert>
-      </Snackbar>
+        testId="entity-folder-move-error"
+      />
       <Snackbar
         open={halfDone !== undefined}
         autoHideDuration={10000}
@@ -170,7 +165,7 @@ function movedNotice(name: string, folderId: string | null, folders: readonly En
 }
 
 /** Move up / Move down for a card of the open folder in its own order; undefined otherwise. */
-function stepOf(reorder: FolderReorder | undefined, entityId: number): StepControl | undefined {
+function stepOf(reorder: FolderReorder | undefined, entityId: EntityId): StepControl | undefined {
   const index = reorder?.indexOf(entityId) ?? -1;
   if (reorder === undefined || index === -1) return undefined;
   return {

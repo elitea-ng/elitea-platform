@@ -18,6 +18,7 @@ import {
   type Notification,
 } from '@/db/repo';
 import type { Db } from '@/db/sql';
+import type { ObjectId } from '@/api/ids';
 
 /**
  * Offline reads: what the list, thread and notification queries show when the
@@ -161,7 +162,7 @@ export async function readWithFallback<T>(
 }
 
 export async function offlineConversationRows(
-  projectId: number,
+  projectId: ObjectId,
   offset: number,
   limit: number,
   getDb: () => Db | null = storeDb,
@@ -214,7 +215,7 @@ function participantsFromRows(rows: readonly ConversationMessage[]): Participant
 }
 
 export async function offlineConversation(
-  projectId: number,
+  projectId: ObjectId,
   ref: string,
   getDb: () => Db | null = storeDb,
 ): Promise<ConversationDetail | null> {
@@ -244,7 +245,7 @@ export async function offlineConversation(
 }
 
 export async function offlineNotifications(
-  projectId: number,
+  projectId: ObjectId,
   limit: number,
   getDb: () => Db | null = storeDb,
 ): Promise<Notification[] | null> {
@@ -255,7 +256,7 @@ export async function offlineNotifications(
   return mark(rows);
 }
 
-export async function offlineUnseenCount(projectId: number, getDb: () => Db | null = storeDb): Promise<number | null> {
+export async function offlineUnseenCount(projectId: ObjectId, getDb: () => Db | null = storeDb): Promise<number | null> {
   const db = getDb();
   if (db === null) return null;
   const count = await countUnseenNotifications(db, projectId);

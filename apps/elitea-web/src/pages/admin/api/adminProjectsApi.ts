@@ -47,6 +47,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import { keepWhilePaging } from './keepWhilePaging';
+import { wireId, type ProjectId } from '@elitea/client-core/ids';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
 export const ADMIN_MODE = 'administration';
@@ -126,9 +127,9 @@ export interface AdminProjectsQueryParams {
 export const adminProjectsKeys = {
   all: ['admin', 'projects'] as const,
   list: (params: AdminProjectsQueryParams) => ['admin', 'projects', 'list', params] as const,
-  members: (projectId: number) => ['admin', 'projects', 'members', projectId] as const,
-  roles: (projectId: number) => ['admin', 'projects', 'roles', projectId] as const,
-  activity: (projectId: number, dateFrom: string, dateTo: string) =>
+  members: (projectId: ProjectId) => ['admin', 'projects', 'members', projectId] as const,
+  roles: (projectId: ProjectId) => ['admin', 'projects', 'roles', projectId] as const,
+  activity: (projectId: ProjectId, dateFrom: string, dateTo: string) =>
     ['admin', 'projects', 'activity', projectId, dateFrom, dateTo] as const,
 };
 
@@ -203,7 +204,7 @@ export function useAdminProjects(
 export function useSuspendAdminProject(): UseMutationResult<
   void,
   Error,
-  { projectId: number; suspended: boolean }
+  { projectId: ProjectId; suspended: boolean }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -251,7 +252,7 @@ export interface ProjectMemberRow {
  * indistinguishable from a working one until it is needed. Confirmed by
  * mutation: flipping the `enabled` gate to `true` changed no test's outcome.
  */
-export function useProjectMembers(projectId: number): UseQueryResult<ProjectMemberRow[], Error> {
+export function useProjectMembers(projectId: ProjectId): UseQueryResult<ProjectMemberRow[], Error> {
   return useQuery({
     queryKey: adminProjectsKeys.members(projectId),
     queryFn: async (): Promise<ProjectMemberRow[]> =>
@@ -275,7 +276,7 @@ export function useProjectMembers(projectId: number): UseQueryResult<ProjectMemb
  * one of the three shapes `unwrapListPage` was written for (R-A6, #132), so it
  * is still the peel; sniffing for the array here is what the rule forbids.
  */
-export function useProjectRoles(projectId: number): UseQueryResult<ProjectRole[], Error> {
+export function useProjectRoles(projectId: ProjectId): UseQueryResult<ProjectRole[], Error> {
   return useQuery({
     queryKey: adminProjectsKeys.roles(projectId),
     queryFn: async (): Promise<ProjectRole[]> =>
@@ -299,7 +300,7 @@ export function useProjectRoles(projectId: number): UseQueryResult<ProjectRole[]
 export function useAddProjectMember(): UseMutationResult<
   void,
   Error,
-  { projectId: number; email: string; role: string }
+  { projectId: ProjectId; email: string; role: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -322,7 +323,7 @@ export function useAddProjectMember(): UseMutationResult<
 export function useUpdateProjectMemberRole(): UseMutationResult<
   void,
   Error,
-  { projectId: number; userId: string; role: string }
+  { projectId: ProjectId; userId: string; role: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -346,7 +347,7 @@ export function useUpdateProjectMemberRole(): UseMutationResult<
 export function useRemoveProjectMember(): UseMutationResult<
   void,
   Error,
-  { projectId: number; userId: string }
+  { projectId: ProjectId; userId: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -373,12 +374,12 @@ export function useRemoveProjectMember(): UseMutationResult<
  * invalidate the page refresh it too.
  */
 export function useProjectUserActivity(
-  projectId: number,
+  projectId: ProjectId,
   dateFrom: string,
   dateTo: string,
 ): UseQueryResult<ProjectUserActivityRow[], unknown> {
   const params: ListProjectUserActivityParams = {
-    project_id: projectId,
+    project_id: wireId(projectId),
     ...(dateFrom ? { date_from: dateFrom } : {}),
     ...(dateTo ? { date_to: dateTo } : {}),
   };

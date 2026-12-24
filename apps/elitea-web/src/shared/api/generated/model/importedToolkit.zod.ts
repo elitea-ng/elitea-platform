@@ -59,6 +59,12 @@ export const ImportedToolkit = zod
       .describe(
         "With needs_connection, the settings keys (dotted paths) the import dropped, sorted.\n",
       ),
+    reused: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.151. Present (true) when the entry is an existing toolkit the import used (`use_existing_toolkit_id`), not a new one. Its settings were not applied. `needs_connection` is set on it only when that toolkit has no connection, and `dropped_settings` is never set.\n",
+      ),
   })
   .describe(
     "NOTE(W2): internal/api/v2/eliteacore/handler.go:2757. Credentials never import (internal/api/v2/eliteacore/import_carried.go, unboundToolkitSettings).\n",

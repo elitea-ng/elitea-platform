@@ -12,6 +12,7 @@
  *   card with a one-click "Answer in chat".
  */
 import type { ChatMessage } from '@/features/chat-messages';
+import { wireIdOrNone, type ProjectId } from '@elitea/client-core/ids';
 
 /** The decision a HITL card reports (the web chat's `HitlResumePayload`). */
 export interface HitlDecision {
@@ -95,14 +96,14 @@ function answerValue(raw: string): unknown {
 }
 
 interface Identity {
-  readonly projectId: string | number | undefined;
+  readonly projectId: ProjectId | undefined;
   readonly conversationUuid: string | undefined;
   readonly message: ChatMessage;
 }
 
 function identity({ projectId, conversationUuid, message }: Identity): Record<string, unknown> | undefined {
-  const project = Number(projectId);
-  if (!Number.isSafeInteger(project) || project <= 0 || !conversationUuid || !message.id) return undefined;
+  const project = wireIdOrNone(projectId);
+  if (project === undefined || !conversationUuid || !message.id) return undefined;
   return { project_id: project, conversation_uuid: conversationUuid, message_id: message.id };
 }
 

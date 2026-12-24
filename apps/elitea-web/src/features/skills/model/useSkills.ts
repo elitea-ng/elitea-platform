@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import type { SkillListPage, SkillRecord } from './types';
+import type { SkillImportRequest, SkillListPage, SkillRecord } from './types';
 import {
   createSkill,
   createSkillVersion,
@@ -14,6 +14,7 @@ import {
   setDefaultSkillVersion,
   updateSkill,
 } from '../api/skillsApi';
+import type { VersionId } from '@elitea/client-core/ids';
 
 export const skillQueryKeys = {
   all: (projectId: string) => ['skills', projectId] as const,
@@ -123,12 +124,12 @@ export function useSkillMutations(projectId: string | undefined) {
       onSuccess: invalidate,
     }),
     setDefault: useMutation({
-      mutationFn: (args: { readonly skillId: string; readonly versionId: string | number }) =>
+      mutationFn: (args: { readonly skillId: string; readonly versionId: VersionId }) =>
         setDefaultSkillVersion(projectId ?? '', args.skillId, args.versionId),
       onSuccess: invalidate,
     }),
     restoreVersion: useMutation({
-      mutationFn: (args: { readonly skillId: string; readonly versionId: string | number }) =>
+      mutationFn: (args: { readonly skillId: string; readonly versionId: VersionId }) =>
         restoreSkillVersion(projectId ?? '', args.skillId, args.versionId),
       onSuccess: invalidate,
     }),
@@ -141,7 +142,7 @@ export function useSkillMutations(projectId: string | undefined) {
       mutationFn: (description: string) => generateSkillDraft(projectId ?? '', description),
     }),
     importFile: useMutation({
-      mutationFn: (file: File) => importSkill(projectId ?? '', file),
+      mutationFn: (request: SkillImportRequest) => importSkill(projectId ?? '', request),
       onSuccess: invalidate,
     }),
   };

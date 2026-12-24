@@ -108,4 +108,19 @@ describe('ChatSessionsMenu delete (issue 4603)', () => {
     await user.click(rows[0]!);
     expect(onResume).toHaveBeenLastCalledWith(open);
   });
+
+  it('gives a screen reader without a keyboard its own delete item per row, out of the arrow order', async () => {
+    const { user, onDelete } = renderMenu();
+    await openMenu(user);
+    const proxy = screen.getByRole('menuitem', { name: 'Delete the chat: Databases in billing' });
+    // No tabindex: the arrow keys of the menu skip it, as they skip anything that cannot take the focus.
+    expect(proxy).not.toHaveAttribute('tabindex');
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByTestId('t-session-option')[1]).toHaveFocus();
+    await user.click(proxy);
+    const dialog = within(await screen.findByRole('dialog', { name: 'Delete the chat?' }));
+    expect(dialog.getByText(other.name)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Delete' }));
+    expect(onDelete).toHaveBeenCalledWith(other);
+  });
 });

@@ -9,11 +9,15 @@
 //           services/elitea-main/migrations/id_columns.json;
 //   go, rust, ts, proto, openapi
 //           an integer-typed id of one of these objects;
+//   tsparse in the TypeScript clients and libs/ts: Number(), parseInt() or parseFloat() on such an id,
+//           arithmetic on it (`+ 1`, `++`) or an order check against a number (`> 0`). A GUID is text:
+//           it becomes NaN, and `> 0` is false for it. Read an id with parseObjectId or idOrNone from
+//           libs/ts/client-core/src/ids and compare two ids with sameId;
 //   schema  a tenant schema name (`p_<id>`) built or parsed outside
 //           libs/go/tenantschema.
 //
-// `column` and `schema` fail the pull request. The other kinds only warn until
-// the typed ids are on main: see BLOCKING.
+// `column`, `schema`, `ts` and `tsparse` fail the pull request. The other kinds
+// only warn until the typed ids are on main: see BLOCKING.
 //
 // CLOSED lists the Go packages whose ids are typed (libs/go/objectids). The
 // baseline of a closed package is empty: any integer id in it fails, whether the
@@ -63,11 +67,16 @@ export const BLOCKING = {
   column: true,
   schema: true,
   go: false, // the last of #4464, #4465, #4466 and #4467
-  rust: false, // #4468
-  ts: false, // #4469
+  rust: true, // #4468
+  ts: true, // #4469: the web, mobile, Pi, CLI and libs/ts hold no numeric id type
+  tsparse: true, // #4469
   proto: false, // #4467
   openapi: false, // #4464
 };
+
+// The TypeScript clients and the shared libraries that the `tsparse` kind reads. The desktop host has
+// no TypeScript client of its own (the web app is its UI) and its Rust ids belong to #4468.
+export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elitea-cli/', 'extensions/pi-elitea/', 'libs/ts/'];
 
 // The Go packages whose ids are all typed (issue #4467; elitea-main joins with #4464).
 // One directory per entry, without its subdirectories. The pull request that
@@ -92,6 +101,48 @@ export const CLOSED = [
   'services/elitea-llm-gateway/internal/policy',
   'services/elitea-llm-gateway/internal/preflight',
   'services/elitea-llm-gateway/internal/signalpub',
+];
+
+// The Rust crates whose ids are typed (libs/rust/object-ids, #4468). A crate is a
+// whole tree: its directory and everything below it, test modules and files named
+// *_tests.rs excepted, as for Go. Same rule as CLOSED: any plain integer id in one
+// of its files fails, whether the pull request touched the line or not. The crates
+// that still hold plain ids (agent-runtime, worker, vector, inventory, code
+// runner, deepwiki, ...) are not listed: their ids are on the wire or in the
+// database and shrink by the base-commit rule. A crate joins in the pull request
+// that finishes it.
+export const CLOSED_RUST = [
+  'libs/rust/adk-gateway',
+  'libs/rust/browser-session',
+  'libs/rust/browser-tools',
+  'libs/rust/code-parsers',
+  'libs/rust/content-source',
+  'libs/rust/conversation',
+  'libs/rust/desktop-control',
+  'libs/rust/doc-chunk',
+  'libs/rust/doc-extract',
+  'libs/rust/egress-guard',
+  'libs/rust/engine-core',
+  'libs/rust/engine-sidecar',
+  'libs/rust/faults',
+  'libs/rust/graph-algos',
+  'libs/rust/llm-wire',
+  'libs/rust/local-embed',
+  'libs/rust/local-index',
+  'libs/rust/local-tools',
+  'libs/rust/metrics',
+  'libs/rust/model-client',
+  'libs/rust/model-rpc',
+  'libs/rust/object-ids',
+  'libs/rust/office-core',
+  'libs/rust/pg-migrate',
+  'libs/rust/repo-ingest',
+  'libs/rust/trace-grpc',
+  'libs/rust/untrusted-envelope',
+  'libs/rust/workspace-runner',
+  'services/elitea-doc-extractor',
+  'apps/elitea-desktop/src-tauri',
+  'apps/elitea-desktop/doc-extract-sidecar',
 ];
 
 // A plain id inside a closed package that is allowed on purpose. An entry names
@@ -193,6 +244,66 @@ const TS_TYPED =
   /\b([A-Za-z_]\w*)['"]?\??\s*:\s*(?:(?:readonly\s+)?\(?(?:(?:string|null|undefined)\s*\|\s*)*(?:(?:Readonly)?Array<\s*|ReadonlySet<\s*|Set<\s*)?\(?(?:(?:string|null|undefined)\s*\|\s*)*number\b|z\.(?:coerce\.)?(?:number|int)\()/g;
 const PROTO_TYPED =
   /^\s*(?:(?:repeated|optional)\s+)?(?:u?int(?:32|64)|s?(?:int|fixed)(?:32|64)|google\.protobuf\.U?Int(?:32|64)Value)\s+(\w+)\s*=/;
+
+const ID_WORD = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
+const CONVERSION = /(?<![\w.$])(?:Number\.(?:parseInt|parseFloat|isInteger|isSafeInteger|isFinite|isNaN)|Number|parseInt|parseFloat|isNaN|isFinite)\s*\(/g;
+const MAP_CONVERSION = /\b([A-Za-z_]\w*)\s*\.\s*(?:map|flatMap)\(\s*(?:Number|parseInt|parseFloat)\s*\)/g;
+// typeof id === 'number' keeps only the old form of an id; a GUID fails it.
+const TYPEOF_NUMBER = /\btypeof\s+([\w.?$\[\]'"]+)\s*[!=]==?\s*['"]number['"]/g;
+// A local helper that asks "is this a positive number" of an id: asPositiveNumber(x.application_id), readNumber(r['project_id']).
+const GUARD_CALL = /(?<![\w.$])(\w*(?:positive|integer|readnumber|asnumber|tonumber)\w*)\s*\(/gi;
+const ID = String.raw`\b([A-Za-z_]\w*)`;
+const ARITHMETIC = [
+  new RegExp(`${ID}\\s*(?:\\+\\+|--)`, 'g'),
+  new RegExp(`(?:\\+\\+|--)\\s*${ID}`, 'g'),
+  new RegExp(`${ID}\\s*(?:[-+*/%]|<=|>=|<|>)=?\\s*-?\\d`, 'g'),
+  new RegExp(`\\b\\d+\\s*(?:[-+*/%]|<=|>=|<|>)\\s*${ID}\\b(?!\\s*[:(])`, 'g'),
+];
+
+/** The text inside the parentheses that open at `open`, or the rest of the text when they never close. */
+function argumentOf(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1;
+    else if (text[i] === ')' && (depth -= 1) === 0) return text.slice(open + 1, i);
+  }
+  return text.slice(open + 1);
+}
+
+const lineAt = (text, index) => text.slice(0, index).split('\n').length;
+
+/** scanTsParse finds Number(), parseInt() and arithmetic on an id of one of the objects. */
+export function scanTsParse(text) {
+  const found = [];
+  const add = (index, name) => {
+    const line = lineAt(text, index);
+    found.push({ kind: 'tsparse', name, line, text: text.split('\n')[line - 1].trim() });
+  };
+  for (const match of text.matchAll(CONVERSION)) {
+    const argument = argumentOf(text, match.index + match[0].length - 1);
+    // Number(a === b) and Number(set.has(id)) turn a yes or no into 1 or 0: no id is parsed.
+    if (/===|!==|==|!=|&&|\|\||\.(?:has|includes|some|every)\(/.test(argument)) continue;
+    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
+    if (name) add(match.index, name);
+  }
+  for (const match of text.matchAll(TYPEOF_NUMBER)) {
+    // typeof x === 'string' || typeof x === 'number' takes both forms of an id: that is the goal.
+    const around = text.slice(Math.max(0, match.index - 160), match.index + match[0].length + 160);
+    if (new RegExp(`typeof\\s+${match[1].replace(/[.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
+    const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
+    if (name) add(match.index, name);
+  }
+  for (const match of text.matchAll(GUARD_CALL)) {
+    const argument = argumentOf(text, match.index + match[0].length - 1);
+    const name = (argument.match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
+    if (name) add(match.index, name);
+  }
+  for (const match of text.matchAll(MAP_CONVERSION)) if (isObjectID(match[1])) add(match.index, match[1]);
+  for (const pattern of ARITHMETIC) {
+    for (const match of text.matchAll(pattern)) if (isObjectID(match[1])) add(match.index, match[1]);
+  }
+  return found;
+}
 
 const SCHEMA_GO = [
   /["`]p_["`]/, /["`]p_%[dsvq]/, /'p_'/, /\^p_/, /["`]p_\d+["`]/, /\\?"p_%[dsv]\\?"/, /\bp_%[ds]\b/,
@@ -326,7 +437,11 @@ export function scan(file, text, listed = new Set()) {
   if (language === 'ts') {
     // `const { conversation_id: number } = x` names a variable, not a type.
     code = code.replace(/\b(?:const|let|var)\s*\{[^{}]*\}\s*=/g, (match) => match.replace(/[^\n]/g, ' '));
-    return [...scanTyped(code, 'ts', TS_TYPED, (match) => [match[1]]), ...scanSchema(code, [SCHEMA_TS])];
+    return [
+      ...scanTyped(code, 'ts', TS_TYPED, (match) => [match[1]]),
+      ...scanSchema(code, [SCHEMA_TS]),
+      ...(TS_CLIENTS.some((area) => file.startsWith(area)) ? scanTsParse(code) : []),
+    ];
   }
   if (language === 'proto') {
     const found = [];
@@ -386,9 +501,9 @@ export function compare(files, listed = new Set()) {
 
 const CLOSED_ADVICE = [
   `The ids of this package are typed, and the check does not accept a number for one, wherever the line is.`,
-  `Use the type of the object from libs/go/objectids (ProjectID, ConversationID, ApplicationID, ...), parse it`,
+  `Use the type of the object from libs/go/objectids (ProjectID, ...) or libs/rust/object-ids (ProjectId, ...), parse it`,
   `once at the edge with its Parse function, and hand it on as that type. Where the code you call still takes a`,
-  `number, convert at the call with Int64(). Do not turn the id into text to pass this check. The method of an`,
+  `number, convert at the call with Int64() (Rust: as_i64()). Do not turn the id into text to pass this check. The method of an`,
   `interface (a port to application or repository code) is not read: it changes with its implementation.`,
 ];
 
@@ -423,7 +538,17 @@ export function advice(kind, added) {
     case 'rust':
       return TYPED_ADVICE('struct ProjectId(i64)');
     case 'ts':
-      return TYPED_ADVICE("type ProjectId = number & { readonly __id: 'project' }");
+      return TYPED_ADVICE("ProjectId from @elitea/client-core/ids");
+    case 'tsparse':
+      return [
+        `An id of a project, chat, agent, version, toolkit, skill or team is text after the switch (ADR-0068).`,
+        `Number(), parseInt() and arithmetic turn a GUID into NaN, and "> 0" is false for it.`,
+        `  - Read an id from a link, a route, a saved file or a payload with parseObjectId (digit text becomes`,
+        `    the number, a GUID stays) or idOrNone (a number above zero or text that is not empty).`,
+        `  - Test that an id is set with hasId and compare two ids with sameId.`,
+        `  - Pass an id to a generated API function with wireId. All of them are in libs/ts/client-core/src/ids.`,
+        `  - If the number belongs to another product, say so in the name (jiraProjectId).`,
+      ];
     default:
       return [
         `This is a number for an object that moves to a GUID. If the object has a GUID, add the GUID as`,
@@ -446,7 +571,7 @@ export function render(grown) {
   const out = [];
   for (const group of grown) {
     if (group.closed) {
-      out.push(`FAILS, ${group.kind}: ${group.area} is a closed package and holds ${group.head} integer id(s).`);
+      out.push(`FAILS, ${group.kind}: ${group.area} is a closed package or crate and holds ${group.head} integer id(s).`);
       for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
       out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
       continue;
@@ -539,27 +664,31 @@ function excepted(file, use, exceptions) {
 }
 
 /**
- * closedUses reads the Go files of each closed package at head and returns what
- * they hold, as one group per package, and the packages that no longer exist.
+ * closedUses reads the files of each closed package or crate at head and returns
+ * what they hold, as one group per directory, and the directories that no longer
+ * exist. A Go package is one directory; a Rust crate is the tree below it.
  */
-export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS) {
+export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS, closedRust = CLOSED_RUST) {
   const groups = [];
   const missing = [];
-  for (const dir of closed) {
-    const names = git(root, ['ls-tree', '--name-only', '-z', head, `${dir}/`]).toString().split('\0')
-      .filter((file) => file && languageOf(file) === 'go');
+  const read = (dir, language, recursive) => {
+    const args = recursive ? ['ls-tree', '-r', '--name-only', '-z', head, `${dir}/`] : ['ls-tree', '--name-only', '-z', head, `${dir}/`];
+    const names = git(root, args).toString().split('\0')
+      .filter((file) => file && languageOf(file) === language);
     if (names.length === 0) {
       missing.push(dir);
-      continue;
+      return;
     }
     const blobs = readBlobs(root, names.map((file) => `${head}:${file}`));
     const added = names.flatMap((file) => {
       const text = blobs.get(`${head}:${file}`);
-      const ports = portLines(text);
-      return scan(file, text).filter((use) => use.kind === 'go' && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
+      const ports = language === 'go' ? portLines(text) : new Set();
+      return scan(file, text).filter((use) => use.kind === language && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
     });
-    if (added.length > 0) groups.push({ kind: 'go', area: dir, base: 0, head: added.length, added, closed: true });
-  }
+    if (added.length > 0) groups.push({ kind: language, area: dir, base: 0, head: added.length, added, closed: true });
+  };
+  for (const dir of closed) read(dir, 'go', false);
+  for (const dir of closedRust) read(dir, 'rust', true);
   return { groups, missing };
 }
 
@@ -616,7 +745,7 @@ function main() {
   }
   const { files, grown, missing } = check(root, base, head);
   for (const dir of missing) {
-    console.error(`::error::numeric ids: the closed package ${dir} has no Go files at HEAD. If it was renamed or removed, change CLOSED in scripts/ci/check-numeric-ids.mjs.`);
+    console.error(`::error::numeric ids: the closed package ${dir} has no Go or Rust files at HEAD. If it was renamed or removed, change CLOSED or CLOSED_RUST in scripts/ci/check-numeric-ids.mjs.`);
   }
   if (missing.length > 0) return 1;
   if (grown.length === 0) {

@@ -10,6 +10,7 @@ import type { FilterableToolRef } from '../lib/useFilterAddedItems';
 import { invalidateDelegationGrants, loadDelegationReview, settleDelegation } from './delegationGrants';
 import type { DelegationReviewRequest } from './delegationGrants';
 import type { AssociateAgentOutcome, AssociationCandidate } from './useAgentPipelineAssociation';
+import type { AgentId } from '@elitea/client-core/ids';
 
 /**
  * The attach of an agent or pipeline X to Y through the review of what X
@@ -30,7 +31,7 @@ import type { AssociateAgentOutcome, AssociationCandidate } from './useAgentPipe
  */
 interface AttachParams {
   readonly projectId: string | undefined;
-  readonly applicationId: number | undefined;
+  readonly applicationId: AgentId | undefined;
   readonly parentIsPipeline: boolean;
   readonly currentTools: readonly FilterableToolRef[];
   readonly associate: (candidate: AssociationCandidate, options: { readonly isPipeline: boolean; readonly currentTools: readonly FilterableToolRef[] }) => Promise<AssociateAgentOutcome>;

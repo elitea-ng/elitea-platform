@@ -1,3 +1,4 @@
+import type { ProjectId } from '@elitea/client-core/ids';
 /**
  * Wire shapes this slice's normalisers accept — a persisted `message_group`
  * DB row plus the sibling `users`/`participants` context arrays
@@ -194,7 +195,7 @@ export interface ToolCallStepWire {
 /** Untrusted cross-project skill script provenance emitted on `sensitive_tool` HITL pauses. */
 export interface SkillScriptConfirmationDetail {
   readonly skill_name?: string;
-  readonly publisher_project_id?: number;
+  readonly publisher_project_id?: ProjectId;
   readonly script_path?: string;
   readonly script_sha256?: string | null;
   readonly input_artifacts?: readonly string[];

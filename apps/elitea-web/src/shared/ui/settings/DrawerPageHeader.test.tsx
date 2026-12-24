@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '../lib/testTheme';
 import { PageChromeProvider, useShellCrumbs } from '../page-chrome';
@@ -41,5 +41,14 @@ describe('DrawerPageHeader', () => {
     );
 
     expect(screen.getByPlaceholderText('Search')).toBeInTheDocument();
+  });
+
+  it('turns the add button off with addButton.disabled', () => {
+    const onAdd = vi.fn();
+    renderWithTheme(<DrawerPageHeader title="Tokens" showAddButton slotProps={{ addButton: { onAdd, disabled: true, tooltip: 'Add token' } }} />);
+    const button = screen.getByRole('button', { name: 'Add token' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onAdd).not.toHaveBeenCalled();
   });
 });

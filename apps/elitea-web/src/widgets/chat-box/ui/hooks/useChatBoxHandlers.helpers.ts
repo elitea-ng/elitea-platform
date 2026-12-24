@@ -15,6 +15,7 @@ import type { ChatMessage } from '@/features/chat-messages';
 import type { SocketClient } from '@/shared/api/socket/client';
 import { ToolActionStatus } from '@/shared/lib/chat';
 import { ROLES } from '@/shared/lib/enums';
+import type { ChatId, ProjectId } from '@elitea/client-core/ids';
 
 export { extractCopyableContent } from './useChatBoxHandlers.content';
 
@@ -74,7 +75,7 @@ export interface ChatBoxHandlerDeps {
   /** Creates a new conversation for a fresh chat's first message — called BEFORE `chat_predict` is emitted. */
   readonly createConversation?: (question: string) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
   /** Uploads pending attachments once the target conversation is known, before `chat_predict` is emitted. */
-  readonly uploadAttachments?: (conversationId: string | number, attachments: readonly File[]) => Promise<{ readonly success: boolean; readonly uploaded: readonly UploadedAttachmentOutcome[] }>;
+  readonly uploadAttachments?: (conversationId: ChatId, attachments: readonly File[]) => Promise<{ readonly success: boolean; readonly uploaded: readonly UploadedAttachmentOutcome[] }>;
   readonly triggerRegenerate?: (params: Parameters<typeof conversationApi.regenerate>[0]) => Promise<unknown>;
   /**
    * Returns what the server actually deleted, not `unknown`: one delete can
@@ -92,9 +93,9 @@ export interface ChatBoxHandlerDeps {
   readonly getActiveParticipant?: () => unknown;
   readonly participants?: readonly unknown[] | undefined;
   /** REST-layer conversation identity — distinct from `conversationUuid`, the socket-layer identity. */
-  readonly conversationId?: string | number | undefined;
+  readonly conversationId?: ChatId | undefined;
   readonly conversationUuid?: string | undefined;
-  readonly projectId?: string | number | undefined;
+  readonly projectId?: ProjectId | undefined;
   /** Baseline: `socket?.id` — threaded into `regenerate`'s `sid` so the REST trigger links back to the caller's streaming connection. */
   readonly socketId?: string | undefined;
   /** Session-scoped bookkeeping of MCP servers declined/authenticated this conversation (never persisted). Lifetime owned by the caller. */
@@ -252,7 +253,7 @@ function normalizeToolAction(action: ToolActionLike | undefined): { outputs: Rec
   };
 }
 const firstTruthy = (...values: readonly unknown[]): unknown => values.find(Boolean);
-export const toProjectIdString = (projectId: string | number | undefined): string => String(projectId ?? '');
+export const toProjectIdString = (projectId: ProjectId | undefined): string => String(projectId ?? '');
 export const resolveParticipantId = (participant: unknown): string | number | undefined => (participant as Record<string, unknown> | null)?.id as string | number | undefined;
 /** The last `action_required` tool action on a message, if any (baseline: `toolActions.find(status === actionRequired)`). */
 export function findActionRequiredToolAction(message: ChatMessage | undefined): ToolActionLike | undefined {
@@ -333,7 +334,7 @@ export const UPLOAD_FAILED = Symbol('upload-failed');
 export async function uploadPendingAttachments(
   deps: ChatBoxHandlerDeps,
   attachments: readonly File[] | undefined,
-  uploadConversationId: string | number | undefined,
+  uploadConversationId: ChatId | undefined,
 ): Promise<readonly unknown[] | undefined | typeof UPLOAD_FAILED> {
   if (!attachments || attachments.length === 0) return attachments;
   if (uploadConversationId === undefined || !deps.uploadAttachments) return attachments;

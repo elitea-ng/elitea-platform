@@ -1,0 +1,17 @@
+[package]
+name = "elitea-object-ids"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "One Rust type for the id of each object that moves from a number to a GUID (epic #4459, ADR-0068): project, chat, application, application version, toolkit, skill, skill version and agent team. The Rust half of libs/go/objectids."
+
+[dependencies]
+# `#[serde(transparent)]` on each id: a number stays a number in JSON.
+serde = { version = "1.0.228", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1.0.154"
+
+[lints]
+workspace = true
