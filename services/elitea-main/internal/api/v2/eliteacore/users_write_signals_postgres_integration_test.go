@@ -22,6 +22,8 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	signaltest.ApplyLedger(t, pool)
+	// The heads of the signal chains take a project GUID and carry closed_to.
+	applyFirstBlock(t, pool, "shared/0433_ledger_guid_chains.sql")
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
 	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)

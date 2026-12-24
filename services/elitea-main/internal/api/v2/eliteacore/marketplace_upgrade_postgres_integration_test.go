@@ -616,7 +616,7 @@ func TestReviewsShowOnlyVersionsTheProjectCanUse(t *testing.T) {
 		t.Errorf("the default review of a fork whose base was yanked = %d %v", status, body)
 	}
 	// The listing delisted: every version but the base answers the same way.
-	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustInt(t, id), mustInt(t, v3)); err != nil {
+	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustInt(t, id), mustAppVersion(t, v3)); err != nil {
 		t.Fatalf("withdraw v3: %v", err)
 	}
 	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v3), nil); status != http.StatusConflict || body["error"] != "version_not_hireable" {

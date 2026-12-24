@@ -79,8 +79,8 @@ func TestMarketplaceTeamPublishAndHire(t *testing.T) {
 
 	h.publish(reviewer, "v1", "")
 	status, body = h.do(router, http.MethodPost, publishURL, map[string]any{"release_notes": "First crew.", "category": "Development"})
-	if status != http.StatusCreated || body["version_id"] != "1" || body["version_name"] != "v1" {
-		t.Fatalf("publish = %d %v, want 201 version 1", status, body)
+	if status != http.StatusCreated || !isGUIDText(body["version_id"]) || body["version_name"] != "v1" {
+		t.Fatalf("publish = %d %v, want 201 and a version GUID", status, body)
 	}
 	teamListing := body["listing_id"].(string)
 	teamVersion := body["version_id"].(string)
@@ -258,4 +258,15 @@ WHERE project_id = '00000000-0000-0000-0000-000000000002' AND entity_kind = 'tea
 		h.t.Errorf("team install = %d/%s %s, want %s/%s %s", gotListing, gotVersion, gotMode, listingID, versionID, mode)
 	}
 	return teamID
+}
+
+// isGUIDText reports whether v is the text of a real (not nil) GUID, the form
+// of a listing version id.
+func isGUIDText(v any) bool {
+	text, ok := v.(string)
+	if !ok {
+		return false
+	}
+	_, ok = objectids.Param[objectids.ApplicationVersionID](text)
+	return ok
 }

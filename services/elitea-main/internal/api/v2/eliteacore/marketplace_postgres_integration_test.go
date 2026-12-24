@@ -416,7 +416,7 @@ WHERE v.application_id = $1 AND m.tool_id = $2`, appID, toolkit).Scan(&mapped); 
 
 	// A save that repeats the stored definition is no change; a different
 	// instruction is.
-	var versionRow int64
+	var versionRow objectids.ApplicationVersionID
 	if err := h.pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000002.application_versions WHERE application_id = $1`, appID).Scan(&versionRow); err != nil {
 		t.Fatal(err)
 	}
@@ -635,7 +635,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now())`); err != nil {
+VALUES ('agent_lifecycle', 'marketplace_personal_self_approve', 'true'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("turn the policy on: %v", err)
 	}
 	status, body = h.do(hirer, http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hire)
@@ -688,7 +688,7 @@ func TestUnpublishDelistsAndKeepsWhatAProjectHolds(t *testing.T) {
 		t.Errorf("a delisted listing is in search: %d rows", n)
 	}
 	var twins int
-	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = 2`).Scan(&twins); err != nil || twins != 0 {
+	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.application_versions WHERE shared_owner_id = $1`, projectOf(2)).Scan(&twins); err != nil || twins != 0 {
 		t.Errorf("chat twin versions after unpublish = %d (%v), want 0", twins, err)
 	}
 	var snapshots int
