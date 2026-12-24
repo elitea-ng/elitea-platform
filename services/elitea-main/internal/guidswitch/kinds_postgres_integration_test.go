@@ -106,6 +106,9 @@ func kindsDatabase(t *testing.T) *pgxpool.Pool {
 func kindsOptions() guidswitch.Options {
 	o := options()
 	o.Rules = kindsRules()
+	// The map is dropped at the end of the run; the table of the old numbers stays.
+	o.MappingTable = true
+	o.RunID = "run-kinds"
 	return o
 }
 
@@ -161,10 +164,10 @@ func TestTheNewShapesAreConverted(t *testing.T) {
 	require.EqualValues(t, 1, scalar[int](t, pool, `SELECT count(*) FROM public.memberships WHERE person_ids IS NULL`))
 	require.Equal(t, "uuid[]", scalar[string](t, pool, `SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'public.memberships'::regclass AND attname = 'person_ids'`))
 
-	// A global kind has the project 0 in the map, a project is its own project.
-	require.EqualValues(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.guid_map WHERE kind = 'person' AND project_id = 0`))
-	require.EqualValues(t, 2, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.guid_map WHERE kind = 'project' AND project_id = old_id`))
-	require.EqualValues(t, 4, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.guid_map WHERE kind = 'folder'`))
+	// A global kind has the project 0 in the table of the old numbers, a project is its own project.
+	require.EqualValues(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_audit.guid_number_map WHERE kind = 'person' AND old_project_number = 0`))
+	require.EqualValues(t, 2, scalar[int](t, pool, `SELECT count(*) FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_project_number = old_number`))
+	require.EqualValues(t, 4, scalar[int](t, pool, `SELECT count(*) FROM elitea_audit.guid_number_map WHERE kind = 'folder'`))
 
 	// Ids inside text: "person:<n>" becomes "person:<guid>", other words stay, a missing person empties the value.
 	require.ElementsMatch(t, []string{"person:" + bob, "system", "null", "null", "person:" + ann},
@@ -193,7 +196,7 @@ func TestTheNewShapesAreConverted(t *testing.T) {
 	// parent: the payload kind has none, and the payload of a project is not mixed with another.
 	require.ElementsMatch(t, []string{folder1p1, folder2p1}, col(q(p1, `SELECT id::text FROM $S.folder_notes`)))
 	require.Equal(t, []string{folder1p2}, col(q(p2, `SELECT id::text FROM $S.folder_notes`)))
-	require.EqualValues(t, 0, scalar[int](t, pool, `SELECT count(*) FROM elitea_switch.guid_map WHERE kind IN ('folder_note', 'trace')`), "payload and unmapped kinds are not in the map")
+	require.EqualValues(t, 0, scalar[int](t, pool, `SELECT count(*) FROM elitea_audit.guid_number_map WHERE kind IN ('folder_note', 'trace')`), "payload and unmapped kinds are not in the map")
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND conrelid = $1::regclass`, pgx.Identifier{p1, "folder_notes"}.Sanitize()), "the foreign key to the parent came back")
 
 	// A kind that is not in the map still has its own id as the GUID, and what points to it moves.
