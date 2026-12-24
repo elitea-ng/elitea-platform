@@ -62,8 +62,8 @@ VALUES ($3, 'agent', $4, $1, $2, decode(repeat('ab', 32), 'hex'), 'install', 1)`
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at)
-VALUES ('maintenance', 'maintenance_enabled', 'true'::jsonb, now())`); err != nil {
-		t.Logf("maintenance switch not seeded (%v); the maintenance leg is skipped", err)
+VALUES ('maintenance', 'maintenance_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatalf("maintenance switch not seeded: %v", err)
 	} else {
 		outcome, err := marketplaceRetentionRun(ctx, pool, logger)
 		if err != nil || outcome != routines.OutcomeMaintenance {
