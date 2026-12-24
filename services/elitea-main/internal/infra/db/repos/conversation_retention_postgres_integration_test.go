@@ -21,8 +21,8 @@ func ageConversation(t *testing.T, repo *ConversationsRepo, numericID string, da
 	t.Helper()
 	ctx := context.Background()
 	for _, q := range []string{
-		`UPDATE p_00000000000000000000000000000001.chat_conversations SET created_at = created_at - make_interval(days => $2) WHERE id = $1::int`,
-		`UPDATE p_00000000000000000000000000000001.chat_message_group SET created_at = created_at - make_interval(days => $2) WHERE conversation_id = $1::int`,
+		`UPDATE p_00000000000000000000000000000001.chat_conversations SET created_at = created_at - make_interval(days => $2) WHERE id = $1::uuid`,
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET created_at = created_at - make_interval(days => $2) WHERE conversation_id = $1::uuid`,
 	} {
 		if _, err := repo.pool.Exec(ctx, q, numericID, days); err != nil {
 			t.Fatalf("age conversation: %v", err)
@@ -34,7 +34,7 @@ func retainedConversationExists(t *testing.T, repo *ConversationsRepo, numericID
 	t.Helper()
 	var exists bool
 	if err := repo.pool.QueryRow(context.Background(),
-		`SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int)`, numericID).Scan(&exists); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid)`, numericID).Scan(&exists); err != nil {
 		t.Fatal(err)
 	}
 	return exists
@@ -153,7 +153,7 @@ func TestLegalHoldKeepsConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-		VALUES ($1::int, $2, now() AT TIME ZONE 'UTC')`, agentConversation, agentParticipant); err != nil {
+		VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, agentConversation, agentParticipant); err != nil {
 		t.Fatal(err)
 	}
 	ageConversation(t, repo, agentConversation, 400)

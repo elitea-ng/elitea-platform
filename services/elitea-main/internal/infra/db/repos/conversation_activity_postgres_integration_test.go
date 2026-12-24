@@ -420,9 +420,9 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	// User 10 is a project admin: a private conversation with a user
 	// participant is visible to admins in the listing.
 	if _, err := pool.Exec(context.Background(), `WITH role AS (
-		INSERT INTO public.auth_core__project_role (project_id, name) VALUES (1, 'admin')
+		INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT 1, 10, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 10, id FROM role`); err != nil {
 		t.Fatal(err)
 	}
 	bus := &activityBus{}

@@ -26,7 +26,7 @@ func seedContextViewMessage(t *testing.T, repo *ConversationsRepo, conversationI
 	var id string
 	if err := repo.pool.QueryRow(context.Background(), tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, created_at)
-VALUES (gen_random_uuid(), $1, $2::int, jsonb_build_object('note', $3::text), now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), $1, $2::uuid, jsonb_build_object('note', $3::text), now() AT TIME ZONE 'UTC')
 RETURNING uuid::text`), authorID, conversationID, text).Scan(&id); err != nil {
 		t.Fatalf("seed message: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestReAddWithShareFromNowMovesTheJoinTime(t *testing.T) {
 		var version *string
 		if err := pool.QueryRow(ctx, tq(`
 SELECT m.entity_settings->>'context_history', m.created_at, m.entity_settings->>'pinned'
-FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::int`), conversationID).Scan(&history, &joined, &version); err != nil {
+FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conversation_id = $1::uuid`), conversationID).Scan(&history, &joined, &version); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				t.Fatal("no mapping")
 			}
@@ -197,7 +197,7 @@ FROM p_00000000000000000000000000000001.chat_participant_mapping m WHERE m.conve
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET created_at = created_at - interval '1 hour'
-WHERE conversation_id = $1::int`), conversationID); err != nil {
+WHERE conversation_id = $1::uuid`), conversationID); err != nil {
 		t.Fatal(err)
 	}
 	_, firstJoined, _ := read()

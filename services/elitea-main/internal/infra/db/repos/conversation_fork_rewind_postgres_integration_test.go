@@ -141,7 +141,7 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 
 func TestAThreadTheCloudExecutorOwnsIsNotForked(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'local_work' WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	thread := workspacestore.Thread{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.sourceUUID}

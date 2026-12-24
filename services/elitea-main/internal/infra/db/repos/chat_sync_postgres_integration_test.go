@@ -255,7 +255,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2::int, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
+		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
 
 	// A stamps first and commits last.
 	txA, err := pool.Begin(ctx)

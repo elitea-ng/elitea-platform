@@ -92,7 +92,7 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 			conversations, groupsLeft, items, texts)
 	}
 	var attachmentsKept bool
-	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`,
+	if err := pool.QueryRow(ctx, `SELECT meta ? 'attachments' FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`,
 		numericID).Scan(&attachmentsKept); err != nil || !attachmentsKept {
 		t.Fatalf("held conversation lost its attachment meta: %v, %v", attachmentsKept, err)
 	}

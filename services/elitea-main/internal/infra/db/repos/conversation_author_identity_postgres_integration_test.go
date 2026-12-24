@@ -103,7 +103,7 @@ WITH participant AS (
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-    SELECT $3::int, participant.id, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT $3::uuid, participant.id, now() AT TIME ZONE 'UTC' FROM participant
 )
 SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)

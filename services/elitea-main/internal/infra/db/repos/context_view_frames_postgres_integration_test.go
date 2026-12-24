@@ -210,10 +210,10 @@ FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE r
 
 	// Deleting the conversation takes every frame with it (its messages
 	// first: this schema's message key does not cascade).
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1::uuid`), conversationID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`), conversationID); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`), conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if left := countContextViewFrames(t, pool, reader) + countContextViewFrames(t, pool, second); left != 0 {

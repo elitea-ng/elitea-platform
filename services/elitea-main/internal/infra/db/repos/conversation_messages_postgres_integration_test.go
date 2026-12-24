@@ -48,7 +48,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $2::int, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT gen_random_uuid(), participant.id, $2::uuid, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
@@ -229,7 +229,7 @@ func TestListMessagesServesTheUpdateTimeOfARewrittenGroup(t *testing.T) {
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET updated_at = clock_timestamp() AT TIME ZONE 'UTC'
-WHERE conversation_id = $1::int
+WHERE conversation_id = $1::uuid
   AND author_participant_id IN (
       SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
@@ -285,7 +285,7 @@ func TestListMessagesNamesTheExecutionOfATurnInFlight(t *testing.T) {
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = TRUE, task_id = 'a1b2c3d4e5f60718'
-WHERE conversation_id = $1::int
+WHERE conversation_id = $1::uuid
   AND author_participant_id IN (
       SELECT id FROM p_00000000000000000000000000000001.chat_participants WHERE entity_name <> 'user'
   )`, numericID); err != nil {
@@ -316,7 +316,7 @@ WHERE conversation_id = $1::int
 	// A row whose stream ended keeps its task_id column; the route omits it,
 	// so the client never reattaches to a finished execution.
 	if _, err := repo.pool.Exec(ctx,
-		`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::int`, numericID); err != nil {
+		`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE conversation_id = $1::uuid`, numericID); err != nil {
 		t.Fatalf("settle the answer: %v", err)
 	}
 	ended, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", numericID, wholeTranscript())

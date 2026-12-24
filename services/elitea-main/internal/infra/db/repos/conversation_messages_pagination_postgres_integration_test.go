@@ -63,7 +63,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $1::int,
+    SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id
@@ -288,7 +288,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $1::int,
+    SELECT gen_random_uuid(), participant.id, $1::uuid,
            TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute')
     FROM participant
     RETURNING id

@@ -142,15 +142,15 @@ func newForkFixture(t *testing.T) *forkFixture {
 		}
 	}
 	exec(`UPDATE p_00000000000000000000000000000001.chat_conversations SET instructions = 'be brief',
-		meta = '{"steps_limit": 9, "attachments": [{"name": "old"}], "forked_from": {"conversation_id": 999}}'::jsonb WHERE id = $1::int`, f.sourceID)
+		meta = '{"steps_limit": 9, "attachments": [{"name": "old"}], "forked_from": {"conversation_id": 999}}'::jsonb WHERE id = $1::uuid`, f.sourceID)
 	exec(`WITH agent AS (
 		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', '{"id": "00000000-0000-0000-0000-000000000041", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-		SELECT $1::int, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
+		SELECT $1::uuid, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (
 		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": 8}'::jsonb) RETURNING id)
-		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::int, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
-	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::int, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
+		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::uuid, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
+	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::uuid, 7, now() AT TIME ZONE 'UTC')`, f.sourceID)
 	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {
 		t.Fatalf("pin the source: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	var sameCreated, linked, newIDs bool
 	if err := f.pool.QueryRow(ctx, `SELECT
 		(SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)
-		  = (SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $2::int
+		  = (SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $2::uuid
 		       AND uuid = ANY($3::uuid[])),
 		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group a JOIN p_00000000000000000000000000000001.chat_message_group q ON q.id = a.reply_to_id
 		        WHERE a.conversation_id = $1 AND q.conversation_id = $1),
@@ -455,7 +455,7 @@ func TestForkPointMustBeSettled(t *testing.T) {
 
 func TestForkOfAnEditorTestConversationIsRefused(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'editor_test' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET source = 'editor_test' WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	if code, decoded, raw := f.do(t, http.MethodPost, "7", "/fork/1/"+f.sourceUUID, ""); code != http.StatusConflict || decoded["error"] != "fork_not_supported" {
@@ -664,13 +664,13 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	// q2 is user 8's; the answers are the agent's.
 	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (
 		SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
-		WHERE m.conversation_id = $1::int AND p.entity_name = 'user' AND p.entity_meta->>'id' = '8')
+		WHERE m.conversation_id = $1::uuid AND p.entity_name = 'user' AND p.entity_meta->>'id' = '8')
 		WHERE uuid = $2::uuid`, f.sourceID, f.groups[2]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (
 		SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
-		WHERE m.conversation_id = $1::int AND p.entity_name = 'application')
+		WHERE m.conversation_id = $1::uuid AND p.entity_name = 'application')
 		WHERE uuid = ANY($2::uuid[])`, f.sourceID, []string{f.groups[1], f.groups[3]}); err != nil {
 		t.Fatal(err)
 	}
@@ -849,7 +849,7 @@ func TestAFailedForkDeletesTheObjectUnderTheKeyTheStoreWrote(t *testing.T) {
 
 func TestForkOfAnUnnamedConversationTakesTheDefaultName(t *testing.T) {
 	f := newForkFixture(t)
-	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET name = '   ' WHERE id = $1::int`, f.sourceID); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET name = '   ' WHERE id = $1::uuid`, f.sourceID); err != nil {
 		t.Fatal(err)
 	}
 	if row := f.fork(t, "7", ""); row["name"] != "New conversation (fork)" {

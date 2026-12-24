@@ -292,14 +292,14 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 	fileUnder := func(t *testing.T, conversationID, folderID string) {
 		t.Helper()
-		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::int WHERE id = $2::int`, folderID, conversationID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::uuid WHERE id = $2::uuid`, folderID, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
 	folderOf := func(t *testing.T, conversationID string) *int {
 		t.Helper()
 		var id *int
-		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`, conversationID).Scan(&id); err != nil {
+		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id

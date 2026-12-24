@@ -45,7 +45,7 @@ func newPinFixture(t *testing.T) pinFixture {
 	var uuid string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id, uuid::text`).Scan(&id, &uuid); err != nil {
+VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id, id::text`).Scan(&id, &uuid); err != nil {
 		t.Fatalf("seed a conversation: %v", err)
 	}
 	return pinFixture{pool: pool, repo: NewConversationSkillsRepo(pool), ctx: ctx, conversation: strconv.Itoa(id), uuid: uuid}
@@ -261,7 +261,7 @@ VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURN
 	if _, _, err := f.repo.PinSkill(f.ctx, pinProject, f.conversation, objectids.SkillIDFromTestNumber(930)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::int`, f.conversation); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, f.conversation); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.conversation_skills`).Scan(&rows); err != nil || rows != 0 {
@@ -273,9 +273,9 @@ func TestAPinHoldsExactlyOneForm(t *testing.T) {
 	f := newPinFixture(t)
 	seedTrustSkill(t, f.pool, 940, "Both", "steps", `{}`)
 	for name, statement := range map[string]string{
-		"a skill and a listing":       `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::int, 940, 1, 1, 7)`,
-		"neither":                     `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, pinned_by) VALUES ($1::int, 7)`,
-		"a listing without a version": `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::int, 1, 7)`,
+		"a skill and a listing":       `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::uuid, 940, 1, 1, 7)`,
+		"neither":                     `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, pinned_by) VALUES ($1::uuid, 7)`,
+		"a listing without a version": `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::uuid, 1, 7)`,
 	} {
 		if _, err := f.pool.Exec(context.Background(), statement, f.conversation); err == nil {
 			t.Errorf("%s must be refused by the table", name)

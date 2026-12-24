@@ -80,7 +80,7 @@ VALUES (gen_random_uuid(), 'user', '{"id": 7}'::jsonb) RETURNING id`).Scan(&part
 	}
 	if _, err := repo.pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-VALUES ($1::int, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err != nil {
+VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err != nil {
 		t.Fatalf("seed participant mapping: %v", err)
 	}
 
@@ -89,7 +89,7 @@ VALUES ($1::int, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err 
 		if err := repo.pool.QueryRow(ctx, `
 WITH grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    VALUES (gen_random_uuid(), $1, $2::int, now() AT TIME ZONE 'UTC')
+    VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC')
     RETURNING id, uuid
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
@@ -263,7 +263,7 @@ WITH participant AS (
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    SELECT gen_random_uuid(), participant.id, $1::int, now() AT TIME ZONE 'UTC' FROM participant
+    SELECT gen_random_uuid(), participant.id, $1::uuid, now() AT TIME ZONE 'UTC' FROM participant
     RETURNING uuid
 )
 SELECT grp.uuid::text FROM grp`, conversationID, entityName, entityID).Scan(&groupUUID); err != nil {
