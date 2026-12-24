@@ -54,24 +54,24 @@ func (h historyHarness) router(t *testing.T) http.Handler {
 }
 
 type historyEntryView struct {
-	Kind           string          `json:"kind"`
-	ID             json.RawMessage `json:"id"`
-	OccurredAt     time.Time       `json:"occurred_at"`
-	UserID         *int64          `json:"user_id"`
-	RoleName       string          `json:"role_name"`
-	Action         string          `json:"action"`
-	ActorUserID    *int64          `json:"actor_user_id"`
-	ActorEmail     *string         `json:"actor_email"`
-	Source         *string         `json:"source"`
-	CredentialKind *string         `json:"credential_kind"`
-	ProjectID      *int64          `json:"project_id"`
-	ReasonCode     *string         `json:"reason_code"`
-	Reason         *string         `json:"reason"`
-	State          string          `json:"state"`
-	Path           string          `json:"path"`
-	StartedAt      *time.Time      `json:"started_at"`
-	EndedAt        *time.Time      `json:"ended_at"`
-	ReviewState    *string         `json:"review_state"`
+	Kind           string               `json:"kind"`
+	ID             json.RawMessage      `json:"id"`
+	OccurredAt     time.Time            `json:"occurred_at"`
+	UserID         *int64               `json:"user_id"`
+	RoleName       string               `json:"role_name"`
+	Action         string               `json:"action"`
+	ActorUserID    *int64               `json:"actor_user_id"`
+	ActorEmail     *string              `json:"actor_email"`
+	Source         *string              `json:"source"`
+	CredentialKind *string              `json:"credential_kind"`
+	ProjectID      *objectids.ProjectID `json:"project_id"`
+	ReasonCode     *string              `json:"reason_code"`
+	Reason         *string              `json:"reason"`
+	State          string               `json:"state"`
+	Path           string               `json:"path"`
+	StartedAt      *time.Time           `json:"started_at"`
+	EndedAt        *time.Time           `json:"ended_at"`
+	ReviewState    *string              `json:"review_state"`
 }
 
 type historyPageView struct {
@@ -112,10 +112,11 @@ func (h historyHarness) overrideAt(t *testing.T, writer int64, override bool, at
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code,
+    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code,
      credential_kind, central_override, reason_code, reason)
-VALUES ($1, $2, 77, 'api', 'member.add', 'POST', '/api/v2/admin/project_members/{mode}/{projectID}', 200,
-        'token', $3, 'incident', 'OVERRIDE-REASON-TEXT') RETURNING id`, at, writer, override).Scan(&id); err != nil {
+VALUES ($1, $2, $4, 'api', 'member.add', 'POST', '/api/v2/admin/project_members/{mode}/{projectID}', 200,
+        'token', $3, 'incident', 'OVERRIDE-REASON-TEXT') RETURNING id`, at, writer, override,
+		objectids.ProjectIDFromTestNumber(77)).Scan(&id); err != nil {
 		t.Fatalf("seed an audit row: %v", err)
 	}
 	return id
@@ -195,7 +196,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 		}
 	}
 	override := page.Rows[1]
-	if override.ProjectID == nil || *override.ProjectID != 77 || override.ReasonCode == nil || *override.ReasonCode != "recovery" {
+	if override.ProjectID == nil || *override.ProjectID != project || override.ReasonCode == nil || *override.ReasonCode != "recovery" {
 		t.Fatalf("central override = %+v, want the project and the reason code", override)
 	}
 	if strings.Contains(raw, "OVERRIDE-REASON-TEXT") {
