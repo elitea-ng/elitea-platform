@@ -59,7 +59,7 @@
 //! on the handing turn and `turn_continued` (kind [`HANDED_KIND`]) when the
 //! receiver starts; a loop guard's stop is a `floor_stopped` with `guard`.
 
-use crate::ids::ProjectId;
+use crate::ids::{AgentId, ProjectId};
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -305,7 +305,7 @@ pub struct FloorNext {
     pub from: Option<i64>,
     /// The person's model choice per agent (#3145): the next local agent
     /// runs on its own, a hand-off's receiver too (a model is no permission).
-    pub agent_models: BTreeMap<i64, ModelChoice>,
+    pub agent_models: BTreeMap<AgentId, ModelChoice>,
 }
 
 impl FloorNext {
@@ -543,12 +543,12 @@ mod tests {
     fn the_messages_later_turns_carry_each_agents_model_choice() {
         let choice = ModelChoice::parse("gpt-5", Some("high")).unwrap();
         let request = TurnRequest {
-            agent_models: std::iter::once((6, choice.clone())).collect(),
+            agent_models: std::iter::once((guid(6), choice.clone())).collect(),
             ..turn(None)
         };
         let hand = FloorNext::template(&request, "q-1", "u-1");
-        assert_eq!(hand.agent_models.get(&6), Some(&choice));
-        assert!(!hand.agent_models.contains_key(&5));
+        assert_eq!(hand.agent_models.get(&guid(6)), Some(&choice));
+        assert!(!hand.agent_models.contains_key(&guid(5)));
     }
 
     #[test]

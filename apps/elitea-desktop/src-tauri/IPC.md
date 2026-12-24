@@ -606,8 +606,10 @@ every turn.
 local turn on the platform before it resolves; the run then continues in
 the background and reports through events. `project_id`, `application_id` and `version_id` are GUIDs (canonical, lower
 case, as client contract 2.0 names them; a number, the all-zero GUID or any
-other text is refused with `invalid_request` before any request, and so is
-`workspace_bind_project`'s). `conversation_id` is the chat's GUID (or its
+other text is refused by the IPC layer's argument check before the command runs, as a
+plain argument error and not as `invalid_request`; the same holds for the ids inside `skills` and
+`agent_models`, where one bad entry refuses the call, so the UI must drop an old saved entry
+before it sends, and for `workspace_bind_project`'s id). `conversation_id` is the chat's GUID (or its
 conversation UUID). The conversation must hold the agent
 as a participant pinned to `version_id` (`entity_settings.version_id`) or
 not pinned to any version; when every entry of the agent is pinned to

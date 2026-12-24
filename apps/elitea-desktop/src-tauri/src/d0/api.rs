@@ -461,10 +461,10 @@ pub struct FloorAgent {
     pub name: String,
     #[serde(default)]
     pub executor: String,
-    /// The agent's application in this project (contract 1.68), to tell a
+    /// The agent's application in this project (contract 2.0), to tell a
     /// nested-agent tool that is a thread member; absent for another
     /// project's agent or an older platform.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::ids::lenient")]
     pub application_id: Option<AgentId>,
 }
 
@@ -699,7 +699,7 @@ impl PlatformApi {
 
     /// The conversation's participant that answers with this agent version,
     /// and the conversation's UUID (the local turn route takes only that,
-    /// while the UI may hold the numeric id).
+    /// while the UI may send either form of the chat id).
     ///
     /// # Errors
     ///
@@ -1381,8 +1381,8 @@ impl PlatformApi {
     }
 }
 
-/// Percent-encode one path segment (a conversation id is a number or a
-/// UUID, but nothing the webview sends is trusted to be either).
+/// Percent-encode one path segment (a conversation id is a GUID or a
+/// conversation UUID, but nothing the webview sends is trusted to be either).
 ///
 /// Percent-encoding leaves `.` alone, and a URL parser resolves a `.` or
 /// `..` segment (WHATWG also treats `%2e` as a dot), so those and the empty

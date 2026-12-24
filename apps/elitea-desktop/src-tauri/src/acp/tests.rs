@@ -382,10 +382,10 @@ async fn platform(model: Model) -> MockServer {
             return ok(crate::d0::tests::catalogue(200_000));
         }
         if path == "/api/v2/elitea_core/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005" {
-            return ok(json!({"id": 9, "name": "base"}));
+            return ok(json!({"id": guid_text(9), "name": "base"}));
         }
         if path == "/api/v2/elitea_core/application/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005" {
-            return ok(json!({"id": 5, "name": "Coder", "versions": [{"id": 9, "agent_type": "openai"}]}));
+            return ok(json!({"id": guid_text(5), "name": "Coder", "versions": [{"id": guid_text(9), "agent_type": "openai"}]}));
         }
         if path == "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000001" && req.method == "POST" {
             return ok(json!({"id": guid_text(42), "uuid": UUID, "source": "local_work"}));
@@ -829,7 +829,10 @@ async fn prompt_maps_events_to_session_updates() {
             .body,
     )
     .unwrap();
-    assert_eq!(participants[1]["entity_settings"]["version_id"], 9);
+    assert_eq!(
+        participants[1]["entity_settings"]["version_id"],
+        guid_text(9)
+    );
     assert_eq!(participants[1]["entity_meta"]["name"], "Coder");
 
     let (answer, seen) = acp

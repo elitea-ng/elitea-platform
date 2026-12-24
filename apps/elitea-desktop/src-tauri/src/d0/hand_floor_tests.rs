@@ -5,8 +5,7 @@
 //! guard's stop starts nothing.
 
 use super::*;
-use crate::ids::guid_text;
-use crate::ids::{AgentId, VersionId};
+use crate::ids::{AgentId, VersionId, guid, guid_text};
 
 pub(super) const UUID: &str = "99999999-2222-4333-8444-555555555555";
 pub(super) const EXECUTION_3: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -112,17 +111,18 @@ pub(super) fn platform(thread: Thread) -> impl Fn(&Req) -> Res {
         if path
             == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000008/00000000-0000-0000-0000-000000000012"
         {
-            let mut pipeline = resolved_for(8, 12, json!([]));
+            let mut pipeline = resolved_for(guid(8), guid(12), json!([]));
             pipeline["version_details"]["agent_type"] = json!("pipeline");
             return Res::json(200, &pipeline);
         }
-        for (application, version) in [(5, 9), (6, 10), (7, 11)] {
+        for (application, version) in [(guid(5), guid(9)), (guid(6), guid(10)), (guid(7), guid(11))]
+        {
             if path
                 == format!(
                     "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/{application}/{version}"
                 )
             {
-                let tools = if application == 5 {
+                let tools = if application == guid(5) {
                     thread.tools.clone()
                 } else {
                     json!([])

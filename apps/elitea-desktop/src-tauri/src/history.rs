@@ -376,7 +376,7 @@ pub struct ResumeRecord {
     /// The running turn.
     pub turn_id: String,
     pub owner: Owner,
-    /// The conversation's id as the UI sent it (a number or a UUID).
+    /// The conversation's id as the UI sent it (a GUID).
     pub conversation_id: Value,
     pub conversation_uuid: Option<String>,
     pub project_id: ProjectId,
@@ -4305,7 +4305,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_4_history_gains_the_take_back_table() {
+    fn a_version_4_history_is_cleared_and_keeps_its_take_back_table() {
         let dir = tempfile::tempdir().unwrap();
         {
             let store = HistoryStore::open(dir.path()).unwrap();
@@ -4628,7 +4628,7 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_six_file_gains_the_settings_table() {
+    fn a_schema_six_file_is_cleared_and_its_settings_table_works() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ai.elitea.desktop");
         drop(HistoryStore::open(&dir).unwrap());
@@ -4648,7 +4648,7 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_five_file_gains_the_pins_table() {
+    fn a_schema_five_file_is_cleared_and_its_pins_table_works() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("ai.elitea.desktop");
         drop(HistoryStore::open(&dir).unwrap());

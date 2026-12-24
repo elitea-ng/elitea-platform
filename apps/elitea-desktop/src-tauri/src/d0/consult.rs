@@ -28,7 +28,7 @@
 //!
 //! A thread of one agent keeps the cloud child turns of #1239 unchanged.
 
-use crate::ids::ProjectId;
+use crate::ids::{AgentId, ProjectId, VersionId};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -114,7 +114,7 @@ pub struct LocalConsults {
     pub recorded: Arc<Mutex<Vec<Value>>>,
     started: AtomicUsize,
     /// Admission per (application, version), per turn: `None` refused.
-    admitted: Mutex<HashMap<(i64, i64), Option<definition::Admitted>>>,
+    admitted: Mutex<HashMap<(AgentId, VersionId), Option<definition::Admitted>>>,
     /// The session's profile while consults run (one turn runs on a
     /// session at a time, so the turn's consults are the session's).
     profile: Arc<ProfileHold<LocalSession>>,

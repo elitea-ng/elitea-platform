@@ -629,6 +629,7 @@ pub async fn index_embeddings_rebuild(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::guid;
     use serde_json::Value;
 
     struct Policy(Mutex<Option<Value>>);
@@ -756,25 +757,27 @@ mod tests {
     async fn a_remote_choice_needs_the_policy_and_a_project() {
         let (_dir, host) = host(json!({"allowed": true, "local_index": true}));
         assert_eq!(
-            host.resolve_choice(Some(1), "local:multilingual-e5-small")
+            host.resolve_choice(Some(guid(1)), "local:multilingual-e5-small")
                 .await
                 .unwrap(),
             "local:multilingual-e5-small"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:8:m").await.unwrap(),
+            host.resolve_choice(Some(guid(1)), "remote:8:m")
+                .await
+                .unwrap(),
             "remote:8:m",
             "already probed"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:text-embedding-3-small")
+            host.resolve_choice(Some(guid(1)), "remote:text-embedding-3-small")
                 .await
                 .unwrap_err()
                 .code,
             "embeddings_not_allowed"
         );
         assert_eq!(
-            host.resolve_choice(Some(1), "remote:bad name")
+            host.resolve_choice(Some(guid(1)), "remote:bad name")
                 .await
                 .unwrap_err()
                 .code,

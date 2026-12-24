@@ -3,8 +3,7 @@
 //! cloud agent's turn as text only.
 
 use super::*;
-use crate::ids::{AgentId, VersionId};
-use crate::ids::{guid, guid_text};
+use crate::ids::{AgentId, VersionId, guid, guid_text};
 
 const UUID: &str = "99999999-2222-4333-8444-555555555555";
 const FIRST_QUESTION: &str = "unset";
@@ -87,12 +86,12 @@ fn lead_platform(later: Later, lead: Option<i64>) -> impl Fn(&Req) -> Res {
         if path
             == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000009"
         {
-            return Res::json(200, &resolved_for(5, 9));
+            return Res::json(200, &resolved_for(guid(5), guid(9)));
         }
         if path
             == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000006/00000000-0000-0000-0000-000000000010"
         {
-            return Res::json(200, &resolved_for(6, 10));
+            return Res::json(200, &resolved_for(guid(6), guid(10)));
         }
         if path.starts_with(&format!(
             "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}?messages_limit="
@@ -305,7 +304,7 @@ async fn a_local_then_a_cloud_agent_answer_one_message_in_turn() {
             child[0]["application_id"].clone(),
             child[0]["version_id"].clone()
         ),
-        (json!(6), json!(10))
+        (json!(guid_text(6)), json!(guid_text(10)))
     );
     let input = child[0]["input"].as_str().unwrap();
     assert!(input.contains("[Person]: Review the change"), "{input}");
@@ -549,7 +548,7 @@ fn three_agent_platform(llm_delay: Duration) -> impl Fn(&Req) -> Res {
         if path
             == "/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011"
         {
-            return Res::json(200, &resolved_for(7, 11));
+            return Res::json(200, &resolved_for(guid(7), guid(11)));
         }
         if path
             == "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"

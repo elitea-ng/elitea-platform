@@ -213,7 +213,7 @@ struct Agent {
 #[derive(Default)]
 struct Thread {
     held: bool,
-    agents: HashMap<i64, Agent>,
+    agents: HashMap<AgentId, Agent>,
 }
 
 /// The app's idle compactions, one check at most per (thread, agent).

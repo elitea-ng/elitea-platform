@@ -118,7 +118,7 @@ async fn a_callee_the_desktop_may_not_run_goes_to_the_cloud() {
             child[0]["application_id"].clone(),
             child[0]["version_id"].clone()
         ),
-        (json!(8), json!(12))
+        (json!(guid_text(8)), json!(guid_text(12)))
     );
     let lane = event_of(&h, "subagent_started", Some(&started.turn_id)).await;
     assert_eq!(lane.payload["executor"], "cloud");
@@ -249,7 +249,7 @@ async fn a_cloud_member_is_consulted_in_the_cloud() {
         ),
     );
     assert_eq!(child.len(), 1);
-    assert_eq!(child[0]["application_id"], 6);
+    assert_eq!(child[0]["application_id"], guid_text(6));
     let asked = event_of(&h, "consult_started", Some(&started.turn_id)).await;
     assert_eq!(asked.payload["local"], false);
     assert_eq!(asked.payload["callee"], 88);

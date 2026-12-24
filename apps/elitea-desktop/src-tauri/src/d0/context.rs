@@ -705,7 +705,7 @@ fn touches_of(name: &str, inputs: &Value, touched: &mut Vec<FileTouch>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::guid_text;
+    use crate::ids::{guid, guid_text};
     use serde_json::json;
 
     #[test]
@@ -785,7 +785,7 @@ mod tests {
                     "low_tier_default_model_name": "small",
                     "low_tier_default_model_project_id": guid_text(1),
                 }),
-                1,
+                guid(1),
             )
         };
         let facts = facts_of(&catalogue(json!(200_000)), "agent");
@@ -818,7 +818,7 @@ mod tests {
                 "low_tier_default_model_name": "small",
                 "low_tier_default_model_project_id": guid_text(1),
             }),
-            1,
+            guid(1),
         );
         let capped = facts_of(&capped, "agent");
         assert!(capped.summary_model(&capped.limits).is_none());
