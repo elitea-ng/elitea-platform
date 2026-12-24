@@ -109,7 +109,7 @@ func newVaultFixture(t *testing.T) vaultFixture {
 
 func (f vaultFixture) direct(t *testing.T, project int64, name string) (centrysecrets.Secret, error) {
 	t.Helper()
-	vault, err := f.loader.LoadProjectVault(context.Background(), objectids.ProjectIDFromInt64(project))
+	vault, err := f.loader.LoadProjectVault(context.Background(), project)
 	if err != nil {
 		return centrysecrets.Secret{}, err
 	}
@@ -123,7 +123,7 @@ func TestPostgresPGVaultReadsAreByteIdenticalToTheDirectPath(t *testing.T) {
 		"legacy_regular": "regular-value-é-✓",
 		"legacy_hidden":  "  spaced\nmultiline\tvalue  ",
 	}
-	if err := f.writer.MutateProject(ctx, 7, []centrysecrets.Mutation{
+	if err := f.writer.MutateProject(ctx, objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{
 		{Collection: centrysecrets.RegularSecrets, Name: "legacy_regular", Value: values["legacy_regular"]},
 		{Collection: centrysecrets.HiddenSecrets, Name: "legacy_hidden", Value: values["legacy_hidden"]},
 	}); err != nil {
@@ -201,7 +201,7 @@ func TestPostgresPGVaultConcurrentCreatesHaveOneWinner(t *testing.T) {
 func TestPostgresPGVaultCreatesAnAbsentProjectVault(t *testing.T) {
 	f := newVaultFixture(t)
 	context8 := sc()
-	context8.TenantProjectID = 8
+	context8.TenantProjectID = objectids.ProjectIDFromTestNumber(8)
 	if _, err := f.store.Read(context.Background(), context8, ref("x"), 1); !errors.Is(err, secretstore.ErrNotFound) {
 		t.Fatalf("read without a vault = %v", err)
 	}
@@ -243,7 +243,7 @@ func TestPostgresPGVaultSweeperNeverPurgesAPreExistingSecret(t *testing.T) {
 		t.Fatalf("apply 0182: %v", err)
 	}
 	const existing = "pre-existing-credential"
-	if err := f.writer.MutateProject(ctx, 7, []centrysecrets.Mutation{
+	if err := f.writer.MutateProject(ctx, objectids.ProjectIDFromTestNumber(7), []centrysecrets.Mutation{
 		{Collection: centrysecrets.HiddenSecrets, Name: "API_KEY", Value: existing},
 	}); err != nil {
 		t.Fatal(err)

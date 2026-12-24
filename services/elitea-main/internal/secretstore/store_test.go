@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func governedContext() StoreContext {
 	return StoreContext{
-		TenantProjectID:  7,
+		TenantProjectID:  objectids.ProjectIDFromTestNumber(7),
 		CredentialRefID:  "cref-1",
 		DecisionID:       "dec-1",
 		WorkloadScope:    "agent-runtime",
@@ -22,7 +24,7 @@ func governedContext() StoreContext {
 
 func TestStoreContextValidateRefusesMissingFields(t *testing.T) {
 	cases := map[string]func(*StoreContext){
-		"tenant":          func(sc *StoreContext) { sc.TenantProjectID = 0 },
+		"tenant":          func(sc *StoreContext) { sc.TenantProjectID = objectids.ProjectID{} },
 		"credential ref":  func(sc *StoreContext) { sc.CredentialRefID = "" },
 		"workload scope":  func(sc *StoreContext) { sc.WorkloadScope = "" },
 		"scope shape":     func(sc *StoreContext) { sc.WorkloadScope = "Agent/../x" },

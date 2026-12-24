@@ -3,9 +3,10 @@ package pgvault
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -50,7 +51,7 @@ type fakeLoader struct {
 
 func (l *fakeLoader) LoadProjectVault(_ context.Context, projectID objectids.ProjectID) (storage.SecretVault, error) {
 	l.calls++
-	if projectID != 7 {
+	if projectID != objectids.ProjectIDFromTestNumber(7) {
 		return nil, storage.ErrVaultAbsent
 	}
 	return l.vault, l.err
@@ -68,12 +69,12 @@ type fakeSealer struct {
 }
 
 func (s *fakeSealer) SealProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, mutations []configurationapp.HiddenSecretMutation) error {
-	s.inTx, s.project = tx != nil, projectID.Int64()
+	s.inTx, s.project = tx != nil, projectID
 	s.sealed = append(s.sealed, mutations...)
 	return s.err
 }
 func (s *fakeSealer) PurgeProjectHiddenSecrets(_ context.Context, tx pgx.Tx, projectID objectids.ProjectID, names []string) error {
-	s.inTx, s.project = tx != nil, projectID.Int64()
+	s.inTx, s.project = tx != nil, projectID
 	s.purged = append(s.purged, names...)
 	return s.err
 }
@@ -103,7 +104,7 @@ func (d *fakeDB) Begin(context.Context) (pgx.Tx, error) {
 
 func sc() secretstore.StoreContext {
 	return secretstore.StoreContext{
-		TenantProjectID: 7, CredentialRefID: "cref-1", DecisionID: "dec-1",
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), CredentialRefID: "cref-1", DecisionID: "dec-1",
 		WorkloadScope: "agent-runtime", PolicyRevisionID: "2026-10-r1",
 	}
 }
@@ -158,7 +159,7 @@ func TestReadErrorMapping(t *testing.T) {
 		sc     func(*secretstore.StoreContext)
 		want   error
 	}{
-		"absent vault":   {&fakeLoader{}, func(c *secretstore.StoreContext) { c.TenantProjectID = 8 }, secretstore.ErrNotFound},
+		"absent vault":   {&fakeLoader{}, func(c *secretstore.StoreContext) { c.TenantProjectID = objectids.ProjectIDFromTestNumber(8) }, secretstore.ErrNotFound},
 		"no such secret": {&fakeLoader{vault: fakeVault{}}, nil, secretstore.ErrNotFound},
 		"unavailable":    {&fakeLoader{err: storage.ErrContentUnavailable}, nil, secretstore.ErrUnavailable},
 		"rejected":       {&fakeLoader{err: storage.ErrContentRejected}, nil, secretstore.ErrInvalidRequest},
