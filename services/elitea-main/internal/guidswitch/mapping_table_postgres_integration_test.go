@@ -5,12 +5,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -79,4 +83,52 @@ func TestTheMappingIsKeptInATableThatOnlyTheOwnerReads(t *testing.T) {
 	for key := range signature {
 		require.NotContains(t, key, "guid_number_map", key)
 	}
+}
+
+// The plan reads the column types of every project schema, not the first one. A
+// column that has another type in a later schema is a problem before any change.
+func TestTheCheckReadsTheColumnTypesOfEveryProjectSchema(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.Empty(t, report.Problems)
+
+	exec(t, pool, `ALTER TABLE p_2.application_versions ALTER COLUMN application_id TYPE bigint`)
+	report, err = guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	var found bool
+	for _, p := range report.Problems {
+		found = found || (p.Column == "project application_versions.application_id" && strings.Contains(p.Problem, "bigint"))
+	}
+	require.True(t, found, "the type of the second schema is read: %v", report.Problems)
+}
+
+// The check of a finished database reads every project schema. Seven projects are
+// more than the five that an earlier check sampled; the number is left in a
+// schema that the sample skipped.
+func TestTheCheckOfAFinishedDatabaseReadsEveryProjectSchema(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	runner := migrate.New(pool, platformmigrations.Files)
+	for id := 3; id <= 7; id++ {
+		exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'p', 1, true)`, id)
+		exec(t, pool, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, id))
+		require.NoError(t, runner.ApplyTenant(ctx, int64(id)))
+	}
+	runCore(t, pool, 0)
+	rows, err := pool.Query(ctx, `SELECT nspname FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$' ORDER BY 1`)
+	require.NoError(t, err)
+	schemas, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.Len(t, schemas, 7)
+	// The sample of five took the indexes 0, 1, 3, 4 and 6.
+	exec(t, pool, fmt.Sprintf(`INSERT INTO %s.applications (name, owner_id, meta) VALUES ('late', (SELECT id FROM centry.project LIMIT 1), '{"parent_project_id": 5}')`, pgx.Identifier{schemas[2]}.Sanitize()))
+	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	var found bool
+	for _, p := range report.Problems {
+		found = found || (p.Column == "data" && strings.Contains(p.Problem, schemas[2]) && strings.Contains(p.Problem, "a number is left"))
+	}
+	require.True(t, found, "a number in the third schema is found: %v", report.Problems)
 }

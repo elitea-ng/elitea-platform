@@ -134,6 +134,36 @@ func classOf(e Entry) Class {
 
 type catalogColumn struct{ typ string }
 
+// projectColumn is what the project schemas hold of one column: each type and the
+// number of schemas that have it.
+type projectColumn struct {
+	types   map[string]int64
+	schemas int64
+}
+
+// summary gives the type of the column when every schema agrees, or the odd type
+// when they do not: a type that is neither the old nor the new one is the one
+// that the plan reports. mixed says that the schemas hold both the old and the
+// converted type.
+func (p *projectColumn) summary(listed string) (catalogColumn, bool) {
+	converted := convertedType(listed)
+	var odd string
+	for typ := range p.types {
+		if typ != listed && typ != converted && (odd == "" || typ < odd) {
+			odd = typ
+		}
+	}
+	switch {
+	case odd != "":
+		return catalogColumn{odd}, false
+	case listed != converted && p.types[listed] > 0 && p.types[converted] > 0:
+		return catalogColumn{listed}, true
+	case p.types[converted] > 0:
+		return catalogColumn{converted}, false
+	}
+	return catalogColumn{listed}, false
+}
+
 // BuildPlan reads the catalog and decides, for each line that moves, whether
 // the core handles it. It changes nothing.
 func BuildPlan(ctx context.Context, pool *pgxpool.Pool, entries []Entry, rules Rules) (*Plan, Report, error) {
@@ -145,41 +175,38 @@ func BuildPlan(ctx context.Context, pool *pgxpool.Pool, entries []Entry, rules R
 	}
 	report.Projects = len(projects)
 
-	// The columns of the catalog, for the shared tables and for one project.
-	type tableKey struct{ schema, table string }
-	var schemas, tables []string
-	want := map[tableKey]bool{}
-	var representative string
-	if len(projects) > 0 {
-		if representative, err = tenantschema.NameInt(projects[0]); err != nil {
-			return nil, report, err
-		}
-	}
+	// The columns of the catalog: the shared tables, and every project schema
+	// (a column that is wrong in one schema is wrong for the run, so one schema is
+	// not a sample). The schemas are read by their names, not by the list of
+	// projects, so a schema that the list does not know is read too.
+	var sharedSchemas, sharedTables, projectTables []string
+	haveShared := map[string]bool{}
+	haveProject := map[string]bool{}
 	for _, e := range entries {
 		if !e.Moves() || e.Scope == ScopeAgentState {
 			continue
 		}
-		key := tableKey{representative, e.Table}
 		if e.Scope == ScopeShared {
 			schema, table, ok := strings.Cut(e.Table, ".")
 			if !ok {
 				return nil, report, fmt.Errorf("guidswitch: the shared table %q has no schema in the list", e.Table)
 			}
-			key = tableKey{schema, table}
-		}
-		if key.schema != "" && !want[key] {
-			want[key] = true
-			schemas = append(schemas, key.schema)
-			tables = append(tables, key.table)
+			if !haveShared[e.Table] {
+				haveShared[e.Table] = true
+				sharedSchemas, sharedTables = append(sharedSchemas, schema), append(sharedTables, table)
+			}
+		} else if !haveProject[e.Table] {
+			haveProject[e.Table] = true
+			projectTables = append(projectTables, e.Table)
 		}
 	}
-	catalog := map[string]catalogColumn{} // "schema.table.column"
+	catalog := map[string]catalogColumn{} // "schema.table.column", the shared tables
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
   FROM unnest($1::text[], $2::text[]) AS want(schema_name, table_name)
   JOIN pg_namespace AS n ON n.nspname = want.schema_name
   JOIN pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name AND c.relkind IN ('r', 'p')
-  JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped`, schemas, tables)
+  JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped`, sharedSchemas, sharedTables)
 	if err != nil {
 		return nil, report, fmt.Errorf("guidswitch: read the catalog: %w", err)
 	}
@@ -193,14 +220,63 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 	if err := rows.Err(); err != nil {
 		return nil, report, err
 	}
+	// "table.column" of a project table: the types it has, and in how many schemas;
+	// and the schemas that have the table, whatever columns it has.
+	projectColumns := map[string]*projectColumn{}
+	tableSchemas := map[string]int{}
+	rows, err = pool.Query(ctx, `
+SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), count(*)
+  FROM pg_namespace AS n
+  JOIN pg_class AS c ON c.relnamespace = n.oid AND c.relname = ANY ($1::text[]) AND c.relkind IN ('r', 'p')
+  JOIN pg_attribute AS a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+ WHERE n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$'
+ GROUP BY 1, 2, 3`, projectTables)
+	if err != nil {
+		return nil, report, fmt.Errorf("guidswitch: read the catalog of the project schemas: %w", err)
+	}
+	for rows.Next() {
+		var table, column, typ string
+		var n int64
+		if err := rows.Scan(&table, &column, &typ, &n); err != nil {
+			return nil, report, err
+		}
+		pc := projectColumns[table+"."+column]
+		if pc == nil {
+			pc = &projectColumn{types: map[string]int64{}}
+			projectColumns[table+"."+column] = pc
+		}
+		pc.types[typ] += n
+		pc.schemas += n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, report, err
+	}
+	rows, err = pool.Query(ctx, `
+SELECT c.relname, count(*) FROM pg_namespace AS n
+  JOIN pg_class AS c ON c.relnamespace = n.oid AND c.relname = ANY ($1::text[]) AND c.relkind IN ('r', 'p')
+ WHERE n.nspname ~ '^p_([0-9]+|[0-9a-f]{32})$' GROUP BY 1`, projectTables)
+	if err != nil {
+		return nil, report, err
+	}
+	for rows.Next() {
+		var table string
+		var n int64
+		if err := rows.Scan(&table, &n); err != nil {
+			return nil, report, err
+		}
+		tableSchemas[table] = int(n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, report, err
+	}
 
 	// The columns that can say which project a row belongs to: the numbers of
 	// projects in the same table. A project column that keeps its number for
 	// the evidence story is not one of them.
-	projectColumns := map[string][]string{}
+	siblingColumns := map[string][]string{}
 	for _, e := range entries {
 		if e.Moves() && e.Path == "" && e.Object == KindProject && e.OnDeleted != OnKeepNumber && e.Scope != ScopeAgentState && classOf(e) == ClassScalar {
-			projectColumns[e.Scope+" "+e.Table] = append(projectColumns[e.Scope+" "+e.Table], e.Column)
+			siblingColumns[e.Scope+" "+e.Table] = append(siblingColumns[e.Scope+" "+e.Table], e.Column)
 		}
 	}
 	byTable := map[string]*Table{}
@@ -225,18 +301,35 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 			report.Deferred = append(report.Deferred, Finding{Column: e.Key(), Problem: reason})
 			continue
 		}
-		schema, table := representative, e.Table
+		var have catalogColumn
+		var present bool
+		var mixed bool
+		var schemaCount int
 		if e.Scope == ScopeShared {
-			schema, table, _ = strings.Cut(e.Table, ".")
+			schema, table, _ := strings.Cut(e.Table, ".")
+			have, present = catalog[schema+"."+table+"."+e.Column]
+			schemaCount = 1
+		} else if pc := projectColumns[e.Table+"."+e.Column]; pc != nil {
+			present = true
+			schemaCount = tableSchemas[e.Table]
+			have, mixed = pc.summary(e.Type)
+			if int(pc.schemas) < schemaCount {
+				report.Problems = append(report.Problems, Finding{Column: e.Key(), Problem: fmt.Sprintf("the column is in the list and missing in %d of %d project schemas", schemaCount-int(pc.schemas), schemaCount)})
+				continue
+			}
+		} else {
+			schemaCount = tableSchemas[e.Table]
 		}
-		have, present := catalog[schema+"."+table+"."+e.Column]
 		c.Present = present
 		switch {
-		case schema == "":
-			// No project exists: nothing to check for a project table.
+		case e.Scope != ScopeShared && schemaCount == 0:
+			// No project schema has the table: nothing to check for a project table.
 		case !present:
 			report.Problems = append(report.Problems, Finding{Column: e.Key(), Problem: "the column is in the list and not in the database"})
 			continue
+		case mixed:
+			// Some schemas are converted and some are not: a run that went on after a
+			// stop. The units that are done are skipped; the others convert.
 		case have.typ == convertedType(e.Type):
 			c.Converted = true
 			report.Converted++
@@ -259,7 +352,7 @@ SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod)
 		c.Own = e.Column == "id" && ownTable(e) != ""
 		if e.Scope == ScopeShared && c.Kind != KindProject && !c.Own {
 			var beside []string
-			for _, name := range projectColumns[e.Scope+" "+e.Table] {
+			for _, name := range siblingColumns[e.Scope+" "+e.Table] {
 				if name != e.Column {
 					beside = append(beside, name)
 				}
