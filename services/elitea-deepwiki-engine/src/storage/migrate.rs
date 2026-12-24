@@ -36,6 +36,11 @@
 //! applied it is accepted, and any OTHER checksum is still refused. Each
 //! rewritten file's header names the checksum it replaces. 0008 removes
 //! what the released texts created.
+//!
+//! 0011 and 0012 were rewritten for the GUIDs of ADR-0068: their released
+//! texts keyed the new tables by a project number, which cannot reference
+//! `wikis` after the upgrade gave it GUIDs. They now take the type that
+//! `wikis.project_id` has when they run.
 
 use crate::storage::{Result, StorageError};
 use elitea_pg_migrate::{Ledger, MigrateError, Rewritten};
@@ -107,7 +112,7 @@ const EMBEDDED: &[(&str, &str)] = &[
 ];
 
 /// The migrations rewritten after their release, with the exact checksum
-/// of each released text (#1359; see the module docs). No wildcard: a
+/// of each released text (#1359 and ADR-0068; see the module docs). No wildcard: a
 /// ledger row with any other checksum is refused.
 pub const REWRITTEN: &[Rewritten] = &[
     Rewritten {
@@ -121,6 +126,14 @@ pub const REWRITTEN: &[Rewritten] = &[
     Rewritten {
         version: "0005",
         released_checksums: &["fe71faa1fc925a050ad73b5d3b7313e1cc8ca926d1218fe476ae950bd3a7cac7"],
+    },
+    Rewritten {
+        version: "0011",
+        released_checksums: &["da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb"],
+    },
+    Rewritten {
+        version: "0012",
+        released_checksums: &["31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801"],
     },
 ];
 
