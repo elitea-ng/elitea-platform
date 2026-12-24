@@ -59,6 +59,7 @@ use elitea_local_tools::policy::{LocalWorkPolicy, SandboxMode};
 use elitea_local_tools::project_instructions::{self, ProjectInstructions, TRUNCATED_NOTE};
 use elitea_local_tools::provider::LocalToolProvider;
 use elitea_local_tools::session::{LocalSession, PROCESS_TOOLS, SessionConfig, TOOLS};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
 use futures::{FutureExt as _, StreamExt as _};
 use serde_json::{Map, Value, json};
 
@@ -222,11 +223,11 @@ pub const FULL_AUTO_FORBIDDEN: &str = "full_auto_forbidden";
 #[derive(Clone, Debug)]
 pub struct TurnRequest {
     pub workspace_id: String,
-    pub project_id: i64,
+    pub project_id: ProjectId,
     /// The conversation's numeric id or UUID, as the UI holds it.
     pub conversation_id: Value,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     pub prompt: String,
     pub plan_mode: bool,
     /// Bypass mode: every local tool call that would be asked runs without
@@ -290,7 +291,7 @@ pub struct TurnRequest {
     /// session as `model` is. The UI sends the choices made since the page
     /// opened (each with every message); an agent without one runs on its
     /// kept choice, else its own model. Never applied to a cloud agent.
-    pub agent_models: BTreeMap<i64, ModelChoice>,
+    pub agent_models: BTreeMap<ApplicationId, ModelChoice>,
 }
 
 /// `LocalTurnStartRequest.floor_turn` (contract 1.47).
@@ -313,11 +314,11 @@ pub struct FloorTurn {
 /// an agent's detail again (#1942); a new message starts an empty one, so a
 /// default changed in the editor is always seen by the next message (#1941).
 #[derive(Clone, Debug, Default)]
-pub struct DefaultVersions(Arc<Mutex<HashMap<i64, i64>>>);
+pub struct DefaultVersions(Arc<Mutex<HashMap<ApplicationId, ApplicationVersionId>>>);
 
 impl DefaultVersions {
     #[must_use]
-    pub fn get(&self, application_id: i64) -> Option<i64> {
+    pub fn get(&self, application_id: ApplicationId) -> Option<ApplicationVersionId> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -325,7 +326,7 @@ impl DefaultVersions {
             .copied()
     }
 
-    pub fn keep(&self, application_id: i64, version_id: i64) {
+    pub fn keep(&self, application_id: ApplicationId, version_id: ApplicationVersionId) {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -375,9 +376,9 @@ pub struct TurnStarted {
 /// `agent_prewarm`'s arguments: what the composer is about to send to.
 #[derive(Clone, Debug)]
 pub struct PrewarmRequest {
-    pub project_id: i64,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub project_id: ProjectId,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     /// The conversation's numeric id or UUID, when the thread has one.
     pub conversation_id: Option<Value>,
 }
@@ -752,10 +753,10 @@ async fn start_turn(
 async fn project_skills(
     api: &PlatformApi,
     request: &TurnRequest,
-    pinned: &[i64],
+    pinned: &[SkillId],
 ) -> Result<skills::ProjectSkills, TurnError> {
     let picked = skills::project_ids(&request.project_skills)?;
-    let mut ids: Vec<(i64, bool)> = pinned
+    let mut ids: Vec<(SkillId, bool)> = pinned
         .iter()
         .map(|id| (*id, !picked.contains(id)))
         .chain(picked.iter().map(|id| (*id, false)))
@@ -1485,9 +1486,10 @@ pub fn splice_memory(instructions: &str, recall: &str) -> String {
 
 /// A project id as the server takes it: 1 to `i32::MAX` (a Postgres
 /// `integer` key), so it also fits the model call's `u32`.
-fn check_project_id(project_id: i64) -> Result<u32, TurnError> {
-    if (1..=i64::from(i32::MAX)).contains(&project_id) {
-        return u32::try_from(project_id).map_err(|_| invalid_project_id());
+fn check_project_id(project_id: ProjectId) -> Result<u32, TurnError> {
+    let number = project_id.as_i64();
+    if (1..=i64::from(i32::MAX)).contains(&number) {
+        return u32::try_from(number).map_err(|_| invalid_project_id());
     }
     Err(invalid_project_id())
 }
@@ -1711,7 +1713,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation: &str,
-        application_id: i64,
+        application_id: ApplicationId,
     ) -> bool {
         self.idle
             .fire_pending(&AgentKey {
@@ -1731,7 +1733,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation: &str,
-        application_id: i64,
+        application_id: ApplicationId,
     ) {
         self.idle.turn_started(&AgentKey {
             thread: ThreadKey {
@@ -2304,7 +2306,7 @@ impl AgentHost {
     pub fn bind_project(
         &self,
         workspace_id: &str,
-        project_id: i64,
+        project_id: ProjectId,
     ) -> Result<Workspace, TurnError> {
         check_project_id(project_id)?;
         let _claim = WorkspaceClaim::take(
@@ -6088,7 +6090,7 @@ impl AgentHost {
     fn drop_hands(
         &self,
         question: &str,
-        project_id: i64,
+        project_id: ProjectId,
         extra: Option<String>,
         events: &TurnEvents,
     ) {
@@ -6833,7 +6835,7 @@ impl AgentHost {
         &self,
         request: &TurnRequest,
         conversation: &str,
-    ) -> Result<Vec<i64>, TurnError> {
+    ) -> Result<Vec<SkillId>, TurnError> {
         let Some(history) = self.deps.history.clone() else {
             return Ok(Vec::new());
         };
@@ -6902,12 +6904,12 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation_id: &str,
-        project_id: i64,
-        skill_id: i64,
+        project_id: ProjectId,
+        skill_id: SkillId,
     ) -> Result<PinOutcome, TurnError> {
         let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
         check_project_id(project_id)?;
-        let id = skills::project_ids(&[Value::from(skill_id)])?
+        let id = skills::project_ids(&[Value::from(skill_id.as_i64())])?
             .first()
             .copied()
             .ok_or_else(|| {
@@ -6942,7 +6944,7 @@ impl AgentHost {
             .filter(|pin| pin.project_id == project_id)
             .collect();
         let availability = self.pins_available(&held).await;
-        let gone: Vec<i64> = held
+        let gone: Vec<SkillId> = held
             .iter()
             .zip(&availability)
             .filter(|(_, available)| !**available)
@@ -6988,8 +6990,8 @@ impl AgentHost {
     /// left to the turn, which names it.
     async fn check_pinned_text_fits(
         &self,
-        project_id: i64,
-        skill_id: i64,
+        project_id: ProjectId,
+        skill_id: SkillId,
         new_skill: &Value,
         held: &[ThreadSkillPin],
         available: &[bool],
@@ -7000,7 +7002,7 @@ impl AgentHost {
                 .and_then(Value::as_str)
                 .map_or(0, str::len)
         };
-        let others: Vec<i64> = held
+        let others: Vec<SkillId> = held
             .iter()
             .zip(available)
             .filter(|(pin, available)| **available && pin.skill_id != skill_id)
@@ -7035,7 +7037,7 @@ impl AgentHost {
         &self,
         workspace_id: &str,
         conversation_id: &str,
-        skill_id: i64,
+        skill_id: SkillId,
     ) -> Result<bool, TurnError> {
         let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
         let Some(history) = self.deps.history.clone() else {
@@ -7618,7 +7620,7 @@ where
 struct FailedCommit {
     lane: String,
     api: Arc<PlatformApi>,
-    project_id: i64,
+    project_id: ProjectId,
     body: Arc<Vec<u8>>,
     events: Arc<TurnEvents>,
     entry: Arc<TurnEntry>,
@@ -8463,13 +8465,16 @@ mod tests {
 
     #[test]
     fn project_ids_are_the_servers() {
-        assert_eq!(check_project_id(1).unwrap(), 1);
+        assert_eq!(check_project_id(ProjectId::from_i64(1)).unwrap(), 1);
         assert_eq!(
-            check_project_id(i64::from(i32::MAX)).unwrap(),
+            check_project_id(ProjectId::from_i64(i64::from(i32::MAX))).unwrap(),
             2_147_483_647
         );
         for bad in [0, -1, i64::from(i32::MAX) + 1, i64::from(u32::MAX) + 1] {
-            assert_eq!(check_project_id(bad).unwrap_err().code, "invalid_request");
+            assert_eq!(
+                check_project_id(ProjectId::from_i64(bad)).unwrap_err().code,
+                "invalid_request"
+            );
         }
     }
 

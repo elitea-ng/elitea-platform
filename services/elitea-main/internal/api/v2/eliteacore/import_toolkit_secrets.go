@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
 
@@ -71,6 +72,11 @@ func (h *Handler) insertImportedToolkit(
 	ctx context.Context, q relationQuerier, schema, projectID, name, toolkitType string,
 	settings map[string]any, ownerID, authorID int64, description string,
 ) (int, error) {
+	if toolkitType == "inventory" {
+		// An imported or forked toolkit starts with automatic refresh off:
+		// nobody confirmed it here (inventory_refresh_grants.go).
+		settings = refreshapp.WithoutAutoRefresh(settings)
+	}
 	sealed, mutations, err := sealImportedMCPHeaders(ctx, toolkitType, settings)
 	if err != nil {
 		return 0, fmt.Errorf("invalid toolkit settings")

@@ -23,7 +23,10 @@ import (
 //   - "settings_overrides": the settings form of a type the SDK snapshot still
 //     has under an older one (S10-f: Bitbucket's project and repository are
 //     optional). Each entry replaces the named setting properties and, when it
-//     has a "required" list, the type's required list.
+//     has a "required" list, the type's required list. An "added_properties"
+//     object adds settings the snapshot does not have (the allowed-targets
+//     list of ADR-0044 amendment 2); a name that the snapshot already has is
+//     refused, so an addition never replaces a setting by accident.
 //
 // The SDK snapshots were generated from the SDK registry by a script that was
 // deleted with the Python worker (#1312). They are no longer regenerated
@@ -61,6 +64,8 @@ type rustOnlyToolkitToolsDocument struct {
 // rustOnlySettingsOverride is the change one type's settings form takes.
 type rustOnlySettingsOverride struct {
 	Properties map[string]map[string]any `json:"properties"`
+	// Added are settings the type does not have yet.
+	Added map[string]map[string]any `json:"added_properties"`
 	// Required, when present, is the whole new required list.
 	Required *[]string `json:"required"`
 }
@@ -222,6 +227,12 @@ func applyRustOnlySettingsOverride(
 		}
 		for name, schema := range override.Properties {
 			if _, exists := properties[name]; !exists || schema == nil {
+				return errRustOnlyToolkitTools
+			}
+			properties[name] = schema
+		}
+		for name, schema := range override.Added {
+			if _, exists := properties[name]; exists || schema == nil {
 				return errRustOnlyToolkitTools
 			}
 			properties[name] = schema

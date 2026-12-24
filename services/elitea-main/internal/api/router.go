@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
@@ -1779,6 +1780,7 @@ func mountMCPServerRoutes(
 	nativeProjectMCP func(context.Context) bool,
 	remoteAgents *v2mcp.RemoteAgentInbound,
 	clientVersion func(http.Handler) http.Handler,
+	skillsRepo v2skills.Repository,
 ) {
 	// The resolver ASKS for the personal project it could not find, for the
 	// reason stated at `withPersonalProjects`: an MCP client authenticates
@@ -1800,6 +1802,7 @@ func mountMCPServerRoutes(
 		v2mcp.WithInternalProjectContextHandler(coreHandler),
 		v2mcp.WithInternalDraftHandler(draftHandler),
 		v2mcp.WithInternalSecretHandler(secretsHandler),
+		v2mcp.WithInternalSkillsRepo(skillsRepo),
 		v2mcp.WithInternalNotificationStore(notificationStore),
 		v2mcp.WithToolkitArgumentSchemas(toolkitArgumentSchemas),
 		v2mcp.WithToolkitExecuteRead(toolkitExecute),
@@ -1909,6 +1912,13 @@ func newToolkitHandler(
 		options = append(options, v2toolkits.WithWorkerCapability(cfg.ToolkitWorkerCapability))
 	}
 	options = append(options, v2toolkits.WithMemoryOnVectorStore(cfg.MemoryOnVectorStore))
+	if cfg.Pool != nil {
+		// Who an Inventory toolkit's automatic refresh runs as: the person who
+		// saved it, recorded by the server (issue 4213).
+		if grants, err := dbrepos.NewInventoryRefreshRepository(cfg.Pool); err == nil {
+			options = append(options, v2toolkits.WithInventoryRefreshGrants(refreshapp.Recorder{Store: grants}))
+		}
+	}
 	if cfg.WorkerImplementation != "" {
 		options = append(options, v2toolkits.WithWorkerImplementation(cfg.WorkerImplementation))
 	}
@@ -2874,6 +2884,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		func(ctx context.Context) bool { return codingclients.Settings(ctx).Open(nativeauth.ResourceProjectMCP) },
 		cfg.RemoteAgentMCPInbound,
 		clientVersionGate,
+		cfg.SkillsRepo,
 	)
 
 	// SCIM 2.0 provisioning (shared migrations 0096, 0098, 0134).
@@ -5065,7 +5076,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// Skills (UI calls /skill/ and /skills/ paths)
 				if cfg.SkillsRepo != nil {
-					skillHandler := v2skills.NewHandler(cfg.SkillsRepo)
+					// An import that replaces a skill needs the update
+					// permission as well as the create one the route holds, and
+					// the name check reports it as can_replace.
+					skillHandler := v2skills.NewHandler(cfg.SkillsRepo, v2skills.WithUpdatePermission(
+						apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, "models.applications.skills.update")),
+						// The name check names existing skills only to a caller who may list them.
+						v2skills.WithListPermission(
+							apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, "models.applications.skills.list")))
 					requireSkillCreate := projectPermission("models.applications.skills.create")
 					requireSkillUpdate := projectPermission("models.applications.skills.update")
 					requireSkillExport := projectPermission("models.applications.skills.export")
@@ -5163,6 +5181,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// every value of {mode}, so the deleted wildcard carried no
 					// authorization meaning and no client used another mode.
 					r.With(requireSkillCreate).Post("/skill_import/{mode}/{projectID}", skillHandler.Import)
+					// Client contract 1.151: the names an import holds, checked
+					// before it, under the permission the import needs.
+					r.With(requireSkillCreate).Post("/skill_name_check/{mode}/{projectID}", skillHandler.CheckNames)
 					r.With(requireSkillExport).Get("/skill_export/{mode}/{projectID}/{skillID}", skillHandler.Export)
 					r.With(requireSkillExport).
 						Get("/skill_export/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.Export)
@@ -6779,6 +6800,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// Import wizard
 				r.With(projectPermission("models.applications.export_import.import")).
 					Post("/import_wizard/prompt_lib/{projectID}", coreHandler.ExportImportPost)
+				// The read behind the import preview (client contract 1.151):
+				// which existing toolkits a file's toolkits could reuse.
+				r.With(projectPermission("models.applications.export_import.import")).
+					Post("/toolkit_import_check/prompt_lib/{projectID}", coreHandler.CheckToolkitImport)
 				// A set of agents imported as one saved team, in one transaction
 				// (issue 3010): it creates agents AND a team, so it takes both
 				// rights.

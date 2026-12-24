@@ -68,6 +68,16 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Limit the toolkit to some projects
+
+In the setting **Allowed Targets**, list the numbers of the qTest projects the toolkit may use. Leave the list empty for no limit.
+
+When the list is not empty, the toolkit's **Project ID** must be on it, or the toolkit is not saved. A call that names another **project_id** is refused with `toolkit.target_not_allowed`; the answer names the default and the list. A call that names no project, on a toolkit with none, is refused with `toolkit.target_required`.
+
+The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
+
 ## Using another project
 
 Every QTest tool takes an optional **project id**. Leave it empty to use the project set in the toolkit. Give a number to run that one call in another project of the same QTest. The field definitions and modules the tools read are kept per project, so a call in another project never reads those of the toolkit's project.

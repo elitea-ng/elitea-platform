@@ -37,6 +37,7 @@ use elitea_deepwiki_engine::storage::search::IndexReader;
 use elitea_deepwiki_engine::wiki::compose::MANIFEST_V3_KEYS;
 use elitea_deepwiki_engine::wiki::parity::stub_answer;
 use elitea_engine_sidecar::client::{EngineClient, event_json};
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::pb::artifact_object_service_server::ArtifactObjectServiceServer;
 use elitea_platform_rpc::testing::FakeArtifactStore;
 use elitea_vector_index::testing::FakeVector;
@@ -258,11 +259,12 @@ fn artifact_objects() -> Vec<(String, &'static str)> {
 const MODIFIED_AT: &str = "2026-10-21T10:00:00Z";
 
 fn artifact_store() -> FakeArtifactStore {
+    let project = ProjectId::from_i64(42);
     artifact_objects().iter().fold(
         FakeArtifactStore::new()
-            .grant("mock-callback-bearer", 42)
-            .with_object(42, "docs", "handbook/", b""),
-        |store, (key, text)| store.with_object(42, "docs", key, text.as_bytes()),
+            .grant("mock-callback-bearer", project)
+            .with_object(project, "docs", "handbook/", b""),
+        |store, (key, text)| store.with_object(project, "docs", key, text.as_bytes()),
     )
 }
 
@@ -976,7 +978,7 @@ async fn a_native_generation_reads_an_artifact_folder() {
     assert!(
         seen.iter().all(|call| !call.key.contains("archive")
             && call.bucket == "docs"
-            && call.project_id == 42
+            && call.project_id == ProjectId::from_i64(42)
             && call.bearer.as_deref() == Some("mock-callback-bearer")),
         "{seen:#?}"
     );

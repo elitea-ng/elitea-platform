@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{
     ArtifactClient, ArtifactError, Caller, ListObjects, PutObject, RuntimeClaim,
@@ -12,8 +13,12 @@ use elitea_platform_rpc::internal_tools::{
 };
 use elitea_platform_rpc::testing::{FakeArtifactStore, FakeInternalTools, serve};
 
+fn project(n: i64) -> ProjectId {
+    ProjectId::from_i64(n)
+}
+
 fn caller(token: &str, project_id: i64) -> Caller {
-    Caller::new(Bearer::new(token).expect("bearer"), project_id)
+    Caller::new(Bearer::new(token).expect("bearer"), project(project_id))
 }
 
 fn body(len: usize) -> Vec<u8> {
@@ -25,8 +30,8 @@ fn body(len: usize) -> Vec<u8> {
 #[tokio::test]
 async fn a_multi_chunk_object_round_trips_byte_identical() {
     let store = FakeArtifactStore::new()
-        .grant("tok", 7)
-        .with_bucket(7, "files");
+        .grant("tok", project(7))
+        .with_bucket(project(7), "files");
     let client = ArtifactClient::new(serve(Some(store.clone()), None));
     let caller = caller("tok", 7).with_claim(RuntimeClaim {
         execution_id: "exec-1".to_owned(),
@@ -55,7 +60,7 @@ async fn a_multi_chunk_object_round_trips_byte_identical() {
     );
     assert_eq!(
         store
-            .object(7, "files", "dir/big.bin")
+            .object(project(7), "files", "dir/big.bin")
             .expect("stored")
             .bytes,
         original
@@ -89,8 +94,8 @@ async fn a_multi_chunk_object_round_trips_byte_identical() {
 #[tokio::test]
 async fn refusals_carry_the_routes_http_status() {
     let store = FakeArtifactStore::new()
-        .grant("tok", 7)
-        .with_object(7, "files", "a.txt", b"a")
+        .grant("tok", project(7))
+        .with_object(project(7), "files", "a.txt", b"a")
         .refuse("secret.txt", 415, "UnsupportedMediaType", "nope");
     let client = ArtifactClient::new(serve(Some(store), None));
 
@@ -138,9 +143,11 @@ async fn refusals_carry_the_routes_http_status() {
 
 #[tokio::test]
 async fn a_listing_streams_its_pages_and_resumes_at_a_cursor() {
-    let mut store = FakeArtifactStore::new().grant("tok", 7).page_size(2);
+    let mut store = FakeArtifactStore::new()
+        .grant("tok", project(7))
+        .page_size(2);
     for key in ["a", "b", "c", "d", "e"] {
-        store = store.with_object(7, "files", key, key.as_bytes());
+        store = store.with_object(project(7), "files", key, key.as_bytes());
     }
     let client = ArtifactClient::new(serve(Some(store), None));
     let mut pages = client
@@ -198,9 +205,9 @@ async fn a_listing_streams_its_pages_and_resumes_at_a_cursor() {
 #[tokio::test]
 async fn buckets_and_deletes_round_trip() {
     let store = FakeArtifactStore::new()
-        .grant("tok", 7)
-        .with_object(7, "files", "a", b"a")
-        .with_object(7, "files", "b", b"b");
+        .grant("tok", project(7))
+        .with_object(project(7), "files", "a", b"a")
+        .with_object(project(7), "files", "b", b"b");
     let client = ArtifactClient::new(serve(Some(store.clone()), None));
     let me = caller("tok", 7);
     let created = client
@@ -231,7 +238,7 @@ async fn buckets_and_deletes_round_trip() {
         .expect("batch");
     assert_eq!(batch.deleted, ["b"]);
     assert_eq!(batch.failed[0].key, "a");
-    assert!(store.object(7, "files", "b").is_none());
+    assert!(store.object(project(7), "files", "b").is_none());
 }
 
 #[tokio::test]
@@ -245,7 +252,7 @@ async fn a_tool_call_streams_progress_then_its_result() {
     let client = InternalToolClient::new(serve(None, Some(tools.clone())));
     let bearer = Bearer::new("actor").expect("bearer");
     let scope = Scope {
-        project_id: 7,
+        project_id: project(7),
         scope: "applications".to_owned(),
     };
     assert_eq!(
@@ -270,7 +277,7 @@ async fn a_tool_call_streams_progress_then_its_result() {
     ));
     assert_eq!(call.next().await.expect("end"), None);
     let recorded = tools.calls();
-    assert_eq!(recorded[0].project_id, 7);
+    assert_eq!(recorded[0].project_id, project(7));
     assert_eq!(recorded[0].scope, "applications");
     assert_eq!(recorded[0].arguments, Bytes::from_static(b"{\"q\":1}"));
 }
@@ -281,7 +288,7 @@ async fn a_refusal_decodes_its_status_and_body() {
     let client = InternalToolClient::new(serve(None, Some(tools)));
     let bearer = Bearer::new("actor").expect("bearer");
     let scope = Scope {
-        project_id: 7,
+        project_id: project(7),
         scope: String::new(),
     };
     match client.list_tools(&bearer, &scope).await {
@@ -309,7 +316,7 @@ async fn a_toolkit_invocation_skips_progress() {
         .invoke_toolkit(
             &Bearer::new("cb").expect("bearer"),
             InvokeToolkit {
-                project_id: 7,
+                project_id: project(7),
                 toolkit_id: "12".to_owned(),
                 tool_name: "search".to_owned(),
                 tool_params: Bytes::from_static(b"{}"),
@@ -330,7 +337,7 @@ async fn dropping_a_call_cancels_it_on_the_server() {
     let client = InternalToolClient::new(serve(None, Some(tools.clone())));
     let bearer = Bearer::new("actor").expect("bearer");
     let scope = Scope {
-        project_id: 7,
+        project_id: project(7),
         scope: String::new(),
     };
     let mut call = client
@@ -377,7 +384,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     let client = InternalToolClient::new(serve(None, Some(tools.clone())));
     let bearer = Bearer::new("actor").expect("bearer");
     let listing = client
-        .list_provider_tools(&bearer, None, 7, "41")
+        .list_provider_tools(&bearer, None, project(7), "41")
         .await
         .expect("listing");
     assert_eq!(listing.toolkit_type, "wikis_query");
@@ -387,7 +394,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
             &bearer,
             None,
             InvokeProviderTool {
-                project_id: 7,
+                project_id: project(7),
                 toolkit_id: "41".to_owned(),
                 tool_name: "ask".to_owned(),
                 tool_params: Bytes::from_static(br#"{"question":"q"}"#),
@@ -399,7 +406,7 @@ async fn a_provider_toolkit_lists_and_invokes_as_the_caller() {
     assert!(result.ok);
     assert_eq!(result.result, "an answer");
     let calls = tools.calls();
-    assert_eq!(calls[1].project_id, 7);
+    assert_eq!(calls[1].project_id, project(7));
     assert_eq!(calls[1].scope, "41");
     assert_eq!(calls[1].bearer, "actor");
 

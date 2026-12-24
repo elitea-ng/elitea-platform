@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::{DelegationPolicyError, GrantKind, GrantSet, ToolSelection, ToolkitGrant};
+use crate::toolkits::target_scope;
 
 /// The most grants one policy carries (Main's bound).
 pub const MAX_GRANT_EDGES: usize = 256;
@@ -219,10 +220,23 @@ fn narrow_toolkits(
         if matches!(&selection, ToolSelection::Only(tools) if tools.is_empty()) {
             continue;
         }
+        let reach = held_targets(caller, grant, key);
+        let targets = intersect_targets(&want.targets, &reach);
+        record_cut_targets(&want.targets, &targets, &want.label, narrowed);
+        // No target in common: removed, never widened to any.
+        if targets.is_empty() && !(want.targets.is_empty() && reach.is_empty()) {
+            narrowed.push(Narrowed {
+                kind: GrantKind::Target,
+                name: "*".to_owned(),
+                toolkit: Some(want.label.clone()),
+            });
+            continue;
+        }
         kept.insert(
             key.clone(),
             ToolkitGrant {
                 selection,
+                targets,
                 ..want.clone()
             },
         );
@@ -251,6 +265,99 @@ fn held_selection(caller: &GrantSet, grant: &GrantSet, key: &str) -> Option<Tool
         (Some(only), None) | (None, Some(only)) => Some(only),
         (None, None) => None,
     }
+}
+
+/// What `E(Y) ∪ G` lets the toolkit reach: the union of the caller's list and
+/// the grant's, where an empty list is every target. A caller that constrains
+/// no toolkit holds every target.
+fn held_targets(caller: &GrantSet, grant: &GrantSet, key: &str) -> BTreeSet<String> {
+    let from_caller = match &caller.toolkits {
+        None => Some(BTreeSet::new()),
+        Some(held) => held.get(key).map(|toolkit| toolkit.targets.clone()),
+    };
+    let from_grant = grant
+        .toolkits
+        .as_ref()
+        .and_then(|held| held.get(key))
+        .map(|toolkit| toolkit.targets.clone());
+    match (from_caller, from_grant) {
+        (Some(a), Some(b)) if a.is_empty() || b.is_empty() => BTreeSet::new(),
+        (Some(a), Some(b)) => a.union(&b).cloned().collect(),
+        (Some(only), None) | (None, Some(only)) => only,
+        (None, None) => BTreeSet::new(),
+    }
+}
+
+/// Whether any entry of `list` covers `entry`.
+fn target_covered(list: &BTreeSet<String>, entry: &str) -> bool {
+    list.iter().any(|candidate| {
+        candidate.eq_ignore_ascii_case(entry) || target_scope::covers(candidate, entry)
+    })
+}
+
+/// The targets both lists allow. An empty list allows every target, so the
+/// other list is the result. Where both name entries, an entry stays when the
+/// other list covers it: `acme/*` against `acme/widgets` leaves
+/// `acme/widgets`. `delegationgrant.intersectTargets` in Main is the same.
+pub(super) fn intersect_targets(a: &BTreeSet<String>, b: &BTreeSet<String>) -> BTreeSet<String> {
+    if a.is_empty() {
+        return b.clone();
+    }
+    if b.is_empty() {
+        return a.clone();
+    }
+    a.iter()
+        .filter(|entry| target_covered(b, entry))
+        .chain(b.iter().filter(|entry| target_covered(a, entry)))
+        .cloned()
+        .collect()
+}
+
+/// The first entry of `wanted` that `held` does not allow: `*` when `wanted`
+/// allows every target and `held` only some; none when `held` allows every
+/// target.
+pub(super) fn uncovered_target(
+    wanted: &BTreeSet<String>,
+    held: &BTreeSet<String>,
+) -> Option<String> {
+    if held.is_empty() {
+        return None;
+    }
+    if wanted.is_empty() {
+        return Some("*".to_owned());
+    }
+    wanted
+        .iter()
+        .find(|entry| !target_covered(held, entry))
+        .cloned()
+}
+
+/// Record the targets the cut removed: each entry of the callee's list that
+/// is not left, or one `*` for a toolkit that allowed every target and is now
+/// cut to some.
+fn record_cut_targets(
+    wanted: &BTreeSet<String>,
+    kept: &BTreeSet<String>,
+    label: &str,
+    narrowed: &mut Vec<Narrowed>,
+) {
+    let item = |name: &str| Narrowed {
+        kind: GrantKind::Target,
+        name: name.to_owned(),
+        toolkit: Some(label.to_owned()),
+    };
+    if wanted.is_empty() {
+        if !kept.is_empty() {
+            narrowed.push(item("*"));
+        }
+        return;
+    }
+    narrowed.extend(
+        wanted
+            .iter()
+            .filter(|entry| !target_covered(kept, entry))
+            .map(|entry| item(entry)),
+    );
 }
 
 /// Whether the callee toolkit may name the credential reference: the caller

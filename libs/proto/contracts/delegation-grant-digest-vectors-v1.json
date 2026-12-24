@@ -184,6 +184,74 @@
       },
       "canonical": "{\"data_classes\":[\"a\",\"b\"],\"egress_hosts\":[\"y.test\",\"z.test\"],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":null,\"key\":\"toolkit:1\",\"tools\":{\"all_except\":[\"y\",\"z\"]}},{\"credential\":null,\"key\":\"toolkit:2\",\"tools\":{\"only\":[\"a\",\"b\"]}}]}",
       "digest": "9b65a6b082002b6ca7916c58d7b7b3a3ab4d280df24aab1fde62d2ef26a855d3"
+    },
+    {
+      "name": "a toolkit with one allowed repository",
+      "grant_set": {
+        "schema": "elitea.delegation.grants.v1",
+        "toolkits": [
+          {
+            "key": "toolkit:7",
+            "tools": {
+              "all_except": []
+            },
+            "credential": null,
+            "targets": [
+              "acme/widgets"
+            ]
+          }
+        ],
+        "data_classes": null,
+        "egress_hosts": []
+      },
+      "canonical": "{\"data_classes\":null,\"egress_hosts\":[],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":null,\"key\":\"toolkit:7\",\"targets\":[\"acme/widgets\"],\"tools\":{\"all_except\":[]}}]}",
+      "digest": "87ae2c5dab6cd6583b5c305dfd697520ceeb6b8c09a6277e75dc4a932317f681"
+    },
+    {
+      "name": "allowed targets are written sorted, without repeats",
+      "grant_set": {
+        "schema": "elitea.delegation.grants.v1",
+        "toolkits": [
+          {
+            "key": "toolkit:7",
+            "tools": {
+              "only": [
+                "read"
+              ]
+            },
+            "credential": "ref-7",
+            "targets": [
+              "acme/widgets",
+              "acme/*",
+              "acme/widgets"
+            ]
+          }
+        ],
+        "data_classes": null,
+        "egress_hosts": []
+      },
+      "canonical": "{\"data_classes\":null,\"egress_hosts\":[],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":\"ref-7\",\"key\":\"toolkit:7\",\"targets\":[\"acme/*\",\"acme/widgets\"],\"tools\":{\"only\":[\"read\"]}}]}",
+      "digest": "1b150aa016c1009fcc0b536151c5a2575f3291b828a15f14a2da3f90414be334"
+    },
+    {
+      "name": "an empty list is the absence",
+      "grant_set": {
+        "schema": "elitea.delegation.grants.v1",
+        "toolkits": [
+          {
+            "key": "toolkit:7",
+            "tools": {
+              "all_except": []
+            },
+            "credential": null,
+            "targets": []
+          }
+        ],
+        "data_classes": null,
+        "egress_hosts": []
+      },
+      "canonical": "{\"data_classes\":null,\"egress_hosts\":[],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":null,\"key\":\"toolkit:7\",\"tools\":{\"all_except\":[]}}]}",
+      "digest": "b20d96001a311a840fef0bb41cca492e20a38843f5b6eeca330e12beacb09bf0"
     }
   ],
   "tools_cases": [
@@ -309,6 +377,38 @@
       ],
       "canonical": "{\"data_classes\":[\"internal\",\"pii\"],\"egress_hosts\":[],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":null,\"key\":\"toolkit:1\",\"tools\":{\"all_except\":[]}}]}",
       "digest": "0fda44a90559eef49875bbbe97e7641f28a686fc0e0126f95de5a425bb53285a"
+    },
+    {
+      "name": "a toolkit with allowed targets",
+      "tools": [
+        {
+          "id": 7,
+          "type": "github",
+          "toolkit_name": "GitHub",
+          "settings": {
+            "repository": "acme/widgets",
+            "allowed_targets": [
+              "acme/widgets",
+              " ACME/*"
+            ]
+          }
+        },
+        {
+          "id": 8,
+          "type": "qtest",
+          "toolkit_name": "qTest",
+          "settings": {
+            "qtest_project_id": 3,
+            "allowed_targets": [
+              3,
+              "11"
+            ]
+          }
+        }
+      ],
+      "data_classes": [],
+      "canonical": "{\"data_classes\":null,\"egress_hosts\":[],\"schema\":\"elitea.delegation.grants.v1\",\"toolkits\":[{\"credential\":null,\"key\":\"toolkit:7\",\"targets\":[\"ACME/*\",\"acme/widgets\"],\"tools\":{\"all_except\":[]}},{\"credential\":null,\"key\":\"toolkit:8\",\"targets\":[\"11\",\"3\"],\"tools\":{\"all_except\":[]}}]}",
+      "digest": "e1c2027908074f6378e33ab1ddd09fab96a589b81d956a3283fe9a549c93b5e8"
     }
   ]
 }

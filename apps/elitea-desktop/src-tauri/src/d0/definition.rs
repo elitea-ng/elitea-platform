@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 use super::api::ResolvedVersion;
 use elitea_agent_runtime::host::ReasoningEffort;
 use elitea_local_tools::session::EditProfile;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ToolkitId};
 
 use crate::workspaces::StepLimit;
 
@@ -163,7 +164,7 @@ impl ModelChoice {
 pub struct RemoteToolSpec {
     /// The name the model sees (unique in the turn).
     pub exposed_name: String,
-    pub toolkit_id: i64,
+    pub toolkit_id: ToolkitId,
     pub toolkit_ref: String,
     pub toolkit_name: String,
     /// The toolkit's `type` (`mcp_*` names an MCP server toolkit), for the
@@ -192,8 +193,8 @@ pub struct RemoteToolInfo {
 pub struct ChildAgentSpec {
     /// The name the model sees (unique in the turn).
     pub exposed_name: String,
-    pub application_id: i64,
-    pub version_id: i64,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     /// The nested agent's name, as the parent's tool names it.
     pub name: String,
     pub description: String,
@@ -503,7 +504,8 @@ fn remote_specs(tool: &Value) -> Result<Vec<RemoteToolSpec>, Refusal> {
         .and_then(|r| r.get("ref"))
         .and_then(Value::as_str)
         .filter(|r| valid_toolkit_ref(r));
-    let (Some(toolkit_id), Some(toolkit_ref)) = (toolkit_id, toolkit_ref) else {
+    let (Some(toolkit_id), Some(toolkit_ref)) = (toolkit_id.map(ToolkitId::from_i64), toolkit_ref)
+    else {
         return Err(Refusal::new(
             "toolkit_ref_missing",
             "A toolkit of this agent has no remote reference; update the platform or run it in the cloud.",
@@ -591,8 +593,8 @@ fn child_spec(tool: &Value) -> Result<ChildAgentSpec, Refusal> {
     };
     Ok(ChildAgentSpec {
         exposed_name: String::new(),
-        application_id,
-        version_id,
+        application_id: ApplicationId::from_i64(application_id),
+        version_id: ApplicationVersionId::from_i64(version_id),
         name: text("name")
             .or_else(|| text("toolkit_name"))
             .unwrap_or("nested_agent")
@@ -1032,7 +1034,13 @@ mod tests {
         let children: Vec<_> = admitted
             .child_agents
             .iter()
-            .map(|c| (c.exposed_name.as_str(), c.application_id, c.version_id))
+            .map(|c| {
+                (
+                    c.exposed_name.as_str(),
+                    c.application_id.as_i64(),
+                    c.version_id.as_i64(),
+                )
+            })
             .collect();
         assert_eq!(children, [("Jira_call_2", 2, 3), ("read_file_2", 4, 5)]);
         assert_eq!(admitted.child_agents[0].name, "Jira call");
@@ -1057,7 +1065,7 @@ mod tests {
         .unwrap();
         assert_eq!(admitted.remote_tools.len(), 1);
         let spec = &admitted.remote_tools[0];
-        assert_eq!(spec.toolkit_id, 0);
+        assert!(spec.toolkit_id.is_zero());
         assert_eq!(spec.tool_name, None);
         assert_eq!(spec.exposed_name, "Elitea_Applications_call");
     }
@@ -1113,7 +1121,7 @@ mod tests {
         let mut specs = vec![
             RemoteToolSpec {
                 exposed_name: String::new(),
-                toolkit_id: 1,
+                toolkit_id: ToolkitId::from_i64(1),
                 toolkit_ref: String::new(),
                 toolkit_name: "read".into(),
                 toolkit_type: String::new(),

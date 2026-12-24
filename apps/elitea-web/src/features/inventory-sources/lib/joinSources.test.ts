@@ -26,6 +26,10 @@ function configured(overrides: Partial<ConfiguredSource> = {}): ConfiguredSource
     filePatterns: '**/*.py',
     excludePatterns: '',
     preset: 'code',
+    autoRefresh: false,
+    minIntervalMinutes: '',
+    refreshReason: '',
+    refreshCheckedAt: '',
     ...overrides,
   };
 }
@@ -53,6 +57,12 @@ describe('joinSources', () => {
       filePatterns: '**/*.py',
       excludePatterns: '',
       preset: 'code',
+      autoRefresh: false,
+      minIntervalMinutes: '',
+      refreshReason: '',
+      refreshCheckedAt: '',
+      commitSha: '',
+      indexedAt: '',
       status: 'completed',
       entityCount: 4,
       relationCount: 3,
@@ -112,5 +122,21 @@ describe('joinSources', () => {
 
   it('renders nothing for a toolkit with no sources and no statuses', () => {
     expect(joinSources([], [])).toEqual([]);
+  });
+
+  it('carries the indexed commit and time of the source it belongs to, and no other\'s (issue 4214)', () => {
+    const rows = joinSources(
+      [configured({ toolkitId: '9010', autoRefresh: true, minIntervalMinutes: '30' }), configured({ toolkitId: '9011', name: 'Other' })],
+      [],
+      [{ toolkitId: '9010', commitSha: 'a'.repeat(40), indexedAt: '2026-12-20T08:00:00Z' }],
+    );
+    expect(rows[0]).toMatchObject({
+      commitSha: 'a'.repeat(40),
+      indexedAt: '2026-12-20T08:00:00Z',
+      autoRefresh: true,
+      minIntervalMinutes: '30',
+    });
+    // A source that was never indexed has no commit, never another source's.
+    expect(rows[1]).toMatchObject({ commitSha: '', indexedAt: '', autoRefresh: false });
   });
 });

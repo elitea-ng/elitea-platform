@@ -541,6 +541,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-object-ids"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "elitea-trace-grpc"
 version = "0.1.0"
 dependencies = [
@@ -562,6 +569,7 @@ dependencies = [
  "elitea-engine-sidecar",
  "elitea-faults",
  "elitea-metrics",
+ "elitea-object-ids",
  "elitea-trace-grpc",
  "elitea-vector-index",
  "futures-util",

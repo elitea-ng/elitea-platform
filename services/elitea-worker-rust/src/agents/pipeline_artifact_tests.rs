@@ -302,7 +302,10 @@ nodes:
 #[tokio::test(flavor = "current_thread")]
 async fn an_artifact_create_new_bucket_node_assembles_with_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     let (assembler, paths) = artifact_assembler(&[redeem_response()]);
     let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
     if let Err(error) = assembler
@@ -341,7 +344,10 @@ async fn an_artifact_create_new_bucket_node_assembles_with_the_office_host() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_artifact_only_pipeline_without_bucket_creation_redeems_nothing() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     let (assembler, paths) = artifact_assembler(&[json!({
         "schema_version": "elitea.runtime.artifact-list.v1",
         "project_id": 17,
@@ -436,7 +442,10 @@ async fn deck_with_text(text: &str) -> Vec<u8> {
 #[tokio::test(flavor = "current_thread")]
 async fn a_pptx_direct_node_reads_a_deck_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     api.put(
         "hello.pptx",
         deck_with_text("Quarterly pipeline deck").await,
@@ -462,7 +471,10 @@ async fn a_pptx_direct_node_reads_a_deck_through_the_office_host() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_pipeline_toolkit_that_asks_a_model_uses_the_versions_model() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     api.put("hello.pptx", deck_with_text("{{customer}}").await);
     let arguments = json!({
         "file_name": "hello.pptx",
@@ -589,7 +601,10 @@ async fn run_office_pipeline(
 #[tokio::test(flavor = "current_thread")]
 async fn a_docx_direct_node_reads_a_document_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     let mut doc = elitea_office_core::Document::new(&roomy_limits());
     doc.add_paragraph("Quarterly pipeline document")
         .expect("paragraph");
@@ -608,7 +623,10 @@ async fn a_docx_direct_node_reads_a_document_through_the_office_host() {
 #[tokio::test(flavor = "current_thread")]
 async fn an_xlsx_direct_node_reads_a_workbook_through_the_office_host() {
     use crate::transport::office_host_tests::ObjectApi;
-    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let api = ObjectApi::for_project(
+        &["ephemeral-pipeline-token"],
+        elitea_object_ids::ProjectId::from_i64(17),
+    );
     let mut book = elitea_office_core::Workbook::new(&roomy_limits());
     book.write_cell(
         0,

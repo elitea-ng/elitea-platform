@@ -1975,10 +1975,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (ADR-0064, issue 3824): elitea_auth.admin_plan_slots, sealed and deleted with
 	// the plan payload, and the outbox of its audit rows. No permission.
 	//
+	// 415: shared/0415_inventory_refresh_sources.sql, the memory of the
+	// Inventory auto-refresh poller (issue 4213): elitea_runtime.
+	// inventory_refresh_sources and inventory_refresh_scan, empty after the
+	// migration (the default is off). No permission.
+	//
 	// 418: shared/0418_inbound_webhook_directory.sql, which project owns an
 	// inbound webhook (ADR-0069, issue 4550): elitea_runtime
 	// .inbound_webhook_directory, written with the webhook row of tenant 0272.
-	// No permission. 0415 to 0417 are taken by open pull requests, and a gap
+	// No permission. 0416 and 0417 are taken by open pull requests, and a gap
 	// costs nothing: Head reads the last entry.
 	require.EqualValues(t, 418, Head(shared))
 

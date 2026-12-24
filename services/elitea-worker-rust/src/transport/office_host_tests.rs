@@ -19,6 +19,7 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, OfficeFailure, OfficeModelRequest, OfficeToolHost,
     TextExtractionFailure, materialize_configured_toolsets_with_artifact_authority,
 };
+use elitea_object_ids::ProjectId;
 use elitea_platform_rpc::artifacts::{ArtifactError, Refusal};
 use elitea_platform_rpc::testing::{ArtifactCall, FakeArtifactStore, serve};
 use serde_json::{Map, Value, json};
@@ -32,7 +33,7 @@ use crate::toolkits::{FrozenToolSnapshot, ToolAdmissionPolicy};
 /// (42 unless a test names another), and some names answer a fixed refusal
 /// (the classification table).
 pub(crate) struct ObjectApi {
-    project_id: i64,
+    project_id: ProjectId,
     store: FakeArtifactStore,
     channel: tonic::transport::Channel,
     /// The runtime serving the fake when the test itself has none.
@@ -41,11 +42,11 @@ pub(crate) struct ObjectApi {
 
 impl ObjectApi {
     pub(crate) fn new() -> Arc<Self> {
-        Self::for_project(&["pat-token", "pat"], 42)
+        Self::for_project(&["pat-token", "pat"], ProjectId::from_i64(42))
     }
 
     /// A store whose objects live in `project_id`, where `tokens` may act.
-    pub(crate) fn for_project(tokens: &[&str], project_id: i64) -> Arc<Self> {
+    pub(crate) fn for_project(tokens: &[&str], project_id: ProjectId) -> Arc<Self> {
         let store = tokens
             .iter()
             .fold(FakeArtifactStore::new().flat(), |store, token| {
@@ -205,7 +206,10 @@ async fn objects_are_read_and_written_as_bytes_under_the_claims_credential() {
         .iter()
         .find(|c| c.op == "PutObject")
         .expect("an upload");
-    assert_eq!((put.project_id, put.bucket.as_str()), (42, "decks"));
+    assert_eq!(
+        (put.project_id, put.bucket.as_str()),
+        (ProjectId::from_i64(42), "decks")
+    );
     assert!(put.overwrite, "replacing is the tool's contract");
     for call in &calls {
         assert_eq!(call.bearer.as_deref(), Some("pat-token"), "{call:?}");
@@ -707,7 +711,7 @@ async fn a_bucket_is_created_through_the_platform_api_under_the_claims_credentia
     assert_eq!(calls[0].op, "CreateBucket");
     assert_eq!(
         (calls[0].project_id, calls[0].bucket.as_str()),
-        (42, "reports")
+        (ProjectId::from_i64(42), "reports")
     );
     assert_eq!(
         calls[0].bearer.as_deref(),

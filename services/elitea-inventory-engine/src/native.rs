@@ -27,6 +27,7 @@ use elitea_model_client::chat::ChatClient;
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
+use elitea_object_ids::{ProjectId, ToolkitId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, InvokeToolkit, ToolCallError};
 use serde_json::{Map, Value, json};
@@ -338,8 +339,8 @@ impl NativeRunner {
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         for &(application_id, _) in &done.by_toolkit {
             self.views.forget(GraphKey {
-                project_id,
-                application_id,
+                project_id: ProjectId::from_i64(project_id),
+                application_id: ToolkitId::from_i64(application_id),
             });
         }
         // A toolkit a write holds is NOT a failure of the call: what was
@@ -433,8 +434,8 @@ impl NativeRunner {
                 let text = if deleted {
                     format!(
                         "Deleted the Inventory graph of toolkit {} in project {}: {} entities, {} relations, {} sources, {} documents.",
-                        key.application_id,
-                        key.project_id,
+                        key.application_id.as_i64(),
+                        key.project_id.as_i64(),
                         removed.entities,
                         removed.relations,
                         removed.sources,
@@ -443,14 +444,14 @@ impl NativeRunner {
                 } else {
                     format!(
                         "Toolkit {} in project {} has no Inventory graph; nothing to delete.",
-                        key.application_id, key.project_id
+                        key.application_id.as_i64(), key.project_id.as_i64()
                     )
                 };
                 Ok(crate::retrieval::answer(if json {
                     elitea_engine_core::pyjson::dumps(&json!({
                         "deleted": deleted,
-                        "project_id": key.project_id,
-                        "application_id": key.application_id,
+                        "project_id": key.project_id.as_i64(),
+                        "application_id": key.application_id.as_i64(),
                         "entities": removed.entities,
                         "relations": removed.relations,
                         "sources": removed.sources,
@@ -1325,9 +1326,9 @@ fn ingestion_status_result(
         .unwrap_or_default();
     let current = running.first().map(|source| {
         json!({
-            "task_id": format!("{}/{}/{}", key.project_id, key.application_id, source["toolkit_id"].as_str().unwrap_or_default()),
-            "project_id": key.project_id,
-            "application_id": key.application_id,
+            "task_id": format!("{}/{}/{}", key.project_id.as_i64(), key.application_id.as_i64(), source["toolkit_id"].as_str().unwrap_or_default()),
+            "project_id": key.project_id.as_i64(),
+            "application_id": key.application_id.as_i64(),
             "toolkit_id": source["toolkit_id"],
             "toolkit_name": source["toolkit_name"],
             "started_at": source["started_at"],
@@ -1453,7 +1454,7 @@ fn vector_client(
 pub(crate) fn source_caller(
     client: InternalToolClient,
     settings: &ModelSettings,
-    project_id: i64,
+    project_id: ProjectId,
 ) -> crate::investigate::SourceCall {
     let bearer = Bearer::new(settings.api_key.expose());
     Arc::new(
@@ -2212,7 +2213,7 @@ mod source_caller_tests {
         source_caller(
             InternalToolClient::new(serve(None, Some(fake))),
             &settings(),
-            7,
+            ProjectId::from_i64(7),
         )
     }
 
@@ -2236,7 +2237,7 @@ mod source_caller_tests {
         let calls = fake.calls();
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].bearer, "callback-bearer");
-        assert_eq!(calls[0].project_id, 7);
+        assert_eq!(calls[0].project_id, ProjectId::from_i64(7));
         assert_eq!(calls[0].scope, "5", "the toolkit id");
         assert_eq!(calls[0].name, "read_file");
         assert_eq!(
@@ -2284,7 +2285,7 @@ mod source_caller_tests {
                 tonic::transport::Endpoint::from_static("http://127.0.0.1:9").connect_lazy(),
             ),
             &settings(),
-            7,
+            ProjectId::from_i64(7),
         );
         let error = unreachable("5".to_owned(), "t".to_owned(), Map::new())
             .await
