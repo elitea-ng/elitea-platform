@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
@@ -38,7 +39,7 @@ func NewLocalTurnsRepo(pool *pgxpool.Pool) *LocalTurnsRepo {
 }
 
 type localTurnTarget struct {
-	conversationID    int64
+	conversationID    objectids.ConversationID
 	userParticipantID int64
 	targetID          int64
 }
@@ -93,7 +94,7 @@ LIMIT 1`, schema), conversationUUID, actorUserID, participantID).
 // StartLocalTurn opens the execution, or replays the one this caller already
 // opened for the same question.
 func (r *LocalTurnsRepo) StartLocalTurn(ctx context.Context, record localturn.StartRecord) (localturn.StartedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
 	if err != nil {
 		return localturn.StartedTurn{}, localturn.ErrInvalid
 	}
@@ -288,7 +289,7 @@ UPDATE elitea_runtime.local_turn_executions SET memories_used = $2 WHERE executi
 
 // CommitLocalTurn writes the finished turn, once per execution.
 func (r *LocalTurnsRepo) CommitLocalTurn(ctx context.Context, record localturn.CommitRecord) (localturn.CommittedTurn, error) {
-	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(record.ProjectID.Int64(), 10))
 	if err != nil {
 		return localturn.CommittedTurn{}, localturn.ErrInvalid
 	}
@@ -648,9 +649,13 @@ func localTurnWriteError(step string, err error) error {
 // toolkit call serves only this project's agents. Start pins the answer on the
 // execution row, so the turn keeps the version it started with.
 func readLocalTurnAgent(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID, participantID, projectID int64,
-) (*int64, *int64, error) {
-	var applicationID, versionID, applicationProject *int64
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, projectID objectids.ProjectID,
+) (*objectids.ApplicationID, *objectids.ApplicationVersionID, error) {
+	var (
+		applicationID      *objectids.ApplicationID
+		versionID          *objectids.ApplicationVersionID
+		applicationProject *objectids.ProjectID
+	)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT CASE WHEN participant.entity_meta ->> 'id' ~ '^[1-9][0-9]{0,9}$'
             THEN (participant.entity_meta ->> 'id')::bigint END,
@@ -687,14 +692,18 @@ var _ localturn.BindingStore = (*LocalTurnsRepo)(nil)
 // PINNED at start (readLocalTurnAgent). A model turn, or one whose
 // participant was an agent of another project, answers 0/0.
 func (r *LocalTurnsRepo) ReadLocalTurnBinding(
-	ctx context.Context, projectID, actorUserID int64, executionID string,
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	actorUserID int64,
+	executionID string,
 ) (localturn.StoredBinding, error) {
-	if _, err := tenantSchema(strconv.FormatInt(projectID, 10)); err != nil {
+	if _, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10)); err != nil {
 		return localturn.StoredBinding{}, localturn.ErrInvalid
 	}
 	var (
-		binding                  localturn.StoredBinding
-		applicationID, versionID *int64
+		binding       localturn.StoredBinding
+		applicationID *objectids.ApplicationID
+		versionID     *objectids.ApplicationVersionID
 	)
 	err := r.pool.QueryRow(ctx, `
 SELECT application_id, version_id, committed_at IS NOT NULL, expires_at <= clock_timestamp(),
@@ -810,7 +819,7 @@ VALUES ($1, $2, $3, $4, $5)`,
 
 // refuseLocalTurnWhileHandedOff answers ErrThreadExecutorIsCloud unless the
 // desktop owns the thread (state LOCAL, or no handoff row).
-func refuseLocalTurnWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID string) error {
+func refuseLocalTurnWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) error {
 	state, err := workspaceThreadState(ctx, tx, projectID, conversationUUID)
 	if err != nil {
 		return err
@@ -823,7 +832,7 @@ func refuseLocalTurnWhileHandedOff(ctx context.Context, tx pgx.Tx, projectID int
 
 // localTurnLedgerScope is the local turn a desktop confirmation belongs to.
 type localTurnLedgerScope struct {
-	projectID         int64
+	projectID         objectids.ProjectID
 	actorID           string
 	conversationUUID  string
 	responseMessageID string

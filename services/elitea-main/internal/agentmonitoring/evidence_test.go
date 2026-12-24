@@ -3,6 +3,7 @@ package agentmonitoring
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -17,16 +18,16 @@ type fakeEvidence struct {
 }
 
 func (e *fakeEvidence) Projects(context.Context) ([]int64, error) { return e.projects, nil }
-func (e *fakeEvidence) EraseText(_ context.Context, p, keep int64) (int, error) {
-	e.erased = append(e.erased, p)
+func (e *fakeEvidence) EraseText(_ context.Context, p objectids.ProjectID, keep int64) (int, error) {
+	e.erased = append(e.erased, p.Int64())
 	e.kept = append(e.kept, keep)
 	return 2, nil
 }
-func (e *fakeEvidence) DeleteOlderThan(_ context.Context, p int64, cutoff time.Time) (int, error) {
+func (e *fakeEvidence) DeleteOlderThan(_ context.Context, p objectids.ProjectID, cutoff time.Time) (int, error) {
 	if e.deleted == nil {
 		e.deleted = map[int64]time.Time{}
 	}
-	e.deleted[p] = cutoff
+	e.deleted[p.Int64()] = cutoff
 	return 1, nil
 }
 

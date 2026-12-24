@@ -2,13 +2,14 @@ package agentlifecycle
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 )
 
 // Registry is one agent's registry record (decision 1).
 type Registry struct {
-	ProjectID          int64
-	ApplicationID      int64
+	ProjectID          objectids.ProjectID
+	ApplicationID      objectids.ApplicationID
 	ApplicationName    string
 	BusinessOwnerID    int64
 	TechnicalOwnerID   int64
@@ -57,7 +58,7 @@ type RegistryFilter struct {
 	Tier      Tier
 	State     CertificationState
 	OwnerID   int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Limit     int
 	Offset    int
 }
@@ -65,12 +66,12 @@ type RegistryFilter struct {
 // ChangeRequest is one change request (decision 3).
 type ChangeRequest struct {
 	ID                          int64
-	ProjectID                   int64
-	ApplicationID               int64
+	ProjectID                   objectids.ProjectID
+	ApplicationID               objectids.ApplicationID
 	Kind                        ChangeKind
 	State                       ChangeState
 	Tier                        Tier
-	CandidateVersionID          int64
+	CandidateVersionID          objectids.ApplicationVersionID
 	CandidateRevisionID         int64
 	VersionName                 string
 	Category                    string
@@ -104,10 +105,10 @@ type RecordedApproval struct {
 
 // NewChangeRequest is a draft to create.
 type NewChangeRequest struct {
-	ProjectID          int64
-	ApplicationID      int64
+	ProjectID          objectids.ProjectID
+	ApplicationID      objectids.ApplicationID
 	Kind               ChangeKind
-	CandidateVersionID int64
+	CandidateVersionID objectids.ApplicationVersionID
 	VersionName        string
 	Category           string
 	Summary            string
@@ -117,10 +118,10 @@ type NewChangeRequest struct {
 // DirectPublish is a publish made without a change request, by a tier that
 // needs no approval. Its change request is recorded self-approved.
 type DirectPublish struct {
-	ProjectID          int64
-	ApplicationID      int64
-	SourceVersionID    int64
-	PublishedVersionID int64
+	ProjectID          objectids.ProjectID
+	ApplicationID      objectids.ApplicationID
+	SourceVersionID    objectids.ApplicationVersionID
+	PublishedVersionID objectids.ApplicationVersionID
 	ReleaseID          int64
 	VersionName        string
 	Category           string
@@ -130,9 +131,9 @@ type DirectPublish struct {
 // PublishCandidate is a change request's candidate, as the publish path
 // takes it.
 type PublishCandidate struct {
-	ProjectID     int64
-	ApplicationID int64
-	VersionID     int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 	VersionName   string
 	Category      string
 	// PublisherID is the proposer: the published row and the release name
@@ -145,9 +146,9 @@ type PublishCandidate struct {
 
 // PublishedCandidate is what the publish of a candidate wrote.
 type PublishedCandidate struct {
-	ApplicationID      int64
-	PublishedVersionID int64
-	SourceVersionID    int64
+	ApplicationID      objectids.ApplicationID
+	PublishedVersionID objectids.ApplicationVersionID
+	SourceVersionID    objectids.ApplicationVersionID
 	ReleaseID          int64
 	VersionName        string
 }
@@ -155,7 +156,7 @@ type PublishedCandidate struct {
 // Attestation is one recorded external review (decision 6).
 type Attestation struct {
 	ID             int64
-	ProjectID      int64
+	ProjectID      objectids.ProjectID
 	Kind           AttestationKind
 	CustomKind     string
 	SubjectType    SubjectType
@@ -181,8 +182,8 @@ func (a Attestation) Valid(now time.Time) bool {
 // NewMarketplaceChange is the record of a hire in the registry and, when the
 // hire needs a person, its change request (ADR-0051 decision 3).
 type NewMarketplaceChange struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	// Tier is the tier of the listing: the agent's registry row takes it.
 	Tier       Tier
 	ProposedBy int64
@@ -192,7 +193,7 @@ type NewMarketplaceChange struct {
 	Kind        ChangeKind
 	Summary     string
 	ListingID   int64
-	VersionID   int64
+	VersionID   objectids.ApplicationVersionID
 	Digest      [32]byte
 	// SelfApprove records the request as approved by its proposer, for a
 	// personal project under the platform policy
@@ -212,9 +213,9 @@ type NewMarketplaceChange struct {
 // under the governed profile (ADR-0044 amendment 1). It is recorded in the
 // transaction that proposes the grant.
 type NewDelegationChange struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ApplicationID is the CALLER of the edge: the agent whose editors approve.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	GrantID       int64
 	ProposedBy    int64
 	Summary       string
@@ -225,8 +226,8 @@ type NewDelegationChange struct {
 // transaction. Approvers are every person who approved the request, the final
 // one included: the grant lists only what ALL of them hold access to.
 type DelegationApply struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	GrantID       int64
 	ProposerID    int64
 	ApproverIDs   []int64
@@ -239,11 +240,11 @@ type DelegationApply struct {
 // the component that owns the tenant schema, which applies it in the same
 // transaction.
 type MarketplaceApply struct {
-	ProjectID     int64
-	ApplicationID int64
+	ProjectID     objectids.ProjectID
+	ApplicationID objectids.ApplicationID
 	Kind          ChangeKind
 	ListingID     int64
-	VersionID     int64
+	VersionID     objectids.ApplicationVersionID
 	Digest        [32]byte
 	Payload       json.RawMessage
 	// ActorID is the person who approved, or proposed a direct change.

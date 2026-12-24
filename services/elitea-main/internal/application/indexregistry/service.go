@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
 	"time"
@@ -258,13 +259,13 @@ func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest
 
 	if err := s.schedules.DeleteCurrentIndexSchedule(ctx, projectID, toolkitID, row.Name); err != nil {
 		if errors.Is(err, indexmetaapp.ErrCurrentIndexScheduleToolkitMissing) {
-			return &indexmetaapp.ScheduleToolkitMissingError{ProjectID: projectID, ToolkitID: toolkitID, IndexName: row.Name}
+			return &indexmetaapp.ScheduleToolkitMissingError{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), IndexName: row.Name}
 		}
 		safe := dependencyError(ctx, indexmetaapp.ErrCurrentIndexScheduleUnavailable, err)
 		if !errors.Is(safe, indexmetaapp.ErrCurrentIndexScheduleUnavailable) {
 			return safe
 		}
-		return &indexmetaapp.ScheduleCleanupError{ProjectID: projectID, ToolkitID: toolkitID, IndexName: row.Name}
+		return &indexmetaapp.ScheduleCleanupError{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), IndexName: row.Name}
 	}
 	return nil
 }

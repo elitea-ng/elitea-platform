@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 )
@@ -88,7 +89,7 @@ func persistCurrentAgentFanoutParked(ctx context.Context, tx sqlExecutor, expect
 	if err != nil {
 		return outputapp.ErrAgentExecutionResultMismatch
 	}
-	open, err := openParkCards(ctx, tx, projectID, expected.ClientMessageID, parked.Parked)
+	open, err := openParkCards(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, parked.Parked)
 	if err != nil {
 		return err
 	}
@@ -122,7 +123,7 @@ WHERE id = $1`, messageGroupID, parked.ThreadID, string(parked.Parked.Canonical)
 	if tag.RowsAffected() != 1 {
 		return errors.New("persist current agent fan-out park: response row is unavailable")
 	}
-	settlement, err := settleParkedResponse(ctx, tx, projectID, expected.ClientMessageID, expected.ExecutionID,
+	settlement, err := settleParkedResponse(ctx, tx, objectids.ProjectIDFromInt64(projectID), expected.ClientMessageID, expected.ExecutionID,
 		int64(expected.Generation), parked.Parked.DecisionRevisionSeen)
 	switch {
 	case err == nil:
@@ -151,7 +152,7 @@ const parkSupersededMessage = "This answer stopped. It waited for a decision, an
 // of the ledger: the response can have one that the frame does not name, or a
 // decision that the worker did not see. An empty result means that the
 // response has no open card.
-func openParkCards(ctx context.Context, tx sqlExecutor, projectID int64, responseID string, parked domain.Parked) ([]domain.ParkedCard, error) {
+func openParkCards(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseID string, parked domain.Parked) ([]domain.ParkedCard, error) {
 	keys := make([]string, 0, len(parked.Pending))
 	ids := make([]string, 0, len(parked.Pending))
 	for _, card := range parked.Pending {

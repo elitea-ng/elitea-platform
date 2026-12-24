@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"strings"
@@ -89,7 +90,7 @@ func IdleCompactionMeta(sourceExecutionID string, sourceGeneration int64, reques
 // transaction rechecks the row, the participant's latest execution and the
 // actor.
 type CurrentIdleCompactionTurn struct {
-	ProjectID        int64
+	ProjectID        objectids.ProjectID
 	ActorUserID      int64
 	ConversationUUID string
 	// ResponseMessageID is the source's answer (the binding's client
@@ -102,12 +103,12 @@ type CurrentIdleCompactionTurn struct {
 	ThreadID            string
 	// ApplicationID is the source's agent (0 for an ad hoc chat), so the
 	// kill switch, the gateway throttle and spend see the agent.
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	// ApplicationVersionID is the agent version the source ran (its frozen
 	// application.version_id; 0 for an ad hoc chat). It selects the agent
 	// identity binding (ADR-0039) of the idle run's security context, as it
 	// does for the source (issue 1776).
-	ApplicationVersionID int64
+	ApplicationVersionID objectids.ApplicationVersionID
 	// Release is the agent release the source executed (its
 	// agent_execution_jobs.release_id), nil for none: a release run binds
 	// the binding of the release's own version row, so the idle run does too.
@@ -165,7 +166,7 @@ type IdleCompactionTarget struct {
 	// Optional catalog snapshot + actor summary preference for revalidating
 	// frozen summary models on idle compaction.
 	ModelCatalog       *configurationapp.CurrentModelCatalogResponse
-	PublicProjectID    int32
+	PublicProjectID    objectids.ProjectID
 	UserDefaultSummary map[string]any
 }
 
@@ -238,7 +239,7 @@ func IdleCompactionInput(target IdleCompactionTarget) (*runtimev1.AgentExecution
 	input.McpTokenReferences = nil
 	if target.ModelCatalog != nil && input.SummaryModel != nil {
 		revalidated, err := revalidateSummaryModelSnapshot(
-			int32(turn.ProjectID), target.PublicProjectID, *target.ModelCatalog, input.SummaryModel, target.UserDefaultSummary,
+			objectids.ProjectIDFromInt64(int64(int32(turn.ProjectID))), target.PublicProjectID, *target.ModelCatalog, input.SummaryModel, target.UserDefaultSummary,
 		)
 		if err != nil {
 			return nil, err

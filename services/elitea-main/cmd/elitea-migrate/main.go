@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
@@ -118,14 +119,14 @@ func main() {
 		}
 	}
 	if projectID > 0 {
-		if err := runner.ApplyTenant(ctx, projectID); err != nil {
+		if err := runner.ApplyTenant(ctx, objectids.ProjectID(projectID)); err != nil {
 			exitError(err)
 		}
 	}
 	tenantCount := 0
 	if allTenants {
 		for _, id := range projectIDs {
-			if err := runner.ApplyTenant(ctx, id); err != nil {
+			if err := runner.ApplyTenant(ctx, objectids.ProjectID(id)); err != nil {
 				exitError(err)
 			}
 		}

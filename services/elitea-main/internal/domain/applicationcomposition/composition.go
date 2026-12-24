@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"unicode"
@@ -99,8 +100,8 @@ const (
 
 // Identity is one saved version.
 type Identity struct {
-	ApplicationID int64
-	VersionID     int64
+	ApplicationID objectids.ApplicationID
+	VersionID     objectids.ApplicationVersionID
 }
 
 // Attachment is one agent or pipeline attached to a version as a tool, under

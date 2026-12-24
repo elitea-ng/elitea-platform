@@ -37,6 +37,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -98,14 +99,14 @@ type ReferenceStore interface {
 	// Signal reads the ledger row id (securitysignal.ReadReferencedSignal).
 	Signal(ctx context.Context, id int64) (securitysignal.ReferencedSignal, error)
 	// Step reads one step of a run of a project.
-	Step(ctx context.Context, projectID int64, runID, stepID string) (runevidence.Record, error)
+	Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error)
 	// RecordReferenceRead writes the audit of one read, in one transaction.
 	RecordReferenceRead(ctx context.Context, read repos.ReferenceRead) error
 }
 
 // SignalViewCheck answers whether the caller may view signals of projectID
 // (0: the platform partition) on the central route.
-type SignalViewCheck func(r *http.Request, projectID int64) (bool, error)
+type SignalViewCheck func(r *http.Request, projectID objectids.ProjectID) (bool, error)
 
 // SignalView is the central route's view check, as the security signal read
 // routes answer it: security.signals.view in the administration mode (any
@@ -114,14 +115,14 @@ type SignalViewCheck func(r *http.Request, projectID int64) (bool, error)
 func SignalView(central, project auth.PermissionResolver) SignalViewCheck {
 	holdsCentral := apimw.HoldsPermissionIn(central, auth.PermissionModeAdministration, adminaccess.SecuritySignalsView)
 	holdsProject := apimw.HoldsPermissionIn(project, auth.PermissionModeDefault, adminaccess.SecuritySignalsProjectView)
-	return func(r *http.Request, projectID int64) (bool, error) {
+	return func(r *http.Request, projectID objectids.ProjectID) (bool, error) {
 		if ok, err := holdsCentral(r, ""); err != nil || ok {
 			return ok, err
 		}
 		if projectID <= 0 {
 			return false, nil
 		}
-		return holdsProject(r, strconv.FormatInt(projectID, 10))
+		return holdsProject(r, strconv.FormatInt(projectID.Int64(), 10))
 	}
 }
 
@@ -201,7 +202,7 @@ func (h *ReferenceHandler) ResolveProject(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	if signal.ProjectID != projectID {
+	if signal.ProjectID != objectids.ProjectIDFromInt64(projectID) {
 		apierr.WriteStatus(w, http.StatusNotFound, referenceRefused)
 		return
 	}
@@ -378,7 +379,7 @@ func (s ReferenceStores) Signal(ctx context.Context, id int64) (securitysignal.R
 }
 
 // Step implements ReferenceStore.
-func (s ReferenceStores) Step(ctx context.Context, projectID int64, runID, stepID string) (runevidence.Record, error) {
+func (s ReferenceStores) Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error) {
 	return s.Steps.Step(ctx, projectID, runID, stepID)
 }
 

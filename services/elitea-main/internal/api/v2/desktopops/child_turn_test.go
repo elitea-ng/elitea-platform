@@ -3,6 +3,7 @@ package desktopops
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -87,7 +88,7 @@ func (f *fakeChildStore) PrepareChildConversation(_ context.Context, request loc
 	return *created, nil
 }
 
-func (f *fakeChildStore) RecordChildStart(_ context.Context, _ int64, conversationUUID, executionID, responseMessageID string) error {
+func (f *fakeChildStore) RecordChildStart(_ context.Context, _ objectids.ProjectID, conversationUUID string, executionID string, responseMessageID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.recordErr != nil {
@@ -101,13 +102,13 @@ func (f *fakeChildStore) RecordChildStart(_ context.Context, _ int64, conversati
 	return nil
 }
 
-func (f *fakeChildStore) DiscardChildConversation(_ context.Context, _ int64, conversationUUID string) {
+func (f *fakeChildStore) DiscardChildConversation(_ context.Context, _ objectids.ProjectID, conversationUUID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.discarded = append(f.discarded, conversationUUID)
 }
 
-func (f *fakeChildStore) ReadChildTurn(_ context.Context, _, _ int64, parent, child string) (localturn.ChildTurnState, error) {
+func (f *fakeChildStore) ReadChildTurn(_ context.Context, _ objectids.ProjectID, _ int64, parent string, child string) (localturn.ChildTurnState, error) {
 	f.reads = append(f.reads, parent+"/"+child)
 	if child != f.state.ExecutionID {
 		return localturn.ChildTurnState{}, localturn.ErrChildTurnNotFound
@@ -344,7 +345,7 @@ func (g *gatedChildStarts) StartCurrentApplication(_ context.Context, request ag
 // concurrent requests share them safely.
 type concurrentTurns struct{}
 
-func (concurrentTurns) Live(_ context.Context, _, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
+func (concurrentTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
 	return localturn.LiveTurn{ApplicationID: 11, VersionID: 12, ExecutionID: executionID}, nil
 }
 

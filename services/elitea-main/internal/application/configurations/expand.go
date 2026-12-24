@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 )
 
@@ -72,7 +73,7 @@ func (e *CurrentExpansionError) Unwrap() error {
 // CurrentExpansionScope resolves project identities from already-authorized
 // platform state. Implementations must not accept caller-selected schema names.
 type CurrentExpansionScope interface {
-	PublicProjectID(context.Context) (int32, error)
+	PublicProjectID(context.Context) (objectids.ProjectID, error)
 	PersonalProjectID(context.Context, int32) (int32, error)
 }
 
@@ -334,9 +335,9 @@ func (w *currentExpansionWalker) resolvePublicProjectID(ctx context.Context) (in
 	if projectID <= 0 {
 		return 0, newCurrentExpansionError(CurrentExpansionDependencyCode)
 	}
-	w.publicProjectID = projectID
+	w.publicProjectID = int32(projectID.Int64())
 	w.publicProjectIDResolved = true
-	return projectID, nil
+	return int32(projectID.Int64()), nil
 }
 
 func (w *currentExpansionWalker) resolvePersonalProjectID(ctx context.Context, userID int32) (int32, error) {

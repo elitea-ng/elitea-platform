@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -29,7 +30,7 @@ type CurrentAgentStartRepository struct {
 	// project a conversation may address an agent in, and it is a field rather
 	// than an environment read inside the resolve so that the admission rule is
 	// exercisable without setting a process-wide variable.
-	catalogueProjectID int32
+	catalogueProjectID objectids.ProjectID
 	// cloudExecutor is set only when the cloud executor adapter is
 	// registered (WithCloudExecutor). Until then a handed-off Local work
 	// thread stays fenced: a web turn would run without the workspace.
@@ -51,7 +52,7 @@ func (repository *CurrentAgentStartRepository) WithCloudExecutor(enabled bool) *
 
 func NewCurrentAgentStartRepository(
 	pool *pgxpool.Pool,
-	catalogueProjectID int32,
+	catalogueProjectID objectids.ProjectID,
 ) (*CurrentAgentStartRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
 	if err != nil {
@@ -67,7 +68,7 @@ func NewCurrentAgentStartRepository(
 
 func newCurrentAgentStartRepository(
 	projects projectStore,
-	catalogueProjectID int32,
+	catalogueProjectID objectids.ProjectID,
 ) (*CurrentAgentStartRepository, error) {
 	if projects == nil {
 		return nil, errors.New("current agent project database is required")
@@ -131,7 +132,7 @@ type currentContinuationQuerier interface {
 // test executor that does not is treated as "not Local work", which keeps the
 // resolver tests that predate the guard unchanged.
 type localWorkThreadQuerier interface {
-	LocalWorkThreadFence(context.Context, int64, pgtype.UUID) (localWork bool, cloudState string, err error)
+	LocalWorkThreadFence(context.Context, objectids.ProjectID, pgtype.UUID) (localWork bool, cloudState string, err error)
 }
 
 // cloudRegenerationQuerier answers, for a response of a handed-off thread,
@@ -154,7 +155,7 @@ type cloudRegenerationQuerier interface {
 // It answers whether the conversation is a handed-off Local work thread, for
 // the regenerate path's per-response rule.
 func refuseLocalWorkThread(
-	ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID pgtype.UUID, cloudExecutor bool,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID pgtype.UUID, cloudExecutor bool,
 ) (bool, error) {
 	querier, ok := tx.(localWorkThreadQuerier)
 	if !ok {
@@ -202,7 +203,7 @@ func isLocalChildConversation(ctx context.Context, tx sqlExecutor, conversationU
 // handingOffFenceQuerier answers whether the conversation is a Local work
 // thread whose send `handoffID` is HANDING_OFF at `epoch` (pgxExecutor).
 type handingOffFenceQuerier interface {
-	HandingOffFence(ctx context.Context, projectID int64, conversationUUID pgtype.UUID, handoffID string, epoch int64) (bool, error)
+	HandingOffFence(ctx context.Context, projectID objectids.ProjectID, conversationUUID pgtype.UUID, handoffID string, epoch int64) (bool, error)
 }
 
 // refuseLocalWorkThreadOrSend is refuseLocalWorkThread, except for the turn a
@@ -212,7 +213,7 @@ type handingOffFenceQuerier interface {
 // row lock). The fence opens only for that send at that epoch, and only
 // when the cloud executor is wired.
 func refuseLocalWorkThreadOrSend(
-	ctx context.Context, tx sqlExecutor, projectID int64, conversationUUID pgtype.UUID, cloudExecutor bool,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID pgtype.UUID, cloudExecutor bool,
 	completion *agentexecutionapp.HandoffCompletion,
 ) (bool, error) {
 	if completion == nil {
@@ -275,7 +276,7 @@ const (
 // sleep is exactly what this must not do.
 func (repository *CurrentAgentStartRepository) currentResponseSettling(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	conversationUUID pgtype.UUID,
 ) (bool, error) {
 	settling := false
@@ -340,7 +341,7 @@ func (repository *CurrentAgentStartRepository) currentResponseSettling(
 // a start that was already being refused.
 func (repository *CurrentAgentStartRepository) resolveAfterCurrentResponseSettles(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	conversationUUID pgtype.UUID,
 	resolve func() error,
 	supersede func() (bool, error),
@@ -394,7 +395,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 	if err := request.Validate(); err != nil {
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID.Int64())
 	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(request.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
@@ -451,7 +452,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 						QuestionID:          questionID,
 						ConversationUuid:    conversationUUID,
 						ProjectID:           projectID,
-						CatalogueProjectID:  repository.catalogueProjectID,
+						CatalogueProjectID:  int32(repository.catalogueProjectID),
 					},
 				)
 				if errors.Is(queryErr, pgx.ErrNoRows) {
@@ -467,7 +468,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					// 422 the sender reads and the log say which one it was.
 					return currentApplicationTurnRefusal(
 						ctx, tx, conversationUUID, request.ActorUserID,
-						targetParticipantID, projectID, repository.catalogueProjectID, questionID,
+						targetParticipantID, objectids.ProjectIDFromInt64(int64(projectID)), repository.catalogueProjectID, questionID,
 					)
 				}
 				if queryErr != nil {
@@ -486,7 +487,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				// #3580: the person's model choice, for a catalogue agent only
 				// (the legacy rule: the agent's project is the public one).
 				var participantModel json.RawMessage
-				if row.ApplicationProjectID == repository.catalogueProjectID {
+				if objectids.ProjectIDFromInt64(int64(row.ApplicationProjectID)) == repository.catalogueProjectID {
 					participantModel = json.RawMessage(row.ParticipantLlmSettingsJson)
 				}
 				if row.ApplicationID <= 0 {
@@ -497,7 +498,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					return agentexecutionapp.UnsupportedCurrentAgentStart(
 						"the target participant mapping carries no entity_settings.version_id")
 				}
-				if int64(row.ApplicationProjectID) != request.ProjectID {
+				if objectids.ProjectIDFromInt64(int64(row.ApplicationProjectID)) != request.ProjectID {
 					// A FOREIGN project. Exactly one is admitted — the public
 					// (catalogue) project — and only for a version the second
 					// read proves is `published`. Everything else is the
@@ -508,7 +509,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					// because a resolver that trusted the query for its own
 					// boundary would silently widen the day that WHERE is
 					// edited, and this is the boundary.
-					if row.ApplicationProjectID != repository.catalogueProjectID {
+					if objectids.ProjectIDFromInt64(int64(row.ApplicationProjectID)) != repository.catalogueProjectID {
 						return agentexecutionapp.UnsupportedCurrentAgentStart(
 							"the target participant's entity_meta.project_id is neither the project " +
 								"the turn runs in nor the published catalogue; an agent private to " +
@@ -528,14 +529,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					// version is not in THIS schema, so the projection had no
 					// row to build from. It is deliberately not carried over.
 					catalogue = currentCatalogueApplicationReference{
-						applicationID:    row.ApplicationID,
-						versionID:        row.ApplicationVersionID,
+						applicationID:    objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
+						versionID:        objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 						participantTools: participantTools,
 						participantModel: participantModel,
 					}
 					target = agentexecutionapp.CurrentApplicationTarget{
-						ApplicationID:             int64(row.ApplicationID),
-						ApplicationVersionID:      int64(row.ApplicationVersionID),
+						ApplicationID:             objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
+						ApplicationVersionID:      objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 						Variables:                 variables,
 						ChatHistory:               chatHistory,
 						ChatHistoryRefs:           historyRefs,
@@ -552,13 +553,13 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				}
 				// FU-244, PLAN §8.8: the shared composition rule first (typed,
 				// readable), then the row checks of the nesting walk.
-				if err := checkStartComposition(ctx, tx, schema(strconv.FormatInt(request.ProjectID, 10)), row.ApplicationID, row.ApplicationVersionID); err != nil {
+				if err := checkStartComposition(ctx, tx, schema(strconv.FormatInt(request.ProjectID.Int64(), 10)), objectids.ApplicationIDFromInt64(int64(row.ApplicationID)), objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID))); err != nil {
 					return err
 				}
 				if validationErr := validateCurrentApplicationRows(
 					ctx,
 					nesting,
-					row.ApplicationVersionID,
+					objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 				); validationErr != nil {
 					if contextErr := ctx.Err(); contextErr != nil {
 						return contextErr
@@ -575,8 +576,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 				switch {
 				case repository.releases:
 					run, releaseDetails, releaseErr := resolveRunRelease(
-						ctx, tx, func() int64 { return int64(repository.catalogueProjectID) },
-						request.ProjectID, int64(row.ApplicationID), int64(row.ApplicationVersionID),
+						ctx, tx, func() objectids.ProjectID { return repository.catalogueProjectID },
+						request.ProjectID, objectids.ApplicationIDFromInt64(int64(row.ApplicationID)), objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 						versionDetails, request.ReleaseID,
 					)
 					if releaseErr != nil {
@@ -618,8 +619,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					return fmt.Errorf("materialize current nested skills: %w", queryErr)
 				}
 				target = agentexecutionapp.CurrentApplicationTarget{
-					ApplicationID:             int64(row.ApplicationID),
-					ApplicationVersionID:      int64(row.ApplicationVersionID),
+					ApplicationID:             objectids.ApplicationIDFromInt64(int64(row.ApplicationID)),
+					ApplicationVersionID:      objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)),
 					Variables:                 variables,
 					VersionDetails:            versionDetails,
 					SourceVersionDetails:      sourceVersionDetails,
@@ -684,8 +685,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 // versionID means the turn is an ordinary same-project one and no second read
 // is due.
 type currentCatalogueApplicationReference struct {
-	applicationID int32
-	versionID     int32
+	applicationID objectids.ApplicationID
+	versionID     objectids.ApplicationVersionID
 	// participantTools are the conversation's toolkit participants (#3535),
 	// added to the catalogue version once it is read.
 	participantTools json.RawMessage
@@ -763,7 +764,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 	var publisher cataloguePublisher
 	err := repository.projects.WithinProjectTx(
 		ctx,
-		int64(repository.catalogueProjectID),
+		repository.catalogueProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
 			queries, ok := tx.(currentApplicationVersionQuerier)
@@ -777,8 +778,8 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 			row, queryErr := queries.ResolveCurrentApplicationVersionDetails(
 				ctx,
 				sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
-					ApplicationVersionID: reference.versionID,
-					ApplicationID:        reference.applicationID,
+					ApplicationVersionID: int32(reference.versionID),
+					ApplicationID:        int32(reference.applicationID),
 				},
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {
@@ -790,8 +791,8 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 				return fmt.Errorf("resolve catalogue application version details: %w", queryErr)
 			}
 			details := json.RawMessage(row.ApplicationVersionDetailsJson)
-			if row.ApplicationID != reference.applicationID ||
-				row.ApplicationVersionID != reference.versionID ||
+			if objectids.ApplicationIDFromInt64(int64(row.ApplicationID)) != reference.applicationID ||
+				objectids.ApplicationVersionIDFromInt64(int64(row.ApplicationVersionID)) != reference.versionID ||
 				!json.Valid(details) {
 				return agentexecutionapp.UnsupportedCurrentAgentStart(
 					"the catalogue version read back does not match the pair that was asked for")
@@ -802,7 +803,7 @@ func (repository *CurrentAgentStartRepository) resolveCatalogueApplicationSource
 			// FU-244: one composition rule for every start path; then the row
 			// checks of the nesting walk, as for a same-project start.
 			if err := checkStartComposition(ctx, tx,
-				schema(strconv.FormatInt(int64(repository.catalogueProjectID), 10)),
+				schema(repository.catalogueProjectID.String()),
 				reference.applicationID, reference.versionID); err != nil {
 				return err
 			}
@@ -948,7 +949,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 	if err := request.Validate(); err != nil {
 		return agentexecutionapp.CurrentAdhocTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID.Int64())
 	if !projectIDValid || request.TargetParticipantID > math.MaxInt32 {
 		return agentexecutionapp.CurrentAdhocTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
@@ -1010,7 +1011,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				if errors.Is(queryErr, pgx.ErrNoRows) {
 					return diagnoseAdhocNoRow(
 						ctx, tx, conversationUUID, request.ActorUserID,
-						int32(request.TargetParticipantID), projectID, questionID,
+						int32(request.TargetParticipantID), objectids.ProjectIDFromInt64(int64(projectID)), questionID,
 					)
 				}
 				if queryErr != nil {
@@ -1032,7 +1033,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				}
 				tools, queryErr = filterCurrentAdhocApplicationNesting(
 					ctx, nesting,
-					newCompositionSource(tx, schema(strconv.FormatInt(request.ProjectID, 10))),
+					newCompositionSource(tx, schema(strconv.FormatInt(request.ProjectID.Int64(), 10))),
 					tools,
 				)
 				if queryErr != nil {
@@ -1076,7 +1077,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentRegeneration(
 	if err := request.Validate(); err != nil {
 		return agentexecutionapp.CurrentRegenerationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID.Int64())
 	if !projectIDValid {
 		return agentexecutionapp.CurrentRegenerationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
@@ -1103,7 +1104,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentRegeneration(
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {
 				return diagnoseRegenerationNoRow(
-					ctx, tx, responseMessageID, request.ActorUserID, projectID,
+					ctx, tx, responseMessageID, request.ActorUserID, objectids.ProjectIDFromInt64(int64(projectID)),
 				)
 			}
 			if queryErr != nil {
@@ -1164,7 +1165,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 	if err := request.Validate(); err != nil {
 		return agentexecutionapp.CurrentContinuationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
-	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
+	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID.Int64())
 	if !projectIDValid {
 		return agentexecutionapp.CurrentContinuationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}

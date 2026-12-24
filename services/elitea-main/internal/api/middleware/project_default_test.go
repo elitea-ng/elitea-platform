@@ -3,6 +3,7 @@ package middleware
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,7 +26,7 @@ func modelSessionRequest(defaultProject int64, header, value string) *http.Reque
 	}
 	return withTokenProvenance(req, auth.User{
 		ID: "42", UserID: "42", TokenID: "900", AuthType: "token",
-		CredentialKind: auth.CredentialKindMCP, CredentialScopes: []string{"llm.invoke"}, DefaultProjectID: defaultProject,
+		CredentialKind: auth.CredentialKindMCP, CredentialScopes: []string{"llm.invoke"}, DefaultProjectID: objectids.ProjectIDFromInt64(defaultProject),
 	})
 }
 

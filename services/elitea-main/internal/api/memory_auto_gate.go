@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,7 +48,7 @@ func (g *memoryAutoGate) MaxTier(ctx context.Context) (agentlifecycle.Tier, erro
 	return platformconfig.LoadMemoryAutoMaxTier(ctx, g.pool)
 }
 
-func (g *memoryAutoGate) AgentTier(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Tier, error) {
+func (g *memoryAutoGate) AgentTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, error) {
 	if g.err != nil {
 		return "", g.err
 	}

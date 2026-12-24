@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -51,7 +52,7 @@ func (s *blockingHTTPSource) ReadHTTPActionInput(ctx context.Context, _ ContentC
 
 type nopHTTPDeps struct{}
 
-func (nopHTTPDeps) Rule(context.Context, int64, string) (app.Rule, error) {
+func (nopHTTPDeps) Rule(context.Context, objectids.ProjectID, string) (app.Rule, error) {
 	return app.Rule{}, app.ErrUnauthorized
 }
 func (nopHTTPDeps) Lookup(context.Context, app.Admission, app.Invocation) (app.Receipt, bool, error) {
@@ -657,7 +658,7 @@ nodes:
 		LeaseEpoch:          1,
 		Deadline:            time.Now().Add(time.Minute),
 	}
-	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, threadID)
+	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID.Int64(), input.ProjectionProjectID.Int64(), threadID)
 	childThread := rootThread + "/p1:hook"
 	inputs := []byte(`{}`)
 	nodeSnap := rootSnap.Nodes[0]

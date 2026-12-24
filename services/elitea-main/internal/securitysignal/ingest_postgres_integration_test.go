@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"sync"
@@ -243,11 +244,11 @@ func TestIngestOwnership(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			in := validInput()
-			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, c.project, c.spans
+			in.Type, in.Disposition, in.ProjectID, in.SpansProjects = c.typ, c.d, objectids.ProjectIDFromInt64(c.project), c.spans
 			in.Actor = InputActor{Type: "user", UserID: actorOfProjectA, Role: "subject"}
 			row, _ := ingestOne(t, pool, ing, in)
 			cf := canonicalOf(t, row)
-			if row.Partition != c.partition || strconv.FormatInt(cf.ProjectID, 10) != c.partition {
+			if row.Partition != c.partition || strconv.FormatInt(cf.ProjectID.Int64(), 10) != c.partition {
 				t.Fatalf("partition %s project %d, want %s", row.Partition, cf.ProjectID, c.partition)
 			}
 			if !surrogateForm(cf.Actor.ID) || cf.Actor.Type != "user" {
@@ -397,7 +398,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 	projects := []int64{0, 51, 52}
 	inputFor := func(n int) Input {
 		in := validInput()
-		in.ProjectID = projects[n%3]
+		in.ProjectID = objectids.ProjectIDFromInt64(projects[n%3])
 		switch n % 5 {
 		case 0:
 			in.Type, in.Disposition = "access.authz_denied", DispositionRejected
@@ -457,7 +458,7 @@ func TestIngestChainVerifiesAfterMixedIngests(t *testing.T) {
 		t.Fatalf("%d rows, want %d", n, stored)
 	}
 	for _, p := range projects {
-		partition := PartitionFor(p)
+		partition := PartitionFor(objectids.ProjectIDFromInt64(p))
 		report := verifyEpoch(t, pool, partition, 1)
 		if report.Break != nil || report.Checked == 0 {
 			t.Fatalf("partition %s: %+v", partition, report)
@@ -511,7 +512,7 @@ func TestIngestBatchFallsBackPerInputOnARefusal(t *testing.T) {
 // sqlFailingOverride fails with a database error inside its savepoint.
 type sqlFailingOverride struct{}
 
-func (sqlFailingOverride) SeverityOverride(ctx context.Context, tx pgx.Tx, _ int64, _ string, _ Disposition, _ string) (Severity, bool, error) {
+func (sqlFailingOverride) SeverityOverride(ctx context.Context, tx pgx.Tx, _ objectids.ProjectID, _ string, _ Disposition, _ string) (Severity, bool, error) {
 	var n int
 	err := tx.QueryRow(ctx, `SELECT 1/0`).Scan(&n)
 	return "", false, err

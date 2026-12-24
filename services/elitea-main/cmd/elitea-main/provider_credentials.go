@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -54,7 +55,7 @@ func withProviderCredentials(
 	raw string,
 	pool *pgxpool.Pool,
 	ring *vaultkey.Ring,
-	publicProjectID int,
+	publicProjectID objectids.ProjectID,
 	logger *slog.Logger,
 ) ([]runtimegrpc.PlatformService, func(), error) {
 	noop := func() {}
@@ -94,7 +95,7 @@ func withProviderCredentials(
 	}
 	server, err := credentialgrpc.NewServer(credentialgrpc.Config{
 		Rows: rows, Vaults: vaults, Grants: verifier, Clients: clients,
-		PublicProjectID: int64(publicProjectID), Logger: logger,
+		PublicProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)), Logger: logger,
 	})
 	if err != nil {
 		vaults.Destroy()

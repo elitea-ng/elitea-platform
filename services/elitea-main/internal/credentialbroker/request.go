@@ -3,6 +3,7 @@ package credentialbroker
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -19,7 +20,7 @@ import (
 type securitycontextView struct {
 	policyRevisionID   string
 	policyDigest       [32]byte
-	tenantProjectID    int64
+	tenantProjectID    objectids.ProjectID
 	subjectPrincipal   string
 	agentBindingID     string
 	agentBindingEpoch  int64
@@ -34,19 +35,19 @@ type securitycontextView struct {
 	// applicationID and applicationVersionID are the version admission ran
 	// (#1119); frozen holds the governed-credential-references entry by
 	// toolkit id.
-	applicationID        int64
-	applicationVersionID int64
+	applicationID        objectids.ApplicationID
+	applicationVersionID objectids.ApplicationVersionID
 	frozen               map[int64]securitycontext.CredentialReference
 }
 
 func viewOf(m *runtimev1.ExecutionSecurityContextV1) *securitycontextView {
 	v := &securitycontextView{
-		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: m.GetTenantProjectId(),
+		policyRevisionID: m.GetPolicyRevisionId(), tenantProjectID: objectids.ProjectIDFromInt64(m.GetTenantProjectId()),
 		subjectPrincipal: m.GetSubjectPrincipalRef(), agentBindingID: m.GetAgentBindingId(),
 		agentBindingEpoch: m.GetAgentBindingEpoch(), mandateID: m.GetMandateId(), mandateEpoch: m.GetMandateEpoch(),
 		delegationID: m.GetDelegationId(), delegationEpoch: m.GetDelegationEpoch(),
 		authSource: m.GetCaller().GetAuthenticationSource(), callingApplication: m.GetCaller().GetCallingApplicationId(),
-		applicationID: m.GetApplicationId(), applicationVersionID: m.GetApplicationVersionId(),
+		applicationID: objectids.ApplicationIDFromInt64(m.GetApplicationId()), applicationVersionID: objectids.ApplicationVersionIDFromInt64(m.GetApplicationVersionId()),
 		frozen: map[int64]securitycontext.CredentialReference{},
 	}
 	// One pass; the first entry of a toolkit wins, as CredentialReferenceFor.
@@ -57,7 +58,7 @@ func viewOf(m *runtimev1.ExecutionSecurityContextV1) *securitycontextView {
 		}
 		seen[ref.GetToolkitId()] = true
 		if frozen, ok := securitycontext.CredentialReferenceOf(ref); ok {
-			v.frozen[frozen.ToolkitID] = frozen
+			v.frozen[frozen.ToolkitID.Int64()] = frozen
 		}
 	}
 	copy(v.policyDigest[:], m.GetPolicyDigest().GetValue())
@@ -137,7 +138,7 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 	// digest of the executed version exists to compare it with (#1118, note
 	// (d)).
 	agent.ApplicationID, agent.ApplicationVersionID = sc.applicationID, sc.applicationVersionID
-	toolkitDigest := sc.frozen[inv.ToolkitID].ToolkitDigest
+	toolkitDigest := sc.frozen[inv.ToolkitID.Int64()].ToolkitDigest
 	if sc.agentBindingID != "" {
 		binding, err := b.cfg.Bindings.GetUsable(ctx, sc.agentBindingID)
 		switch {

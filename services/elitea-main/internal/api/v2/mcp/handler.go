@@ -141,6 +141,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	eliteacoreapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -247,7 +248,7 @@ type Handler struct {
 	builderAudit        audit.Recorder
 	builderSessions     builderSessionTracker
 	pipelineRunHook     func(context.Context, string, int64, int64, Tool, string) map[string]any
-	pipelineAgentLookup func(ctx context.Context, projectID, parentAppID, parentVerID int64, alias string) (childAppID, childVerID int64, alreadyLinked bool, err error)
+	pipelineAgentLookup func(ctx context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (childAppID objectids.ApplicationID, childVerID objectids.ApplicationVersionID, alreadyLinked bool, err error)
 }
 
 // Option configures an MCP handler without weakening the required constructor

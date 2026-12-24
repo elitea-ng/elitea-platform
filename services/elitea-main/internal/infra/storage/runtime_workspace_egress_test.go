@@ -118,6 +118,6 @@ func TestWorkspaceEgressAllowlistWithoutProxyOrKeyIsUnavailable(t *testing.T) {
 
 type failingMinter struct{}
 
-func (failingMinter) Mint(string, int64, []string, time.Duration) (string, error) {
+func (failingMinter) Mint(string, objectids.ProjectID, []string, time.Duration) (string, error) {
 	return "", errors.New("signing failed")
 }

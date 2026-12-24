@@ -67,6 +67,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore/workspacestoretest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -162,7 +163,7 @@ RETURNING project_id, conversation_uuid::text, owner_user_id`, count, projects)
 	}
 	for index := range threads {
 		threads[index].content = []byte(fmt.Sprintf("load gate segment %d %s", index, threads[index].thread.ConversationUUID))
-		ref, err := storage.NewObjectRef(strconv.FormatInt(threads[index].thread.ProjectID, 10), storage.WorkspaceBucketName,
+		ref, err := storage.NewObjectRef(threads[index].thread.ProjectID.String(), storage.WorkspaceBucketName,
 			workspacestore.ObjectKey(threads[index].thread.ConversationUUID, digestOf(threads[index].content)))
 		if err != nil {
 			t.Fatal(err)
@@ -424,7 +425,7 @@ func newLoadGateFixture(t *testing.T, projects int) loadGateFixture {
 		t.Fatal(err)
 	}
 	for project := int64(1); project <= int64(projects); project++ {
-		if _, err := repo.EnsureWorkspaceBucket(context.Background(), project); err != nil {
+		if _, err := repo.EnsureWorkspaceBucket(context.Background(), objectids.ProjectIDFromInt64(project)); err != nil {
 			t.Fatalf("bucket of project %d: %v", project, err)
 		}
 	}

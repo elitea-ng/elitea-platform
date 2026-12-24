@@ -2,6 +2,7 @@ package configurations
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 )
@@ -20,22 +21,20 @@ func (s *webProviderSourceStub) WebProviderPolicy(context.Context) (WebProviderP
 	return s.policy, nil
 }
 
-func (s *webProviderSourceStub) FindConfigurationByType(
-	_ context.Context, projectID int32, configurationType string, sharedOnly bool,
-) (CurrentExpansionConfiguration, bool, error) {
+func (s *webProviderSourceStub) FindConfigurationByType(_ context.Context, projectID objectids.ProjectID, configurationType string, sharedOnly bool) (CurrentExpansionConfiguration, bool, error) {
 	s.lookups = append(s.lookups, configurationType)
-	row, found := s.rows[projectID][configurationType]
-	if found && sharedOnly && !s.shared[projectID][configurationType] {
+	row, found := s.rows[int32(projectID.Int64())][configurationType]
+	if found && sharedOnly && !s.shared[int32(projectID.Int64())][configurationType] {
 		return CurrentExpansionConfiguration{}, false, nil
 	}
 	return row, found, nil
 }
 
-func (s *webProviderSourceStub) PublicProjectID(context.Context) (int32, error) {
-	return webTestPublicProject, nil
+func (s *webProviderSourceStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
+	return objectids.ProjectIDFromInt64(int64(webTestPublicProject)), nil
 }
 
-func (s *webProviderSourceStub) ToolkitTypeAllowed(_ context.Context, _ int32, toolkitType string) (bool, error) {
+func (s *webProviderSourceStub) ToolkitTypeAllowed(_ context.Context, _ objectids.ProjectID, toolkitType string) (bool, error) {
 	return s.allowed[toolkitType], nil
 }
 

@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -26,7 +27,7 @@ import (
 // Refusal is one refused notice as the projection accepted it.
 type Refusal struct {
 	Notice      Notice
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ExecutionID string
 	// At is when Main accepted the frame, never the worker's own timestamp:
 	// a skewed or replayed frame does not move the signal in time.

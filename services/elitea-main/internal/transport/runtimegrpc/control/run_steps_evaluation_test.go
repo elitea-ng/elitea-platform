@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,26 +71,28 @@ func (s *storedRunSteps) Append(_ context.Context, _ runevidence.RunContext, rec
 	return len(records), nil
 }
 
-func (s *storedRunSteps) Steps(context.Context, int64, string) ([]runevidence.Record, error) {
+func (s *storedRunSteps) Steps(context.Context, objectids.ProjectID, string) ([]runevidence.Record, error) {
 	return s.records, nil
 }
 
-func (s *storedRunSteps) RecordContentRead(context.Context, int64, int64, string, string, runevidence.Side, string) error {
+func (s *storedRunSteps) RecordContentRead(context.Context, int64, objectids.ProjectID, string, string, runevidence.Side, string) error {
 	return nil
 }
 
 // completedTurn is a chat turn that already answered.
 type completedTurn struct{ runtimeplane.Store }
 
-func (completedTurn) PrepareConversation(context.Context, int64, int64, int64, int64, string) (string, int64, error) {
+func (completedTurn) PrepareConversation(context.Context, objectids.ProjectID, int64, objectids.ApplicationID, objectids.ApplicationVersionID, string) (string, int64, error) {
 	return "conversation-1", 5, nil
 }
 
-func (completedTurn) ReadTurn(context.Context, int64, string) (runtimeplane.Turn, error) {
+func (completedTurn) ReadTurn(context.Context, objectids.ProjectID, string) (runtimeplane.Turn, error) {
 	return runtimeplane.Turn{Settled: true, Text: "Olivia Lovelace"}, nil
 }
 
-func (completedTurn) StepsSettled(context.Context, int64, string) (bool, error) { return true, nil }
+func (completedTurn) StepsSettled(context.Context, objectids.ProjectID, string) (bool, error) {
+	return true, nil
+}
 
 func (completedTurn) StartCurrentApplication(
 	context.Context, agentexecutionapp.CurrentApplicationStartRequest,
@@ -106,7 +109,7 @@ type oneCaseRun struct {
 func (r *oneCaseRun) run() evaluation.Run {
 	application, version, author := 4, 9, 7
 	return evaluation.Run{
-		ID: "8", DatasetID: "5", ApplicationID: &application, ApplicationVersionID: &version, CreatedBy: &author,
+		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(version))), CreatedBy: &author,
 		Status: evaluation.RunStatusRunning, ExecutionMode: evaluation.ExecutionModeRuntimePlane,
 		Progress: evaluation.RunProgress{Total: 1},
 		Snapshot: evaluation.RunSnapshot{
@@ -137,7 +140,7 @@ func (r *oneCaseRun) FinishRun(context.Context, string, string, string, *float64
 	return nil
 }
 
-func (r *oneCaseRun) AgentVersion(context.Context, string, int) (evaluation.AgentVersion, error) {
+func (r *oneCaseRun) AgentVersion(context.Context, string, objectids.ApplicationVersionID) (evaluation.AgentVersion, error) {
 	return evaluation.AgentVersion{ID: 9}, nil
 }
 

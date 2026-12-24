@@ -32,6 +32,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -85,7 +86,7 @@ type CallbackToken struct {
 func (m *CallbackTokenMinter) Mint(
 	ctx context.Context,
 	ownerID int64,
-	projectID int64,
+	projectID objectids.ProjectID,
 	name string,
 	lifetime time.Duration,
 ) (CallbackToken, error) {

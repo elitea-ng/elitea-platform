@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -35,7 +36,7 @@ var _ CurrentModelCatalogReader = (*configurationapp.CurrentModelCatalogService)
 // can_see_amounts rule itself: a caller who may not see amounts for the project
 // gets no prices, and a name it cannot price unambiguously is absent.
 type ModelPriceReader interface {
-	ModelPrices(ctx context.Context, projectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error)
+	ModelPrices(ctx context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error)
 }
 
 // CurrentModelCatalogOption configures optional route dependencies.
@@ -58,7 +59,7 @@ type CurrentModelCatalogRoute struct {
 
 func NewCurrentModelCatalogRoute(
 	reader CurrentModelCatalogReader,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
 	options ...CurrentModelCatalogOption,
@@ -101,7 +102,7 @@ func (route *CurrentModelCatalogRoute) ServeHTTP(w http.ResponseWriter, r *http.
 
 type currentModelCatalogHandler struct {
 	reader          CurrentModelCatalogReader
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 	prices          ModelPriceReader
 }
 
@@ -128,7 +129,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 	response, err := h.reader.Get(r.Context(), configurationapp.CurrentModelCatalogQuery{
 		Section:         modelSection,
 		ProjectID:       projectID,
-		PublicProjectID: h.publicProjectID,
+		PublicProjectID: int32(h.publicProjectID.Int64()),
 		IncludeShared:   strings.EqualFold(r.URL.Query().Get("include_shared"), "true"),
 	})
 	if err != nil {
@@ -146,7 +147,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if modelSection == configurationapp.CurrentModelSectionLLM {
-		h.applyPrices(r, projectID, response.Items)
+		h.applyPrices(r, objectids.ProjectIDFromInt64(int64(projectID)), response.Items)
 	}
 	writeJSON(w, http.StatusOK, response)
 }
@@ -156,7 +157,7 @@ func (h *currentModelCatalogHandler) get(w http.ResponseWriter, r *http.Request)
 // read (#293), and a price is an annotation on it, so a failed price or
 // visibility read is logged and the items are served unpriced.
 func (h *currentModelCatalogHandler) applyPrices(
-	r *http.Request, projectID int32, items []configurationapp.CurrentModelCatalogItem,
+	r *http.Request, projectID objectids.ProjectID, items []configurationapp.CurrentModelCatalogItem,
 ) {
 	if h.prices == nil || len(items) == 0 {
 		return
@@ -173,7 +174,7 @@ func (h *currentModelCatalogHandler) applyPrices(
 	for _, item := range items {
 		names = append(names, item.Name)
 	}
-	prices, err := h.prices.ModelPrices(r.Context(), int64(projectID), userID, names)
+	prices, err := h.prices.ModelPrices(r.Context(), objectids.ProjectIDFromInt64(int64(projectID)), userID, names)
 	if err != nil {
 		slog.WarnContext(r.Context(), "model catalog price read failed; serving unpriced",
 			"project_id", projectID, "error", err)

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"reflect"
@@ -31,7 +32,7 @@ type fakeRules struct {
 	calls int
 }
 
-func (f *fakeRules) Rule(_ context.Context, projectID int64, name string) (Rule, error) {
+func (f *fakeRules) Rule(_ context.Context, projectID objectids.ProjectID, name string) (Rule, error) {
 	f.calls++
 	if f.err != nil {
 		return Rule{}, f.err

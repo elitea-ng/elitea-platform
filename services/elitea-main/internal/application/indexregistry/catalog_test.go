@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -65,8 +66,8 @@ type catalogStoreStub struct {
 	seen [][]int32
 }
 
-func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID int32, toolkitIDs []int32) ([]CatalogRow, error) {
-	s.seen = append(s.seen, append([]int32{projectID}, toolkitIDs...))
+func (s *catalogStoreStub) CatalogEntries(_ context.Context, projectID objectids.ProjectID, toolkitIDs []int32) ([]CatalogRow, error) {
+	s.seen = append(s.seen, append([]int32{int32(projectID.Int64())}, toolkitIDs...))
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -99,7 +100,7 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 	}
 	// Three toolkits, one repeated: one query naming each once, every one a
 	// key of the answer, the toolkit without rows an empty catalog.
-	catalogs, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []int32{41, 42, 43, 41})
+	catalogs, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41, 42, 43, 41})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,19 +121,19 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 	if none, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, nil); err != nil || len(none) != 0 || len(store.seen) != before {
 		t.Fatalf("none = %#v err=%v seen=%v", none, err, store.seen)
 	}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 0, []int32{41}); !errors.Is(err, ErrInvalid) {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 0, []objectids.ToolkitID{41}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("project 0 must be refused, got %v", err)
 	}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []int32{41, 0}); !errors.Is(err, ErrInvalid) {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41, 0}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("toolkit 0 must be refused, got %v", err)
 	}
 	// A row for a toolkit that was not asked is a store defect, not a catalog.
 	store.rows = []CatalogRow{{ToolkitID: 99, Name: "x", IndexID: "ab", Model: "m", Dimension: 1}}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []int32{41}); err == nil {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41}); err == nil {
 		t.Fatal("an unasked toolkit's rows must surface")
 	}
 	store.err = errors.New("db down")
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []int32{41}); err == nil {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), 7, []objectids.ToolkitID{41}); err == nil {
 		t.Fatal("a store failure must surface")
 	}
 }

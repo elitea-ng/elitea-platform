@@ -54,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacechanges"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceexecutor"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
@@ -107,7 +108,7 @@ func run(ctx context.Context, project int64, conversation, bundle, commit, hold,
 	if err != nil {
 		return err
 	}
-	thread := workspacestore.Thread{ProjectID: project, ConversationUUID: conversation}
+	thread := workspacestore.Thread{ProjectID: objectids.ProjectID(project), ConversationUUID: conversation}
 
 	var epoch int64
 	if err := pool.QueryRow(ctx, `SELECT epoch FROM elitea_runtime.workspace_handoffs
@@ -335,7 +336,7 @@ func (discardRecorder) Record(context.Context, audit.Event) {}
 
 type noCanceller struct{}
 
-func (noCanceller) CancelCloudTurn(context.Context, int64, int64, string) error {
+func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, int64, string) error {
 	return errors.New("the cloud turn simulator cannot cancel a turn")
 }
 
@@ -401,7 +402,8 @@ func writeQuestionAndAnswer(ctx context.Context, pool *pgxpool.Pool, project int
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var conversationID, userID, answeringID int64
+	var conversationID objectids.ConversationID
+	var userID, answeringID int64
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT conversation.id, author.id, answering.id
 FROM %[1]s.chat_conversations AS conversation

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -134,11 +135,11 @@ func asReplica(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) 
 func verifyRun(t *testing.T, store *RunSteps, projectID int64, runID string) *runevidence.Break {
 	t.Helper()
 	ctx := context.Background()
-	head, err := store.Head(ctx, projectID, runID)
+	head, err := store.Head(ctx, objectids.ProjectID(projectID), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := store.Steps(ctx, projectID, runID)
+	records, err := store.Steps(ctx, objectids.ProjectID(projectID), runID)
 	if err != nil {
 		t.Fatal(err)
 	}

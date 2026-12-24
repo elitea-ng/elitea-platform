@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scheduledeval"
 )
@@ -38,7 +39,7 @@ func NewScheduledEvaluations(pool *pgxpool.Pool) (*ScheduledEvaluations, error) 
 var _ scheduledeval.Store = (*ScheduledEvaluations)(nil)
 
 // ListSuites answers the agent's gate suites.
-func (s *ScheduledEvaluations) ListSuites(ctx context.Context, tenantProjectID, applicationID int64) ([]releasegate.SuiteConfig, error) {
+func (s *ScheduledEvaluations) ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error) {
 	return s.gates.ListSuites(ctx, tenantProjectID, applicationID)
 }
 
@@ -105,7 +106,8 @@ func (s *ScheduledEvaluations) Candidates(ctx context.Context, attemptedBefore t
 
 func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, error) {
 	var candidate scheduledeval.Candidate
-	var seenVersion, scoredVersion, releaseVersion *int64
+	var seenVersion, scoredVersion *objectids.ApplicationVersionID
+	var releaseVersion *int64
 	var seenDigest, scoredDigest []byte
 	var seenAt *time.Time
 	var release scheduledeval.Version
@@ -126,7 +128,7 @@ func scanScheduledCandidate(row pgx.CollectableRow) (scheduledeval.Candidate, er
 	return candidate, nil
 }
 
-func scheduledMark(versionID *int64, digest []byte) *scheduledeval.Mark {
+func scheduledMark(versionID *objectids.ApplicationVersionID, digest []byte) *scheduledeval.Mark {
 	if versionID == nil || len(digest) != sha256.Size {
 		return nil
 	}
@@ -144,9 +146,9 @@ func (s *ScheduledEvaluations) Now(ctx context.Context) (time.Time, error) {
 
 // DefaultVersions reads the version a chat with each agent runs: its default
 // version, else `base`, else the first (the rule of cardVersionJoin).
-func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjectID int64, applicationIDs []int64) (map[int64]scheduledeval.Version, error) {
-	versions := make(map[int64]scheduledeval.Version, len(applicationIDs))
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID, 10))
+func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjectID objectids.ProjectID, applicationIDs []objectids.ApplicationID) (map[objectids.ApplicationID]scheduledeval.Version, error) {
+	versions := make(map[objectids.ApplicationID]scheduledeval.Version, len(applicationIDs))
+	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +167,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 		WHERE a.id = ANY($1::bigint[])
 		  AND COALESCE(a.meta->>'system', '') = ''`, schema), applicationIDs)
 	if err == nil {
-		var application int64
+		var application objectids.ApplicationID
 		var version scheduledeval.Version
 		_, err = pgx.ForEachRow(rows,
 			[]any{&application, &version.ID, &version.Instructions, &version.ModelName},
@@ -185,7 +187,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 
 // Observe stores that the pass looked at the agent, and the version it saw.
 func (s *ScheduledEvaluations) Observe(ctx context.Context, agent scheduledeval.Agent, seen *scheduledeval.Mark, seenSince, now time.Time) error {
-	var versionID *int64
+	var versionID *objectids.ApplicationVersionID
 	var digest []byte
 	var since *time.Time
 	if seen != nil {
@@ -313,8 +315,8 @@ func (s *ScheduledEvaluations) OpenAttempts(ctx context.Context) ([]scheduledeva
 }
 
 // AttemptRuns finds the runs of an attempt by their uuids.
-func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID int64, uuids []string) ([]scheduledeval.Run, error) {
-	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID, 10))
+func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID objectids.ProjectID, uuids []string) ([]scheduledeval.Run, error) {
+	schema, err := tenantSchema(strconv.FormatInt(tenantProjectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}

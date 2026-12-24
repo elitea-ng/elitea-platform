@@ -50,6 +50,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // deliveryRetention is how long an admitted delivery is remembered. It is far
@@ -84,7 +86,7 @@ const (
 type admittedDelivery struct {
 	ExecutionID      string
 	ConversationUUID string
-	VersionID        int64
+	VersionID        objectids.ApplicationVersionID
 }
 
 // signedDeliveryKey is the dedupe key for a request to a signing trigger, or
@@ -158,7 +160,7 @@ RETURNING TRUE`, schema),
 	var (
 		executionID      *string
 		conversationUUID *string
-		versionID        *int64
+		versionID        *objectids.ApplicationVersionID
 	)
 	err = h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT execution_id, conversation_uuid::text, version_id::bigint

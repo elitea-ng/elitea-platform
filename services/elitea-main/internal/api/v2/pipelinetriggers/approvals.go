@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -74,7 +75,7 @@ func parseOnApprovalRequired(raw []byte) (platformconfig.OnApprovalRequired, err
 // effectiveOnApprovalRequired reads: the save is skipped. The table is
 // probed first, because a failed statement would abort the transaction.
 func saveOnApprovalRequired(
-	ctx context.Context, tx pgx.Tx, projectID int64, target string, versionID, actorID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID int64,
 	action platformconfig.OnApprovalRequired,
 ) error {
 	if action == "" {
@@ -108,7 +109,7 @@ SET on_approval_required = EXCLUDED.on_approval_required,
 }
 
 // deleteOnApprovalRequired removes the schedule's action with the schedule.
-func (h *Handler) deleteOnApprovalRequired(ctx context.Context, projectID int64, target string, versionID int64) error {
+func (h *Handler) deleteOnApprovalRequired(ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID) error {
 	_, err := h.pool.Exec(ctx, `
 DELETE FROM elitea_runtime.unattended_approval_settings
 WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, versionID)
@@ -122,7 +123,7 @@ WHERE project_id = $1 AND target = $2 AND version_id = $3`, projectID, target, v
 // default. A read failure answers fail, the action that never lets a step
 // run unapproved.
 func (h *Handler) effectiveOnApprovalRequired(
-	ctx context.Context, projectID int64, target string, versionID int64,
+	ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID,
 ) (platformconfig.OnApprovalRequired, error) {
 	var stored string
 	err := h.pool.QueryRow(ctx, `
@@ -174,7 +175,7 @@ func (h *Handler) webhookOnApprovalRequired(
 
 // viewOnApprovalRequired is the value a settings read shows. A read failure
 // shows fail, which is also what a run would do.
-func (h *Handler) viewOnApprovalRequired(ctx context.Context, projectID int64, target string, versionID int64) string {
+func (h *Handler) viewOnApprovalRequired(ctx context.Context, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID) string {
 	action, err := h.effectiveOnApprovalRequired(ctx, projectID, target, versionID)
 	if err != nil {
 		h.log().Warn("pipelinetriggers: read on_approval_required", "err", err)

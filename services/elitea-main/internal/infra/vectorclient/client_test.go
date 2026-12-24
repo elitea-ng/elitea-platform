@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -470,7 +471,7 @@ func TestDeleteProjectDataClassifiesTheStatusForTheJournal(t *testing.T) {
 		t.Fatalf("UNIMPLEMENTED must not close the step as unsupported, got %v", err)
 	}
 	// Invalid ids never reach the wire.
-	for _, projectID := range []int64{0, -1, 1 << 31} {
+	for _, projectID := range []objectids.ProjectID{0, -1, 1 << 31} {
 		if _, err := client.DeleteProjectData(context.Background(), projectID); !errors.Is(err, platformops.ErrConfig) {
 			t.Errorf("project %d: err = %v, want ErrConfig", projectID, err)
 		}

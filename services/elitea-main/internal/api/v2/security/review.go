@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"math"
@@ -115,10 +116,10 @@ type ReviewedSignal struct {
 	ID      int64
 	EventID string
 	// ProjectID is the partition; 0 is the platform.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// AgentID is the agent the signal names (the ledger's agent_id or
 	// actor_agent_id); 0 when none.
-	AgentID int64
+	AgentID objectids.ApplicationID
 	// NamesPerson is true when the signal's actor or target is a person.
 	NamesPerson bool
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -54,13 +55,8 @@ type currentAgentCancelProjectStoreStub struct {
 	options   pgx.TxOptions
 }
 
-func (stub *currentAgentCancelProjectStoreStub) WithinProjectTx(
-	ctx context.Context,
-	projectID int64,
-	options pgx.TxOptions,
-	fn func(sqlExecutor) error,
-) error {
-	stub.projectID = projectID
+func (stub *currentAgentCancelProjectStoreStub) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
+	stub.projectID = projectID.Int64()
 	stub.options = options
 	return fn(stub.executor)
 }
@@ -123,7 +119,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				}
 			}
 			if projection.Deleted {
-				if len(discards) != 3 || discards[0].args[0] != int64(9) {
+				if len(discards) != 3 || discards[0].args[0] != objectids.ConversationID(9) {
 					t.Fatalf("discard calls=%+v, want 3 in conversation 9", discards)
 				}
 			} else if len(discards) != 0 {

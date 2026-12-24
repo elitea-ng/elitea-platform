@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workercontentcontrols"
@@ -87,8 +88,8 @@ func (s *WorkerEgressSources) WorkerEgressSettings(ctx context.Context) (platfor
 // reads through the pool, never an admission's transaction: no admission
 // writes this row, and a missing tenant table (undefinedTable) inside the
 // admission's transaction would abort it.
-func (s *WorkerEgressSources) WorkerEgressProjectEntries(ctx context.Context, projectID int64) ([]string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (s *WorkerEgressSources) WorkerEgressProjectEntries(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +268,8 @@ WHERE $3::text <> '' AND r.state = 'active' AND r.class = 'oauth_delegated'
 // setting: the command is then retried instead of silently losing the
 // project's text. It reads through the pool, as WorkerEgressProjectEntries
 // does.
-func (s *WorkerEgressSources) AIDisclosureProjectSetting(ctx context.Context, projectID int64) (workercontentcontrols.ProjectSetting, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func (s *WorkerEgressSources) AIDisclosureProjectSetting(ctx context.Context, projectID objectids.ProjectID) (workercontentcontrols.ProjectSetting, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return workercontentcontrols.ProjectSetting{}, err
 	}

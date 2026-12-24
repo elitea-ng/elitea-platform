@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"path"
 	"sort"
 	"strconv"
@@ -338,7 +339,7 @@ func InlineAttachmentImageFormats() []string {
 type CurrentAttachmentImageReader interface {
 	ReadCurrentAttachmentImage(
 		ctx context.Context,
-		projectID int64,
+		projectID objectids.ProjectID,
 		bucket string,
 		name string,
 		maxBytes int64,
@@ -372,7 +373,7 @@ type inlineAttachmentImage struct {
 func inlineAttachmentImageFor(
 	ctx context.Context,
 	reader CurrentAttachmentImageReader,
-	projectID int64,
+	projectID objectids.ProjectID,
 	ref CurrentTurnAttachmentRef,
 	budget *int,
 ) inlineAttachmentImage {
@@ -596,7 +597,7 @@ func currentTurnAttachments(
 // exactly what it always did: a header chunk per file and nothing embedded.
 func currentTurnAttachmentsWithImages(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	images CurrentAttachmentImageReader,
 	questionID string,
 	conversationUUID string,

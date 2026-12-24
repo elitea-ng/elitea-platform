@@ -2,6 +2,7 @@ package eliteacore
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -10,7 +11,7 @@ import (
 
 type discoveryGrants []connectorapproval.ApprovedConnector
 
-func (g discoveryGrants) ApprovedConnectors(context.Context, int64) ([]connectorapproval.ApprovedConnector, error) {
+func (g discoveryGrants) ApprovedConnectors(context.Context, objectids.ProjectID) ([]connectorapproval.ApprovedConnector, error) {
 	return g, nil
 }
 

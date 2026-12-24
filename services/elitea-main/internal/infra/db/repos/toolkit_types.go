@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -57,7 +58,7 @@ func newCurrentToolkitTypesQueries(tx sqlExecutor) (currentToolkitTypesQueries, 
 
 func (repository *CurrentToolkitTypesRepository) ListCurrentToolkitTypes(
 	ctx context.Context,
-	projectID int32,
+	projectID objectids.ProjectID,
 	filterMCP bool,
 	filterApplication bool,
 ) ([]string, error) {
@@ -69,7 +70,7 @@ func (repository *CurrentToolkitTypesRepository) ListCurrentToolkitTypes(
 	}
 
 	types := []string{}
-	err := repository.projects.WithinProjectTx(ctx, int64(projectID), pgx.TxOptions{
+	err := repository.projects.WithinProjectTx(ctx, objectids.ProjectIDFromInt64(int64(projectID)), pgx.TxOptions{
 		IsoLevel:   pgx.ReadCommitted,
 		AccessMode: pgx.ReadOnly,
 	}, func(tx sqlExecutor) error {

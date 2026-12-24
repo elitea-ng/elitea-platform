@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore/workspacestoretest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -127,7 +128,7 @@ func sha1Of(seed string) string {
 func uploadSegment(t *testing.T, store *workspacestoretest.Store, thread workspacestore.Thread, content []byte, at time.Time) string {
 	t.Helper()
 	sha := digestOf(content)
-	ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID, 10), storage.WorkspaceBucketName,
+	ref, err := storage.NewObjectRef(strconv.FormatInt(thread.ProjectID.Int64(), 10), storage.WorkspaceBucketName,
 		workspacestore.ObjectKey(thread.ConversationUUID, sha))
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +139,7 @@ func uploadSegment(t *testing.T, store *workspacestoretest.Store, thread workspa
 
 type fixedLimits struct{ limits workspacestore.Limits }
 
-func (f fixedLimits) Limits(context.Context, int64) (workspacestore.Limits, error) {
+func (f fixedLimits) Limits(context.Context, objectids.ProjectID) (workspacestore.Limits, error) {
 	return f.limits, nil
 }
 

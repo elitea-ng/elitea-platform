@@ -41,6 +41,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
@@ -221,7 +222,7 @@ func AsRefusal(err error) (*Refusal, bool) {
 // RetiredError is the typed refusal of a run start: the agent is retired
 // (agent_retired), or an agent the run nests is (nested_agent_retired).
 type RetiredError struct {
-	ApplicationID int64
+	ApplicationID objectids.ApplicationID
 	Nested        bool
 }
 
@@ -254,7 +255,7 @@ func HTTPRefusal(err error) (status int, body map[string]any, ok bool) {
 	}
 	return http.StatusConflict, map[string]any{
 		"error": retired.Message(), "code": retired.Code(), "message": retired.Message(),
-		"application_id": retired.ApplicationID,
+		"application_id": retired.ApplicationID.Int64(),
 	}, true
 }
 
@@ -274,7 +275,7 @@ func IsWorkforceManager(meta map[string]any) bool { return HasCapability(meta, R
 type Narrowing struct {
 	// RemoveToolkitIDs detaches these toolkits from the agent's published
 	// versions and its draft.
-	RemoveToolkitIDs []int64 `json:"remove_toolkit_ids,omitempty"`
+	RemoveToolkitIDs []objectids.ToolkitID `json:"remove_toolkit_ids,omitempty"`
 	// MemoryReview sets the memory write mode to review.
 	MemoryReview bool `json:"memory_review,omitempty"`
 	// ProactivityOff turns the heartbeat off: the proactivity block (#1618)
@@ -429,11 +430,11 @@ func TierAbove(a, b string) bool { return tierRank[a] > tierRank[b] }
 // GuardSubject is what the guards read about the proposing workforce manager and its
 // target.
 type GuardSubject struct {
-	ProposerApplicationID int64
+	ProposerApplicationID objectids.ApplicationID
 	ProposerTier          string
 	// ProposerIsWorkforceManager is the proposer version's can_review_agents.
 	ProposerIsWorkforceManager bool
-	TargetApplicationID        int64
+	TargetApplicationID        objectids.ApplicationID
 	TargetTier                 string
 	// TargetIsWorkforceManager: some version of the target sets can_review_agents.
 	TargetIsWorkforceManager bool

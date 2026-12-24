@@ -27,6 +27,7 @@ package agentteams
 import (
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -81,11 +82,11 @@ func (e *MemberUnavailable) Unwrap() error { return ErrMemberUnavailable }
 
 // Member is one agent of a roster.
 type Member struct {
-	ApplicationID int64 `json:"application_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
 	// ProjectID is the project that owns the agent: the team's own, or the
 	// public catalogue project.
-	ProjectID int64 `json:"project_id"`
-	VersionID int64 `json:"version_id"`
+	ProjectID objectids.ProjectID            `json:"project_id"`
+	VersionID objectids.ApplicationVersionID `json:"version_id"`
 	// Name is the agent's name when the team was saved.
 	Name string `json:"name"`
 }
@@ -104,7 +105,7 @@ type Team struct {
 type Stored struct {
 	Team
 	ID        int64
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	CreatedBy int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -135,7 +136,7 @@ func (t *Team) Normalize() error {
 		if member.ApplicationID <= 0 || member.ProjectID <= 0 || member.VersionID <= 0 {
 			return fmt.Errorf("%w: member %d needs a positive application_id, project_id and version_id", ErrInvalid, index+1)
 		}
-		key := [2]int64{member.ProjectID, member.ApplicationID}
+		key := [2]int64{member.ProjectID.Int64(), member.ApplicationID.Int64()}
 		if seen[key] {
 			return fmt.Errorf("%w: an agent is in the team twice", ErrInvalid)
 		}

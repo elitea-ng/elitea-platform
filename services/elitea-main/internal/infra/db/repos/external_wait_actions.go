@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
@@ -56,7 +57,7 @@ func authorizeWaitCaller(ctx context.Context, tx sqlExecutor, selector condition
 		}
 		return err
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err := tx.QueryRow(ctx, participantOfResponseSQL, selector.ResponseMessageID, selector.ActorUserID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conditionwait.ErrNotAllowed
@@ -293,7 +294,7 @@ func scanWaitRowOn(ctx context.Context, tx sqlExecutor, waitID string) (waitRow,
 // poll that follows decides. The match is on the project, the repository
 // (case-insensitively, as GitHub names it) and the full commit SHA, so a
 // target of another project is never touched.
-func (r *ExternalWaitRepository) RequestRecheck(ctx context.Context, projectID int64, repository, sha string,
+func (r *ExternalWaitRepository) RequestRecheck(ctx context.Context, projectID objectids.ProjectID, repository, sha string,
 	interval time.Duration) (int, error) {
 	return requestRecheck(ctx, r.pool, projectID, repository, sha, interval)
 }
@@ -303,7 +304,7 @@ type pgxQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func requestRecheck(ctx context.Context, pool pgxQuerier, projectID int64, repository, sha string,
+func requestRecheck(ctx context.Context, pool pgxQuerier, projectID objectids.ProjectID, repository, sha string,
 	interval time.Duration) (int, error) {
 	if projectID <= 0 || !externalwait.ValidRepository(repository) || !externalwait.ValidSHA(sha) {
 		return 0, nil
@@ -341,7 +342,7 @@ func NewRecheckPool(querier pgxQuerier) (*RecheckPool, error) {
 }
 
 // Recheck moves the matching targets' next poll to now, debounced.
-func (p *RecheckPool) Recheck(ctx context.Context, projectID int64, repository, sha string) (int, error) {
+func (p *RecheckPool) Recheck(ctx context.Context, projectID objectids.ProjectID, repository, sha string) (int, error) {
 	return requestRecheck(ctx, p.querier, projectID, repository, sha, externalwait.RecheckInterval)
 }
 
@@ -357,7 +358,7 @@ func (r *ExternalWaitRepository) waitUpdatedNotices(ctx context.Context, summari
 		if !ok {
 			continue
 		}
-		var projectID int64
+		var projectID objectids.ProjectID
 		var conversationID, responseID string
 		var checked *time.Time
 		err := r.pool.QueryRow(ctx, `

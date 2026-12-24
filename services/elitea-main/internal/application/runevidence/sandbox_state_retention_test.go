@@ -2,6 +2,7 @@ package runevidence
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -12,7 +13,7 @@ type heldStore struct {
 	held []string
 }
 
-func (h heldStore) HeldRunIDs(context.Context, int64, time.Time) ([]string, error) {
+func (h heldStore) HeldRunIDs(context.Context, objectids.ProjectID, time.Time) ([]string, error) {
 	return h.held, nil
 }
 
@@ -24,8 +25,8 @@ type sandboxSpy struct {
 	answers []int
 }
 
-func (s *sandboxSpy) PurgeSettledRuns(_ context.Context, project int64, cutoff time.Time, held []string, limit int) (int, error) {
-	s.project, s.cutoff, s.held = project, cutoff, held
+func (s *sandboxSpy) PurgeSettledRuns(_ context.Context, project objectids.ProjectID, cutoff time.Time, held []string, limit int) (int, error) {
+	s.project, s.cutoff, s.held = project.Int64(), cutoff, held
 	s.limits = append(s.limits, limit)
 	n := s.answers[0]
 	s.answers = s.answers[1:]

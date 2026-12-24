@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"time"
 
@@ -104,7 +105,7 @@ const (
 // bounds. Scopes only (gate D4): a missing scope is a deny.
 type Mandate struct {
 	ID              string
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	Kind            Kind
 	AgentBindingID  string
 	SubjectUserID   *int64  // nil for autonomous
@@ -131,7 +132,7 @@ type Mandate struct {
 // separate ciphertext columns; none exist here).
 type Delegation struct {
 	ID                string
-	TenantProjectID   int64
+	TenantProjectID   objectids.ProjectID
 	Issuer            string
 	TenantID          string
 	SubjectObjectID   string
@@ -146,7 +147,7 @@ type Delegation struct {
 
 // Request is what an operator supplies to issue a mandate.
 type Request struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	Kind            Kind
 	AgentBindingID  string
 	SubjectUserID   *int64
@@ -371,7 +372,7 @@ type Reader interface {
 
 // ListFilter narrows a mandate listing. Zero fields do not filter.
 type ListFilter struct {
-	TenantProjectID int64
+	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
 	State           State
 	Limit           int

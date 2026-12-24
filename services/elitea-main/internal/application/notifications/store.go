@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
@@ -19,7 +20,7 @@ type Notification struct {
 	IsSeen bool
 	// ProjectID is nil for a platform notification that no project owns
 	// (shared 0316, issue 2485).
-	ProjectID *int32
+	ProjectID *objectids.ProjectID
 	UserID    int32
 	Meta      json.RawMessage
 	EventType string

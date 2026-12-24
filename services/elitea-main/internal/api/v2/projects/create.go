@@ -7,6 +7,7 @@ package projects
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -99,7 +100,7 @@ func (a *adminEmails) UnmarshalJSON(data []byte) error {
 type createProjectResponse struct {
 	Steps         []projectprovisioning.StepStatus `json:"steps"`
 	RollbackSteps []projectprovisioning.StepStatus `json:"rollback_steps"`
-	ID            *int64                           `json:"id,omitempty"`
+	ID            *objectids.ProjectID             `json:"id,omitempty"`
 }
 
 // CreateProject serves `POST /api/v2/projects/project/{mode}`.
@@ -245,7 +246,7 @@ func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
 	if budget <= 0 {
 		budget = DefaultDeleteBudget
 	}
-	result, err := h.provisioner.Deprovision(r.Context(), projectID, projectprovisioning.WithCleanupBudget(budget))
+	result, err := h.provisioner.Deprovision(r.Context(), objectids.ProjectIDFromInt64(projectID), projectprovisioning.WithCleanupBudget(budget))
 	switch {
 	case errors.Is(err, projectprovisioning.ErrProjectNotFound):
 		apierr.WriteStatus(w, http.StatusNotFound, "project not found")

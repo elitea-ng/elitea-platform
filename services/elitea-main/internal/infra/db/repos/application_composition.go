@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
@@ -26,7 +27,7 @@ import (
 // that writes the pair; this is the one place that reads it, for that route,
 // the publish/embed flows and the save-time composition check (FU-244).
 type ApplicationToolReference struct {
-	ToolID        int64
+	ToolID        objectids.ToolkitID
 	Name          string
 	ApplicationID string
 	VersionID     string
@@ -188,7 +189,8 @@ func (s *CompositionSource) Version(ctx context.Context, id applicationcompositi
 
 // Prefetch reads every id not read yet in one batch.
 func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcomposition.Identity) error {
-	var applicationIDs, versionIDs []int64
+	var applicationIDs []objectids.ApplicationID
+	var versionIDs []objectids.ApplicationVersionID
 	for _, id := range ids {
 		if _, read := s.cache[id]; read {
 			continue
@@ -227,7 +229,7 @@ func (s *CompositionSource) Prefetch(ctx context.Context, ids []applicationcompo
 			version.AgentNodes, version.StaticPause, version.ParallelNode, version.LLMBranches = applicationcomposition.ReadPipeline(instructions)
 		}
 		s.cache[id] = cachedVersion{version: version, ok: true}
-		found[id.VersionID] = id
+		found[id.VersionID.Int64()] = id
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -268,7 +270,7 @@ func (s *CompositionSource) Parents(ctx context.Context, ids []applicationcompos
 	}
 	children := make([]string, 0, len(ids))
 	for _, id := range ids {
-		children = append(children, strconv.FormatInt(id.VersionID, 10))
+		children = append(children, strconv.FormatInt(id.VersionID.Int64(), 10))
 	}
 	sql := fmt.Sprintf(`
 		SELECT DISTINCT version.application_id::bigint, version.id::bigint
@@ -326,7 +328,8 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var parent, toolID int64
+			var parent int64
+			var toolID objectids.ToolkitID
 			var name, applicationID, versionID string
 			if err := rows.Scan(&parent, &toolID, &name, &applicationID, &versionID); err != nil {
 				return err
@@ -338,7 +341,7 @@ func (s *CompositionSource) attachments(ctx context.Context, parents []int64) (m
 			}
 			byParent[parent] = append(byParent[parent], applicationcomposition.Attachment{
 				Alias:    name,
-				Identity: applicationcomposition.Identity{ApplicationID: childApplication, VersionID: childVersion},
+				Identity: applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(childApplication), VersionID: objectids.ApplicationVersionIDFromInt64(childVersion)},
 			})
 		}
 		return rows.Err()
@@ -387,7 +390,7 @@ func checkParticipantComposition(ctx context.Context, q relationReader, conversa
 	if !okApplication || !okVersion {
 		return nil
 	}
-	root := applicationcomposition.Identity{ApplicationID: applicationID, VersionID: versionID}
+	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(applicationID), VersionID: objectids.ApplicationVersionIDFromInt64(versionID)}
 	schema, err := participantSchema(ctx, q, conversationSchema, meta["project_id"], root)
 	if err != nil {
 		return err
@@ -490,8 +493,8 @@ func positiveInteger(value any) (int64, bool) {
 // checkStartComposition refuses a run whose stored composition breaks a bound
 // (FU-244, PLAN §8.8) with the typed composition refusal, read in the start's
 // own project transaction.
-func checkStartComposition(ctx context.Context, q sqlExecutor, schema string, applicationID, versionID int32) error {
-	root := applicationcomposition.Identity{ApplicationID: int64(applicationID), VersionID: int64(versionID)}
+func checkStartComposition(ctx context.Context, q sqlExecutor, schema string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) error {
+	root := applicationcomposition.Identity{ApplicationID: objectids.ApplicationIDFromInt64(int64(applicationID)), VersionID: objectids.ApplicationVersionIDFromInt64(int64(versionID))}
 	err := applicationcomposition.Check(ctx, newCompositionSource(q, schema), root, nil)
 	if applicationcomposition.Refusal(err) != nil {
 		return applicationcomposition.AtStart(err)

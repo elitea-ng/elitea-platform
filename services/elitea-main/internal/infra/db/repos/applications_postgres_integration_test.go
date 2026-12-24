@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -1182,7 +1183,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	}
 
 	copied, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: int32(mustAtoi(t, app.Versions[0].ID)),
+		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: objectids.ApplicationVersionID(int32(mustAtoi(t, app.Versions[0].ID))),
 	})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
@@ -1200,7 +1201,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 
 	// A source of ANOTHER application matches nothing: ownership is the join.
 	foreign, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "foreign", AuthorID: 1, CopyToolsFromVersionID: int32(mustAtoi(t, other.Versions[0].ID)),
+		Name: "foreign", AuthorID: 1, CopyToolsFromVersionID: objectids.ApplicationVersionID(int32(mustAtoi(t, other.Versions[0].ID))),
 	})
 	if err != nil {
 		t.Fatalf("create version: %v", err)
@@ -1253,7 +1254,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	}
 
 	copied, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
-		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: int32(mustAtoi(t, app.Versions[0].ID)),
+		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: objectids.ApplicationVersionID(int32(mustAtoi(t, app.Versions[0].ID))),
 	})
 	if err != nil {
 		t.Fatalf("create version with copied tools: %v", err)
@@ -1327,7 +1328,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 	source := int32(mustAtoi(t, pipeline.Versions[0].ID))
 
 	_, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
-		Name: "as-agent", AgentType: "openai", Instructions: "orchestrate", AuthorID: 1, CopyToolsFromVersionID: source,
+		Name: "as-agent", AgentType: "openai", Instructions: "orchestrate", AuthorID: 1, CopyToolsFromVersionID: objectids.ApplicationVersionID(source),
 	})
 	var apiErr *apierr.APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Code != applicationcomposition.Code {
@@ -1346,7 +1347,7 @@ func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingL
 	}
 
 	if _, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
-		Name: "as-pipeline", AgentType: "pipeline", Instructions: singleLLMPipeline, AuthorID: 1, CopyToolsFromVersionID: source,
+		Name: "as-pipeline", AgentType: "pipeline", Instructions: singleLLMPipeline, AuthorID: 1, CopyToolsFromVersionID: objectids.ApplicationVersionID(source),
 	}); err != nil {
 		t.Fatalf("a pipeline copy within the limit was refused: %v", err)
 	}

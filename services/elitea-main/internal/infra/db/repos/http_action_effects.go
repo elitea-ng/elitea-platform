@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -53,7 +54,7 @@ func (r *HTTPActionRepository) ReadHTTPActionInput(ctx context.Context, claim st
 }
 
 // Rule reads the live rule a template names. A missing rule is policy_denied.
-func (r *HTTPActionRepository) Rule(ctx context.Context, projectID int64, name string) (app.Rule, error) {
+func (r *HTTPActionRepository) Rule(ctx context.Context, projectID objectids.ProjectID, name string) (app.Rule, error) {
 	rule, err := readHTTPActionRule(ctx, r.store, projectID, name, false)
 	if err != nil {
 		return app.Rule{}, httpPolicyDenied(err)

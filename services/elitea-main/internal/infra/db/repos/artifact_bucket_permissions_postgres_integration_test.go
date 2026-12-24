@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newBucketPermissionsRepo(t *testing.T) (*ArtifactBucketPermissionsRepository, *pgxpool.Pool) {
@@ -145,7 +147,7 @@ func TestArtifactBucketPermissions_ReplaceIsScopedToOneMemberInOneProject(t *tes
 	repo, _ := newBucketPermissionsRepo(t)
 	seed := map[string][]string{"reports": {"read"}}
 	for _, member := range []struct{ projectID, userID int64 }{{1, 7}, {1, 8}, {2, 7}} {
-		if err := repo.ReplaceUserBucketPermissions(t.Context(), member.projectID, member.userID, seed); err != nil {
+		if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectID(member.projectID), member.userID, seed); err != nil {
 			t.Fatalf("seed ReplaceUserBucketPermissions: %v", err)
 		}
 	}
@@ -154,7 +156,7 @@ func TestArtifactBucketPermissions_ReplaceIsScopedToOneMemberInOneProject(t *tes
 	}
 
 	for _, member := range []struct{ projectID, userID int64 }{{1, 8}, {2, 7}} {
-		_, found, err := repo.GetBucketPermission(t.Context(), member.projectID, member.userID, "reports")
+		_, found, err := repo.GetBucketPermission(t.Context(), objectids.ProjectID(member.projectID), member.userID, "reports")
 		if err != nil {
 			t.Fatalf("GetBucketPermission: %v", err)
 		}

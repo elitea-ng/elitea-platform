@@ -30,6 +30,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -41,8 +43,8 @@ const maxThrottleScopeIDs = 100
 
 // throttleScope is the parsed throttle part of a scope.
 type throttleScope struct {
-	projectIDs []int64
-	agentIDs   []int64
+	projectIDs []objectids.ProjectID
+	agentIDs   []objectids.ApplicationID
 	userIDs    []int64
 }
 
@@ -52,19 +54,19 @@ type throttleScope struct {
 // level of data get the same checks as inside `scope`.
 func parseThrottleScope(data map[string]any) (throttleScope, error) {
 	scope := governanceScope(data)
-	agents, err := throttleIDList(scope, "agent_ids")
+	agents, err := throttleIDList[objectids.ApplicationID](scope, "agent_ids")
 	if err != nil {
 		return throttleScope{}, err
 	}
-	users, err := throttleIDList(scope, "user_ids")
+	users, err := throttleIDList[int64](scope, "user_ids")
 	if err != nil {
 		return throttleScope{}, err
 	}
-	var projects []int64
+	var projects []objectids.ProjectID
 	if raw, ok := scope["project_ids"].([]any); ok {
 		for _, v := range raw {
 			if id, ok := wholeID(v); ok {
-				projects = append(projects, id)
+				projects = append(projects, objectids.ProjectIDFromInt64(id))
 			}
 		}
 	}
@@ -73,7 +75,7 @@ func parseThrottleScope(data map[string]any) (throttleScope, error) {
 
 // throttleIDList reads one list strictly: a bad entry is an error, never a
 // dropped id.
-func throttleIDList(scope map[string]any, key string) ([]int64, error) {
+func throttleIDList[T ~int64](scope map[string]any, key string) ([]T, error) {
 	value, present := scope[key]
 	if !present || value == nil {
 		return nil, nil
@@ -86,7 +88,7 @@ func throttleIDList(scope map[string]any, key string) ([]int64, error) {
 		return nil, fmt.Errorf("scope.%s names %d ids; the limit is %d. Use a project rate limit instead",
 			key, len(raw), maxThrottleScopeIDs)
 	}
-	out := make([]int64, 0, len(raw))
+	out := make([]T, 0, len(raw))
 	seen := map[int64]bool{}
 	for _, v := range raw {
 		id, ok := wholeID(v)
@@ -95,7 +97,7 @@ func throttleIDList(scope map[string]any, key string) ([]int64, error) {
 		}
 		if !seen[id] {
 			seen[id] = true
-			out = append(out, id)
+			out = append(out, T(id))
 		}
 	}
 	return out, nil
@@ -163,7 +165,7 @@ func (h *GovernanceHandler) checkThrottleIDsExist(ctx context.Context, w http.Re
 		}
 	}
 	if len(ts.agentIDs) > 0 {
-		schema, err := tenantschema.QuoteInt(ts.projectIDs[0])
+		schema, err := tenantschema.QuoteInt(ts.projectIDs[0].Int64())
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "scope.project_ids does not name a valid project")
 			return false

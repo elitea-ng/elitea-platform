@@ -607,7 +607,7 @@ func (r *postgresTokenRepository) SetAdminAccess(ctx context.Context, update tok
 	if err != nil {
 		return tokenRecord{}, err
 	}
-	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, row.ProjectID)
+	record, err := patRecord(row.ID, row.Uuid, row.Expires, row.UserID, row.Name, patProject(row.ProjectID))
 	if err != nil {
 		return tokenRecord{}, err
 	}

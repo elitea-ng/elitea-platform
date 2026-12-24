@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	applicationskillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
 	skillsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 )
@@ -46,23 +47,19 @@ func (repo *fakeInternalSkillsRepo) List(
 	return repo.listResult, repo.listErr
 }
 
-func (repo *fakeInternalSkillsRepo) ListCurrentApplicationSkills(
-	_ context.Context,
-	projectID int32,
-	applicationVersion int32,
-) ([]applicationskillsapi.CurrentApplicationSkill, error) {
+func (repo *fakeInternalSkillsRepo) ListCurrentApplicationSkills(_ context.Context, projectID objectids.ProjectID, applicationVersion objectids.ApplicationVersionID) ([]applicationskillsapi.CurrentApplicationSkill, error) {
 	repo.projectID = strconv.FormatInt(int64(projectID), 10)
 	repo.applicationVersion = strconv.FormatInt(int64(applicationVersion), 10)
 	var result []applicationskillsapi.CurrentApplicationSkill
 	for _, skill := range repo.attachedResult.Items {
 		id, _ := strconv.ParseInt(skill.ID, 10, 32)
 		item := applicationskillsapi.CurrentApplicationSkill{
-			SkillID: int32(id), Name: skill.Name, Description: skill.Description,
+			SkillID: objectids.SkillIDFromInt64(int64(int32(id))), Name: skill.Name, Description: skill.Description,
 		}
 		if skill.VersionDetails != nil {
 			versionID, _ := strconv.ParseInt(skill.VersionDetails.ID, 10, 32)
 			version := int32(versionID)
-			item.VersionID = &version
+			item.VersionID = new(objectids.SkillVersionIDFromInt64(int64(version)))
 			item.VersionName = skill.VersionDetails.Name
 			item.Instructions = skill.VersionDetails.Instructions
 		}

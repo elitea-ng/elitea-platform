@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
@@ -248,7 +249,7 @@ func TestPostgresThreadRunPolicyIsWrittenWithTheAdmission(t *testing.T) {
 	policy := func(action string, version int64) *agentapp.UnattendedRunPolicy {
 		return &agentapp.UnattendedRunPolicy{
 			ProjectID: 1, ConversationUUID: conversation, TriggerOrigin: "schedule",
-			VersionID: version, OwnerUserID: owner, OnApprovalRequired: action,
+			VersionID: objectids.ApplicationVersionID(version), OwnerUserID: owner, OnApprovalRequired: action,
 		}
 	}
 	read := func() (action string, version int64, found bool) {

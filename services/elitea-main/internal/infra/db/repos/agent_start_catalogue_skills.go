@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 )
@@ -80,7 +81,9 @@ WHERE version.id = $1 AND version.application_id = $2 AND application.shared_own
 
 // cataloguePublisher is where a catalogue twin was published from.
 type cataloguePublisher struct {
-	projectID, versionID, applicationID int64
+	projectID     objectids.ProjectID
+	versionID     objectids.ApplicationVersionID
+	applicationID objectids.ApplicationID
 }
 
 func (publisher cataloguePublisher) known() bool {
@@ -88,7 +91,7 @@ func (publisher cataloguePublisher) known() bool {
 }
 
 // cataloguePublisherOf names the publisher's project, clone and application of a twin.
-func cataloguePublisherOf(ctx context.Context, tx sqlExecutor, applicationID, versionID int32) (cataloguePublisher, error) {
+func cataloguePublisherOf(ctx context.Context, tx sqlExecutor, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (cataloguePublisher, error) {
 	var publisher cataloguePublisher
 	err := tx.QueryRow(ctx, cataloguePublisherSQL, versionID, applicationID).
 		Scan(&publisher.projectID, &publisher.versionID, &publisher.applicationID)

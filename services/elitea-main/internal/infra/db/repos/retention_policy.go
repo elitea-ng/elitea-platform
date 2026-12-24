@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -144,7 +145,7 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 	out := make(map[int64]retention.Policy, len(list))
 	for _, p := range list {
 		if p.ProjectID != nil {
-			out[*p.ProjectID] = p
+			out[(*p.ProjectID).Int64()] = p
 		}
 	}
 	return out, nil
@@ -291,7 +292,7 @@ func lockedPlatformPolicy(ctx context.Context, tx pgx.Tx, class retention.DataCl
 
 // lockedOverride reads the override of (class, project) under a row lock in
 // tx; nil when there is none.
-func lockedOverride(ctx context.Context, tx pgx.Tx, class retention.DataClass, projectID int64) (*retention.Policy, error) {
+func lockedOverride(ctx context.Context, tx pgx.Tx, class retention.DataClass, projectID objectids.ProjectID) (*retention.Policy, error) {
 	override, err := scanRetentionPolicy(tx.QueryRow(ctx, `SELECT `+retentionPolicyColumns+`
 		FROM elitea_runtime.retention_policy
 		WHERE scope = 'project' AND data_class = $1 AND project_id = $2
@@ -369,7 +370,7 @@ func (r *RetentionPolicyRepo) SetProjectOverride(
 // again. check is called with the maximum the override gives the project and
 // the platform maximum it falls back to, both read under locks.
 func (r *RetentionPolicyRepo) DeleteProjectOverride(
-	ctx context.Context, class retention.DataClass, projectID int64, check retention.WriteCheck,
+	ctx context.Context, class retention.DataClass, projectID objectids.ProjectID, check retention.WriteCheck,
 ) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

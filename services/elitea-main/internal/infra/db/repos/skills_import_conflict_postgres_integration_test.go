@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -425,7 +426,7 @@ func TestSkillImport_ReplaceDoesNotTrustAForeignSkill(t *testing.T) {
 	projects := NewProjectSkillsRepo(f.pool)
 	untrusted := func() bool {
 		t.Helper()
-		got, err := projects.ResolveCurrentProjectSkills(f.ctx, trustProject, []int64{id})
+		got, err := projects.ResolveCurrentProjectSkills(f.ctx, objectids.ProjectID(trustProject), skillIDs([]int64{id}))
 		if err != nil || len(got) != 1 {
 			t.Fatalf("resolve: %v %+v", err, got)
 		}

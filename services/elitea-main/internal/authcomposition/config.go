@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/netip"
@@ -153,9 +154,9 @@ type IdentityConfig struct {
 }
 
 type ProjectEnrollmentConfig struct {
-	ProjectID                             int32    `yaml:"project_id"`
-	AllowedDomains                        string   `yaml:"allowed_domains"`
-	AdditionalProjectRolesForGlobalAdmins []string `yaml:"additional_project_roles_for_global_admins"`
+	ProjectID                             objectids.ProjectID `yaml:"project_id"`
+	AllowedDomains                        string              `yaml:"allowed_domains"`
+	AdditionalProjectRolesForGlobalAdmins []string            `yaml:"additional_project_roles_for_global_admins"`
 }
 
 type ProviderConfig struct {

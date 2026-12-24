@@ -3,6 +3,7 @@ package executions
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,9 +21,9 @@ type reviewerStub struct {
 	askedBy int
 }
 
-func (r *reviewerStub) DelegationReview(_ context.Context, projectID, userID, callerID int64) (delegationnotice.Review, error) {
+func (r *reviewerStub) DelegationReview(_ context.Context, projectID objectids.ProjectID, userID int64, callerID int64) (delegationnotice.Review, error) {
 	r.askedBy++
-	r.asked = append(r.asked, [3]int64{projectID, userID, callerID})
+	r.asked = append(r.asked, [3]int64{projectID.Int64(), userID, callerID})
 	return r.review, nil
 }
 

@@ -6,17 +6,20 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkitsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 )
 
 type refreshRecord struct {
-	project, toolkit, actor int64
-	settings                map[string]any
+	project  objectids.ProjectID
+	toolkit  objectids.ToolkitID
+	actor    int64
+	settings map[string]any
 }
 
 type recordingRefresh struct{ calls []refreshRecord }
 
-func (r *recordingRefresh) Record(_ context.Context, project, toolkit, actor int64, settings map[string]any) error {
+func (r *recordingRefresh) Record(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actor int64, settings map[string]any) error {
 	r.calls = append(r.calls, refreshRecord{project, toolkit, actor, settings})
 	return nil
 }

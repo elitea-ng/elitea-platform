@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"testing"
 
@@ -24,7 +25,7 @@ func (s *activityLookups) record(call string) (conversationactivity.Snapshot, bo
 	return conversationactivity.Snapshot{}, false, nil
 }
 
-func (s *activityLookups) ConversationByUUID(_ context.Context, project int64, uuid string) (conversationactivity.Snapshot, bool, error) {
+func (s *activityLookups) ConversationByUUID(_ context.Context, project objectids.ProjectID, uuid string) (conversationactivity.Snapshot, bool, error) {
 	return s.record("conversation " + uuid)
 }
 
@@ -32,13 +33,13 @@ func (s *activityLookups) ConversationByExecution(_ context.Context, execution s
 	return s.record("execution " + execution)
 }
 
-func (s *activityLookups) ConversationByMessage(_ context.Context, _ int64, message string) (conversationactivity.Snapshot, bool, error) {
+func (s *activityLookups) ConversationByMessage(_ context.Context, _ objectids.ProjectID, message string) (conversationactivity.Snapshot, bool, error) {
 	return s.record("message " + message)
 }
 
 type activityNoBus struct{}
 
-func (activityNoBus) Publish(context.Context, int64, conversationactivity.Audience, conversationactivity.Frame) error {
+func (activityNoBus) Publish(context.Context, objectids.ProjectID, conversationactivity.Audience, conversationactivity.Frame) error {
 	return nil
 }
 

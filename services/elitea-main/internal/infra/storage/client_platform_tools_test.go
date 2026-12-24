@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
 
@@ -19,7 +20,7 @@ type platformCatalogStub struct {
 	err   error
 }
 
-func (stub platformCatalogStub) PlatformTools(_ context.Context, _ int64, toolkitType string) ([]ClientPlatformTool, error) {
+func (stub platformCatalogStub) PlatformTools(_ context.Context, _ objectids.ProjectID, toolkitType string) ([]ClientPlatformTool, error) {
 	return stub.tools[toolkitType], stub.err
 }
 

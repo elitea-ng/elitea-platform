@@ -108,7 +108,7 @@ func (repo *ExecutionChildScopesRepository) originalSavedChildRoot(ctx context.C
 	if err != nil {
 		return scope.OwningDefinition{}, err
 	}
-	return scope.OwningDefinition{ExecutionID: claim.ExecutionID, Generation: claim.Generation, SourceReference: &source.Reference, OriginalSource: &source, ThreadID: httpapp.RootGraphThread(original.TenantID, original.ProjectID, original.ProjectionProjectID, input.GetThreadId()), TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), ApplicationID: source.Reference.ApplicationID, VersionID: source.Reference.VersionID, FrozenDefinitionSHA256: source.Reference.SourceDefinitionSHA256, YAMLSHA256: source.Reference.YAMLSHA256, Instructions: source.Instructions, PreRedemptionVersion: bytes.Clone(source.PreRedemptionVersion)}, nil
+	return scope.OwningDefinition{ExecutionID: claim.ExecutionID, Generation: claim.Generation, SourceReference: &source.Reference, OriginalSource: &source, ThreadID: httpapp.RootGraphThread(original.TenantID, original.ProjectID.Int64(), original.ProjectionProjectID.Int64(), input.GetThreadId()), TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), ApplicationID: source.Reference.ApplicationID, VersionID: source.Reference.VersionID, FrozenDefinitionSHA256: source.Reference.SourceDefinitionSHA256, YAMLSHA256: source.Reference.YAMLSHA256, Instructions: source.Instructions, PreRedemptionVersion: bytes.Clone(source.PreRedemptionVersion)}, nil
 }
 func savedChildMatchesClaim(wire scope.Wire, original storage.HTTPActionInput, claim storage.ContentClaim) bool {
 	return wire.ExecutionID == claim.ExecutionID && wire.Generation == claim.Generation && wire.TenantID == original.TenantID && wire.ResourceProjectID == original.ProjectID && wire.ProjectionProjectID == original.ProjectionProjectID && wire.ActorID == original.ActorID && wire.RootInputSHA256 == scope.Digest(original.Payload)
@@ -219,7 +219,7 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 	if err := tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_definitions m JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE m.execution_id=$1 AND m.generation=$2 AND m.scope_id=$3 AND m.member_path=$4 AND m.graph_thread_id=$5 AND m.definition_sha256=$6 AND m.resource_project_id=$7 FOR SHARE OF m,d`, claim.ExecutionID, claim.Generation, reference.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, original.ProjectID).Scan(&definition); err != nil {
 		return scope.OwningDefinition{}, classifyScopeQueryErr(err)
 	}
-	capturedSource, err := readCapturedRootSource(ctx, tx, *member.SourceReference, original.ProjectID, original.ActorID)
+	capturedSource, err := readCapturedRootSource(ctx, tx, *member.SourceReference, original.ProjectID.Int64(), original.ActorID)
 	if err != nil {
 		return scope.OwningDefinition{}, normalizeScopeTxErr(err)
 	}
@@ -390,10 +390,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		for _, member := range candidate.Members {
 			definition := captured.Definitions[member.FrozenDefinitionSHA256]
 			total += len(definition)
-			if total > scope.MaxCatalogBytes || scope.FrozenDefinitionDigest(original.ProjectID, member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
+			if total > scope.MaxCatalogBytes || scope.FrozenDefinitionDigest(original.ProjectID.Int64(), member.ApplicationID, member.VersionID, definition) != member.FrozenDefinitionSHA256 {
 				return scope.ErrDenied
 			}
-			if err = captureMainDefinition(ctx, tx, original.ProjectID, member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, definition); err != nil {
+			if err = captureMainDefinition(ctx, tx, original.ProjectID.Int64(), member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, definition); err != nil {
 				return err
 			}
 			if _, err = tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_definitions(execution_id,generation,scope_id,member_path,graph_thread_id,resource_project_id,application_id,version_id,definition_sha256,yaml_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, claim.ExecutionID, claim.Generation, candidate.ScopeID, member.MemberPath, member.ThreadID, original.ProjectID, member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256, member.YAMLSHA256); err != nil {
@@ -473,7 +473,7 @@ func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family s
 	}
 	// The declaration owns the selected application. A captured name must be the
 	// generated selected-ID name, not another same-named editable alias.
-	selected, err := storage.SavedChildEdge(parent.PreRedemptionVersion, family, parent.ResourceProjectID)
+	selected, err := storage.SavedChildEdge(parent.PreRedemptionVersion, family, parent.ResourceProjectID.Int64())
 	if err != nil || lineage.Tool != storage.SavedApplicationCallName(selected[0], selected[1]) {
 		return scope.ErrDenied
 	}

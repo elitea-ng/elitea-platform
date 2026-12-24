@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
@@ -39,14 +40,14 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 			redeemed := false
 			service, err := NewRuntimeApplicationVersionService(agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 				return RuntimeContextAuthorization{ResourceProjectID: 17, ActorID: "11"}, nil
-			}), currentApplicationVersionSourceFunc(func(context.Context, int64, int64, int64) (CurrentApplicationVersionRecord, error) {
+			}), currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 				return CurrentApplicationVersionRecord{ApplicationID: 31, VersionID: 41, VersionDetails: bytes.Clone(source)}, nil
 			}), currentApplicationVersionFreezerFunc(func(_ context.Context, request agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {
 				if !bytes.Equal(request.VersionDetails, source) {
 					t.Fatal("source replaced before freeze")
 				}
 				return bytes.Clone(frozen), nil
-			}), definitionMaterializerFunc(func(_ context.Context, _, _ int32, _, _ int64, received json.RawMessage) (json.RawMessage, error) {
+			}), definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 				if !capture.called {
 					t.Fatal("credential redemption preceded source capture")
 				}
@@ -76,7 +77,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 }
 func TestSavedChildProducerDisabledKeepsExistingFrozenBytes(t *testing.T) {
 	frozen := json.RawMessage(`{"agent_type":"agent","instructions":"Existing runtime version","tools":[]}`)
-	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _, _ int32, _, _ int64, received json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _ objectids.ProjectID, _ int32, _ objectids.ApplicationID, _ objectids.ApplicationVersionID, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
 	result, err := service.Resolve(t.Context(), ContentClaim{}, 31, 41)

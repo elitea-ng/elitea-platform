@@ -81,7 +81,7 @@ func (resolution *CurrentStoredConfigurationResolution) ResolveStoredConfigurati
 		return nil, err
 	}
 
-	owned, err := resolution.unsecreter.Unsecret(ctx, request.ProjectID, request.Data)
+	owned, err := resolution.unsecreter.Unsecret(ctx, int32(request.ProjectID.Int64()), request.Data)
 	if err != nil {
 		return nil, currentStoredConfigurationResolutionError(ctx, err)
 	}
@@ -109,7 +109,7 @@ func currentStoredExpansionRequest(
 ) configurationapp.CurrentExpansionRequest {
 	return configurationapp.CurrentExpansionRequest{
 		Payload:          owned,
-		CurrentProjectID: request.ProjectID,
+		CurrentProjectID: int32(request.ProjectID.Int64()),
 		UserID:           request.AuthorID,
 		Unsecret:         true,
 	}

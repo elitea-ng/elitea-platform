@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 )
 
@@ -19,7 +20,7 @@ func (s memoryAutoGateStub) MaxTier(context.Context) (agentlifecycle.Tier, error
 	return s.limit, nil
 }
 
-func (s memoryAutoGateStub) AgentTier(context.Context, int64, int64) (agentlifecycle.Tier, error) {
+func (s memoryAutoGateStub) AgentTier(context.Context, objectids.ProjectID, objectids.ApplicationID) (agentlifecycle.Tier, error) {
 	return s.tier, nil
 }
 

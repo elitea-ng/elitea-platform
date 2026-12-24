@@ -18,6 +18,7 @@ package toolkits
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -72,7 +73,7 @@ func (h *Handler) catalogueFilter(ctx context.Context, surface, projectID string
 	if h == nil || h.connectors == nil {
 		return policy
 	}
-	view, err := h.connectors.ForProject(ctx, numericProject(projectID), false)
+	view, err := h.connectors.ForProject(ctx, objectids.ProjectIDFromInt64(numericProject(projectID)), false)
 	if err != nil {
 		slog.ErrorContext(ctx, "connector catalogue: read failed; offering platform-internal types only",
 			"surface", surface, "project_id", projectID, "err", err)
@@ -100,7 +101,7 @@ func (h *Handler) refuseUnapprovedTarget(
 	if h == nil || h.connectors == nil || strings.TrimSpace(toolkitType) == "" {
 		return false
 	}
-	view, err := h.connectors.ForProject(r.Context(), numericProject(projectID), false)
+	view, err := h.connectors.ForProject(r.Context(), objectids.ProjectIDFromInt64(numericProject(projectID)), false)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "connector catalogue: read failed; refusing the write",
 			"surface", surface, "project_id", projectID, "err", err)

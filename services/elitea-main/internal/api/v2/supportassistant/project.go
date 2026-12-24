@@ -105,5 +105,5 @@ func projectIDFromContext(r *http.Request) (string, bool) {
 	if !ok || settings.ProjectID <= 0 {
 		return "", false
 	}
-	return strconv.FormatInt(settings.ProjectID, 10), true
+	return strconv.FormatInt(settings.ProjectID.Int64(), 10), true
 }

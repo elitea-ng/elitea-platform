@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"os"
@@ -110,7 +111,7 @@ func (allowPermissions) ResolvePermissions(_ context.Context, user auth.User, _ 
 
 type allowEntities struct{}
 
-func (allowEntities) AgentAccessible(context.Context, int64, int64, int64) (bool, error) {
+func (allowEntities) AgentAccessible(context.Context, int64, objectids.ProjectID, objectids.ApplicationID) (bool, error) {
 	return true, nil
 }
 
@@ -252,7 +253,7 @@ func seedRuns(t *testing.T, ctx context.Context, pool *pgxpool.Pool, f *Fixture,
 		r := &run{agent: a}
 		for _, tk := range a.Toolkits {
 			c.CredentialReferences = append(c.CredentialReferences, securitycontext.CredentialReference{
-				ToolkitID: tk.ID, CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
+				ToolkitID: objectids.ToolkitIDFromInt64(tk.ID), CredentialReferenceID: tk.CredentialReferenceID, TargetBindingID: tk.TargetBindingID,
 				Generation: tk.Generation, ToolkitDigest: runtimedomain.Digest(tk.Digest),
 			})
 			r.toolkits = append(r.toolkits, tk.ID)
@@ -287,7 +288,7 @@ func (r *run) request() credentialbroker.RedeemRequest {
 	return credentialbroker.RedeemRequest{
 		Run: r.claim,
 		Invocation: credentialbroker.BoundToolInvocation{
-			InvocationID: uuid.Must(uuid.NewV7()).String(), ToolCallID: fmt.Sprintf("call-%d", n), ToolkitID: toolkit,
+			InvocationID: uuid.Must(uuid.NewV7()).String(), ToolCallID: fmt.Sprintf("call-%d", n), ToolkitID: objectids.ToolkitIDFromInt64(toolkit),
 			OperationID: Operation, ResourceRef: "jira:issue/SCALE-" + strconv.FormatInt(n, 10), ArgumentsDigest: args,
 		},
 		SecurityContextDigest: r.digest,
@@ -339,7 +340,7 @@ func sample(f *Fixture, n int, taken map[int]bool) []*Agent {
 func teamsOf(agents []*Agent) int {
 	seen := map[int64]bool{}
 	for _, a := range agents {
-		seen[a.TenantProjectID] = true
+		seen[a.TenantProjectID.Int64()] = true
 	}
 	return len(seen)
 }

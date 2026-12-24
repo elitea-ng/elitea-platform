@@ -298,7 +298,7 @@ func FromSignalRow(row SignalRow) (Event, error) {
 		Source:      SourceSecuritySignal,
 		EventType:   string(SourceSecuritySignal) + "." + c.Signal.Type,
 		Signal:      signal,
-		Tenant:      Tenant{ProjectID: &project},
+		Tenant:      Tenant{ProjectID: rawPtr(&project)},
 		Actor:       actor,
 		Action:      c.Signal.Type,
 		Target:      target,

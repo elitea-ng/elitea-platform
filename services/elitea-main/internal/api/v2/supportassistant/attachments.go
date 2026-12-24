@@ -51,6 +51,7 @@ package supportassistant
 // as EXACTLY the key `DownloadObject` expects — no rewrite needed for it,
 // only for `projectID`.
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
@@ -93,13 +94,13 @@ func WithAttachmentDownloader(downloader AttachmentDownloader) Option {
 // route context rather than a fabricated new path: `chi.URLParam` is the one
 // place `AddAttachments`/`DownloadObject` read a path parameter from, and it
 // reads the route context, not the request's actual matched pattern.
-func pinProjectID(w http.ResponseWriter, r *http.Request, projectID int64) bool {
+func pinProjectID(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) bool {
 	routeCtx := chi.RouteContext(r.Context())
 	if routeCtx == nil {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "internal server error")
 		return false
 	}
-	routeCtx.URLParams.Add("projectID", strconv.FormatInt(projectID, 10))
+	routeCtx.URLParams.Add("projectID", strconv.FormatInt(projectID.Int64(), 10))
 	return true
 }
 
@@ -121,11 +122,11 @@ func (h *Handler) UploadAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conversationUUID := chi.URLParam(r, "conversationID")
-	if _, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID); err != nil {
+	if _, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID); err != nil {
 		h.writeConversationError(w, err, "resolve conversation for attachment upload")
 		return
 	}
-	if !pinProjectID(w, r, projectID) {
+	if !pinProjectID(w, r, objectids.ProjectIDFromInt64(projectID)) {
 		return
 	}
 	h.attachmentUploader.AddAttachments(w, r)
@@ -158,11 +159,11 @@ func (h *Handler) GetAttachment(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "attachment not found")
 		return
 	}
-	if _, err := h.store.conversationOwnedByCaller(r.Context(), projectID, userID, conversationUUID); err != nil {
+	if _, err := h.store.conversationOwnedByCaller(r.Context(), objectids.ProjectIDFromInt64(projectID), userID, conversationUUID); err != nil {
 		h.writeConversationError(w, err, "resolve conversation for attachment download")
 		return
 	}
-	if !pinProjectID(w, r, projectID) {
+	if !pinProjectID(w, r, objectids.ProjectIDFromInt64(projectID)) {
 		return
 	}
 	h.attachmentDownloader.DownloadObject(w, r)

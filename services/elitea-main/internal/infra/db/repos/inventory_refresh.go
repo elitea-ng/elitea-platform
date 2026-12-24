@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 )
@@ -49,7 +50,7 @@ var (
 )
 
 // Projects lists the projects whose schemas exist, after one, in order.
-func (r *InventoryRefreshRepository) Projects(ctx context.Context, after int64, limit int) ([]int64, error) {
+func (r *InventoryRefreshRepository) Projects(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error) {
 	if after < 0 || limit <= 0 || limit > 1024 {
 		return nil, errors.New("inventory refresh: invalid project page")
 	}
@@ -58,11 +59,11 @@ SELECT id::bigint FROM centry.project WHERE create_success IS TRUE AND id > $1 O
 	if err != nil {
 		return nil, fmt.Errorf("list projects: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 }
 
 // Enabled lists the sources of one project whose auto_refresh is on.
-func (r *InventoryRefreshRepository) Enabled(ctx context.Context, project int64) ([]refreshapp.Key, error) {
+func (r *InventoryRefreshRepository) Enabled(ctx context.Context, project objectids.ProjectID) ([]refreshapp.Key, error) {
 	var keys []refreshapp.Key
 	err := r.projects.WithinProjectTx(ctx, project, pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadOnly},
 		func(tx sqlExecutor) error {
@@ -77,7 +78,7 @@ ORDER BY id LIMIT $1`, maxRefreshToolkitsPerProject)
 			}
 			defer rows.Close()
 			for rows.Next() {
-				var id int64
+				var id objectids.ToolkitID
 				var raw string
 				if err := rows.Scan(&id, &raw); err != nil {
 					return err
@@ -160,7 +161,7 @@ func (r *InventoryRefreshRepository) Grant(ctx context.Context, key refreshapp.K
 	err := r.pool.QueryRow(ctx, `
 SELECT actor_user_id, scope_hash, source_fingerprint, enabled_at FROM elitea_runtime.inventory_refresh_grants
 WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
-		idText(key.ProjectID), idText(key.ToolkitID), idText(key.SourceID)).Scan(&actor, &grant.ScopeHash, &grant.Fingerprint, &grant.EnabledAt)
+		key.ProjectID.String(), key.ToolkitID.String(), key.SourceID.String()).Scan(&actor, &grant.ScopeHash, &grant.Fingerprint, &grant.EnabledAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refreshapp.Grant{}, false, nil
 	}
@@ -179,7 +180,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
 SET actor_user_id = EXCLUDED.actor_user_id, scope_hash = EXCLUDED.scope_hash,
     source_fingerprint = EXCLUDED.source_fingerprint, enabled_at = EXCLUDED.enabled_at`,
-		idText(grant.Key.ProjectID), idText(grant.Key.ToolkitID), idText(grant.Key.SourceID), idText(grant.ActorUserID),
+		grant.Key.ProjectID.String(), grant.Key.ToolkitID.String(), grant.Key.SourceID.String(), idText(grant.ActorUserID),
 		grant.ScopeHash, grant.Fingerprint, grant.EnabledAt.UTC())
 	if err != nil {
 		return fmt.Errorf("record inventory refresh grant: %w", err)
@@ -188,15 +189,15 @@ SET actor_user_id = EXCLUDED.actor_user_id, scope_hash = EXCLUDED.scope_hash,
 }
 
 // Keep deletes the grants of the toolkit's sources that are not in keep.
-func (r *InventoryRefreshRepository) Keep(ctx context.Context, project, toolkit int64, keep []int64) error {
+func (r *InventoryRefreshRepository) Keep(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, keep []objectids.ToolkitID) error {
 	kept := make([]string, 0, len(keep))
 	for _, id := range keep {
-		kept = append(kept, idText(id))
+		kept = append(kept, id.String())
 	}
 	_, err := r.pool.Exec(ctx, `
 DELETE FROM elitea_runtime.inventory_refresh_grants
 WHERE project_id = $1 AND toolkit_id = $2 AND NOT (source_id = ANY($3::text[]))`,
-		idText(project), idText(toolkit), kept)
+		project.String(), toolkit.String(), kept)
 	if err != nil {
 		return fmt.Errorf("forget inventory refresh grants: %w", err)
 	}
@@ -204,7 +205,7 @@ WHERE project_id = $1 AND toolkit_id = $2 AND NOT (source_id = ANY($3::text[]))`
 }
 
 // SourceRow reads a toolkit's type and stored settings, for the fingerprint.
-func (r *InventoryRefreshRepository) SourceRow(ctx context.Context, project, toolkit int64) (string, map[string]any, bool, error) {
+func (r *InventoryRefreshRepository) SourceRow(ctx context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID) (string, map[string]any, bool, error) {
 	var toolkitType string
 	var settings map[string]any
 	var found bool
@@ -232,7 +233,7 @@ func (r *InventoryRefreshRepository) SourceRow(ctx context.Context, project, too
 // targeted update that touches no other key and none of the toolkit's
 // metadata. A source whose entry is gone is left alone.
 func (r *InventoryRefreshRepository) Note(ctx context.Context, key refreshapp.Key, outcome string, at time.Time) error {
-	id := strconv.FormatInt(key.SourceID, 10)
+	id := key.SourceID.String()
 	return r.projects.WithinProjectTx(ctx, key.ProjectID, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		_, err := tx.Exec(ctx, `
 UPDATE elitea_tools SET settings = jsonb_set(jsonb_set(settings,
@@ -283,17 +284,17 @@ RETURNING cursor_project_id`, now.UTC(), every.Seconds(), refreshScanLease.Secon
 	if err != nil {
 		return refreshapp.ScanClaim{}, fmt.Errorf("claim inventory refresh scan: %w", err)
 	}
-	return refreshapp.ScanClaim{Due: true, Cursor: parseID(cursor)}, nil
+	return refreshapp.ScanClaim{Due: true, Cursor: objectids.ProjectIDFromInt64(parseID(cursor))}, nil
 }
 
 // ScanAdvance records the project the round got to, and ends the round when
 // finished (the cursor is 0 again and the claim is released).
-func (r *InventoryRefreshRepository) ScanAdvance(ctx context.Context, cursor int64, finished bool) error {
+func (r *InventoryRefreshRepository) ScanAdvance(ctx context.Context, cursor objectids.ProjectID, finished bool) error {
 	if finished {
 		cursor = 0
 	}
 	_, err := r.pool.Exec(ctx, `
-UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, idText(cursor))
+UPDATE elitea_runtime.inventory_refresh_scan SET cursor_project_id = $1, scan_leased_until = NULL WHERE singleton`, cursor.String())
 	if err != nil {
 		return fmt.Errorf("advance inventory refresh scan: %w", err)
 	}
@@ -309,7 +310,7 @@ VALUES ($1, $2, $3, $4)
 ON CONFLICT (project_id, toolkit_id, source_id) DO UPDATE
 SET next_poll_at = EXCLUDED.next_poll_at, outcome = '', outcome_at = NULL, updated_at = clock_timestamp()
 WHERE inventory_refresh_sources.outcome = 'off'`,
-			idText(key.ProjectID), idText(key.ToolkitID), idText(key.SourceID), now.UTC()); err != nil {
+			key.ProjectID.String(), key.ToolkitID.String(), key.SourceID.String(), now.UTC()); err != nil {
 			return fmt.Errorf("create inventory refresh row: %w", err)
 		}
 	}
@@ -349,7 +350,7 @@ RETURNING s.project_id, s.toolkit_id, s.source_id, s.head_sha, s.etag, s.pending
 			&state.Outcome, &outcomeAt, &busySince, &notedAt); err != nil {
 			return state, err
 		}
-		state.Key = refreshapp.Key{ProjectID: parseID(project), ToolkitID: parseID(toolkit), SourceID: parseID(source)}
+		state.Key = refreshapp.Key{ProjectID: objectids.ProjectIDFromInt64(parseID(project)), ToolkitID: objectids.ToolkitIDFromInt64(parseID(toolkit)), SourceID: objectids.ToolkitIDFromInt64(parseID(source))}
 		state.AdmittedAt, state.LastPolledAt, state.OutcomeAt = timeOrZero(admitted), timeOrZero(polled), timeOrZero(outcomeAt)
 		state.BusySince, state.NotedAt = timeOrZero(busySince), timeOrZero(notedAt)
 		return state, nil
@@ -373,7 +374,7 @@ SET head_sha = $4, etag = $5, pending = $6, blocked_head = $7, invocation_id = $
     admitted_at = $10, attempts = LEAST($11, 1000), next_poll_at = $12, last_polled_at = COALESCE($13, last_polled_at),
     outcome = $14, outcome_at = $15, busy_since = $16, noted_at = $17, leased_until = NULL, updated_at = clock_timestamp()
 WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
-			idText(state.Key.ProjectID), idText(state.Key.ToolkitID), idText(state.Key.SourceID),
+			state.Key.ProjectID.String(), state.Key.ToolkitID.String(), state.Key.SourceID.String(),
 			state.HeadSHA, state.ETag, state.Pending, state.BlockedHead, state.InvocationID, state.AdmittedHead,
 			nullableTime(state.AdmittedAt), state.Attempts, state.NextPollAt.UTC(), nullableTime(state.LastPolledAt),
 			state.Outcome, nullableTime(state.OutcomeAt), nullableTime(state.BusySince), nullableTime(state.NotedAt)); err != nil {
@@ -390,7 +391,7 @@ WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
 func (r *InventoryRefreshRepository) Delete(ctx context.Context, key refreshapp.Key) error {
 	_, err := r.pool.Exec(ctx, `
 DELETE FROM elitea_runtime.inventory_refresh_sources WHERE project_id = $1 AND toolkit_id = $2 AND source_id = $3`,
-		idText(key.ProjectID), idText(key.ToolkitID), idText(key.SourceID))
+		key.ProjectID.String(), key.ToolkitID.String(), key.SourceID.String())
 	return err
 }
 

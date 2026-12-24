@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"sync"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/jackc/pgx/v5"
@@ -49,7 +49,7 @@ type SecretVault interface {
 // SecretVaultLoader loads one current Centry vault snapshot. Implementations
 // must not cache decrypted values beyond the request that asked for them.
 type SecretVaultLoader interface {
-	LoadProjectVault(context.Context, int64) (SecretVault, error)
+	LoadProjectVault(context.Context, objectids.ProjectID) (SecretVault, error)
 	LoadAdminVault(context.Context) (SecretVault, error)
 }
 
@@ -146,11 +146,11 @@ func (l *PostgresSecretVaultLoader) forgetVaultFailures(vaultID string) {
 	}
 }
 
-func (l *PostgresSecretVaultLoader) LoadProjectVault(ctx context.Context, projectID int64) (SecretVault, error) {
+func (l *PostgresSecretVaultLoader) LoadProjectVault(ctx context.Context, projectID objectids.ProjectID) (SecretVault, error) {
 	if projectID <= 0 {
 		return nil, ErrContentRejected
 	}
-	return l.load(ctx, "project-"+strconv.FormatInt(projectID, 10))
+	return l.load(ctx, "project-"+projectID.String())
 }
 
 func (l *PostgresSecretVaultLoader) LoadAdminVault(ctx context.Context) (SecretVault, error) {

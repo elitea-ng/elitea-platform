@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sort"
 	"strconv"
@@ -29,7 +30,9 @@ const PlatformPartition = "0"
 
 // PartitionFor is the chain partition of a project: its id, or "0" for the
 // platform partition (project 0), as in the security audit.
-func PartitionFor(projectID int64) string { return strconv.FormatInt(projectID, 10) }
+func PartitionFor(projectID objectids.ProjectID) string {
+	return strconv.FormatInt(projectID.Int64(), 10)
+}
 
 // Actor is who the signal is about. For a person (type "user" or
 // "principal") ID is a surrogate that the subjects table issued, never a
@@ -147,7 +150,7 @@ type Entry struct {
 	EventID string
 	Time    time.Time
 	// ProjectID owns the signal; 0 is the platform partition.
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	Actor       Actor
 	Target      *Target
 	Correlation *Correlation
@@ -168,18 +171,18 @@ type Entry struct {
 // Canonical is the chained form of a ledger row: what the hash covers.
 // Field order is the JSON order and is part of the form.
 type Canonical struct {
-	Form            string       `json:"form"`
-	Partition       string       `json:"partition"`
-	Epoch           int64        `json:"epoch"`
-	PartitionSeq    int64        `json:"partition_seq"`
-	EventID         string       `json:"event_id"`
-	Time            string       `json:"time"`
-	ProjectID       int64        `json:"project_id"`
-	Actor           Actor        `json:"actor"`
-	Target          *Target      `json:"target,omitempty"`
-	Correlation     *Correlation `json:"correlation,omitempty"`
-	ClientKeyDigest string       `json:"client_key_digest,omitempty"`
-	Signal          Signal       `json:"signal"`
+	Form            string              `json:"form"`
+	Partition       string              `json:"partition"`
+	Epoch           int64               `json:"epoch"`
+	PartitionSeq    int64               `json:"partition_seq"`
+	EventID         string              `json:"event_id"`
+	Time            string              `json:"time"`
+	ProjectID       objectids.ProjectID `json:"project_id"`
+	Actor           Actor               `json:"actor"`
+	Target          *Target             `json:"target,omitempty"`
+	Correlation     *Correlation        `json:"correlation,omitempty"`
+	ClientKeyDigest string              `json:"client_key_digest,omitempty"`
+	Signal          Signal              `json:"signal"`
 }
 
 // Row is one stored ledger row.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
@@ -326,7 +327,7 @@ type turnCanceller struct {
 	canceller agentexecutionapi.CurrentAgentCanceller
 }
 
-func (c turnCanceller) CancelCloudTurn(ctx context.Context, projectID, actorUserID int64, responseMessageID string) error {
+func (c turnCanceller) CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, responseMessageID string) error {
 	if c.canceller == nil {
 		return errors.New("no agent runtime is composed to cancel the cloud turn")
 	}
@@ -421,8 +422,8 @@ func newHandoffLiveEvents(bus events.Bus) workspacehandoff.StateEvents {
 	return handoffLiveEvents{publisher: events.NewWorkspacePublisher(bus)}
 }
 
-func (h handoffLiveEvents) HandoffChanged(ctx context.Context, projectID int64, audience []int64, event workspacehandoff.StateEvent) {
-	h.publisher.Emit(ctx, strconv.FormatInt(projectID, 10), workspacehandoff.EventType, struct {
+func (h handoffLiveEvents) HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
+	h.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), workspacehandoff.EventType, struct {
 		workspacehandoff.StateEvent
 		Audience []int64 `json:"audience"`
 	}{StateEvent: event, Audience: audience})
@@ -445,8 +446,8 @@ func newInterruptLiveEvents(bus events.Bus) dbrepos.InterruptLiveEvents {
 	return interruptLiveEvents{publisher: events.NewConversationsPublisher(bus)}
 }
 
-func (e interruptLiveEvents) PublishInterruptEvent(ctx context.Context, projectID int64, eventType string, payload map[string]any) {
-	e.publisher.Emit(ctx, strconv.FormatInt(projectID, 10), eventType, payload)
+func (e interruptLiveEvents) PublishInterruptEvent(ctx context.Context, projectID objectids.ProjectID, eventType string, payload map[string]any) {
+	e.publisher.Emit(ctx, strconv.FormatInt(projectID.Int64(), 10), eventType, payload)
 }
 
 // deferredAgentCanceller is the handoff's turn canceller, bound to the

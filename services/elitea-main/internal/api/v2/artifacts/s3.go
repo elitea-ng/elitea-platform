@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -138,7 +139,7 @@ func s3ErrorCode(code, notFoundAs string) string {
 // Returns the id in both forms the handlers need — int64 for the repository,
 // the original string for storage refs — and writes the error itself when it
 // is unusable.
-func s3ProjectID(w http.ResponseWriter, r *http.Request) (int64, string, bool) {
+func s3ProjectID(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, string, bool) {
 	projectID, projectIDStr, ok := parseS3ProjectID(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "InvalidArgument", "project_id is required")
@@ -151,10 +152,10 @@ func s3ProjectID(w http.ResponseWriter, r *http.Request) (int64, string, bool) {
 // response must not carry a body at all — the SDK's head_artifact_s3 reads
 // only the status and the entity headers (client.py:1206-1233), and a JSON
 // error envelope on a HEAD is a body no client can read.
-func parseS3ProjectID(r *http.Request) (int64, string, bool) {
+func parseS3ProjectID(r *http.Request) (objectids.ProjectID, string, bool) {
 	projectIDStr := r.URL.Query().Get("project_id")
-	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, err := objectids.ParseProjectID(projectIDStr)
+	if err != nil || !projectID.Valid() {
 		return 0, "", false
 	}
 	return projectID, projectIDStr, true
@@ -173,13 +174,13 @@ func s3Bucket(r *http.Request) string {
 // the same reason requireBucket does: the write verbs below need the bucket's
 // database ID (object metadata upsert/delete) and its expires_at, and looking
 // it up a second time could observe a different row.
-func (h *Handler) requireS3Bucket(w http.ResponseWriter, r *http.Request, projectID int64, bucket, need string) (repos.BucketRow, bool) {
+func (h *Handler) requireS3Bucket(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket, need string) (repos.BucketRow, bool) {
 	return h.requireS3BucketScoped(w, r, projectID, bucket, need, scopePathKey)
 }
 
 // requireS3BucketScoped is requireS3Bucket judging the system-bucket rule on
 // `scope` (scopeListing for ListObjectsS3 only).
-func (h *Handler) requireS3BucketScoped(w http.ResponseWriter, r *http.Request, projectID int64, bucket, need string, scope bucketScope) (repos.BucketRow, bool) {
+func (h *Handler) requireS3BucketScoped(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, bucket, need string, scope bucketScope) (repos.BucketRow, bool) {
 	// The per-bucket access list, checked first and in the S3 vocabulary. The
 	// SDK reaches the same objects through these routes as the native ones, so
 	// an exception that refuses a verb there must refuse it here; an S3

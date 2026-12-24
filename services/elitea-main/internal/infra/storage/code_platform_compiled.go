@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	runtime "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 )
@@ -24,7 +25,7 @@ func VerifyCodeBrokerRequestIdentity(intent RegisteredCodeIntent, broker Registe
 	}
 	s := selected.Binding
 	o := intent.Original
-	if s.Validate() != nil || s.TenantID != o.TenantID || int64(s.ProjectID) != o.ResourceProjectID || s.BasePreparedRequestSHA256 != broker.PreparedFingerprint || s.SourceSHA256 != b.SourceSHA256 || s.SourceSHA256 != o.SourceSHA256 || s.ExecutionImageDigest != o.ImageDigest || s.CompilationImageDigest != o.ImageDigest || s.PolicyRevision != "cargo-broker-execute-v1" || s.PolicyRevision != o.PolicyRevision {
+	if s.Validate() != nil || s.TenantID != o.TenantID || objectids.ProjectIDFromInt64(int64(s.ProjectID)) != o.ResourceProjectID || s.BasePreparedRequestSHA256 != broker.PreparedFingerprint || s.SourceSHA256 != b.SourceSHA256 || s.SourceSHA256 != o.SourceSHA256 || s.ExecutionImageDigest != o.ImageDigest || s.CompilationImageDigest != o.ImageDigest || s.PolicyRevision != "cargo-broker-execute-v1" || s.PolicyRevision != o.PolicyRevision {
 		return code.ErrRejected
 	}
 	key, err := s.Key()

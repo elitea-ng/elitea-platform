@@ -2,6 +2,7 @@ package nativeauth
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
@@ -54,7 +55,7 @@ type UserDevice struct {
 	Resource *string `json:"resource"`
 	// DefaultProjectID is the project the calls of a model endpoint sign-in
 	// are billed to when they name none. Null for every other sign-in.
-	DefaultProjectID *int64 `json:"default_project_id"`
+	DefaultProjectID *objectids.ProjectID `json:"default_project_id"`
 	// DefaultProjectName is its name, and null when the viewer does not belong
 	// to that project: a name is shown only to a person who may see it.
 	DefaultProjectName *string `json:"default_project_name"`
@@ -105,7 +106,7 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 	if device.DefaultProjectID > 0 {
 		id := device.DefaultProjectID
 		row.DefaultProjectID = &id
-		if projectName, ok := projects[id]; ok {
+		if projectName, ok := projects[device.DefaultProjectID.Int64()]; ok {
 			row.DefaultProjectName = &projectName
 		}
 	}
@@ -118,7 +119,7 @@ func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.D
 	var ids []int64
 	for _, device := range devices {
 		if device.DefaultProjectID > 0 {
-			ids = append(ids, device.DefaultProjectID)
+			ids = append(ids, device.DefaultProjectID.Int64())
 		}
 	}
 	return h.cfg.Store.VisibleProjectNames(r.Context(), viewer, ids)

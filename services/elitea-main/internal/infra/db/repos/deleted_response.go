@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	interruptdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 )
@@ -201,7 +202,7 @@ RETURNING job.execution_id, job.generation`, schema(projectID), pgx.Identifier{g
 // writing a message, since nothing can be written that is its own. An answer
 // of another conversation, or a job that cannot be read, answers "": that
 // frame stays refused, as it would point at a damaged binding.
-func responseGone(ctx context.Context, tx sqlExecutor, projectID int64, executionID string, generation uint64) (string, error) {
+func responseGone(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID string, generation uint64) (string, error) {
 	schemaName, err := currentProjectSchema(projectID)
 	if err != nil {
 		return "", err

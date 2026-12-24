@@ -3,6 +3,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
 	"strings"
@@ -14,16 +15,16 @@ var (
 )
 
 type DeleteRequest struct {
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	ActorUserID  int64
-	ToolkitID    int64
+	ToolkitID    objectids.ToolkitID
 	IndexMetaID  string
 	TargetUserID *string
 }
 
 type DeleteMutation struct {
-	ProjectID   int64
-	ToolkitID   int64
+	ProjectID   objectids.ProjectID
+	ToolkitID   objectids.ToolkitID
 	IndexMetaID string
 	TargetKey   string
 }

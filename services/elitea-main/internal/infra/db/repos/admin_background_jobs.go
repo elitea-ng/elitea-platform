@@ -55,6 +55,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -79,7 +80,7 @@ type BackgroundJobRow struct {
 	Status     string
 	StartedAt  *time.Time
 	FinishedAt *time.Time
-	ProjectID  *int64
+	ProjectID  *objectids.ProjectID
 	// Principal is the actor the job runs as. It is the raw stored identifier
 	// (a user id for a runtime job, empty for a scheduled occurrence that has
 	// no interactive principal at all) — the handler resolves it to a name.
@@ -94,7 +95,7 @@ type BackgroundJobRow struct {
 type BackgroundJobFilter struct {
 	Kind      string
 	Status    string
-	ProjectID *int64
+	ProjectID *objectids.ProjectID
 	Limit     int
 	Offset    int
 }

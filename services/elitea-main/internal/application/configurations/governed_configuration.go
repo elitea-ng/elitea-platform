@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 
@@ -34,7 +35,7 @@ type GovernedConfigurationTarget struct {
 // ErrGovernedReferenceNotFound for a reference that is not there and
 // ErrGovernedReferenceNotActive for one that is not active.
 type GovernedConfigurationSource interface {
-	GovernedConfigurationTarget(ctx context.Context, tenantProjectID int64, credentialReferenceID string) (GovernedConfigurationTarget, error)
+	GovernedConfigurationTarget(ctx context.Context, tenantProjectID objectids.ProjectID, credentialReferenceID string) (GovernedConfigurationTarget, error)
 }
 
 // GovernedConfigurationTargets is the GovernedConfigurationSource over the
@@ -53,7 +54,7 @@ func NewGovernedConfigurationTargets(references credentialgrant.ReferenceReader,
 }
 
 // GovernedConfigurationTarget implements GovernedConfigurationSource.
-func (s *GovernedConfigurationTargets) GovernedConfigurationTarget(ctx context.Context, tenantProjectID int64, credentialReferenceID string) (GovernedConfigurationTarget, error) {
+func (s *GovernedConfigurationTargets) GovernedConfigurationTarget(ctx context.Context, tenantProjectID objectids.ProjectID, credentialReferenceID string) (GovernedConfigurationTarget, error) {
 	reference, err := s.references.CredentialReference(ctx, tenantProjectID, credentialReferenceID)
 	switch {
 	case errors.Is(err, credentialgrant.ErrReferenceNotFound):
@@ -126,7 +127,7 @@ func (w *currentToolkitSettingsWalker) resolveGovernedConfiguration(
 	if source == nil {
 		return ErrLegacyResolverInGovernedRun
 	}
-	target, err := source.GovernedConfigurationTarget(ctx, int64(w.request.ProjectID), id)
+	target, err := source.GovernedConfigurationTarget(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), id)
 	switch {
 	case errors.Is(err, ErrGovernedReferenceNotFound) || errors.Is(err, ErrGovernedReferenceNotActive):
 		w.addViolation(fieldPath, CurrentToolkitConfigurationNotFoundCode)

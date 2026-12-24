@@ -41,6 +41,7 @@ package connectorapproval
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/url"
 	"regexp"
 	"sort"
@@ -141,12 +142,12 @@ type DeclaredTool struct {
 // Request is one connector request.
 type Request struct {
 	ID            int64
-	ProjectID     int64
+	ProjectID     objectids.ProjectID
 	TargetKind    TargetKind
 	Target        string
 	ToolkitType   string
 	PlatformWide  bool
-	ProjectIDs    []int64
+	ProjectIDs    []objectids.ProjectID
 	Tools         []DeclaredTool
 	EgressHosts   []string
 	DataClasses   []string
@@ -171,7 +172,7 @@ type Draft struct {
 	TargetKind    TargetKind
 	Target        string
 	PlatformWide  bool
-	ProjectIDs    []int64
+	ProjectIDs    []objectids.ProjectID
 	Tools         []DeclaredTool
 	EgressHosts   []string
 	DataClasses   []string
@@ -354,14 +355,14 @@ func normalizeDraft(draft Draft, inventory bool) (Draft, string, error) {
 	}
 	draft.Target = target
 
-	projects := make([]int64, 0, len(draft.ProjectIDs))
+	projects := make([]objectids.ProjectID, 0, len(draft.ProjectIDs))
 	seen := map[int64]bool{}
 	for _, id := range draft.ProjectIDs {
 		if id <= 0 {
 			return Draft{}, "", invalid("project ids are positive integers")
 		}
-		if !seen[id] {
-			seen[id] = true
+		if !seen[id.Int64()] {
+			seen[id.Int64()] = true
 			projects = append(projects, id)
 		}
 	}

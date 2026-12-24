@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
@@ -108,22 +109,22 @@ type gatewayWireLocator struct {
 }
 
 type gatewayWire struct {
-	V             int                  `json:"v"`
-	EventID       string               `json:"event_id"`
-	Type          string               `json:"type"`
-	Disposition   string               `json:"disposition"`
-	Confidence    string               `json:"confidence"`
-	Detector      *gatewayWireDetector `json:"detector"`
-	Labels        []string             `json:"labels"`
-	ProjectID     int64                `json:"project_id"`
-	UserID        int64                `json:"user_id"`
-	ExecutionID   string               `json:"execution_id"`
-	ApplicationID int64                `json:"application_id"`
-	Stage         string               `json:"stage"`
-	Route         string               `json:"route"`
-	Time          time.Time            `json:"time"`
-	Origin        string               `json:"origin"`
-	Locator       *gatewayWireLocator  `json:"locator"`
+	V             int                     `json:"v"`
+	EventID       string                  `json:"event_id"`
+	Type          string                  `json:"type"`
+	Disposition   string                  `json:"disposition"`
+	Confidence    string                  `json:"confidence"`
+	Detector      *gatewayWireDetector    `json:"detector"`
+	Labels        []string                `json:"labels"`
+	ProjectID     objectids.ProjectID     `json:"project_id"`
+	UserID        int64                   `json:"user_id"`
+	ExecutionID   string                  `json:"execution_id"`
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Stage         string                  `json:"stage"`
+	Route         string                  `json:"route"`
+	Time          time.Time               `json:"time"`
+	Origin        string                  `json:"origin"`
+	Locator       *gatewayWireLocator     `json:"locator"`
 	// ActorRole and Provenance are the prompt-attack fields of ADR-0058
 	// E1.6b (#2647); a gateway before it sends neither.
 	ActorRole  string                 `json:"actor_role,omitempty"`
@@ -294,7 +295,7 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 	in.authorClaim = w.Type == gatewayTypeJailbreak && w.Origin == OriginServer &&
 		(selfSuppliedOnly(w.Labels) || w.Provenance != nil && w.Provenance.SelfSupplied)
 	if w.ApplicationID > 0 {
-		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID)}
+		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID.Int64())}
 	}
 	if d := w.Detector; d != nil {
 		in.Detector = &SignalDetector{Component: d.Component, Name: d.Name, Type: d.Type}

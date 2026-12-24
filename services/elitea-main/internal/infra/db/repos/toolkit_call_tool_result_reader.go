@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -61,7 +62,7 @@ WHERE j.execution_id=$1 AND j.generation=1
 	if saved.ID != request.ToolkitID {
 		return executiondomain.ToolkitCallToolBinding{}, "", toolkitcalltoolapp.ErrToolRunNotFound
 	}
-	return executiondomain.ToolkitCallToolBinding{ToolkitID: saved.ID, ToolkitType: saved.Type}, state, nil
+	return executiondomain.ToolkitCallToolBinding{ToolkitID: objectids.ToolkitIDFromInt64(saved.ID), ToolkitType: saved.Type}, state, nil
 }
 
 var _ toolkitcalltoolapp.ResultBindingReader = (*ToolkitCallToolJobsRepository)(nil)

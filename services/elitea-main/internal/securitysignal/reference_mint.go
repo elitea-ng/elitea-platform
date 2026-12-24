@@ -16,7 +16,10 @@ package securitysignal
 // which is the reason the drawer shows. The export never does: a receiver
 // is told the expiry by the label, at the metadata level.
 
-import "time"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"time"
+)
 
 // ReferencePurpose is who a reference is minted for.
 type ReferencePurpose int
@@ -35,7 +38,7 @@ const (
 // step reference ("<step id>:<side>"). ok is false when any is missing or the signal
 // is of the platform partition: such a signal has no reference (a direct
 // /llm call, a desktop local turn, the caller's own turn).
-func StepReferenceKey(projectID int64, runID, stepRef string) (StepKey, bool) {
+func StepReferenceKey(projectID objectids.ProjectID, runID, stepRef string) (StepKey, bool) {
 	if projectID <= 0 || runID == "" {
 		return StepKey{}, false
 	}

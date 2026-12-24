@@ -74,6 +74,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -292,7 +293,7 @@ func removeProjectModel(ctx context.Context, p *Provisioner, state *provisionSta
 // shared row that points at it, inside the caller's transaction. The
 // create-failure rollback (removeProjectModel) and the delete's decision
 // transaction (decideDeletion) both use it, so the two cannot drift apart.
-func deleteProjectRows(ctx context.Context, transaction pgx.Tx, projectID int64) error {
+func deleteProjectRows(ctx context.Context, transaction pgx.Tx, projectID objectids.ProjectID) error {
 	// The referencing rows (#374) first, then the project-owned rows that no
 	// foreign key ties to the project (C1). See referencingDeletes and
 	// projectOwnedDeletes for what each list holds and what stays.
@@ -843,7 +844,7 @@ type execer interface {
 // deleteProjectPermissions is removeProjectPermissions' two statements on a
 // connection or transaction the caller owns. Run on a pool they are two
 // statements; the caller wraps them in a transaction when they must be one.
-func deleteProjectPermissions(ctx context.Context, db execer, projectID int64) error {
+func deleteProjectPermissions(ctx context.Context, db execer, projectID objectids.ProjectID) error {
 	if _, err := db.Exec(ctx,
 		`DELETE FROM elitea_identity.token_project_binding WHERE project_id = $1`,
 		projectID,
@@ -929,13 +930,13 @@ func deleteSystemUser(ctx context.Context, db execer, systemUserID int64) error 
 	return nil
 }
 
-func systemUserEmail(projectID int64) string {
+func systemUserEmail(projectID objectids.ProjectID) string {
 	// PROJECT_USER_EMAIL_TEMPLATE, and the literal
 	// GetActiveProjectSystemIdentity reconstructs in SQL. Changing either without the other breaks the join.
 	return fmt.Sprintf("system_user_%d@centry.user", projectID)
 }
 
-func systemUserName(projectID int64) string {
+func systemUserName(projectID objectids.ProjectID) string {
 	// PROJECT_USER_NAME_TEMPLATE. middleware/project_resolver.go recognises this
 	// prefix when mapping a system principal back to its project.
 	return fmt.Sprintf(":system:project:%d:", projectID)
@@ -1164,7 +1165,7 @@ func removeArtifactBuckets(ctx context.Context, p *Provisioner, state *provision
 
 // liveBucketCount counts the project's artifact buckets that are not
 // soft-deleted. A deployment without the storage schema has none.
-func (p *Provisioner) liveBucketCount(ctx context.Context, projectID int64) (int, error) {
+func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.ProjectID) (int, error) {
 	if p.pool == nil {
 		return 0, nil
 	}
@@ -1178,7 +1179,7 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID int64) (int
 		return 0, nil
 	}
 	// The same set TeardownProjectBuckets purges (one sqlc definition, #3530).
-	live, err := sqlcgen.New(p.pool).CountProjectBucketsForTeardown(ctx, projectID)
+	live, err := sqlcgen.New(p.pool).CountProjectBucketsForTeardown(ctx, projectID.Int64())
 	if err != nil {
 		return 0, fmt.Errorf("count live buckets: %w", err)
 	}

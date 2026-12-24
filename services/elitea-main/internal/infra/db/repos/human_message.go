@@ -60,7 +60,7 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 			_ = tx.Rollback(context.WithoutCancel(ctx))
 		}
 	}()
-	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID}); err != nil {
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: message.ProjectID.Int64()}); err != nil {
 		return false, fmt.Errorf("bind human message project: %w", err)
 	}
 	queries := sqlcgen.New(tx)

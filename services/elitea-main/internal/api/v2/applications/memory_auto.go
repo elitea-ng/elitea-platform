@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -22,7 +23,7 @@ type MemoryAutoGate interface {
 	// MaxTier is the configured limit.
 	MaxTier(ctx context.Context) (agentlifecycle.Tier, error)
 	// AgentTier is the agent's registry tier. No registry row is low.
-	AgentTier(ctx context.Context, projectID, applicationID int64) (agentlifecycle.Tier, error)
+	AgentTier(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Tier, error)
 }
 
 // WithMemoryAutoGate makes the version saves refuse meta.memory.write auto
@@ -65,7 +66,7 @@ func (h *Handler) checkMemoryAuto(w http.ResponseWriter, r *http.Request, projec
 	project, _ := strconv.ParseInt(projectID, 10, 64)
 	application, _ := strconv.ParseInt(applicationID, 10, 64)
 	if project > 0 && application > 0 {
-		if tier, err = h.memoryAuto.AgentTier(r.Context(), project, application); err != nil {
+		if tier, err = h.memoryAuto.AgentTier(r.Context(), objectids.ProjectIDFromInt64(project), objectids.ApplicationIDFromInt64(application)); err != nil {
 			return memoryAutoUnreadable(w, r, projectID, applicationID, err)
 		}
 	}

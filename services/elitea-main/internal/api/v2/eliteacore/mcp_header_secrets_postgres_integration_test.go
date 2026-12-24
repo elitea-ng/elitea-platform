@@ -17,12 +17,13 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 type boundHeaderSecrets struct{ asked int }
 
-func (b *boundHeaderSecrets) ReadMCPHeaderSecret(_ context.Context, _ int64, name string) (string, bool, error) {
+func (b *boundHeaderSecrets) ReadMCPHeaderSecret(_ context.Context, _ objectids.ProjectID, name string) (string, bool, error) {
 	b.asked++
 	return "Bearer test-bound-token", name == "0123456789abcdef0123456789abcdef", nil
 }

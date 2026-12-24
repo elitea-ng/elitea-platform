@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
@@ -97,7 +98,7 @@ func scanConnectorRequest(row pgx.Row) (connectorapproval.Request, error) {
 		request.Tools = []connectorapproval.DeclaredTool{}
 	}
 	if request.ProjectIDs == nil {
-		request.ProjectIDs = []int64{}
+		request.ProjectIDs = []objectids.ProjectID{}
 	}
 	if request.EgressHosts == nil {
 		request.EgressHosts = []string{}
@@ -118,7 +119,7 @@ func connectorEvent(request connectorapproval.Request, action string, actorID in
 		out = append(out, "scope:platform")
 	} else {
 		for _, id := range request.ProjectIDs {
-			out = append(out, "project:"+strconv.FormatInt(id, 10))
+			out = append(out, "project:"+strconv.FormatInt(id.Int64(), 10))
 		}
 	}
 	if typeReason := "toolkit_type:" + strings.ToLower(request.ToolkitType); auditReason(typeReason) {
@@ -178,13 +179,13 @@ func (s *ConnectorRequests) inTx(ctx context.Context, fn func(pgx.Tx) error) err
 
 // Create stores a new request in the requesting project, as a draft or (with
 // submit) submitted at once. Every named project must exist.
-func (s *ConnectorRequests) Create(ctx context.Context, projectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Create(ctx context.Context, projectID objectids.ProjectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error) {
 	if projectID <= 0 || requesterID <= 0 {
 		return connectorapproval.Request{}, connectorapproval.Refuse(connectorapproval.InvalidCode, "A connector request needs a project and a signed-in requester.")
 	}
 	if !draft.PlatformWide && len(draft.ProjectIDs) == 0 {
 		// A request names its own project unless it says otherwise.
-		draft.ProjectIDs = []int64{projectID}
+		draft.ProjectIDs = []objectids.ProjectID{projectID}
 	}
 	normalized, toolkitType, err := connectorapproval.NormalizeDraft(draft)
 	if err != nil {
@@ -252,7 +253,7 @@ RETURNING `+connectorRequestColumns,
 
 // Get reads one request. projectID > 0 scopes the read to the requesting
 // project (the project routes); 0 reads any (the admin routes).
-func (s *ConnectorRequests) Get(ctx context.Context, projectID, id int64) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error) {
 	return readConnectorRequest(ctx, s.pool, projectID, id, false)
 }
 
@@ -260,7 +261,7 @@ type connectorQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID, id int64, lock bool) (connectorapproval.Request, error) {
+func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id int64, lock bool) (connectorapproval.Request, error) {
 	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2 = 0 OR project_id = $2)`
 	if lock {
 		query += ` FOR UPDATE`
@@ -278,7 +279,7 @@ func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID, id
 // ConnectorRequestFilter narrows a listing.
 type ConnectorRequestFilter struct {
 	// ProjectID > 0 lists the requests a project made.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	State     connectorapproval.State
 	Limit     int
 	// Offset skips that many requests of the newest-first order; negative is 0.
@@ -322,7 +323,7 @@ ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), li
 }
 
 // Submit moves the requester's draft to submitted.
-func (s *ConnectorRequests) Submit(ctx context.Context, projectID, id, actorID int64) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID int64) (connectorapproval.Request, error) {
 	var updated connectorapproval.Request
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		request, err := readConnectorRequest(ctx, tx, projectID, id, true)
@@ -347,7 +348,7 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, s.now()))
 }
 
 // Withdraw closes the requester's draft or submitted request.
-func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID, id, actorID int64, reason string) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID int64, reason string) (connectorapproval.Request, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, false)
 	if err != nil {
 		return connectorapproval.Request{}, err
@@ -426,7 +427,7 @@ type ConnectorApprovalOutcome struct {
 	Request connectorapproval.Request
 	// GrantedProjects are the projects that got a toolkit-type grant row;
 	// empty for a platform-wide approval (the policy row is `enabled`).
-	GrantedProjects []int64
+	GrantedProjects []objectids.ProjectID
 	// EgressHosts are the hosts added to the allowlists (the platform's for
 	// a platform-wide approval, else each project's).
 	EgressHosts []string
@@ -532,7 +533,7 @@ ORDER BY id DESC LIMIT 1`, request.ProjectID, strconv.FormatInt(request.ID, 10),
 // stays restricted for every other server. A platform-wide MCP approval
 // writes no type policy; a project MCP approval adds only the projects'
 // grants (#1537 review item 6).
-func writeToolkitGrants(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, approverID int64, reason string) ([]int64, error) {
+func writeToolkitGrants(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, approverID int64, reason string) ([]objectids.ProjectID, error) {
 	decider := "user:" + strconv.FormatInt(approverID, 10)
 	var availability string
 	err := tx.QueryRow(ctx, `SELECT availability FROM centry.toolkit_type_policy WHERE toolkit_type = $1 FOR UPDATE`,
@@ -577,7 +578,7 @@ ON CONFLICT (toolkit_type, project_id) DO UPDATE
 			return nil, fmt.Errorf("connector requests: write the toolkit type grant: %w", err)
 		}
 	}
-	return append([]int64(nil), request.ProjectIDs...), nil
+	return append([]objectids.ProjectID(nil), request.ProjectIDs...), nil
 }
 
 // writeEgressEntries adds hosts to the platform worker egress allowlist (a
@@ -638,8 +639,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 	return nil
 }
 
-func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID int64, hosts []string, approverID int64) error {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, hosts []string, approverID int64) error {
+	schema, err := tenantSchema(projectID.String())
 	if err != nil || projectID > math.MaxInt32 {
 		return connectorapproval.Refuse(connectorapproval.InvalidCode, "A named project is not a valid project.")
 	}
@@ -650,7 +651,7 @@ func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID int64, 
 	if !exists {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project has no configuration store, so its egress hosts cannot be recorded.",
-			Detail:  map[string]any{"project_id": projectID}}
+			Detail:  map[string]any{"project_id": projectID.Int64()}}
 	}
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "worker_egress_setting:"+schema); err != nil {
 		return fmt.Errorf("connector requests: lock the project setting: %w", err)
@@ -692,7 +693,7 @@ RETURNING id`, schema),
 		if err := json.Unmarshal(raw, &setting); err != nil {
 			return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 				Message: "A named project's worker egress setting does not decode; re-save it first.",
-				Detail:  map[string]any{"project_id": projectID}}
+				Detail:  map[string]any{"project_id": projectID.Int64()}}
 		}
 	}
 	if setting == nil {
@@ -703,7 +704,7 @@ RETURNING id`, schema),
 	if err != nil {
 		return &connectorapproval.Refusal{Code: connectorapproval.StateConflictCode,
 			Message: "A named project's worker egress allowlist does not decode; re-save it first.",
-			Detail:  map[string]any{"project_id": projectID}}
+			Detail:  map[string]any{"project_id": projectID.Int64()}}
 	}
 	merged, changed := mergeAllowlist(current, hosts)
 	if !changed {
@@ -712,7 +713,7 @@ RETURNING id`, schema),
 	if len(merged) > platformconfig.MaxWorkerEgressProjectEntries {
 		return &connectorapproval.Refusal{Code: connectorapproval.EgressLimitCode, Message: fmt.Sprintf(
 			"A project's worker egress allowlist would hold more than %d entries.", platformconfig.MaxWorkerEgressProjectEntries),
-			Detail: map[string]any{"project_id": projectID}}
+			Detail: map[string]any{"project_id": projectID.Int64()}}
 	}
 	before, err := readConfigurationLifecycleSnapshot(ctx, tx, schema, rowID, workerEgressLifecycleData)
 	if err != nil {
@@ -779,7 +780,7 @@ func dedupeSorted(values []string) []string {
 // ApprovedConnectors answers the approved requests naming the project or
 // the whole platform (the catalogue gate's GrantReader). A database without
 // the table has none.
-func (s *ConnectorRequests) ApprovedConnectors(ctx context.Context, projectID int64) ([]connectorapproval.ApprovedConnector, error) {
+func (s *ConnectorRequests) ApprovedConnectors(ctx context.Context, projectID objectids.ProjectID) ([]connectorapproval.ApprovedConnector, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT target_kind, target, declared_tools FROM centry.connector_requests
 WHERE state = 'approved' AND (platform_wide OR $1 = ANY (project_ids))`, projectID)

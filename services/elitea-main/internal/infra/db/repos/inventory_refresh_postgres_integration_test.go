@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
 )
@@ -36,9 +37,9 @@ CREATE TABLE IF NOT EXISTS p_1.elitea_tools (
 	return repo
 }
 
-func (r *InventoryRefreshRepository) seedToolkit(t *testing.T, settings string, author int) int64 {
+func (r *InventoryRefreshRepository) seedToolkit(t *testing.T, settings string, author int) objectids.ToolkitID {
 	t.Helper()
-	var id int64
+	var id objectids.ToolkitID
 	if err := r.pool.QueryRow(t.Context(), `
 INSERT INTO p_1.elitea_tools (type, name, settings, author_id, meta, created_at)
 VALUES ('inventory', 'kg', $1::jsonb, $2, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`,
@@ -177,13 +178,13 @@ func TestInventoryRefreshAParkedRowIsWokenByTheScanAndKeepsItsCounters(t *testin
 
 func TestInventoryRefreshKeepForgetsTheGrantsOfSourcesSwitchedOff(t *testing.T) {
 	repo := newRefreshRepo(t)
-	for _, source := range []int64{41, 42} {
+	for _, source := range []objectids.ToolkitID{41, 42} {
 		key := refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: source}
 		if err := repo.Put(t.Context(), refreshapp.Grant{Key: key, ActorUserID: 100, ScopeHash: refreshSHA + refreshSHA[:24], EnabledAt: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := repo.Keep(t.Context(), 1, 40, []int64{41}); err != nil {
+	if err := repo.Keep(t.Context(), 1, 40, []objectids.ToolkitID{41}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, _ := repo.Grant(t.Context(), refreshapp.Key{ProjectID: 1, ToolkitID: 40, SourceID: 42}); ok {

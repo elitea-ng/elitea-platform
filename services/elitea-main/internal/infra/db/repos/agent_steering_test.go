@@ -10,14 +10,16 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type steeringProjectDispatchStore struct {
 	byProject map[int64]*scriptedExecutor
 }
 
-func (s *steeringProjectDispatchStore) WithinProjectTx(_ context.Context, projectID int64, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
-	exec, ok := s.byProject[projectID]
+func (s *steeringProjectDispatchStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+	exec, ok := s.byProject[projectID.Int64()]
 	if !ok {
 		return errors.New("unexpected project tx")
 	}
@@ -48,14 +50,14 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 			int64(catalogueProjectID): catalogueExec,
 		},
 	}
-	repo, err := newSteeringRepository(store, callerExec, catalogueProjectID)
+	repo, err := newSteeringRepository(store, callerExec, objectids.ProjectID(catalogueProjectID))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	_, _, err = repo.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
 		SteeringTarget: agentexecutionapp.SteeringTarget{
-			ProjectID:         callerProjectID,
+			ProjectID:         objectids.ProjectID(callerProjectID),
 			ActorUserID:       11,
 			ResponseMessageID: "40000000-0000-4000-8000-000000000901",
 		},

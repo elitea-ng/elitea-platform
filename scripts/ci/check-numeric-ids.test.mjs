@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, portLines, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
+import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -210,9 +210,9 @@ test('a new integer id in a closed handler package is refused, and so is an old 
 });
 
 test('a named exception allows exactly its line and no other name in its file', () => {
-  const entry = { file: 'services/elitea-main/internal/x/changes.go', name: 'entityID', reason: 'a kind column names it', issue: '#4466' };
+  const entry = { file: 'services/elitea-main/internal/x/changes.go', name: 'entityID', reason: 'a kind column names it' };
   const dir = entry.file.slice(0, entry.file.lastIndexOf('/'));
-  for (const each of EXCEPTIONS) assert.ok(each.reason && /^#\d+$/.test(each.issue) && each.name && each.file);
+  for (const each of EXCEPTIONS) assert.ok(each.reason && !each.issue && each.name && each.file);
   withRepository(({ git, write }) => {
     write(entry.file, `package p\n\nfunc f() {\n\tvar ${entry.name} int64\n}\n`);
     git('add', '-A');
@@ -252,11 +252,17 @@ test('the command exits 1 for a closed package even when the pull request did no
   });
 });
 
-test('an interface of a closed package is a port and is not read, but a struct next to it is', () => {
+test('an interface of a closed package is read like the rest of the package', () => {
   const text = 'package a\n\ntype Store interface {\n\tGet(ctx context.Context, projectID int64) error\n\tList(\n\t\ttoolkitID int64,\n\t) error\n}\n\ntype Row struct {\n\tProjectID int64\n}\n\nfunc f(skillID int64) {}\n';
-  assert.deepEqual([...portLines(text)], [4, 5, 6, 7, 8]);
-  const lines = scan(GO, text).map((use) => use.line).filter((line) => !portLines(text).has(line));
-  assert.deepEqual(lines, [11, 14]);
+  assert.deepEqual(scan(GO, text).map((use) => use.line), [4, 6, 11, 14]);
+  withRepository(({ git, write }) => {
+    const dir = 'services/elitea-main/internal/x';
+    write(`${dir}/store.go`, text);
+    git('add', '-A');
+    git('commit', '-qm', 'port', '--no-verify');
+    const { groups } = closedUses(ROOT_OF_REPO(git), 'HEAD', [dir], EXCEPTIONS, []);
+    assert.deepEqual(groups[0].added.map((use) => use.line), [4, 6, 11, 14]);
+  });
 });
 
 test('a plain id in a closed Rust crate is refused anywhere below it, and a crate that is gone is reported', () => {
@@ -327,16 +333,30 @@ function withRepository(body) {
 }
 
 const GO_ID = 'package a\n\nfunc f(projectID int64) {}\n';
+const PROTO = 'libs/proto/a/v1/a.proto';
+const PROTO_ID = 'message A {\n  int64 skill_id = 1;\n}\n';
 const NEW_COLUMN = 'CREATE TABLE elitea_x.runs (project_id bigint);\n';
 
 test('a kind that warns prints the annotation and exits 0', () => {
   withRepository(({ git, write, run }) => {
+    write(PROTO, PROTO_ID);
+    git('add', '-A');
+    git('commit', '-qm', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /^::warning file=libs\/proto\/a\/v1\/a\.proto,line=2::/m);
+    assert.doesNotMatch(result.stderr, /::error/);
+  });
+});
+
+test('a new plain id in Go fails the command', () => {
+  withRepository(({ git, write, run }) => {
     write(GO, GO_ID);
     git('commit', '-qam', 'change', '--no-verify');
     const result = run();
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /^::warning file=services\/elitea-main\/internal\/a\/a\.go,line=3::/m);
-    assert.doesNotMatch(result.stderr, /::error/);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=services\/elitea-main\/internal\/a\/a\.go,line=3::/m);
+    assert.doesNotMatch(result.stderr, /::warning/);
   });
 });
 
@@ -354,13 +374,13 @@ test('a kind that blocks exits 1', () => {
 
 test('a warning together with a blocking kind exits 1 and prints both', () => {
   withRepository(({ git, write, run }) => {
-    write(GO, GO_ID);
+    write(PROTO, PROTO_ID);
     write(SHARED, NEW_COLUMN);
     git('add', '-A');
     git('commit', '-qm', 'change', '--no-verify');
     const result = run();
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /^::warning file=.*a\.go,line=3::/m);
+    assert.match(result.stderr, /^::warning file=.*a\.proto,line=2::/m);
     assert.match(result.stderr, /^::error file=.*0900_x\.sql,line=1::/m);
   });
 });
@@ -369,6 +389,7 @@ test('every kind says whether it blocks, and columns and schema names do', () =>
   assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts', 'tsparse']);
   assert.equal(BLOCKING.column, true);
   assert.equal(BLOCKING.schema, true);
+  assert.equal(BLOCKING.go, true);
   assert.equal(BLOCKING.ts, true);
   assert.equal(BLOCKING.tsparse, true);
 });

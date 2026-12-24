@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -75,21 +76,21 @@ func NewHandler(service Service) (*Handler, error) {
 
 // Suspension is the wire shape.
 type Suspension struct {
-	ID             int64      `json:"id"`
-	Scope          string     `json:"scope"`
-	ProjectID      *int64     `json:"project_id"`
-	ApplicationID  *int64     `json:"application_id"`
-	ToolkitType    *string    `json:"toolkit_type"`
-	Reason         string     `json:"reason"`
-	ActorID        int64      `json:"actor_id"`
-	Source         string     `json:"source"`
-	ResumeRequires string     `json:"resume_requires"`
-	CreatedAt      time.Time  `json:"created_at"`
-	CancelledRuns  int        `json:"cancelled_runs"`
-	Active         bool       `json:"active"`
-	ResumedAt      *time.Time `json:"resumed_at"`
-	ResumedBy      *int64     `json:"resumed_by"`
-	ResumeReason   *string    `json:"resume_reason"`
+	ID             int64                    `json:"id"`
+	Scope          string                   `json:"scope"`
+	ProjectID      *objectids.ProjectID     `json:"project_id"`
+	ApplicationID  *objectids.ApplicationID `json:"application_id"`
+	ToolkitType    *string                  `json:"toolkit_type"`
+	Reason         string                   `json:"reason"`
+	ActorID        int64                    `json:"actor_id"`
+	Source         string                   `json:"source"`
+	ResumeRequires string                   `json:"resume_requires"`
+	CreatedAt      time.Time                `json:"created_at"`
+	CancelledRuns  int                      `json:"cancelled_runs"`
+	Active         bool                     `json:"active"`
+	ResumedAt      *time.Time               `json:"resumed_at"`
+	ResumedBy      *int64                   `json:"resumed_by"`
+	ResumeReason   *string                  `json:"resume_reason"`
 	// Breaker is what the circuit breaker recorded about its trip (the
 	// rule and the observed values); null for every other source.
 	Breaker *BreakerDetail `json:"breaker"`
@@ -159,7 +160,8 @@ func wire(s safetyapp.Suspension) Suspension {
 		id := s.Target.ProjectID
 		out.ProjectID = &id
 	case safetyapp.ScopeAgent:
-		project, app := s.Target.ProjectID, s.Target.ApplicationID
+		project := s.Target.ProjectID
+		app := s.Target.ApplicationID
 		out.ProjectID, out.ApplicationID = &project, &app
 	case safetyapp.ScopeToolkitType:
 		toolkit := s.Target.ToolkitType
@@ -173,13 +175,13 @@ func wire(s safetyapp.Suspension) Suspension {
 }
 
 type createBody struct {
-	Scope          string `json:"scope"`
-	ProjectID      *int64 `json:"project_id"`
-	ApplicationID  *int64 `json:"application_id"`
-	ToolkitType    string `json:"toolkit_type"`
-	Reason         string `json:"reason"`
-	ResumeRequires string `json:"resume_requires"`
-	Confirm        string `json:"confirm"`
+	Scope          string                   `json:"scope"`
+	ProjectID      *objectids.ProjectID     `json:"project_id"`
+	ApplicationID  *objectids.ApplicationID `json:"application_id"`
+	ToolkitType    string                   `json:"toolkit_type"`
+	Reason         string                   `json:"reason"`
+	ResumeRequires string                   `json:"resume_requires"`
+	Confirm        string                   `json:"confirm"`
 }
 
 type resumeBody struct {
@@ -198,8 +200,8 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw := r.URL.Query().Get("project_id"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 32)
-		if err != nil || id <= 0 {
+		id, err := objectids.ParseProjectID32(raw)
+		if err != nil || !id.Valid() {
 			apierr.WriteStatus(w, http.StatusBadRequest, "invalid project_id")
 			return
 		}
@@ -268,17 +270,10 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	// Both ids are PostgreSQL integers: a value outside 1..MaxInt32 names
-	// nothing, and is refused here rather than narrowed into an id that does.
-	for _, field := range []struct {
-		name  string
-		value *int64
-	}{{"project_id", body.ProjectID}, {"application_id", body.ApplicationID}} {
-		if field.value != nil && (*field.value < 1 || *field.value > safetyapp.MaxTargetID) {
-			apierr.WriteStatus(w, http.StatusBadRequest,
-				fmt.Sprintf("%s must be between 1 and %d", field.name, safetyapp.MaxTargetID))
-			return
-		}
+	if name := outOfRangeTarget(body); name != "" {
+		apierr.WriteStatus(w, http.StatusBadRequest,
+			fmt.Sprintf("%s must be between 1 and %d", name, safetyapp.MaxTargetID))
+		return
 	}
 	target := safetyapp.Target{Scope: safetyapp.Scope(body.Scope), ToolkitType: body.ToolkitType}
 	if body.ProjectID != nil {
@@ -367,7 +362,7 @@ func (h *Handler) resume(w http.ResponseWriter, r *http.Request, actor safetyapp
 
 // actor is the signed-in caller on the surface: projectID 0 is the admin
 // surface, a project id the project surface.
-func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID int64) (safetyapp.Actor, bool) {
+func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (safetyapp.Actor, bool) {
 	if h == nil || h.service == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return safetyapp.Actor{}, false
@@ -378,16 +373,30 @@ func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID int64)
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return safetyapp.Actor{}, false
 	}
-	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID == 0, ProjectID: projectID}, true
+	return safetyapp.Actor{UserID: userID, PlatformAdmin: projectID.IsZero(), ProjectID: projectID}, true
 }
 
-func pathProject(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	projectID, err := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 32)
-	if err != nil || projectID <= 0 {
+func pathProject(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, bool) {
+	projectID, err := objectids.ParseProjectID32(chi.URLParam(r, "projectID"))
+	if err != nil || !projectID.Valid() {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid project id")
 		return 0, false
 	}
 	return projectID, true
+}
+
+// outOfRangeTarget names the first id of a suspension that is outside
+// 1..MaxTargetID, or returns "". Both ids are PostgreSQL integers: a value
+// outside that range names nothing, and is refused here rather than narrowed
+// into an id that does.
+func outOfRangeTarget(body createBody) string {
+	if body.ProjectID != nil && (body.ProjectID.Int64() < 1 || body.ProjectID.Int64() > safetyapp.MaxTargetID) {
+		return "project_id"
+	}
+	if body.ApplicationID != nil && (body.ApplicationID.Int64() < 1 || body.ApplicationID.Int64() > safetyapp.MaxTargetID) {
+		return "application_id"
+	}
+	return ""
 }
 
 func listFilter(w http.ResponseWriter, r *http.Request) (safetyapp.ListFilter, bool) {

@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -264,7 +265,7 @@ INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway rol
 		t.Cleanup(func() { _ = recorder.Close(context.Background()) })
 		provisioner := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil,
 			projectprovisioning.WithTenantOwner(d.owner, migrate.New(d.owner, platformmigrations.Files), recorder))
-		if err := provisioner.ProvisionTenantSchema(ctx, projectID); err != nil {
+		if err := provisioner.ProvisionTenantSchema(ctx, objectids.ProjectID(projectID)); err != nil {
 			t.Fatalf("provision: %v", err)
 		}
 		schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()

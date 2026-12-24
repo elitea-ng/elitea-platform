@@ -8,6 +8,7 @@ package nativeauth
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ var ErrProjectAccessLost = fmt.Errorf("%w: the person has no access to the proje
 // assignment, as in the platform's own membership read. A membership that an
 // active elevation gives is NOT counted: it is time-bound and a person under
 // elevation is not a person an MCP client may act for, so it fails closed.
-func projectRoles(ctx context.Context, q Querier, projectID, userID int64) ([]string, error) {
+func projectRoles(ctx context.Context, q Querier, projectID objectids.ProjectID, userID int64) ([]string, error) {
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT role.name
 		FROM public.auth_core__project_user_role AS assignment
@@ -74,7 +75,7 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 	if len(roles) == 0 {
 		return "", nil, ErrProjectAccessLost
 	}
-	return strconv.FormatInt(resource.ProjectID, 10), roles, nil
+	return strconv.FormatInt(resource.ProjectID.Int64(), 10), roles, nil
 }
 
 // admitDefaultProject holds a session's default project to the audience it is
@@ -82,7 +83,7 @@ func projectCall(ctx context.Context, q Querier, resource Resource, userID int64
 // must belong to it now, in the transaction that makes the session; any other
 // audience has none. The answer is ErrInvalidTarget, which the token endpoint
 // reads as it reads an audience it does not serve, so it names no project.
-func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID, projectID int64) error {
+func (s *Store) admitDefaultProject(ctx context.Context, q Querier, audience *Resource, userID int64, projectID objectids.ProjectID) error {
 	if audience == nil {
 		if projectID != 0 {
 			return ErrInvalidTarget

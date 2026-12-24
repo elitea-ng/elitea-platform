@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ToolCallRecord is one tool call, from either of the two places a tool
@@ -30,7 +32,7 @@ import (
 // ExecutionID NULL; it still counts in the Tools tab's call totals, it is just
 // invisible to the cost-by-tool read.
 type ToolCallRecord struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Source is "explicit_run" or "agent_turn". It is stored rather than
 	// inferred because the acceptance test of issue 618 — a tool call made
 	// OUTSIDE a chat turn appears in the breakdown — has to be able to tell the
@@ -39,7 +41,7 @@ type ToolCallRecord struct {
 	// SourceRef is the producing row's own natural key, so a replay UPDATES its
 	// record instead of adding a second one.
 	SourceRef   string
-	ToolkitID   int64
+	ToolkitID   objectids.ToolkitID
 	ToolkitName string
 	ToolkitType string
 	ToolName    string
@@ -125,7 +127,7 @@ func RecordToolCall(ctx context.Context, exec sqlExecutor, record ToolCallRecord
 	}
 	var toolkitID any
 	if record.ToolkitID > 0 {
-		toolkitID = record.ToolkitID
+		toolkitID = record.ToolkitID.Int64()
 	}
 	var actorUserID any
 	if record.ActorUserID > 0 {
@@ -152,7 +154,7 @@ ON CONFLICT (project_id, source, source_ref) DO UPDATE SET
     is_error      = EXCLUDED.is_error,
     actor_user_id = COALESCE(EXCLUDED.actor_user_id, elitea_runtime.tool_call_records.actor_user_id),
     execution_id  = COALESCE(EXCLUDED.execution_id, elitea_runtime.tool_call_records.execution_id)`,
-		record.ProjectID, record.Source, record.SourceRef, toolkitID,
+		record.ProjectID.Int64(), record.Source, record.SourceRef, toolkitID,
 		record.ToolkitName, record.ToolkitType, record.ToolName,
 		record.StartedAt.UTC(), finished, record.IsError, actorUserID,
 		record.ExecutionID,
@@ -206,11 +208,11 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 	executionIDs := make([]string, n)
 
 	for i, record := range deduped {
-		projectIDs[i] = record.ProjectID
+		projectIDs[i] = record.ProjectID.Int64()
 		sources[i] = record.Source
 		sourceRefs[i] = record.SourceRef
 		if record.ToolkitID > 0 {
-			id := record.ToolkitID
+			id := record.ToolkitID.Int64()
 			toolkitIDs[i] = &id
 		}
 		toolkitNames[i] = record.ToolkitName

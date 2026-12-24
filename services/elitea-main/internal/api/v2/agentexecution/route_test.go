@@ -709,7 +709,7 @@ func TestCurrentApplicationStartRouteNamesThePipelineLimitItRefused(t *testing.T
 type compositionVersions map[int64]applicationcomposition.Version
 
 func (v compositionVersions) Version(_ context.Context, id applicationcomposition.Identity) (applicationcomposition.Version, bool, error) {
-	version, ok := v[id.VersionID]
+	version, ok := v[id.VersionID.Int64()]
 	return version, ok, nil
 }
 

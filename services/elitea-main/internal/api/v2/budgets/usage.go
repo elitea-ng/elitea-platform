@@ -38,6 +38,7 @@ package budgets
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -84,7 +85,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	payload, err := h.usagePayload(w, r, projectID, caller, scope)
+	payload, err := h.usagePayload(w, r, objectids.ProjectIDFromInt64(projectID), caller, scope)
 	if err != nil {
 		return
 	}
@@ -97,7 +98,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	if scope == usageScopeUser {
 		memberFilter = &caller
 	}
-	dims, err := h.readUsageDimensions(ctx, projectID, memberFilter, periodFor(h.clock()))
+	dims, err := h.readUsageDimensions(ctx, objectids.ProjectIDFromInt64(projectID), memberFilter, periodFor(h.clock()))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read usage")
 		return
@@ -107,7 +108,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	visible, err := h.canSeeAmounts(ctx, projectID, caller)
+	visible, err := h.canSeeAmounts(ctx, objectids.ProjectIDFromInt64(projectID), caller)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to resolve project role")
 		return
@@ -126,7 +127,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 // straight off /project_budget/prompt_lib/{id}/budget and the control was
 // decorative. The rule itself is repos.AmountVisibility, which the model
 // catalogue's prices ask too, for the same reason.
-func (h *Handler) canSeeAmounts(ctx context.Context, projectID, userID int64) (bool, error) {
+func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
 	visible, err := repos.NewAmountVisibility(h.pool).CanSeeAmounts(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)
@@ -150,7 +151,7 @@ func applyAmountVisibility(payload map[string]any, visible bool) {
 // It answers the request itself on failure and returns the error so the caller
 // stops; every response this package writes is written exactly once.
 func (h *Handler) usagePayload(
-	w http.ResponseWriter, r *http.Request, projectID, userID int64, scope string,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID int64, scope string,
 ) (map[string]any, error) {
 	ctx := r.Context()
 	if scope == usageScopeUser {

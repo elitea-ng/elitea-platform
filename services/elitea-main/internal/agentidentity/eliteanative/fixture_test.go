@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -111,12 +112,12 @@ func newMemStore() *memStore {
 	digest := [32]byte{0xab, 0xcd}
 	return &memStore{
 		bindings: map[string]identity.AgentIdentityBinding{bindingID: {
-			ID: bindingID, TenantProjectID: tenantProject, ApplicationID: 11, ApplicationVersionID: 13,
+			ID: bindingID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ApplicationID: 11, ApplicationVersionID: 13,
 			DefinitionDigest: digest, Mode: identity.IdentityModeEliteaNative, ExternalAgentIdentityID: externalID,
 			State: identity.BindingActive, RevocationEpoch: 2,
 		}},
 		identities: map[string]identity.ExternalAgentIdentity{externalID: {
-			ID: externalID, TenantProjectID: tenantProject, ApplicationID: 11, Mode: identity.IdentityModeEliteaNative,
+			ID: externalID, TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ApplicationID: 11, Mode: identity.IdentityModeEliteaNative,
 			Ref:   identity.ExternalRef{Provider: eliteanative.ProviderName, ProviderTenant: "elitea", Kind: eliteanative.RefKind, ID: externalID, Generation: 1},
 			State: identity.ExternalIdentityActive, RevocationEpoch: 3, OwnerRef: "user:42",
 		}},
@@ -142,7 +143,7 @@ func (m *memStore) Get(_ context.Context, id string) (identity.AgentIdentityBind
 	return b, nil
 }
 
-func (m *memStore) ActiveForDefinition(context.Context, int64, int64, [32]byte) (identity.AgentIdentityBinding, error) {
+func (m *memStore) ActiveForDefinition(context.Context, objectids.ProjectID, objectids.ApplicationVersionID, [32]byte) (identity.AgentIdentityBinding, error) {
 	return identity.AgentIdentityBinding{}, identity.ErrBindingNotFound
 }
 
@@ -168,7 +169,9 @@ func (m *memStore) TransitionExternalIdentity(context.Context, string, func(iden
 	panic("unused")
 }
 
-func (m *memStore) ActiveBindingCount(context.Context, int64, string) (int, error) { panic("unused") }
+func (m *memStore) ActiveBindingCount(context.Context, objectids.ProjectID, string) (int, error) {
+	panic("unused")
+}
 
 func (m *memStore) CreateSession(_ context.Context, s agentidentity.AgentSession, digest [32]byte, e securityaudit.SecurityEvent) error {
 	m.mu.Lock()
@@ -254,7 +257,7 @@ func (f *fixture) signs() int64 { return f.es.calls.Load() + f.rs.calls.Load() }
 
 func admission(expires time.Duration) agentidentity.SessionAdmission {
 	return agentidentity.SessionAdmission{
-		TenantProjectID: tenantProject, ExecutionID: executionID, Generation: 4,
+		TenantProjectID: objectids.ProjectIDFromInt64(tenantProject), ExecutionID: executionID, Generation: 4,
 		AgentBindingID: bindingID, AgentBindingEpoch: 2, Profile: agentidentity.ProfileAutonomousAttributed,
 		Ceiling:   agentidentity.Narrowing{Audiences: []string{awsAudience, vaultAudience, "https://not-configured.example.com"}},
 		ExpiresAt: fixedNow.Add(expires), PolicyRevisionID: "2026-10-r1",

@@ -2,6 +2,7 @@ package adminaccess
 
 import (
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -23,7 +24,7 @@ type Refusal struct {
 	// Permissions are the permissions the caller lacks, or would gain.
 	Permissions []string
 	// ProjectID is the project of a CodeSelfEscalation refusal.
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// WaysIn are the ways a caller refused with CodeSelfEscalation can still
 	// be given the permissions (WayInProjectMember, WayInOperatorCommand).
 	WaysIn []string
@@ -34,7 +35,7 @@ type Refusal struct {
 	// project member changing that project's roles): its security signal
 	// is in that project's partition. 0 is the administration plane (the
 	// platform partition). It is not part of the answer.
-	PlaneProjectID int64
+	PlaneProjectID objectids.ProjectID
 	// Status is the HTTP status of the answer; 0 is 403. The last-administrator
 	// rule answers 409 (CodeLastAdministrator), and so does a managed role
 	// (CodeRoleManagedByGroup).
@@ -65,7 +66,7 @@ func (r *Refusal) Body() map[string]any {
 		body["permissions"] = r.Permissions
 	}
 	if r.ProjectID > 0 {
-		body["project_id"] = r.ProjectID
+		body["project_id"] = r.ProjectID.Int64()
 	}
 	if len(r.Bindings) > 0 {
 		bindings := make([]map[string]any, 0, len(r.Bindings))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strings"
@@ -35,7 +36,7 @@ type fakeGitHub struct {
 	openErr   error
 }
 
-func (f *fakeGitHub) Open(context.Context, int64, githubci.Source, string) (Session, error) {
+func (f *fakeGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opens++
@@ -106,7 +107,7 @@ func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error
 	return "", nil
 }
 
-func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ int64, _, _, reason string) error {
+func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ objectids.ToolkitID, _ string, _ string, reason string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.refusals = append(m.refusals, reason)
@@ -173,11 +174,11 @@ type fixedToolkits struct {
 
 type failingToolkits struct{ err error }
 
-func (t failingToolkits) Toolkit(context.Context, int64, int64, int64) (Toolkit, error) {
+func (t failingToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
 	return Toolkit{}, t.err
 }
 
-func (t fixedToolkits) Toolkit(context.Context, int64, int64, int64) (Toolkit, error) {
+func (t fixedToolkits) Toolkit(context.Context, objectids.ProjectID, int64, objectids.ToolkitID) (Toolkit, error) {
 	return Toolkit{ID: 7, Type: "github", Source: t.source}, t.err
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -61,8 +62,8 @@ func TestRuntimeContextServesTheProjectSecretsHeaderToAWorkerThatAsks(t *testing
 	const value = "Yk9tZS1yYW5kb20tcHJvamVjdC12YWx1ZQ"
 	readProjects := []int64{}
 	service := newSecretsHeaderTokenService(t, projectSecretsHeaderReaderFunc(
-		func(_ context.Context, projectID int64) (string, error) {
-			readProjects = append(readProjects, projectID)
+		func(_ context.Context, projectID objectids.ProjectID) (string, error) {
+			readProjects = append(readProjects, projectID.Int64())
 			return value, nil
 		}))
 	server := newIndexRuntimeContextTestServer(t, service)
@@ -108,7 +109,7 @@ func TestRuntimeContextDoesNotReadTheProjectSecretsHeaderWhenTheWorkerDoesNotAsk
 
 	reads := 0
 	service := newSecretsHeaderTokenService(t, projectSecretsHeaderReaderFunc(
-		func(context.Context, int64) (string, error) {
+		func(context.Context, objectids.ProjectID) (string, error) {
 			reads++
 			return "a-real-value", nil
 		}))
@@ -184,7 +185,7 @@ func TestRuntimeContextOmitsAnAbsentProjectSecretsHeader(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			service := newSecretsHeaderTokenService(t, projectSecretsHeaderReaderFunc(
-				func(context.Context, int64) (string, error) { return test.value, test.err }))
+				func(context.Context, objectids.ProjectID) (string, error) { return test.value, test.err }))
 			server := newIndexRuntimeContextTestServer(t, service)
 
 			request := validRuntimeContextRequest(t, runtimeContextFieldSecretsHeader)

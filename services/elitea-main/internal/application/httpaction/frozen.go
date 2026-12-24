@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"regexp"
 	"sort"
@@ -47,7 +48,7 @@ const maxHTTPInstructionsBytes = 64 * 1024
 // FreezeSnapshot emits one Main-owned snapshot from saved YAML tokens.
 // Pipelines without a top-level `type: http` node return nil without passing
 // through the HTTP snapshot grammar; the Worker owns their validation.
-func FreezeSnapshot(applicationID, versionID int64, instructions string) (*FrozenSnapshot, error) {
+func FreezeSnapshot(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) (*FrozenSnapshot, error) {
 	if applicationID <= 0 || versionID <= 0 {
 		return nil, ErrInvalid
 	}
@@ -74,7 +75,7 @@ func FreezeSnapshot(applicationID, versionID int64, instructions string) (*Froze
 	if nodes == nil || nodes.Kind != yaml.SequenceNode || len(nodes.Content) > pipelinelimits.MaxNodes {
 		return nil, ErrInvalid
 	}
-	snapshot := &FrozenSnapshot{SchemaVersion: SnapshotSchema, ApplicationID: strconv.FormatInt(applicationID, 10), VersionID: strconv.FormatInt(versionID, 10), InstructionsDigest: Digest([]byte(instructions))}
+	snapshot := &FrozenSnapshot{SchemaVersion: SnapshotSchema, ApplicationID: strconv.FormatInt(applicationID.Int64(), 10), VersionID: strconv.FormatInt(versionID.Int64(), 10), InstructionsDigest: Digest([]byte(instructions))}
 	seen := make(map[string]bool)
 	for _, node := range nodes.Content {
 		fields, err := yamlFields(node)
@@ -182,8 +183,8 @@ func FrozenBindingDigest(snapshot FrozenSnapshot, node FrozenNode) string {
 // Verify checks the snapshot belongs to the immutable selected version and
 // returns the frozen template of the invoked node. The invocation must carry
 // that node's binding digest.
-func (s FrozenSnapshot) Verify(applicationID, versionID int64, instructions string, inv Invocation) (NodeTemplate, error) {
-	if s.SchemaVersion != SnapshotSchema || s.ApplicationID != strconv.FormatInt(applicationID, 10) || s.VersionID != strconv.FormatInt(versionID, 10) || s.InstructionsDigest != Digest([]byte(instructions)) || len(s.Nodes) == 0 || len(s.Nodes) > pipelinelimits.MaxNodes {
+func (s FrozenSnapshot) Verify(applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string, inv Invocation) (NodeTemplate, error) {
+	if s.SchemaVersion != SnapshotSchema || s.ApplicationID != strconv.FormatInt(applicationID.Int64(), 10) || s.VersionID != strconv.FormatInt(versionID.Int64(), 10) || s.InstructionsDigest != Digest([]byte(instructions)) || len(s.Nodes) == 0 || len(s.Nodes) > pipelinelimits.MaxNodes {
 		return NodeTemplate{}, ErrUnauthorized
 	}
 	seen := make(map[string]bool)

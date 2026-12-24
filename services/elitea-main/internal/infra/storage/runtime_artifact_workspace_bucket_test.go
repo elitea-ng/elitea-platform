@@ -8,6 +8,8 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // workspaceAwareSource answers IsWorkspaceBucket by TYPE as production does
@@ -18,7 +20,7 @@ type workspaceAwareSource struct {
 	hidden string
 }
 
-func (source workspaceAwareSource) IsWorkspaceBucket(_ context.Context, _ int64, bucket string) (bool, error) {
+func (source workspaceAwareSource) IsWorkspaceBucket(_ context.Context, _ objectids.ProjectID, bucket string) (bool, error) {
 	return bucket == source.hidden, nil
 }
 
@@ -72,3 +74,5 @@ func TestReservedBucketName(t *testing.T) {
 		require.Equal(t, want, ReservedBucketName(name), name)
 	}
 }
+
+var _ WorkspaceBucketChecker = workspaceAwareSource{}

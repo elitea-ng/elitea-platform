@@ -2,6 +2,7 @@ package agentteams
 
 import (
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 func members(n int) []Member {
 	out := make([]Member, n)
 	for i := range out {
-		out[i] = Member{ApplicationID: int64(i + 1), ProjectID: 1, VersionID: int64(10 + i), Name: " Agent "}
+		out[i] = Member{ApplicationID: objectids.ApplicationIDFromInt64(int64(i + 1)), ProjectID: 1, VersionID: objectids.ApplicationVersionIDFromInt64(int64(10 + i)), Name: " Agent "}
 	}
 	return out
 }

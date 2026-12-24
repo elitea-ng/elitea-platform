@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -103,7 +104,7 @@ func scanDBActionRule(row sqlRow) (DBActionRuleRecord, error) {
 
 // readDBActionRule reads one rule of the project by name, FOR SHARE when lock
 // is set. A rule of another project is ErrDBActionRuleNotFound.
-func readDBActionRule(ctx context.Context, q sqlExecutor, projectID int64, name string, lock bool) (dbaction.Rule, error) {
+func readDBActionRule(ctx context.Context, q sqlExecutor, projectID objectids.ProjectID, name string, lock bool) (dbaction.Rule, error) {
 	query := `SELECT ` + dbActionRuleColumns + ` FROM elitea_runtime.db_action_rules WHERE project_id = $1 AND name = $2`
 	if lock {
 		query += ` FOR SHARE`
@@ -118,7 +119,7 @@ func readDBActionRule(ctx context.Context, q sqlExecutor, projectID int64, name 
 // List returns the project's valid DB action rules ordered by name. A stored
 // row failing today's validator is logged and skipped so one legacy/corrupt row
 // cannot break listing sibling rules; Update can still replace or disable it.
-func (r *DBActionRulesRepo) List(ctx context.Context, projectID int64) ([]DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) List(ctx context.Context, projectID objectids.ProjectID) ([]DBActionRuleRecord, error) {
 	rows, err := r.store.Query(ctx, `SELECT `+dbActionRuleColumns+` FROM elitea_runtime.db_action_rules
 WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerProject)
 	if err != nil {
@@ -144,7 +145,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerPr
 }
 
 // Get returns one DB action rule of the project.
-func (r *DBActionRulesRepo) Get(ctx context.Context, projectID, ruleID int64) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (DBActionRuleRecord, error) {
 	record, err := scanDBActionRule(r.store.QueryRow(ctx, `SELECT `+dbActionRuleColumns+`
 FROM elitea_runtime.db_action_rules WHERE project_id = $1 AND id = $2`, projectID, ruleID))
 	if err != nil {
@@ -156,7 +157,7 @@ FROM elitea_runtime.db_action_rules WHERE project_id = $1 AND id = $2`, projectI
 // ListNames returns the project's rule names, dialects, modes, and enabled
 // flags, ordered by name. Never returns host, database_name, marker_table, or
 // configuration_id.
-func (r *DBActionRulesRepo) ListNames(ctx context.Context, projectID int64) ([]DBActionRuleName, error) {
+func (r *DBActionRulesRepo) ListNames(ctx context.Context, projectID objectids.ProjectID) ([]DBActionRuleName, error) {
 	rows, err := r.store.Query(ctx, `SELECT name, dialect, mode, enabled FROM elitea_runtime.db_action_rules
 WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerProject)
 	if err != nil {
@@ -182,7 +183,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerPr
 // write transaction so DNS resolution never holds Postgres locks).
 func (r *DBActionRulesRepo) LookupConfigurationTarget(
 	ctx context.Context,
-	projectID, actorID int64,
+	projectID objectids.ProjectID, actorID int64,
 	configurationID int32,
 	dialect string,
 ) (DBActionConfigurationTarget, error) {
@@ -203,7 +204,7 @@ func (r *DBActionRulesRepo) LookupConfigurationTarget(
 // under any concurrency. expectedTarget is the egress-validated (Host, Port)
 // bound before opening the write transaction; inside the FOR SHARE lock, any
 // drift aborts the write fail-closed without running DNS inside Postgres locks.
-func (r *DBActionRulesRepo) Create(ctx context.Context, projectID, actorID int64, rule dbaction.Rule, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
 	if err := checkDBActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return DBActionRuleRecord{}, err
 	}
@@ -252,7 +253,7 @@ RETURNING `+dbActionRuleColumns,
 // expectedRevision, incrementing revision by one and recording an audit row.
 // Inside the FOR SHARE configuration lock, lockedTarget must still match
 // expectedTarget (the egress-validated destination from admit).
-func (r *DBActionRulesRepo) Update(ctx context.Context, projectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
 	if err := checkDBActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return DBActionRuleRecord{}, err
 	}
@@ -303,7 +304,7 @@ RETURNING `+dbActionRuleColumns,
 func checkDBActionRuleConfiguration(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID, actorID int64,
+	projectID objectids.ProjectID, actorID int64,
 	configurationID int32,
 	dialect string,
 	lock bool,
@@ -311,7 +312,7 @@ func checkDBActionRuleConfiguration(
 	if projectID <= 0 || projectID > 2147483647 || actorID <= 0 || configurationID <= 0 {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
-	table := tenantschema.QuoteIntOrInvalid(projectID) + ".configuration"
+	table := tenantschema.QuoteIntOrInvalid(projectID.Int64()) + ".configuration"
 	query := `SELECT type, data::text, shared, author_id FROM ` + table + ` WHERE id = $1 AND project_id = $2`
 	if lock {
 		query += ` FOR SHARE`
@@ -358,7 +359,7 @@ func decodeSQLConfigurationJSON(raw []byte) (map[string]any, error) {
 	return parsed, nil
 }
 
-func checkDBActionRuleWrite(projectID, actorID int64, rule *dbaction.Rule) error {
+func checkDBActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *dbaction.Rule) error {
 	if projectID <= 0 || actorID <= 0 {
 		return errors.New("db action rules: project and actor ids must be positive")
 	}

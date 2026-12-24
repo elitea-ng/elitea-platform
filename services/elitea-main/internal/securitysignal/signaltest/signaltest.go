@@ -7,6 +7,7 @@ package signaltest
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"slices"
 	"strings"
@@ -107,7 +108,7 @@ func InstallWith(t testing.TB, ingester *securitysignal.Ingester) {
 type Signal struct {
 	Type      string
 	Severity  securitysignal.Severity
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	Actor     securitysignal.Actor
 	Labels    []string
 }

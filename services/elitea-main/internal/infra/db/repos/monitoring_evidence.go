@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -57,8 +58,8 @@ WHERE rationale IS NOT NULL AND %s`, s, where), ids); err != nil {
 
 // eraseMonitoringTextOfAnswer erases the text kept from one answer that a
 // regenerate replaces, by the answer's message group uuid. The score stays.
-func eraseMonitoringTextOfAnswer(ctx context.Context, tx pgx.Tx, projectID int64, responseUUID string) error {
-	s := schema(strconv.FormatInt(projectID, 10))
+func eraseMonitoringTextOfAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, responseUUID string) error {
+	s := schema(strconv.FormatInt(projectID.Int64(), 10))
 	var present bool
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT to_regclass('%s.monitoring_turn_results') IS NOT NULL`, s)).Scan(&present); err != nil {
 		return fmt.Errorf("monitoring evidence: table lookup: %w", err)
@@ -142,8 +143,8 @@ func (m *MonitoringEvidence) heldClause(ctx context.Context, s string) (string, 
 // except the results of runs made under the consent keepConsentID. It returns
 // the number of rows erased. Held rows are erased by a later pass, once the
 // hold is released.
-func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID, keepConsentID int64) (int, error) {
-	s, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error) {
+	s, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}
@@ -163,8 +164,8 @@ WHERE r.rationale IS NOT NULL AND NOT (%[2]s)
 
 // DeleteOlderThan deletes the result rows created before the cutoff that no
 // legal hold covers. The aggregate figures stay with the run.
-func (m *MonitoringEvidence) DeleteOlderThan(ctx context.Context, projectID int64, cutoff time.Time) (int, error) {
-	s, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringEvidence) DeleteOlderThan(ctx context.Context, projectID objectids.ProjectID, cutoff time.Time) (int, error) {
+	s, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}

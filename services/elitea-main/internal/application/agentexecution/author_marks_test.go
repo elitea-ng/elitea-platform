@@ -7,6 +7,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: mine, 5: theirs}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4, 5})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4, 5})
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
 	}
@@ -41,7 +42,7 @@ func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
 	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: skill}}
 	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
 
-	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4})
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []objectids.SkillID{4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,5 +125,30 @@ func TestInputAttachmentMarksKeepOtherBytesAndDropABadRecord(t *testing.T) {
 	}
 	if !validAuthorRecord(strings.Repeat("a", 128)) || !validAuthorRecord("11111111-1111-4111-8111-111111111111") {
 		t.Fatal("a valid record refused")
+	}
+}
+
+// The snapshot is built in Go and goes to the runtime items without a JSON
+// round trip, so its ids must be numbers the item builder reads (typed ids in
+// the map were read as 0).
+func TestProjectSkillSnapshotIDsReachTheRuntimeItems(t *testing.T) {
+	skill := projectSkill(4, "Triage", "Triage steps")
+	skill.Untrusted, skill.PublisherProjectID, skill.AuthorID = true, 3, 12
+	snapshot, err := buildCurrentProjectSkillSnapshot("project:7", 12, skill)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"skill_id", "skill_version_id", "publisher_project_id"} {
+		if _, ok := snapshot[key].(int64); !ok {
+			t.Fatalf("%s is %T, want int64", key, snapshot[key])
+		}
+	}
+	items := buildSkillExecutionItems([]map[string]any{snapshot}, nil, nil)
+	if len(items) != 1 {
+		t.Fatalf("items=%v", items)
+	}
+	if items[0].GetSkillId() != 4 || items[0].GetSkillVersionId() != 1004 || items[0].GetPublisherProjectId() != 3 {
+		t.Fatalf("ids lost: skill=%d version=%d publisher=%d",
+			items[0].GetSkillId(), items[0].GetSkillVersionId(), items[0].GetPublisherProjectId())
 	}
 }

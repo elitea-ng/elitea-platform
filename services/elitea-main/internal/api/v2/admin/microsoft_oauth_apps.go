@@ -35,6 +35,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"time"
@@ -71,15 +72,15 @@ func WithMicrosoftApps(store MicrosoftAppStore, doer microsoftapps.HTTPDoer, dep
 }
 
 type microsoftAppBody struct {
-	Name             string              `json:"name"`
-	Description      string              `json:"description"`
-	ClientID         string              `json:"client_id"`
-	Authority        string              `json:"authority"`
-	CredentialTypes  []string            `json:"credential_types"`
-	ScopeCeiling     map[string][]string `json:"scope_ceiling"`
-	AutoRefreshToken *bool               `json:"auto_refresh_token"`
-	ProjectScope     string              `json:"project_scope"`
-	ProjectIDs       []int64             `json:"project_ids"`
+	Name             string                `json:"name"`
+	Description      string                `json:"description"`
+	ClientID         string                `json:"client_id"`
+	Authority        string                `json:"authority"`
+	CredentialTypes  []string              `json:"credential_types"`
+	ScopeCeiling     map[string][]string   `json:"scope_ceiling"`
+	AutoRefreshToken *bool                 `json:"auto_refresh_token"`
+	ProjectScope     string                `json:"project_scope"`
+	ProjectIDs       []objectids.ProjectID `json:"project_ids"`
 	// SecretExpiresAt is an RFC 3339 timestamp or a date; null or "" clears it.
 	SecretExpiresAt *string `json:"secret_expires_at"`
 	// Secret is a pointer so absent (keep the sealed secret), "" (clear it) and a
@@ -91,22 +92,22 @@ type microsoftAppBody struct {
 // microsoftAppView is what a read returns. It has no field that can hold the
 // secret.
 type microsoftAppView struct {
-	ID               string              `json:"id"`
-	Name             string              `json:"name"`
-	Description      string              `json:"description"`
-	Provider         string              `json:"provider"`
-	ClientID         string              `json:"client_id"`
-	Authority        string              `json:"authority"`
-	SecretSet        bool                `json:"secret_set"`
-	SecretExpiresAt  *string             `json:"secret_expires_at"`
-	CredentialTypes  []string            `json:"credential_types"`
-	ScopeCeiling     map[string][]string `json:"scope_ceiling"`
-	EffectiveCeiling map[string][]string `json:"effective_ceiling"`
-	AutoRefreshToken bool                `json:"auto_refresh_token"`
-	ProjectScope     string              `json:"project_scope"`
-	ProjectIDs       []int64             `json:"project_ids"`
-	State            string              `json:"state"`
-	StateReason      string              `json:"state_reason"`
+	ID               string                `json:"id"`
+	Name             string                `json:"name"`
+	Description      string                `json:"description"`
+	Provider         string                `json:"provider"`
+	ClientID         string                `json:"client_id"`
+	Authority        string                `json:"authority"`
+	SecretSet        bool                  `json:"secret_set"`
+	SecretExpiresAt  *string               `json:"secret_expires_at"`
+	CredentialTypes  []string              `json:"credential_types"`
+	ScopeCeiling     map[string][]string   `json:"scope_ceiling"`
+	EffectiveCeiling map[string][]string   `json:"effective_ceiling"`
+	AutoRefreshToken bool                  `json:"auto_refresh_token"`
+	ProjectScope     string                `json:"project_scope"`
+	ProjectIDs       []objectids.ProjectID `json:"project_ids"`
+	State            string                `json:"state"`
+	StateReason      string                `json:"state_reason"`
 	// ManagedBy is "helm" for a row the chart seeds, so the portal says where its
 	// values come from.
 	ManagedBy string                  `json:"managed_by,omitempty"`
@@ -141,7 +142,7 @@ func (h *Handler) microsoftAppToView(app microsoftapps.App, origin string) micro
 		ClientID: app.ClientID, Authority: app.Authority, SecretSet: app.SecretSet,
 		CredentialTypes: nonNilStrings(app.CredentialTypes), ScopeCeiling: map[string][]string{}, EffectiveCeiling: map[string][]string{},
 		AutoRefreshToken: app.AutoRefreshToken, ProjectScope: string(app.ProjectScope),
-		ProjectIDs: nonNilInts(app.ProjectIDs), State: string(app.State), StateReason: app.StateReason,
+		ProjectIDs: app.ProjectIDs, State: string(app.State), StateReason: app.StateReason,
 		CreatedAt: app.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: app.UpdatedAt.UTC().Format(time.RFC3339),
 		Revision: app.Revision, Checklist: microsoftapps.BuildChecklist(app, origin, time.Now()),
 	}
@@ -171,12 +172,8 @@ func nonNilStrings(in []string) []string {
 	return in
 }
 
-func nonNilInts(in []int64) []int64 {
-	if in == nil {
-		return []int64{}
-	}
-	return in
-}
+// typedProjects types the projects of an app. A nil list reads as an empty one,
+// so the JSON is `[]`, never `null`.
 
 func microsoftActor(r *http.Request) microsoftapps.Actor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
@@ -358,4 +355,11 @@ func writeMicrosoftAppError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "microsoft apps: the registry write failed", "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "the Microsoft app registry is unavailable"})
 	}
+}
+
+func nonNilInts(in []int64) []int64 {
+	if in == nil {
+		return []int64{}
+	}
+	return in
 }

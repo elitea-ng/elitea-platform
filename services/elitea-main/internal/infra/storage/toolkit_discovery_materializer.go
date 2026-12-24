@@ -1,10 +1,14 @@
 package storage
 
-import "context"
+import (
+	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // Discovery reuses the agent resolver for prebuilt endpoints and frozen owners.
 // The admitted job supplies the toolkit type. The caller cannot replace it.
-func (m *CurrentConfigurationsMaterializer) materializeToolkitDiscovery(ctx context.Context, projectID, actorID int32, toolkitType string, source []byte, maxBytes int64) ([]byte, error) {
+func (m *CurrentConfigurationsMaterializer) materializeToolkitDiscovery(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitType string, source []byte, maxBytes int64) ([]byte, error) {
 	settings, err := decodeCurrentMaterializationObject(source)
 	if err != nil {
 		return nil, ErrContentRejected

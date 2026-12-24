@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	indexing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	toolkitexecution "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
@@ -21,8 +22,8 @@ func newCurrentActorToolkitReader(reader indexing.CurrentToolkitReader) (indexin
 	}
 	return currentActorToolkitReader{reader: scoped}, nil
 }
-func (r currentActorToolkitReader) GetCurrentToolkit(ctx context.Context, projectID, actorID, toolkitID int32) (indexing.CurrentToolkitSnapshot, bool, error) {
-	toolkit, found, err := r.reader.GetCurrentMCPToolkit(ctx, projectID, actorID, toolkitID)
+func (r currentActorToolkitReader) GetCurrentToolkit(ctx context.Context, projectID int32, actorID int32, toolkitID int32) (indexing.CurrentToolkitSnapshot, bool, error) {
+	toolkit, found, err := r.reader.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)))
 	if err != nil || !found {
 		return indexing.CurrentToolkitSnapshot{}, found, err
 	}

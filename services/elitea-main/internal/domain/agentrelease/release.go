@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
 	"strings"
 	"time"
@@ -30,10 +31,10 @@ import (
 // Release is one stored release.
 type Release struct {
 	ID                   int64
-	ProjectID            int64
-	ApplicationID        int64
-	ApplicationVersionID int64
-	SourceVersionID      int64
+	ProjectID            objectids.ProjectID
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
+	SourceVersionID      objectids.ApplicationVersionID
 	Name                 string
 	DefinitionDigest     [32]byte
 	State                string
@@ -54,9 +55,9 @@ func (r Release) DigestHex() string { return hex.EncodeToString(r.DefinitionDige
 // Revision is one draft save of a version.
 type Revision struct {
 	ID                   int64
-	ProjectID            int64
-	ApplicationID        int64
-	ApplicationVersionID int64
+	ProjectID            objectids.ProjectID
+	ApplicationID        objectids.ApplicationID
+	ApplicationVersionID objectids.ApplicationVersionID
 	Revision             int
 	Kind                 string
 	ActorID              int64
@@ -113,7 +114,7 @@ var (
 // DriftError refuses a release run whose pinned toolkit configuration no
 // longer resolves (DriftCode).
 type DriftError struct {
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	Reason    string
 }
 
@@ -131,20 +132,20 @@ func (e *DriftError) Error() string {
 // records the row it resolved to at publish (empty UUID when it resolved
 // to none) and the SHA-256 of that row's data.
 type ConfigurationPin struct {
-	Path                  string `json:"path"`
-	Title                 string `json:"elitea_title"`
-	Private               bool   `json:"private"`
-	CredentialReferenceID string `json:"credential_reference_id,omitempty"`
-	ConfigurationUUID     string `json:"configuration_uuid,omitempty"`
-	ProjectID             int64  `json:"project_id,omitempty"`
-	DataSHA256            string `json:"data_sha256,omitempty"`
+	Path                  string              `json:"path"`
+	Title                 string              `json:"elitea_title"`
+	Private               bool                `json:"private"`
+	CredentialReferenceID string              `json:"credential_reference_id,omitempty"`
+	ConfigurationUUID     string              `json:"configuration_uuid,omitempty"`
+	ProjectID             objectids.ProjectID `json:"project_id,omitempty"`
+	DataSHA256            string              `json:"data_sha256,omitempty"`
 }
 
 // ToolkitPin pins one entry of the definition's `tools`, by position.
 type ToolkitPin struct {
-	Index     int    `json:"index"`
-	ToolkitID int64  `json:"toolkit_id"`
-	Type      string `json:"type"`
+	Index     int                 `json:"index"`
+	ToolkitID objectids.ToolkitID `json:"toolkit_id"`
+	Type      string              `json:"type"`
 	// SettingsSHA256 is CanonicalSHA256 of the toolkit row's stored settings.
 	SettingsSHA256 string `json:"settings_sha256"`
 	// ProjectedSettingsSHA256 is CanonicalSHA256 of the settings the

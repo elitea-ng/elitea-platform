@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/admission"
@@ -37,7 +38,7 @@ func startProviderRegistrar(
 	ctx context.Context,
 	logger *slog.Logger,
 	pool *pgxpool.Pool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	name string,
 	cfg facade.Config,
 	envName string,
@@ -59,7 +60,7 @@ func startProviderRegistrar(
 		return nil
 	}
 	reg, err := registrar.New(cfg, envName, registrar.PoolStore{Pool: pool}, registrar.Options{
-		ProjectID: int64(publicProjectID),
+		ProjectID: objectids.ProjectIDFromInt64(int64(publicProjectID)),
 		Actor:     "facade:" + name,
 		Interval:  providerRegistrationInterval,
 		Provider:  provider,
@@ -83,7 +84,7 @@ func startProviderRegistrar(
 func providerAdmissionGate(
 	logger *slog.Logger,
 	pool *pgxpool.Pool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 	posture facade.AdmissionPosture,
 	reg *registrar.Registrar,
 ) facade.AdmissionHook {
@@ -92,7 +93,7 @@ func providerAdmissionGate(
 	}
 	return admission.New(admission.Config{
 		Store:      admission.PoolStore{Pool: pool},
-		ProjectID:  int64(publicProjectID),
+		ProjectID:  objectids.ProjectIDFromInt64(int64(publicProjectID)),
 		ProviderID: reg.ProviderID,
 		Posture:    posture,
 		Logger:     logger,

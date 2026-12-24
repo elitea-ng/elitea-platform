@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sort"
 	"strings"
@@ -43,7 +44,9 @@ var ErrCapabilityNotFound = errors.New("capability not found")
 
 // CapabilityEntry is one actor-visible capability in Stage 1 / SearchCapabilities.
 type CapabilityEntry struct {
-	ID        int64    `json:"id"`
+	ID int64 `json:"id"`
+	// VersionID is an agent version for an agent or a pipeline and a skill
+	// version for a skill, so it stays a plain number (Kind says which).
 	VersionID int64    `json:"version_id,omitempty"`
 	Kind      string   `json:"kind"`
 	Name      string   `json:"name"`
@@ -64,7 +67,7 @@ type CapabilityIndex struct {
 // RootBudget is the monotonic budget envelope created once at root admission.
 type RootBudget struct {
 	RootExecutionID    string
-	ProjectID          int64
+	ProjectID          objectids.ProjectID
 	MaxTokens          uint64
 	MaxCostMicros      uint64
 	MaxChildSpawns     uint32
@@ -73,7 +76,7 @@ type RootBudget struct {
 }
 
 // DefaultRootBudget creates the initial monotonic budget for a root turn.
-func DefaultRootBudget(rootExecutionID string, projectID int64, now time.Time) *RootBudget {
+func DefaultRootBudget(rootExecutionID string, projectID objectids.ProjectID, now time.Time) *RootBudget {
 	depth := uint32(applicationcomposition.MaxAgentTiers)
 	if depth == 0 {
 		depth = 1
@@ -115,7 +118,7 @@ func (b *RootBudget) Clone() *RootBudget {
 
 // Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
 type Stage1CapabilityReader interface {
-	ListActorVisibleCapabilities(ctx context.Context, projectID, actorUserID int64) ([]CapabilityEntry, error)
+	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID int64) ([]CapabilityEntry, error)
 }
 
 // WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
@@ -242,7 +245,7 @@ func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []C
 
 // SearchCapabilitiesRequest filters project capabilities for Stage 1 overflow.
 type SearchCapabilitiesRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	Query       string
 	Kinds       []string
@@ -258,16 +261,17 @@ type SearchCapabilitiesOutcome struct {
 
 // DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
 type DescribeCapabilityRequest struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	ActorUserID int64
 	Kind        string
 	ID          int64
-	VersionID   int64
+	VersionID   objectids.ApplicationVersionID
 }
 
 // DescribeCapabilityOutcome holds bounded Stage 2 metadata.
 type DescribeCapabilityOutcome struct {
-	ID        int64
+	ID int64
+	// VersionID follows the rule of CapabilityEntry.VersionID.
 	VersionID int64
 	Kind      string
 	Name      string
@@ -278,14 +282,14 @@ type DescribeCapabilityOutcome struct {
 
 // AdmitDelegatedLaunchRequest validates a Stage 3 capability launch.
 type AdmitDelegatedLaunchRequest struct {
-	ProjectID         int64
+	ProjectID         objectids.ProjectID
 	ActorUserID       int64
 	ParentExecutionID string
 	ParentGeneration  uint64
 	Kind              string
 	ID                int64
-	VersionID         int64
-	ActiveAncestorIDs []int64
+	VersionID         objectids.ApplicationVersionID
+	ActiveAncestorIDs []objectids.ApplicationID
 	CurrentDepth      uint32
 }
 
@@ -294,8 +298,8 @@ type AdmitDelegatedLaunchOutcome struct {
 	Admitted              bool
 	RefusalCode           string
 	RefusalMessage        string
-	ApplicationID         int64
-	VersionID             int64
+	ApplicationID         objectids.ApplicationID
+	VersionID             objectids.ApplicationVersionID
 	Kind                  string
 	Name                  string
 	FrozenApplicationJSON []byte
@@ -427,7 +431,7 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	if slices.Contains(req.ActiveAncestorIDs, req.ID) {
+	if slices.Contains(req.ActiveAncestorIDs, objectids.ApplicationIDFromInt64(req.ID)) {
 		return AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    LaunchRefusalCompositionInvalid,

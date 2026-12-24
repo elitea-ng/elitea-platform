@@ -3,6 +3,7 @@ package runtimecomposition
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"sort"
 	"sync"
@@ -323,7 +324,7 @@ func TestArtifactRetentionSweepRecordsTheActualByteTotalNotJustCallPresence(t *t
 	// unlike e.g. project_id=100/total=100 where a swap is invisible.
 	const projectID = int64(918_222_001)
 	const wantTotal = int64(55_667_788)
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: projectID, Name: "reports"})
+	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromInt64(projectID), Name: "reports"})
 	objects.seedProjectBytes(projectID, wantTotal)
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
@@ -387,11 +388,11 @@ func (r *artifactRetentionFakeObjectsRepo) seedProjectBytes(projectID, bytes int
 	r.projectBytes[projectID] = bytes
 }
 
-func (r *artifactRetentionFakeObjectsRepo) SumProjectBytes(_ context.Context, projectID int64) (int64, error) {
+func (r *artifactRetentionFakeObjectsRepo) SumProjectBytes(_ context.Context, projectID objectids.ProjectID) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.sumProjectBytesCalls = append(r.sumProjectBytesCalls, projectID)
-	return r.projectBytes[projectID], nil
+	r.sumProjectBytesCalls = append(r.sumProjectBytesCalls, projectID.Int64())
+	return r.projectBytes[projectID.Int64()], nil
 }
 
 func (r *artifactRetentionFakeObjectsRepo) seed(obj repos.ObjectRow) {
@@ -496,9 +497,9 @@ func (r *artifactRetentionFakeBucketsRepo) ListProjectIDsWithBuckets(_ context.C
 	seen := map[int64]bool{}
 	var ids []int64
 	for _, b := range r.buckets {
-		if !seen[b.ProjectID] {
-			seen[b.ProjectID] = true
-			ids = append(ids, b.ProjectID)
+		if !seen[b.ProjectID.Int64()] {
+			seen[b.ProjectID.Int64()] = true
+			ids = append(ids, b.ProjectID.Int64())
 		}
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
@@ -516,16 +517,16 @@ type artifactRetentionFakeNotifier struct {
 	notifyCalls    []artifactRetentionNotifyCall
 }
 
-func (n *artifactRetentionFakeNotifier) ProjectOwnerUserID(_ context.Context, projectID int64) (int64, error) {
+func (n *artifactRetentionFakeNotifier) ProjectOwnerUserID(_ context.Context, projectID objectids.ProjectID) (int64, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.ownerByProject[projectID], nil
+	return n.ownerByProject[projectID.Int64()], nil
 }
 
-func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID, userID, bucketID int64, expiresAt time.Time) error {
+func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID objectids.ProjectID, userID int64, bucketID int64, expiresAt time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	n.notifyCalls = append(n.notifyCalls, artifactRetentionNotifyCall{projectID, userID, bucketID, expiresAt})
+	n.notifyCalls = append(n.notifyCalls, artifactRetentionNotifyCall{projectID.Int64(), userID, bucketID, expiresAt})
 	return nil
 }
 

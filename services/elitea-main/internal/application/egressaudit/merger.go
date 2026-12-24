@@ -67,6 +67,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
 	"strings"
@@ -97,7 +98,7 @@ type HostRefused struct {
 type Report struct {
 	ReplicaID       string
 	ExecutionID     string
-	ProjectID       int64
+	ProjectID       objectids.ProjectID
 	Final           bool
 	ReplicaShutdown bool
 	TokenExpiresAt  time.Time
@@ -111,18 +112,18 @@ type Report struct {
 
 // Turn is the merged summary of one turn: what the audit event records.
 type Turn struct {
-	ExecutionID  string        `json:"execution_id"`
-	ProjectID    int64         `json:"project_id"`
-	Replicas     int           `json:"replicas"`
-	Complete     bool          `json:"complete"`
-	Connections  int64         `json:"connections"`
-	BytesUp      int64         `json:"bytes_up"`
-	BytesDown    int64         `json:"bytes_down"`
-	HostsReached []HostReached `json:"hosts_reached"`
-	HostsRefused []HostRefused `json:"hosts_refused"`
-	OtherHosts   int64         `json:"other_hosts"`
-	FirstReport  time.Time     `json:"first_report"`
-	LastReport   time.Time     `json:"last_report"`
+	ExecutionID  string              `json:"execution_id"`
+	ProjectID    objectids.ProjectID `json:"project_id"`
+	Replicas     int                 `json:"replicas"`
+	Complete     bool                `json:"complete"`
+	Connections  int64               `json:"connections"`
+	BytesUp      int64               `json:"bytes_up"`
+	BytesDown    int64               `json:"bytes_down"`
+	HostsReached []HostReached       `json:"hosts_reached"`
+	HostsRefused []HostRefused       `json:"hosts_refused"`
+	OtherHosts   int64               `json:"other_hosts"`
+	FirstReport  time.Time           `json:"first_report"`
+	LastReport   time.Time           `json:"last_report"`
 	// Worker and Proxy say whose reports were merged: the worker's own HTTP
 	// clients, the egress proxy's replicas, or both.
 	Worker bool `json:"worker"`
@@ -268,7 +269,7 @@ type WorkerSummary struct {
 	ExecutionID string
 	// CommandID is the claimed command's: its row is WorkerReplicaFor it.
 	CommandID    string
-	ProjectID    int64
+	ProjectID    objectids.ProjectID
 	HostsReached []HostReached
 	HostsRefused []HostRefused
 	OtherHosts   int64

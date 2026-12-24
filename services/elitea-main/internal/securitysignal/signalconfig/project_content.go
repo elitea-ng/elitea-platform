@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -76,7 +77,7 @@ UPDATE elitea_runtime.security_signal_project_content
 )
 
 // ProjectExcerptEnabled reads a project's switch. No row is off.
-func ProjectExcerptEnabled(ctx context.Context, query platformconfig.QueryFunc, projectID int64) (bool, error) {
+func ProjectExcerptEnabled(ctx context.Context, query platformconfig.QueryFunc, projectID objectids.ProjectID) (bool, error) {
 	rows, err := query(ctx, readProjectContentSQL, projectID)
 	if err != nil {
 		return false, fmt.Errorf("security signal project content: read: %w", err)
@@ -106,7 +107,7 @@ func ExcerptAvailable(ctx context.Context, query platformconfig.QueryFunc) (bool
 
 // ReadProjectContent answers a project's switch and whether the ceiling
 // allows an excerpt.
-func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, projectID int64) (ProjectContent, error) {
+func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, projectID objectids.ProjectID) (ProjectContent, error) {
 	enabled, err := ProjectExcerptEnabled(ctx, query, projectID)
 	if err != nil {
 		return ProjectContent{}, err
@@ -124,7 +125,7 @@ func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, pro
 // still writes the event (reason no_change), and raises nothing. Turning it
 // on while the platform ceiling does not allow an excerpt is refused
 // (ErrExcerptUnavailable) and writes nothing.
-func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID, authorID int64, enabled bool) (ProjectContent, error) {
+func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID int64, enabled bool) (ProjectContent, error) {
 	if projectID <= 0 || authorID <= 0 {
 		return ProjectContent{}, ErrProjectContent
 	}
@@ -151,7 +152,7 @@ func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID, authorID int
 	return ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: available}, nil
 }
 
-func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID, authorID int64, before, after bool) error {
+func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID int64, before, after bool) error {
 	reasons := []string{"excerpt_enabled:" + strconv.FormatBool(after)}
 	if before == after {
 		reasons = append(reasons, "no_change")
@@ -170,7 +171,7 @@ func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID, author
 		Reasons:         reasons,
 		PrincipalRef:    "user:" + strconv.FormatInt(authorID, 10),
 		ResourceType:    securitySignalsContentResource,
-		ResourceID:      strconv.FormatInt(projectID, 10),
+		ResourceID:      strconv.FormatInt(projectID.Int64(), 10),
 	}
 	if after && !before {
 		securityaudit.MarkSinkWidened(&event, securitysignal.SinkChangeExcerptEnabled)

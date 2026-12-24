@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -420,8 +421,8 @@ func (r *EvalDatasetsRepo) AddCase(
 // It runs FIRST, so "no such dataset" answers 404 and "the dataset is full"
 // answers 409 — a single zero-row insert cannot tell the two apart, and
 // answering the same code for both sends the caller looking in the wrong place.
-func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*int, error) {
-	var applicationID *int
+func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*objectids.ApplicationID, error) {
+	var applicationID *objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id FROM %s.eval_datasets WHERE id = $1 FOR UPDATE`, schema), id).
 		Scan(&applicationID); err != nil {

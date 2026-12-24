@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -22,8 +23,8 @@ func (f fakeSettings) Get(context.Context) (platformconfig.DelegationSettings, e
 
 type fakeCallees map[int64]dg.Callee
 
-func (f fakeCallees) Snapshot(_ context.Context, _, applicationID, _ int64) (dg.Callee, error) {
-	callee, ok := f[applicationID]
+func (f fakeCallees) Snapshot(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.ApplicationVersionID) (dg.Callee, error) {
+	callee, ok := f[applicationID.Int64()]
 	if !ok {
 		return dg.Callee{}, dg.ErrCalleeNotFound
 	}
@@ -32,7 +33,7 @@ func (f fakeCallees) Snapshot(_ context.Context, _, applicationID, _ int64) (dg.
 
 type fakeGrants []dg.Grant
 
-func (f fakeGrants) ConsumableFromCallers(context.Context, int64, []int64) ([]dg.Grant, error) {
+func (f fakeGrants) ConsumableFromCallers(context.Context, objectids.ProjectID, []int64) ([]dg.Grant, error) {
 	return f, nil
 }
 

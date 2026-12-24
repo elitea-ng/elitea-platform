@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -45,8 +46,8 @@ func (s readerSession) Close(ctx context.Context) error { return s.tx.Rollback(c
 
 // OpenReader begins a read-only transaction whose search path is the project's
 // tenant schema and returns the turn reader over it.
-func (m *MonitoringRunStore) OpenReader(ctx context.Context, projectID int64) (agentmonitoring.ReaderSession, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) OpenReader(ctx context.Context, projectID objectids.ProjectID) (agentmonitoring.ReaderSession, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -63,8 +64,8 @@ func (m *MonitoringRunStore) OpenReader(ctx context.Context, projectID int64) (a
 
 // JudgedSince counts the turns the project's runs judged since the time. A
 // project without the run tables has judged none.
-func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID int64, since time.Time) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID objectids.ProjectID, since time.Time) (int, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}
@@ -79,8 +80,8 @@ func (m *MonitoringRunStore) JudgedSince(ctx context.Context, projectID int64, s
 
 // PreviousHeadline is the headline of the newest finished run of the agent in
 // the mode.
-func (m *MonitoringRunStore) PreviousHeadline(ctx context.Context, projectID, applicationID int64, mode string) (*float64, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) PreviousHeadline(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*float64, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +98,8 @@ ORDER BY id DESC LIMIT 1`, schema), applicationID, mode).Scan(&score)
 // LastRun is the newest monitoring run of the agent in the mode, of any end
 // (a run that found the history too thin counts: the agent was looked at), or
 // nil. A project without the table has none.
-func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID, applicationID int64, mode string) (*agentmonitoring.LastRun, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) LastRun(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*agentmonitoring.LastRun, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +125,7 @@ const usedSQL = `COALESCE(sum(CASE WHEN status = 'running' THEN reserved_count E
 // reservation. The unique index of tenant 0271 is the backstop for one running
 // run per agent.
 func (m *MonitoringRunStore) StartRun(ctx context.Context, run agentmonitoring.NewRun) (agentmonitoring.StartedRun, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID)
+	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
 	if err != nil {
 		return agentmonitoring.StartedRun{}, err
 	}
@@ -192,7 +193,7 @@ RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger,
 // the caller's project lock when there is one, so two servers agree.
 func runNowGuard(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, schema string, applicationID int64) error {
+}, schema string, applicationID objectids.ApplicationID) error {
 	var running, soon bool
 	if err := q.QueryRow(ctx, fmt.Sprintf(`SELECT
   EXISTS (SELECT 1 FROM %[1]s.monitoring_runs WHERE application_id = $1 AND status = 'running'),
@@ -210,23 +211,23 @@ func runNowGuard(ctx context.Context, q interface {
 }
 
 // AddResults records the masked results of a batch.
-func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID, runID int64, results []agentmonitoring.TurnResult) error {
+func (m *MonitoringRunStore) AddResults(ctx context.Context, projectID objectids.ProjectID, runID int64, results []agentmonitoring.TurnResult) error {
 	if len(results) == 0 {
 		return nil
 	}
-	return m.runs.RecordResults(ctx, strconv.FormatInt(projectID, 10), runID, results)
+	return m.runs.RecordResults(ctx, strconv.FormatInt(projectID.Int64(), 10), runID, results)
 }
 
 // FinishRun records the end of a run.
-func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID, runID int64, end agentmonitoring.RunEnd) error {
-	return m.runs.FinishRun(ctx, strconv.FormatInt(projectID, 10), runID, MonitoringRunEnd{
+func (m *MonitoringRunStore) FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end agentmonitoring.RunEnd) error {
+	return m.runs.FinishRun(ctx, strconv.FormatInt(projectID.Int64(), 10), runID, MonitoringRunEnd{
 		Status: end.Status, Counts: end.Counts, Judged: end.Judged, GuardrailHeld: end.Guardrail,
 		Headline: end.Headline, Outcome: end.Outcome, ErrorCode: end.ErrorCode, Reason: end.Reason,
 	})
 }
 
 // SetReason records why an agent was not evaluated, or clears it.
-func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID, applicationID int64, reason string) error {
+func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error {
 	return m.watch.SetNotEvaluatedReason(ctx, projectID, applicationID, reason)
 }
 
@@ -234,8 +235,8 @@ func (m *MonitoringRunStore) SetReason(ctx context.Context, projectID, applicati
 // time and are still running. The turns they judged stay counted: their judged
 // count is the results they stored. A Live run (or a Hybrid run that fell back
 // to Live) is settled by its evaluation run instead.
-func (m *MonitoringRunStore) SettleAbandoned(ctx context.Context, projectID int64, startedBefore time.Time) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) SettleAbandoned(ctx context.Context, projectID objectids.ProjectID, startedBefore time.Time) (int, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return 0, err
 	}
@@ -262,7 +263,7 @@ var _ agentmonitoring.LiveStore = (*MonitoringRunStore)(nil)
 // day's cap: a Live run reads no chat and the judge's calls are the evaluation
 // run's.
 func (m *MonitoringRunStore) StartLive(ctx context.Context, run agentmonitoring.NewLiveRun) (agentmonitoring.LiveRow, error) {
-	schema, err := tenantschema.QuoteInt(run.ProjectID)
+	schema, err := tenantschema.QuoteInt(run.ProjectID.Int64())
 	if err != nil {
 		return agentmonitoring.LiveRow{}, err
 	}
@@ -309,8 +310,8 @@ RETURNING id, uuid::text`, schema), run.ApplicationID, run.VersionID, run.Mode, 
 }
 
 // Link records the evaluation run a Live run started.
-func (m *MonitoringRunStore) Link(ctx context.Context, projectID, runID int64, evalRunID string) error {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) Link(ctx context.Context, projectID objectids.ProjectID, runID int64, evalRunID string) error {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return err
 	}
@@ -325,8 +326,8 @@ func (m *MonitoringRunStore) Link(ctx context.Context, projectID, runID int64, e
 // Pending lists the running Live and Hybrid runs of a project that have started
 // an evaluation run, or have none and are old enough to be timed out. A project
 // without the table has none.
-func (m *MonitoringRunStore) Pending(ctx context.Context, projectID int64) ([]agentmonitoring.PendingLive, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) Pending(ctx context.Context, projectID objectids.ProjectID) ([]agentmonitoring.PendingLive, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}
@@ -356,8 +357,8 @@ ORDER BY id`, schema))
 // ConversationStarters reads the conversation starters of an application
 // version: the texts the author offers a user to begin with. Anything that is
 // not a list of texts gives none.
-func (m *MonitoringRunStore) ConversationStarters(ctx context.Context, projectID, versionID int64) ([]string, error) {
-	schema, err := tenantschema.QuoteInt(projectID)
+func (m *MonitoringRunStore) ConversationStarters(ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID) ([]string, error) {
+	schema, err := tenantschema.QuoteInt(projectID.Int64())
 	if err != nil {
 		return nil, err
 	}

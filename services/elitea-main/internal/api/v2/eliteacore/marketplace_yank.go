@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 
@@ -25,7 +26,7 @@ const SuspensionReasonListingYanked = "listing_yanked"
 // ListingSuspender suspends one agent, as an administrator would in the kill
 // switch.
 type ListingSuspender interface {
-	SuspendAgent(ctx context.Context, actorUserID, projectID, applicationID int64, reason string) error
+	SuspendAgent(ctx context.Context, actorUserID int64, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error
 }
 
 // WithListingSuspender wires the kill switch into the yank.
@@ -50,7 +51,7 @@ func NewListingSuspender(service *safety.Service) ListingSuspender {
 
 // SuspendAgent suspends the agent at agent scope as a platform administrator.
 // An agent that is already suspended is not an error.
-func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID, projectID, applicationID int64, reason string) error {
+func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID int64, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error {
 	_, err := s.service.Create(ctx, safety.Actor{UserID: actorUserID, PlatformAdmin: true}, safety.CreateRequest{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: projectID, ApplicationID: applicationID},
 		Reason: reason, ResumeRequires: safety.ResumeAnyAdmin,
@@ -65,13 +66,13 @@ func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID, project
 // announceYank tells the people of every holder of a yanked version, and
 // suspends the installed agents when asked. It logs and carries on: the yank is
 // already recorded, and a notification that fails must not undo it.
-func (h *Handler) announceYank(ctx context.Context, listingID, versionID int64, reason string, actor int64, suspend bool) {
-	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID)
+func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID objectids.ApplicationVersionID, reason string, actor int64, suspend bool) {
+	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID.Int64())
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: list the holders failed", "listing_id", listingID, "error", err)
 		return
 	}
-	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID)
+	version, err := marketplace.LoadVersion(ctx, h.pool, listingID, versionID.Int64())
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: read the version failed", "listing_id", listingID, "error", err)
 		return
@@ -100,7 +101,7 @@ func (h *Handler) announceYank(ctx context.Context, listingID, versionID int64, 
 			continue
 		}
 		text := fmt.Sprintf("%s: %s %s was yanked from the Marketplace.%s", SuspensionReasonListingYanked, version.ListingName, version.Name, why)
-		if err := h.suspender.SuspendAgent(ctx, actor, holder.ProjectID, holder.EntityID, text); err != nil {
+		if err := h.suspender.SuspendAgent(ctx, actor, objectids.ProjectIDFromInt64(holder.ProjectID), objectids.ApplicationIDFromInt64(holder.EntityID), text); err != nil {
 			slog.ErrorContext(ctx, "marketplace yank: suspend the agent failed",
 				"project_id", holder.ProjectID, "application_id", holder.EntityID, "error", err)
 		}

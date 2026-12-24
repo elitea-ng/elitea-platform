@@ -9,6 +9,8 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
@@ -43,7 +45,7 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		{1, 7, conversation, other, generation},
 		{1, 7, conversation, response, other},
 	} {
-		if _, err := repository.ContinuationContextPolicy(t.Context(), tc.project, tc.actor, tc.conversation, tc.response, tc.generation); !errors.Is(err, pgx.ErrNoRows) {
+		if _, err := repository.ContinuationContextPolicy(t.Context(), objectids.ProjectID(tc.project), tc.actor, tc.conversation, tc.response, tc.generation); !errors.Is(err, pgx.ErrNoRows) {
 			t.Fatalf("foreign policy was returned: %+v, %v", tc, err)
 		}
 	}

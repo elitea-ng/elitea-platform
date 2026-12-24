@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
 	"strconv"
@@ -38,9 +39,9 @@ func WithImportModelCatalog(catalog ImportModelCatalog) Option {
 // answered on the imported agent (`model`), so the dialog can say which model
 // the agent runs on and when it is not the one the file named.
 type importModelResolution struct {
-	Name          string `json:"name"`
-	ProjectID     int32  `json:"project_id"`
-	ContextWindow *int   `json:"context_window,omitempty"`
+	Name          string              `json:"name"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	ContextWindow *int                `json:"context_window,omitempty"`
 	// Defaulted is true when the file named no model this install holds and
 	// the agent was given the project's default model instead.
 	Defaulted bool `json:"defaulted"`
@@ -52,7 +53,7 @@ type importModelResolution struct {
 // the project's catalogue.
 type importModelResolver struct {
 	catalog   configurationapp.CurrentModelCatalogResponse
-	projectID int32
+	projectID objectids.ProjectID
 	// ready is false when there is no catalogue to read or the read failed:
 	// the import then stores the file's settings as they are, as before.
 	ready bool
@@ -82,7 +83,7 @@ func (h *Handler) importModelResolverFor(ctx context.Context, projectID string) 
 			"project_id", projectID, "error", err)
 		return importModelResolver{}
 	}
-	return importModelResolver{catalog: catalog, projectID: int32(project), ready: true}
+	return importModelResolver{catalog: catalog, projectID: objectids.ProjectIDFromInt64(int64(int32(project))), ready: true}
 }
 
 // importedModelProjectID reads `model_project_id` as an export writes it (a
@@ -134,7 +135,7 @@ func (r importModelResolver) find(name string, settings map[string]any) *configu
 			}
 		}
 	}
-	return configurationapp.FindModelCatalogItem(r.catalog.Items, name, r.projectID)
+	return configurationapp.FindModelCatalogItem(r.catalog.Items, name, int32(r.projectID.Int64()))
 }
 
 // defaultItem is the project's default model, when the catalogue holds it.
@@ -174,7 +175,7 @@ func (r importModelResolver) resolve(settings map[string]any) *importModelResolu
 	settings["model_name"] = item.Name
 	settings["model_project_id"] = item.ProjectID
 	resolution := &importModelResolution{
-		Name: item.Name, ProjectID: item.ProjectID, Defaulted: defaulted, Requested: requested,
+		Name: item.Name, ProjectID: objectids.ProjectIDFromInt64(int64(item.ProjectID)), Defaulted: defaulted, Requested: requested,
 	}
 	if item.ContextWindow != nil && !item.ContextWindowFallback {
 		window := *item.ContextWindow

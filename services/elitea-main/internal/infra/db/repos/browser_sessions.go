@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/browsersession"
 )
 
@@ -148,7 +149,7 @@ FROM elitea_runtime.browser_sessions WHERE session_id = $1::text`, sessionID).Sc
 		return browsersession.Session{}, false, errors.New("read browser session: the row is out of range")
 	}
 	row.Generation = uint64(generation)
-	row.ProjectID = int64(project)
+	row.ProjectID = objectids.ProjectIDFromInt64(int64(project))
 	if conversation != nil {
 		row.ConversationUUID = *conversation
 	}

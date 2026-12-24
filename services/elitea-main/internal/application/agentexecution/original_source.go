@@ -5,17 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 )
 
 type RootSourceCaptureRequest struct {
-	ProjectID, ActorID       int64
+	ProjectID                objectids.ProjectID
+	ActorID                  int64
 	ApplicationID, VersionID uint64
 	VersionDetails           json.RawMessage
 }
 type RootSourceRestoreRequest struct {
-	ProjectID, ActorID                                     int64
+	ProjectID                                              objectids.ProjectID
+	ActorID                                                int64
 	ConversationID, ResponseMessageID, ExecutionGeneration string
 }
 
@@ -44,7 +47,7 @@ func originalSourceCaptureError(err error) error {
 	return fmt.Errorf("capture the original source: %w", err)
 }
 
-func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project, actor int64, target *CurrentApplicationTarget) error {
+func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project objectids.ProjectID, actor int64, target *CurrentApplicationTarget) error {
 	// Always overwrite a resolver/editable marker. Nil preserves the old input.
 	target.OriginalSource = nil
 	if service.originalSources == nil {
@@ -83,7 +86,7 @@ func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Co
 	if err != nil {
 		return UnsupportedStartRefused(RefusalSnapshotInvalid)
 	}
-	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{ProjectID: project, ActorID: actor, VersionDetails: raw})
+	ref, err := service.originalSources.CaptureOriginalRootSource(ctx, RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromInt64(project), ActorID: actor, VersionDetails: raw})
 	if err != nil {
 		return originalSourceCaptureError(err)
 	}

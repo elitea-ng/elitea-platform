@@ -7,6 +7,7 @@ package gateway
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
 
@@ -16,12 +17,12 @@ import (
 
 type modelChanges struct{ owners []int64 }
 
-func (*modelChanges) RowChanged(context.Context, int64, string) {}
+func (*modelChanges) RowChanged(context.Context, objectids.ProjectID, string) {}
 
-func (*modelChanges) VaultChanged(context.Context, int64) {}
+func (*modelChanges) VaultChanged(context.Context, objectids.ProjectID) {}
 
-func (m *modelChanges) ModelsChanged(_ context.Context, owner int64) {
-	m.owners = append(m.owners, owner)
+func (m *modelChanges) ModelsChanged(_ context.Context, owner objectids.ProjectID) {
+	m.owners = append(m.owners, owner.Int64())
 }
 
 func TestGovernanceWritesAnnounceAModelsChange(t *testing.T) {

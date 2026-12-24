@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io/fs"
 	"strings"
 	"sync"
@@ -50,7 +51,7 @@ func linkedAppend(t *testing.T, pool *pgxpool.Pool, signer LinkSigner, projectID
 // rows' recorded_at of epochs 2 and 3.
 func threeEpochs(t *testing.T, pool *pgxpool.Pool, signer LinkSigner, projectID int64) {
 	t.Helper()
-	partition := PartitionFor(projectID)
+	partition := PartitionFor(objectids.ProjectIDFromInt64(projectID))
 	first := linkedAppend(t, pool, signer, projectID, 0, time.Now())
 	linkedAppend(t, pool, signer, projectID, 1, time.Now())
 	linkedAppend(t, pool, signer, projectID, 2, time.Now())

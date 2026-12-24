@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -89,7 +90,7 @@ func NewCurrentAttachmentObjectRepository(
 // small size and streams a large body cannot outgrow the caller's budget.
 func (repository *CurrentAttachmentObjectRepository) ReadAttachmentObject(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 	maxBytes int64,
@@ -117,7 +118,7 @@ func (repository *CurrentAttachmentObjectRepository) ReadAttachmentObject(
 		return storage.AttachmentObjectRecord{}, &storage.AttachmentUnreadableError{Reason: extract.ReasonTooLarge}
 	}
 
-	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, name)
+	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID.Int64(), 10), bucket, name)
 	if err != nil {
 		// A key the metadata row holds but NewObjectRef refuses is a row whose
 		// bytes nothing can address — the same condition the admission path
@@ -162,7 +163,7 @@ func (repository *CurrentAttachmentObjectRepository) ReadAttachmentObject(
 // two paths cannot disagree about which object a reference names.
 func (repository *CurrentAttachmentObjectRepository) attachmentObjectRow(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 ) (ObjectRow, error) {
@@ -222,7 +223,7 @@ var _ storage.AttachmentObjectSource = (*CurrentAttachmentObjectRepository)(nil)
 // treats as "no bytes, announce the file" — the pre-#979 behaviour.
 func (repository *CurrentAttachmentObjectRepository) ReadCurrentAttachmentImage(
 	ctx context.Context,
-	projectID int64,
+	projectID objectids.ProjectID,
 	bucket string,
 	name string,
 	maxBytes int64,

@@ -29,6 +29,7 @@ package eliteacore
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -80,24 +81,24 @@ func auditReadFailed(w http.ResponseWriter, what string) {
 // every route in this file read an empty table in every real deployment and the
 // empty state was indistinguishable from "nothing happened".
 type auditSpan struct {
-	ID           int64      `json:"id"`
-	Timestamp    *time.Time `json:"timestamp"`
-	UserID       *int64     `json:"user_id"`
-	UserEmail    *string    `json:"user_email"`
-	ProjectID    *int64     `json:"project_id"`
-	EventType    string     `json:"event_type"`
-	Action       string     `json:"action"`
-	HTTPMethod   *string    `json:"http_method"`
-	HTTPRoute    *string    `json:"http_route"`
-	StatusCode   *int32     `json:"status_code"`
-	DurationMS   *float64   `json:"duration_ms"`
-	IsError      bool       `json:"is_error"`
-	EntityName   *string    `json:"entity_name"`
-	ToolName     *string    `json:"tool_name"`
-	ModelName    *string    `json:"model_name"`
-	TraceID      *string    `json:"trace_id"`
-	SpanID       *string    `json:"span_id"`
-	ParentSpanID *string    `json:"parent_span_id"`
+	ID           int64                `json:"id"`
+	Timestamp    *time.Time           `json:"timestamp"`
+	UserID       *int64               `json:"user_id"`
+	UserEmail    *string              `json:"user_email"`
+	ProjectID    *objectids.ProjectID `json:"project_id"`
+	EventType    string               `json:"event_type"`
+	Action       string               `json:"action"`
+	HTTPMethod   *string              `json:"http_method"`
+	HTTPRoute    *string              `json:"http_route"`
+	StatusCode   *int32               `json:"status_code"`
+	DurationMS   *float64             `json:"duration_ms"`
+	IsError      bool                 `json:"is_error"`
+	EntityName   *string              `json:"entity_name"`
+	ToolName     *string              `json:"tool_name"`
+	ModelName    *string              `json:"model_name"`
+	TraceID      *string              `json:"trace_id"`
+	SpanID       *string              `json:"span_id"`
+	ParentSpanID *string              `json:"parent_span_id"`
 
 	// What an agent's step carries (ADR-0064 section 5): the way in, the
 	// registered client, the tool and the plan. A console apply of an agent's
@@ -257,20 +258,20 @@ ORDER BY %s`,
 // auditTrace is one trace: the aggregate over its spans, plus the root span's
 // identity for the row label.
 type auditTrace struct {
-	TraceID        string     `json:"trace_id"`
-	StartTime      *time.Time `json:"start_time"`
-	DurationMS     *float64   `json:"duration_ms"`
-	SpanCount      int64      `json:"span_count"`
-	ErrorCount     int64      `json:"error_count"`
-	HasError       bool       `json:"has_error"`
-	UserID         *int64     `json:"user_id"`
-	UserEmail      *string    `json:"user_email"`
-	ProjectID      *int64     `json:"project_id"`
-	EventTypes     []string   `json:"event_types"`
-	RootAction     *string    `json:"root_action"`
-	RootEventType  *string    `json:"root_event_type"`
-	RootHTTPMethod *string    `json:"root_http_method"`
-	RootStatusCode *int32     `json:"root_status_code"`
+	TraceID        string               `json:"trace_id"`
+	StartTime      *time.Time           `json:"start_time"`
+	DurationMS     *float64             `json:"duration_ms"`
+	SpanCount      int64                `json:"span_count"`
+	ErrorCount     int64                `json:"error_count"`
+	HasError       bool                 `json:"has_error"`
+	UserID         *int64               `json:"user_id"`
+	UserEmail      *string              `json:"user_email"`
+	ProjectID      *objectids.ProjectID `json:"project_id"`
+	EventTypes     []string             `json:"event_types"`
+	RootAction     *string              `json:"root_action"`
+	RootEventType  *string              `json:"root_event_type"`
+	RootHTTPMethod *string              `json:"root_http_method"`
+	RootStatusCode *int32               `json:"root_status_code"`
 }
 
 // traceAggregateSQL groups the filtered spans into one row per trace.

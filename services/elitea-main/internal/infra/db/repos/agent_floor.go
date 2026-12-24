@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
@@ -60,7 +61,7 @@ const floorTurnSystemKind = "turn_taking"
 // participants, in participant order. A floor block that does not parse is
 // the default floor: a malformed setting never stops a conversation.
 func (r *AgentFloorRepository) ConversationFloor(
-	ctx context.Context, projectID int64, conversationUUID string,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string,
 ) (agentexecutionapp.ConversationFloor, error) {
 	return readConversationFloor(ctx, r.pool, projectID, conversationUUID)
 }
@@ -77,9 +78,9 @@ type floorQueryer interface {
 }
 
 func readConversationFloor(
-	ctx context.Context, queryer floorQueryer, projectID int64, conversationUUID string,
+	ctx context.Context, queryer floorQueryer, projectID objectids.ProjectID, conversationUUID string,
 ) (agentexecutionapp.ConversationFloor, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return agentexecutionapp.ConversationFloor{}, err
 	}
@@ -203,7 +204,7 @@ func floorTriggerOrigin(origin string) string {
 
 // floorRun is what the floor reads of an agent execution.
 type floorRun struct {
-	projectID        int64
+	projectID        objectids.ProjectID
 	participantID    int64
 	conversationUUID string
 	generation       string
@@ -235,7 +236,7 @@ ORDER BY job.generation DESC LIMIT 1`, executionID).Scan(
 	if participant == nil || *participant <= 0 || project <= 0 {
 		return floorRun{}, false, nil
 	}
-	run.projectID, run.participantID = int64(project), int64(*participant)
+	run.projectID, run.participantID = objectids.ProjectIDFromInt64(int64(project)), int64(*participant)
 	return run, true, nil
 }
 
@@ -477,7 +478,7 @@ const floorAnswerCut = "\n[cut here: the whole answer is in the conversation abo
 func readFloorReturn(
 	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64, next *agentexecutionapp.QueuedFloorTurn,
 ) error {
-	schema, err := tenantSchema(strconv.FormatInt(key.ProjectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(key.ProjectID.Int64(), 10))
 	if err != nil {
 		return err
 	}
@@ -570,8 +571,8 @@ ORDER BY peers.position`, schema),
 // the conversation (issue 1804: the next turn names only the agent that
 // handed it the floor, so only that participant is joined). An agent that
 // left the conversation has no name ("").
-func readFloorAgentName(ctx context.Context, queryer rowQueryer, projectID int64, conversationUUID string, participantID int64) (string, error) {
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+func readFloorAgentName(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, conversationUUID string, participantID int64) (string, error) {
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return "", err
 	}
@@ -630,7 +631,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 // A return that waits for a paused agent can stay QUEUED for long, so a
 // return counts only for a chain that ran a turn of its exchange.
 func (r *AgentFloorRepository) PendingFloorTurns(
-	ctx context.Context, projectID int64, conversationUUID, settlingExecutionID string,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID, settlingExecutionID string,
 ) (bool, error) {
 	var pending bool
 	err := r.pool.QueryRow(ctx, `
@@ -661,7 +662,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns AS owed
 // ResolveHandFloorRun reads the claimed run of a hand_floor call. The
 // caller authorized the claim; projectID is the project it resolved.
 func (r *AgentFloorRepository) ResolveHandFloorRun(
-	ctx context.Context, projectID int64, executionID string, generation uint64,
+	ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64,
 ) (storage.HandFloorRun, error) {
 	if generation == 0 || generation > 1<<63-1 {
 		return storage.HandFloorRun{}, storage.ErrContentUnauthorized
@@ -869,15 +870,15 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 // appendFloorSystemMessage writes the loop guard's message into the
 // conversation, authored by the tenant's turn-taking system participant
 // (as appendHandoffEventAt writes a handoff's).
-func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID int64, conversationUUID, stopped, text string) error {
+func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, stopped, text string) error {
 	if text == "" {
 		return nil
 	}
-	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	schema, err := tenantSchema(strconv.FormatInt(projectID.Int64(), 10))
 	if err != nil {
 		return err
 	}
-	var conversationID int64
+	var conversationID objectids.ConversationID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.chat_conversations WHERE uuid = $1::uuid`, schema),
 		conversationUUID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {

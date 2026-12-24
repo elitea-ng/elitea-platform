@@ -3,6 +3,7 @@ package delegationnotice
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 )
@@ -12,7 +13,7 @@ type countingPermissions struct {
 	calls   int
 }
 
-func (c *countingPermissions) HasProjectPermission(context.Context, int64, int64, string) (bool, error) {
+func (c *countingPermissions) HasProjectPermission(context.Context, int64, objectids.ProjectID, string) (bool, error) {
 	c.calls++
 	return c.allowed, nil
 }

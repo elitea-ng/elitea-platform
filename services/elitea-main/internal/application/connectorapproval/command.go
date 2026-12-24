@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 
@@ -88,7 +89,7 @@ func (c *CommandGate) Admit(ctx context.Context, command *runtimev1.WorkerComman
 		return nil
 	}
 	projectID, _ := strconv.ParseInt(strings.TrimSpace(command.GetResourceProjectId()), 10, 64)
-	view, err := c.gate.ForProject(ctx, projectID, command.GetSecurityContextRef() != nil)
+	view, err := c.gate.ForProject(ctx, objectids.ProjectIDFromInt64(projectID), command.GetSecurityContextRef() != nil)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"strings"
@@ -98,7 +99,7 @@ func TestCodeDebugCommittedTraceRequiresExactGenerationScopedReceipt(t *testing.
 		t.Fatal(err)
 	}
 	args := tx.rowCalls[0].args
-	if len(args) != 7 || args[0] != "7" || args[1] != int64(7) || args[2] != p.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(p.OriginalVisit.VisitID)) || args[5] != int64(p.OriginalVisit.Revision) || !bytes.Equal(args[6].([]byte), codeDebugBytes(p.OriginalVisit.DigestSHA256)) {
+	if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(7) || args[2] != p.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(p.OriginalVisit.VisitID)) || args[5] != int64(p.OriginalVisit.Revision) || !bytes.Equal(args[6].([]byte), codeDebugBytes(p.OriginalVisit.DigestSHA256)) {
 		t.Fatal("receipt lookup lost exact original generation/scope")
 	}
 	for name, row := range map[string]scriptedRow{"missing": {err: errors.New("absent")}, "other-key": {values: []any{strings.Repeat("e", 64) + ".json", raw}}, "corrupt": {values: []any{p.Artifact.Name, []byte("null")}}} {

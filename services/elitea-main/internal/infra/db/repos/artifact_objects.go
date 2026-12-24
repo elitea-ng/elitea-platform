@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,7 +53,7 @@ func objectRowFromModel(row sqlcgen.EliteaStorageObject) ObjectRow {
 // elitea_storage.project_storage_policy row. A nil field means unlimited or
 // default — see GetProjectStoragePolicy.
 type ProjectStoragePolicy struct {
-	ProjectID            int64
+	ProjectID            objectids.ProjectID
 	MaxObjectBytes       *int64
 	MaxTotalBytes        *int64
 	RetentionDefaultDays *int32
@@ -62,7 +63,7 @@ type ProjectStoragePolicy struct {
 
 func projectStoragePolicyFromModel(row sqlcgen.EliteaStorageProjectStoragePolicy) ProjectStoragePolicy {
 	return ProjectStoragePolicy{
-		ProjectID:            row.ProjectID,
+		ProjectID:            objectids.ProjectIDFromInt64(row.ProjectID),
 		MaxObjectBytes:       row.MaxObjectBytes,
 		MaxTotalBytes:        row.MaxTotalBytes,
 		RetentionDefaultDays: row.RetentionDefaultDays,
@@ -250,8 +251,8 @@ func (r *ArtifactObjectsRepository) CountBucketObjects(ctx context.Context, buck
 // SumProjectBytes sums across every non-deleted bucket a project owns. S12's
 // project-quota check is the only caller — SumBucketBytes cannot be looped
 // over to produce this; see the plan's S6/S12 notes.
-func (r *ArtifactObjectsRepository) SumProjectBytes(ctx context.Context, projectID int64) (int64, error) {
-	sum, err := r.queries.SumArtifactProjectBytes(ctx, projectID)
+func (r *ArtifactObjectsRepository) SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error) {
+	sum, err := r.queries.SumArtifactProjectBytes(ctx, projectID.Int64())
 	if err != nil {
 		return 0, fmt.Errorf("sum artifact project bytes: %w", err)
 	}
@@ -262,8 +263,8 @@ func (r *ArtifactObjectsRepository) SumProjectBytes(ctx context.Context, project
 // row is not an error — every field is unlimited/default in that case, per
 // the plan: S8's retention-limit check and S12's quota check both rely on
 // this not erroring on absence.
-func (r *ArtifactObjectsRepository) GetProjectStoragePolicy(ctx context.Context, projectID int64) (ProjectStoragePolicy, error) {
-	row, err := r.queries.GetArtifactProjectStoragePolicy(ctx, projectID)
+func (r *ArtifactObjectsRepository) GetProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (ProjectStoragePolicy, error) {
+	row, err := r.queries.GetArtifactProjectStoragePolicy(ctx, projectID.Int64())
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectStoragePolicy{ProjectID: projectID}, nil
 	}

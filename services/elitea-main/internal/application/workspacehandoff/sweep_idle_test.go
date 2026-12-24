@@ -3,6 +3,7 @@ package workspacehandoff
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"sort"
@@ -71,8 +72,8 @@ func (r *idleRepo) IdleErase(_ context.Context, transition TimedTransition) (Han
 
 type retentionPolicy map[int64]time.Duration
 
-func (p retentionPolicy) Effective(_ context.Context, projectID int64) (Policy, error) {
-	return Policy{IdleRetention: p[projectID]}, nil
+func (p retentionPolicy) Effective(_ context.Context, projectID objectids.ProjectID) (Policy, error) {
+	return Policy{IdleRetention: p[projectID.Int64()]}, nil
 }
 
 type noEraser struct{}
@@ -81,7 +82,9 @@ func (noEraser) EraseThreadObjects(context.Context, Thread) (bool, error) { retu
 
 type noCanceller struct{}
 
-func (noCanceller) CancelCloudTurn(context.Context, int64, int64, string) error { return nil }
+func (noCanceller) CancelCloudTurn(context.Context, objectids.ProjectID, int64, string) error {
+	return nil
+}
 
 type noAudit struct{}
 

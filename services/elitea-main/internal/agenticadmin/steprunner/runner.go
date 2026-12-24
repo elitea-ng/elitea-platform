@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -131,7 +132,7 @@ type Step struct {
 	// ProjectID is the project the step touches, 0 for none: it goes on the audit
 	// row as the REST route's project does (a step's function may set it too, and
 	// then its value stands).
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// Via is the audit `via` of a step whose credential kind does not say it:
 	// a console apply of an agent plan. Ignored for `mcp` and `run`.
 	Via string

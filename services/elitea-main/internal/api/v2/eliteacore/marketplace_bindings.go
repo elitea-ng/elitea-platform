@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -31,8 +32,11 @@ type bindingJSON struct {
 	Disabled       bool   `json:"disabled,omitempty"`
 }
 
-func (h *Handler) readBindings(ctx context.Context, q relationQuerier, projectID, appID int64, lock bool) (marketplace.StoredVersion, []marketplace.Binding, bool, error) {
-	var listingID, versionID int64
+func (h *Handler) readBindings(ctx context.Context, q relationQuerier, projectID objectids.ProjectID, appID int64, lock bool) (marketplace.StoredVersion, []marketplace.Binding, bool, error) {
+	var (
+		listingID int64
+		versionID objectids.ApplicationVersionID
+	)
 	var raw []byte
 	var enabled bool
 	sql := `SELECT listing_id, version_id, bindings, tools_enabled FROM elitea_marketplace.installs
@@ -43,7 +47,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2`
 	if err := q.QueryRow(ctx, sql, projectID, appID).Scan(&listingID, &versionID, &raw, &enabled); err != nil {
 		return marketplace.StoredVersion{}, nil, false, err
 	}
-	version, err := marketplace.LoadVersion(ctx, q, listingID, versionID)
+	version, err := marketplace.LoadVersion(ctx, q, listingID, versionID.Int64())
 	if err != nil {
 		return marketplace.StoredVersion{}, nil, false, err
 	}
@@ -87,7 +91,7 @@ func (h *Handler) MarketplaceBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		version, bindings, enabled, err := h.readBindings(ctx, h.pool, projectID, appID, false)
+		version, bindings, enabled, err := h.readBindings(ctx, h.pool, objectids.ProjectIDFromInt64(projectID), appID, false)
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, marketplace.ErrNotFound) {
 			hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 			return
@@ -113,7 +117,7 @@ func (h *Handler) MarketplaceBindings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	version, old, enabled, err := h.readBindings(ctx, tx, projectID, appID, true)
+	version, old, enabled, err := h.readBindings(ctx, tx, objectids.ProjectIDFromInt64(projectID), appID, true)
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return

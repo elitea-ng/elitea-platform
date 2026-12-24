@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 
@@ -23,7 +24,7 @@ const (
 var ErrInvalidCurrentAuthorsRoute = errors.New("invalid current authors route dependencies")
 
 type CurrentAuthorsReader interface {
-	ListCurrentProjectAuthors(context.Context, int32) ([]socialapp.CurrentAuthor, error)
+	ListCurrentProjectAuthors(context.Context, objectids.ProjectID) ([]socialapp.CurrentAuthor, error)
 }
 
 // CurrentAuthorsRoute owns only the source-compatible author-list endpoints.
@@ -85,7 +86,7 @@ func (handler *currentAuthorsHandler) get(writer http.ResponseWriter, request *h
 		return
 	}
 
-	authors, err := handler.reader.ListCurrentProjectAuthors(request.Context(), projectID)
+	authors, err := handler.reader.ListCurrentProjectAuthors(request.Context(), objectids.ProjectIDFromInt64(int64(projectID)))
 	if err != nil {
 		writeCurrentAuthorsError(writer, http.StatusInternalServerError)
 		return

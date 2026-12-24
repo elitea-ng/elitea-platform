@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"net"
@@ -102,7 +103,7 @@ type GatewayClientConfig struct {
 // scope token (gatewaygrant.Minter). Mint returns the encoded grant and its
 // call id.
 type CredentialGrantMinter interface {
-	Mint(projectID, userID int64, deadline time.Time) (grant, callID string, err error)
+	Mint(projectID objectids.ProjectID, userID int64, deadline time.Time) (grant, callID string, err error)
 	MintScope(grant string, binding gatewaygrant.Binding) (string, error)
 }
 
@@ -416,7 +417,7 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, bindin
 		}
 	}
 	deadline, _ := ctx.Deadline()
-	grant, _, err := c.grants.Mint(projectID, userID, deadline)
+	grant, _, err := c.grants.Mint(objectids.ProjectIDFromInt64(projectID), userID, deadline)
 	if err != nil {
 		return noGrant("mint_failed")
 	}

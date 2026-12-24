@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -43,7 +44,7 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 			t.Fatal("same original visit failed to reconcile", err)
 		}
 		args := tx.rowCalls[0].args
-		if len(args) != 7 || args[0] != "7" || args[1] != int64(7) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
+		if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(7) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
 			t.Fatal("reservation lookup did not bind complete immutable visit")
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -124,7 +125,7 @@ func toReport(r *runtimev1.ReportRunSummaryRequestV1) (app.Report, error) {
 		return app.Report{}, errors.New("the report has a negative count")
 	}
 	report := app.Report{
-		ReplicaID: r.GetReplicaId(), ExecutionID: r.GetExecutionId(), ProjectID: r.GetProjectId(),
+		ReplicaID: r.GetReplicaId(), ExecutionID: r.GetExecutionId(), ProjectID: objectids.ProjectIDFromInt64(r.GetProjectId()),
 		Final: r.GetFinal(), ReplicaShutdown: r.GetReplicaShutdown(),
 		TokenExpiresAt: time.Unix(r.GetTokenExpiresAtUnix(), 0),
 		Connections:    r.GetConnections(), BytesUp: r.GetBytesUp(), BytesDown: r.GetBytesDown(), OtherHosts: r.GetOtherHosts(),

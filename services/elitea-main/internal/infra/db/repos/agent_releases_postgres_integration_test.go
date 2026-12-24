@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
@@ -78,7 +79,7 @@ WHERE entity_version_id = $1 ORDER BY id`, sourceID, cloneID); err != nil {
 		t.Fatal(err)
 	}
 	release, err := store.RecordRelease(t.Context(), RecordReleaseRequest{
-		ProjectID: 1, ApplicationID: 31, VersionID: cloneID, SourceVersionID: sourceID, Name: name, ActorID: 11,
+		ProjectID: 1, ApplicationID: 31, VersionID: objectids.ApplicationVersionID(cloneID), SourceVersionID: objectids.ApplicationVersionID(sourceID), Name: name, ActorID: 11,
 	})
 	if err != nil {
 		t.Fatalf("record the release of version %d: %v", cloneID, err)
@@ -94,7 +95,7 @@ func releaseTestUnpublish(t *testing.T, pool *pgxpool.Pool, store *AgentReleases
 UPDATE p_1.application_versions SET status = 'draft', name = name || '-withdrawn' WHERE id = $1`, versionID); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.WithdrawVersions(t.Context(), 1, []int64{versionID}, 11); err != nil {
+	if err := store.WithdrawVersions(t.Context(), 1, []objectids.ApplicationVersionID{objectids.ApplicationVersionID(versionID)}, 11); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -150,7 +151,7 @@ func newReleaseTestStores(t *testing.T, pool *pgxpool.Pool) (*AgentReleases, *Cu
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.publicProjectID = func() int64 { return releaseTestCatalogueProject }
+	store.publicProjectID = func() objectids.ProjectID { return releaseTestCatalogueProject }
 	resolver, err := NewCurrentAgentStartRepository(pool, releaseTestCatalogueProject)
 	if err != nil {
 		t.Fatal(err)

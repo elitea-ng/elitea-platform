@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -62,19 +63,19 @@ func NewHandler(store Store) *Handler {
 
 // Grant is one JSON row; the fields are the CSV columns.
 type Grant struct {
-	UserID      int64    `json:"user_id"`
-	UserName    string   `json:"user_name"`
-	DisplayName string   `json:"display_name"`
-	UserActive  bool     `json:"user_active"`
-	ScopeType   string   `json:"scope_type"`
-	ScopeID     string   `json:"scope_id"`
-	ScopeName   string   `json:"scope_name"`
-	ProjectID   *int64   `json:"project_id"`
-	ScopeActive bool     `json:"scope_active"`
-	Role        string   `json:"role"`
-	Capability  *string  `json:"capability"`
-	Permissions []string `json:"permissions"`
-	GrantedVia  string   `json:"granted_via"`
+	UserID      int64                `json:"user_id"`
+	UserName    string               `json:"user_name"`
+	DisplayName string               `json:"display_name"`
+	UserActive  bool                 `json:"user_active"`
+	ScopeType   string               `json:"scope_type"`
+	ScopeID     string               `json:"scope_id"`
+	ScopeName   string               `json:"scope_name"`
+	ProjectID   *objectids.ProjectID `json:"project_id"`
+	ScopeActive bool                 `json:"scope_active"`
+	Role        string               `json:"role"`
+	Capability  *string              `json:"capability"`
+	Permissions []string             `json:"permissions"`
+	GrantedVia  string               `json:"granted_via"`
 }
 
 func view(g domain.Grant) Grant {
@@ -95,6 +96,18 @@ func view(g domain.Grant) Grant {
 		out.Capability = &capability
 	}
 	return out
+}
+
+// positiveUserID and positiveProjectID read a filter of the export: a decimal
+// number above zero. The project one goes through the id type of the object.
+func positiveUserID(raw string) (int64, bool) {
+	value, err := strconv.ParseInt(raw, 10, 64)
+	return value, err == nil && value > 0
+}
+
+func positiveProjectID(raw string) (int64, bool) {
+	id, err := objectids.ParseProjectID(raw)
+	return id.Int64(), err == nil && id.Valid()
 }
 
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
@@ -122,16 +135,17 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	var filter repos.EntitlementFilter
 	for _, field := range []struct {
-		name   string
-		target *int64
-	}{{"user_id", &filter.UserID}, {"project_id", &filter.ProjectID}} {
+		name  string
+		parse func(string) (int64, bool)
+		set   func(int64)
+	}{{"user_id", positiveUserID, func(v int64) { filter.UserID = v }}, {"project_id", positiveProjectID, func(v int64) { filter.ProjectID = objectids.ProjectIDFromInt64(v) }}} {
 		if raw := query.Get(field.name); raw != "" {
-			value, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil || value <= 0 {
+			value, ok := field.parse(raw)
+			if !ok {
 				apierr.WriteStatus(w, http.StatusBadRequest, field.name+" is a positive id")
 				return
 			}
-			*field.target = value
+			field.set(value)
 		}
 	}
 	route := chi.RouteContext(r.Context()).RoutePattern()

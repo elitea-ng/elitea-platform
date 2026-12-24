@@ -7,6 +7,7 @@ package projectprovisioning
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -15,8 +16,8 @@ type recordingSeeder struct {
 	err    error
 }
 
-func (s *recordingSeeder) SeedProjectModelDefault(_ context.Context, projectID int64) error {
-	s.seeded = append(s.seeded, projectID)
+func (s *recordingSeeder) SeedProjectModelDefault(_ context.Context, projectID objectids.ProjectID) error {
+	s.seeded = append(s.seeded, projectID.Int64())
 	return s.err
 }
 
