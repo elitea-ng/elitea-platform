@@ -185,7 +185,7 @@ test('Shift+Enter grows the message by a line, and plain Enter sends all of it',
   const response = await created;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { id?: string; name?: string };
-  expect(body.id).toMatch(/^\d+$/);
+  expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
   // The multi-line question is one message, not three: the composer cleared
   // once and the transcript holds a single user bubble carrying every line.

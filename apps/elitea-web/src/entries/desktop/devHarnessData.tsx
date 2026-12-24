@@ -10,6 +10,9 @@ import type { Workspace } from '@/shared/desktop/workspaceIpc';
 import { floorAnswer } from './devHarnessFloor';
 import { telemetryAnswer } from './devHarnessTelemetry';
 
+/** The GUID the harness gives an object by its number (the same form as the specs'). */
+export const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+
 export const FOLDERS: Workspace[] = [
   { id: 'w1', path: '/Users/me/code/elitea-platform', name: 'elitea-platform', project_id: '00000042-0000-4000-8001-000000000000', is_git: true },
   { id: 'w2', path: '/Users/me/notes/docs', name: 'docs', project_id: null, is_git: false },
@@ -30,8 +33,8 @@ const chat = (id: string, name: string, hours: number, activity?: ChatActivity) 
 
 /** The Chats list (`&chats`): the grouped folders listing the sidebar reads. */
 const GROUPED_CHATS = {
-  pinned: { conversations: [chat('81', 'Release checklist', 30)] },
-  folders: [{ id: '5', name: 'Research', meta: { is_pinned: false }, total: 2, offset: 2, conversations: [chat('91', 'Vector stores compared', 50), chat('92', 'Embedding model picks', 70)] }],
+  pinned: { conversations: [chat(guid(81), 'Release checklist', 30)] },
+  folders: [{ id: '5', name: 'Research', meta: { is_pinned: false }, total: 2, offset: 2, conversations: [chat(guid(91), 'Vector stores compared', 50), chat(guid(92), 'Embedding model picks', 70)] }],
   date_groups: [
     {
       name: 'Today',
@@ -39,16 +42,16 @@ const GROUPED_CHATS = {
       offset: 4,
       needs_you: 1,
       conversations: [
-        chat('72', 'quick overview', 0, { state: 'running' }),
-        chat('73', 'Fix flaky gateway test', 1, { state: 'needs_you' }),
-        chat('74', 'Draft the Q4 roadmap email', 2, { state: 'idle', unread: true }),
-        chat('79', 'Rename the config keys', 3, { state: 'idle' }),
+        chat(guid(72), 'quick overview', 0, { state: 'running' }),
+        chat(guid(73), 'Fix flaky gateway test', 1, { state: 'needs_you' }),
+        chat(guid(74), 'Draft the Q4 roadmap email', 2, { state: 'idle', unread: true }),
+        chat(guid(79), 'Rename the config keys', 3, { state: 'idle' }),
       ],
     },
-    { name: 'Yesterday', total: 2, offset: 2, conversations: [chat('75', 'Postgres connection math', 26, { state: 'idle', unread: true }), chat('76', 'Explain ADR-0034', 28)] },
-    { name: 'This week', total: 1, offset: 1, conversations: [chat('00000077-0000-4000-8001-000000000000', 'Helm values for staging', 80)] },
+    { name: 'Yesterday', total: 2, offset: 2, conversations: [chat(guid(75), 'Postgres connection math', 26, { state: 'idle', unread: true }), chat(guid(76), 'Explain ADR-0034', 28)] },
+    { name: 'This week', total: 1, offset: 1, conversations: [chat(guid(77), 'Helm values for staging', 80)] },
     { name: 'This month', total: 0, offset: 0, conversations: [] },
-    { name: 'Older', total: 1, offset: 1, conversations: [chat('78', 'Onboarding notes', 900)] },
+    { name: 'Older', total: 1, offset: 1, conversations: [chat(guid(78), 'Onboarding notes', 900)] },
   ],
   total_folders: 1,
 };
@@ -56,14 +59,14 @@ const GROUPED_CHATS = {
 const ARCHIVED_CHATS = {
   total: 2,
   rows: [
-    { id: 61, name: 'Old sprint retro', created_at: hoursAgo(400), updated_at: hoursAgo(300), duration: -1, message_groups_count: 4, is_pinned: false, is_archived: true, archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: hoursAgo(5) },
-    { id: 62, name: 'Spike: socket.io removal', created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 9, is_pinned: false, is_archived: true, archived_by: { id: 3, name: 'Me' }, archived_at: hoursAgo(50) },
+    { id: guid(61), name: 'Old sprint retro', created_at: hoursAgo(400), updated_at: hoursAgo(300), duration: -1, message_groups_count: 4, is_pinned: false, is_archived: true, archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: hoursAgo(5) },
+    { id: guid(62), name: 'Spike: socket.io removal', created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 9, is_pinned: false, is_archived: true, archived_by: { id: 3, name: 'Me' }, archived_at: hoursAgo(50) },
   ],
 };
 
 /** The participants the harness chat's inspector shows. */
 const HARNESS_CONVERSATION = {
-  id: '72',
+  id: guid(72),
   name: 'quick overview',
   participants: [
     { id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Coder' } },
@@ -100,7 +103,7 @@ const API: [string, RegExp, unknown][] = [
   [
     'GET',
     /\/elitea_core\/application\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}/,
-    { id: '5', name: 'Coder', description: '', versions: [{ id: '9', name: 'base', status: 'published', agent_type: 'openai' }] },
+    { id: guid(5), name: 'Coder', description: '', versions: [{ id: guid(9), name: 'base', status: 'published', agent_type: 'openai' }] },
   ],
   ['POST', /\/elitea_core\/conversations\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, { id: '00000077-0000-4000-8001-000000000000', name: 'quick overview' }],
   ['GET', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { id: '00000072-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000072', name: 'quick overview', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {} }] }],

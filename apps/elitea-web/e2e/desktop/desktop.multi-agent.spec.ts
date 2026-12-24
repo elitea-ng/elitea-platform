@@ -29,7 +29,7 @@ const harnessGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4
 
 interface ParticipantRow {
   entity_name: string;
-  entity_meta?: { id?: number };
+  entity_meta?: { id?: string };
   entity_settings?: { executor?: string };
 }
 
@@ -91,9 +91,9 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   // Both agents joined the conversation; the cloud one's mapping says so.
   const agents = (await h.posts())
     .flat().filter((row) => row.entity_name === 'application');
-  expect(agents.map((row) => row.entity_meta?.id)).toEqual([5, 6]);
-  expect(agents.find((row) => row.entity_meta?.id === 6)?.entity_settings?.executor).toBe('cloud');
-  expect(agents.find((row) => row.entity_meta?.id === 5)?.entity_settings?.executor).toBeUndefined();
+  expect(agents.map((row) => row.entity_meta?.id)).toEqual([harnessGuid(5), harnessGuid(6)]);
+  expect(agents.find((row) => row.entity_meta?.id === harnessGuid(6))?.entity_settings?.executor).toBe('cloud');
+  expect(agents.find((row) => row.entity_meta?.id === harnessGuid(5))?.entity_settings?.executor).toBeUndefined();
 
   // The host answers: the first agent here, then the next one in the cloud.
   await h.playFloor();
@@ -208,7 +208,7 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
 
   // Both members joined on the team's versions, neither in the cloud; the lead was written once.
   const agents = (await h.posts()).flat().filter((row) => row.entity_name === 'application');
-  expect(agents.map((row) => row.entity_meta?.id)).toEqual([6, 5]);
+  expect(agents.map((row) => row.entity_meta?.id)).toEqual([harnessGuid(6), harnessGuid(5)]);
   expect(agents.every((row) => row.entity_settings?.executor === undefined)).toBe(true);
   const writes = await h.metaWrites();
   expect(writes).toHaveLength(1);
