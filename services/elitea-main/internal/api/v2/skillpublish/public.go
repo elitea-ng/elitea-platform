@@ -29,14 +29,14 @@ type publicVersion struct {
 }
 
 type publicVersionDetail struct {
-	ID           int            `json:"id"`
-	Name         string         `json:"name"`
-	Instructions string         `json:"instructions"`
-	Status       string         `json:"status"`
-	AuthorID     int            `json:"author_id"`
-	Tags         []string       `json:"tags"`
-	CreatedAt    time.Time      `json:"created_at"`
-	Meta         map[string]any `json:"meta"`
+	ID           objectids.SkillVersionID `json:"id"`
+	Name         string                   `json:"name"`
+	Instructions string                   `json:"instructions"`
+	Status       string                   `json:"status"`
+	AuthorID     int                      `json:"author_id"`
+	Tags         []string                 `json:"tags"`
+	CreatedAt    time.Time                `json:"created_at"`
+	Meta         map[string]any           `json:"meta"`
 }
 
 // PublicSkills lists the catalog.
@@ -131,7 +131,7 @@ func (h *Handler) PublicSkills(w http.ResponseWriter, r *http.Request) {
 	type listRow struct {
 		id                objectids.SkillID
 		name, description string
-		ownerID           int
+		ownerID           objectids.ProjectID
 		createdAt         time.Time
 		meta              map[string]any
 	}
@@ -283,8 +283,12 @@ func (h *Handler) publishedVersionsFor(ctx context.Context, schema string, skill
 func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 	skillID := chi.URLParam(r, "skillID")
 	versionName := chi.URLParam(r, "versionName")
-	if !isPositiveInt(skillID) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid skill id"})
+	skill, valid := objectids.Param[objectids.SkillID](skillID)
+	if !valid {
+		// The answer for a GUID nobody has.
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
+		})
 		return
 	}
 	ctx := r.Context()
@@ -294,7 +298,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 		SELECT id, name, instructions, status, author_id, created_at, COALESCE(meta::text, '{}')
 		FROM %s.skill_versions
 		WHERE skill_id = $1 AND status = 'published'`, schema)
-	args := []any{skillID}
+	args := []any{skill}
 	if versionName != "" {
 		selector += ` AND name = $2`
 		args = append(args, versionName)
@@ -321,17 +325,17 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 			delete(detail.Meta, key)
 		}
 	}
-	detail.Tags = h.readVersionTags(ctx, schema, objectids.SkillVersionIDFromInt64(int64(detail.ID)))
+	detail.Tags = h.readVersionTags(ctx, schema, detail.ID)
 	if detail.Tags == nil {
 		detail.Tags = []string{}
 	}
 
 	var skillName, skillDescription, skillMetaText string
-	var ownerID int
+	var ownerID objectids.ProjectID
 	var createdAt time.Time
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT name, COALESCE(description, ''), owner_id, created_at, COALESCE(meta::text, '{}')
-		FROM %s.skills WHERE id = $1`, schema), skillID).
+		FROM %s.skills WHERE id = $1`, schema), skill).
 		Scan(&skillName, &skillDescription, &ownerID, &createdAt, &skillMetaText); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
@@ -341,15 +345,14 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 	var skillMeta map[string]any
 	_ = json.Unmarshal([]byte(skillMetaText), &skillMeta) // DB jsonb column
 
-	numericID, _ := strconv.Atoi(skillID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":              numericID,
+		"id":              skill,
 		"name":            skillName,
 		"description":     skillDescription,
 		"owner_id":        ownerID,
 		"created_at":      createdAt,
 		"meta":            skillMeta,
-		"versions":        h.publishedVersions(ctx, schema, objectids.SkillIDFromInt64(int64(numericID))),
+		"versions":        h.publishedVersions(ctx, schema, skill),
 		"version_details": detail,
 	})
 }

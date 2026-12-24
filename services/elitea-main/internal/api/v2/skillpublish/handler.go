@@ -63,7 +63,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -160,9 +159,25 @@ func publicSchema() string {
 	return quoted
 }
 
-func isPositiveInt(raw string) bool {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	return err == nil && value > 0
+// isGUID reports whether raw is the canonical text of a GUID that can name an
+// object. A malformed id answers like a GUID nobody has.
+func isGUID(raw string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](raw)
+	return ok
+}
+
+// isPositiveInt is isGUID under its old name, until the files held for the
+// other branch (attach.go, publish.go) are converted.
+func isPositiveInt(raw string) bool { return isGUID(raw) }
+
+// metaGUID reads a lineage key that holds a GUID's canonical text, and
+// reports whether the key held one.
+func metaGUID(meta map[string]any, key string) (string, bool) {
+	text, ok := meta[key].(string)
+	if !ok || !isGUID(text) {
+		return "", false
+	}
+	return text, true
 }
 
 // publicProjectID is the project whose schema holds the public catalog. Same
@@ -171,7 +186,9 @@ func publicProjectID() string {
 	if id := os.Getenv("PUBLIC_PROJECT_ID"); tenantschema.Valid(id) {
 		return id
 	}
-	return "1"
+	// No default: an unset or malformed value names no project, so the
+	// catalogue is empty.
+	return ""
 }
 
 // actingUserID resolves the author id to stamp on published rows, falling back
@@ -224,12 +241,11 @@ func (h *Handler) publishBlocked(ctx context.Context, projectID string) bool {
 	if !values.Bool(platformconfig.KeySkillPublishBlocked, false) {
 		return false
 	}
-	parsed, err := strconv.ParseInt(projectID, 10, 64)
-	if err != nil {
+	if !isGUID(projectID) {
 		return true
 	}
-	for _, allowed := range values.Ints(platformconfig.KeySkillPublishWhitelistProjectIDs) {
-		if allowed == parsed {
+	for _, allowed := range values.Strings(platformconfig.KeySkillPublishWhitelistProjectIDs) {
+		if allowed == projectID {
 			return false
 		}
 	}
