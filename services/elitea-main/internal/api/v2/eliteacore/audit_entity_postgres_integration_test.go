@@ -14,9 +14,10 @@ func TestAuditSpansCarryTheEntityTypeAndTheEntityID(t *testing.T) {
 	router := auditRouter(eliteacore.NewHandler(pool))
 	const guid = "0a0b0c0d-0000-4000-8000-00000000000e"
 	for _, row := range []struct {
-		action, kind string
-		number       any
-		guid         any
+		action string
+		kind   any
+		number any
+		guid   any
 	}{
 		{"by guid", "agent", nil, guid},
 		{"by number", "user", 42, nil},

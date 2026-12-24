@@ -3,6 +3,7 @@ package eliteacore
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 )
 
@@ -28,14 +29,15 @@ func TestAnMCPToolkitThatSignsAPersonInIsNotReadyForAWebhook(t *testing.T) {
 }
 
 func TestTheToolOfAToolkitErrorIsReadFromItsLocation(t *testing.T) {
-	entry := toolkitErrorEntry(12, configurations.ToolkitCredentialVerdict{Unresolved: true, Message: "x"})
-	if id, ok := toolIDOfError(entry); !ok || id != 12 {
-		t.Fatalf("tool id = %d, %v, want 12", id, ok)
+	toolkit := objectids.ToolkitIDFromTestNumber(12)
+	entry := toolkitErrorEntry(toolkit, configurations.ToolkitCredentialVerdict{Unresolved: true, Message: "x"})
+	if id, ok := toolIDOfError(entry); !ok || id != toolkit {
+		t.Fatalf("tool id = %s, %v, want %s", id, ok, toolkit)
 	}
 	if _, ok := toolIDOfError(map[string]any{"loc": []any{"tools"}}); ok {
 		t.Fatal("a location with no tool id gave one")
 	}
-	if !alreadyReported([]ConnectionProblem{{ToolID: 12}}, 12) || alreadyReported(nil, 12) {
+	if !alreadyReported([]ConnectionProblem{{ToolID: toolkit}}, toolkit) || alreadyReported(nil, toolkit) {
 		t.Fatal("alreadyReported")
 	}
 }
