@@ -9,7 +9,7 @@ import (
 
 // An admin.elevation event (ADR-0059 R2.3) is exported with its step under
 // details.elevation, for every action of the list, and conforms to
-// elitea.audit.v1.
+// elitea.audit.v2.
 func TestAdminElevationIsExportedWithItsStep(t *testing.T) {
 	schema := compileSchema(t)
 	const elevationID = "0b7c2d4e-0000-4000-8000-000000000001"
@@ -43,7 +43,7 @@ func TestAdminElevationIsExportedWithItsStep(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := validate(t, schema, event); err != nil {
-				t.Fatalf("admin.elevation does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("admin.elevation does not conform to elitea.audit.v2: %v", err)
 			}
 			details, ok := event.Details.(SecurityAuditDetails)
 			if !ok || details.Elevation == nil {

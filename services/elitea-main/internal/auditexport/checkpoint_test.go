@@ -12,7 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
-const checkpointSignatureFixture = "../../../../libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json"
+const checkpointSignatureFixture = "../../../../libs/jsonschema/audit/v2/fixtures/chain_checkpoint_signature.golden.json"
 
 type checkpointGolden struct {
 	SeedHex      string          `json:"seed_hex"`

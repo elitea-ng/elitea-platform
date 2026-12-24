@@ -20,7 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-const schemaPath = "../../../../libs/jsonschema/audit/v1/event.schema.json"
+const schemaPath = "../../../../libs/jsonschema/audit/v2/event.schema.json"
 
 func compileSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
@@ -34,10 +34,10 @@ func compileSchema(t *testing.T) *jsonschema.Schema {
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v1/event.schema.json", doc); err != nil {
+	if err := compiler.AddResource("https://schemas.elitea.ai/audit/v2/event.schema.json", doc); err != nil {
 		t.Fatal(err)
 	}
-	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v1/event.schema.json")
+	schema, err := compiler.Compile("https://schemas.elitea.ai/audit/v2/event.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

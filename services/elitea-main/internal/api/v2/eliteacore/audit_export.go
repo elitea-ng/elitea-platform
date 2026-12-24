@@ -452,6 +452,9 @@ func auditFilterSummary(request auditExportRequest) string {
 	if f.projectID != nil {
 		add("project_id", strconv.FormatInt(*f.projectID, 10))
 	}
+	if f.projectGUID != nil {
+		add("project_id", f.projectGUID.String())
+	}
 	if f.durationMin != nil {
 		add("duration_min", strconv.FormatFloat(*f.durationMin, 'f', -1, 64))
 	}

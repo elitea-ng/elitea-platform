@@ -178,7 +178,10 @@ export function parseEvents(text) {
 
 // partitionOf is the checkpoint partition an event belongs to.
 function partitionOf(e) {
-  if (e.source === 'admin_audit') return '0';
+  // Schema 2: the admin chain that starts at the switch is the nil-GUID
+  // partition; the old chain stays '0' and an event with no chain object is
+  // an old row from before its chain.
+  if (e.source === 'admin_audit') return e.chain?.partition ?? '0';
   if (e.source === 'run_step') return '*';
   if (e.event_type === 'chain.link') return e.details?.partition ?? '';
   return e.chain?.partition ?? '';

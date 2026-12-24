@@ -18,7 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
-const linkSignatureFixture = "../../../../libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json"
+const linkSignatureFixture = "../../../../libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json"
 
 func loadLinkGolden(t *testing.T) (checkpointGolden, Event, ChainLinkDetails) {
 	t.Helper()
@@ -232,9 +232,11 @@ func TestALinkToANonProjectSinkIsUnchanged(t *testing.T) {
 	project := []Event{l.event(unknownID)}
 	withProjectTenant(project, SinkScope{Origin: SinkOriginProject, ProjectID: 9}.Project())
 	got, _ := json.Marshal(project[0])
-	if !strings.Contains(string(got), `"tenant":{"project_id":9}`) ||
-		strings.Replace(string(got), `"tenant":{"project_id":9}`, `"tenant":{"project_id":null}`, 1) != string(before) {
-		t.Fatalf("a project sink's link differs in more than its tenant:\n got %s\nwant %s", got, before)
+	// The envelope of a project sink's link names no number: the sink's own
+	// project is held by number until #4475, so project_id stays null for the
+	// receiver and the number stays inside the process for the sink's filter.
+	if string(got) != string(before) || project[0].Tenant.ProjectID == nil || *project[0].Tenant.ProjectID != 9 {
+		t.Fatalf("a project sink's link differs in more than its in-process tenant:\n got %s\nwant %s", got, before)
 	}
 	public, _ := signer.PublicKeys()
 	if err := VerifyLink(public, project[0], project[0].Details.(ChainLinkDetails)); err != nil {

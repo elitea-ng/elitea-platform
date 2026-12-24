@@ -8,7 +8,7 @@ import (
 )
 
 // An admin.access.changed event (ADR-0059 R1.5) is exported with its access
-// payload, and conforms to elitea.audit.v1.
+// payload, and conforms to elitea.audit.v2.
 func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 	schema := compileSchema(t)
 	for _, change := range []securityaudit.AccessChange{
@@ -41,7 +41,7 @@ func TestAdminAccessChangedIsExportedWithItsSets(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := validate(t, schema, event); err != nil {
-				t.Fatalf("admin.access.changed does not conform to elitea.audit.v1: %v", err)
+				t.Fatalf("admin.access.changed does not conform to elitea.audit.v2: %v", err)
 			}
 			details, ok := event.Details.(SecurityAuditDetails)
 			if !ok || details.Access == nil {

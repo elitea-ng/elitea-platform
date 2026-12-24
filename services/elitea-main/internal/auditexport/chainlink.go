@@ -28,7 +28,7 @@ package auditexport
 // receiver could not verify it; the audit trail names the person. The
 // signature is made once, when the link is written, so every sink receives
 // the same bytes. The golden vector is
-// libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json.
+// libs/jsonschema/audit/v2/fixtures/chain_link_signature.golden.json.
 
 import (
 	"context"
@@ -273,15 +273,13 @@ func collectLinks(ctx context.Context, db DB, stream string, rows pgx.Rows) ([]c
 }
 
 // linkPartition is the chain partition whose links a position receives: the
-// position's own on a partitioned stream, "0" on admin_audit, every one
-// (nil) on run_steps.
-func linkPartition(stream string, partitioned bool, position string) *string {
-	switch {
-	case partitioned:
+// position's own on a partitioned stream, every one (nil) on the streams of
+// one position: run_steps (every run's chain) and admin_audit ("0" and the
+// chain it is closed to after the switch, ADR-0068; the links of a chain a
+// sink has not reached yet are ahead of it, as those of a run are).
+func linkPartition(_ string, partitioned bool, position string) *string {
+	if partitioned {
 		return &position
-	case stream == StreamAdminAudit:
-		p := "0"
-		return &p
 	}
 	return nil
 }

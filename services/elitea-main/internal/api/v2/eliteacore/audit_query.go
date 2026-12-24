@@ -33,9 +33,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // auditTable is the one table this file reads. Qualified with the shared
@@ -50,14 +53,20 @@ const auditViaAnyAgent = "any_agent"
 // auditFilters is the parsed query string, shared by all four endpoints
 // because the legacy runtime accepts the same filter set on all four.
 type auditFilters struct {
-	search      string
-	tab         audit.AuditTab
-	eventTypes  []string
-	httpMethod  string
-	onlyErrors  bool
-	via         string
-	userID      *int64
-	projectID   *int64
+	search     string
+	tab        audit.AuditTab
+	eventTypes []string
+	httpMethod string
+	onlyErrors bool
+	via        string
+	userID     *int64
+	projectID  *int64
+	// projectGUID is the project_id of the query when it is a GUID (ADR-0068).
+	// It selects the rows written after the switch, which carry project_guid;
+	// the rows before it name their project by a number and are in the
+	// platform-wide export. The number form above is deleted with the numbers
+	// in the story that types the ids (#4475), and this becomes the only filter.
+	projectGUID *uuid.UUID
 	traceID     string
 	entityName  string
 	action      string
@@ -78,6 +87,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 		via:         query.Get("via"),
 		userID:      optionalInt(query.Get("user_id")),
 		projectID:   optionalInt(query.Get("project_id")),
+		projectGUID: optionalGUID(query.Get("project_id")),
 		traceID:     query.Get("trace_id"),
 		entityName:  query.Get("entity_name"),
 		action:      query.Get("action"),
@@ -101,6 +111,12 @@ func parseAuditFilters(r *http.Request) auditFilters {
 // an unknown `via` (400 audit.via_unknown).
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
+	// A project that is neither a number nor a canonical GUID selects nothing;
+	// ignoring it would show every project's rows.
+	if raw := r.URL.Query().Get("project_id"); raw != "" && filters.projectID == nil && filters.projectGUID == nil {
+		apierr.Write(w, apierr.BadRequest("project_id must be a project number or a GUID in lower case with hyphens"))
+		return auditFilters{}, false
+	}
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
 		return auditFilters{}, false
@@ -225,6 +241,16 @@ func optionalInt(raw string) *int64 {
 	return &value
 }
 
+// optionalGUID reads a canonical GUID: lower case, with hyphens. Anything else
+// is not one (the number form is read by optionalInt).
+func optionalGUID(raw string) *uuid.UUID {
+	value, err := uuid.Parse(raw)
+	if err != nil || value.String() != raw {
+		return nil
+	}
+	return &value
+}
+
 func optionalFloat(raw string) *float64 {
 	value, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
@@ -295,6 +321,9 @@ func (f auditFilters) conditions(alias, email string, args *argList, includeDura
 	}
 	if f.projectID != nil {
 		where = append(where, fmt.Sprintf("%s.project_id = %s", alias, args.add(*f.projectID)))
+	}
+	if f.projectGUID != nil {
+		where = append(where, fmt.Sprintf("%s.project_guid = %s::uuid", alias, args.add(f.projectGUID.String())))
 	}
 	if f.traceID != "" {
 		where = append(where, traceCondition(alias, f.traceID, args))

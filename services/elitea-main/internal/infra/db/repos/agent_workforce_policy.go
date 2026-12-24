@@ -929,7 +929,7 @@ ORDER BY registry.application_id`, projectID)
 	}
 	for i := range agents {
 		agent := &agents[i]
-		agent.LegalHold = projectHeld || heldAgents[agent.ApplicationID]
+		agent.LegalHold = projectHeld || heldAgents[strconv.FormatInt(agent.ApplicationID, 10)]
 		if card, ok := cards[agent.ApplicationID]; ok {
 			if day, err := time.Parse("2006-01-02", card.Day[:min(len(card.Day), 10)]); err == nil && now.Sub(day) <= 48*time.Hour {
 				agent.card = card
@@ -941,24 +941,28 @@ ORDER BY registry.application_id`, projectID)
 
 // legalHolds answers whether an active legal hold covers the whole project
 // and which of its agents one covers (legalHold for every agent at once).
-func legalHolds(ctx context.Context, q lifecycleQuerier, projectID int64) (bool, map[int64]bool, error) {
-	agents := map[int64]bool{}
+func legalHolds(ctx context.Context, q lifecycleQuerier, projectID int64) (bool, map[string]bool, error) {
+	// The agents are keyed by the text of their identity: the GUID of a hold made
+	// after the switch, or the number of an older one (holdOnProject says why).
+	agents := map[string]bool{}
 	project := false
 	rows, err := q.Query(ctx, `
-SELECT scope = 'project', COALESCE(agent_id, 0) FROM elitea_runtime.legal_holds
-WHERE released_at IS NULL AND project_id = $1 AND scope IN ('project', 'agent')`, projectID)
+SELECT h.scope = 'project', h.agent_guid::text, h.agent_id::text FROM elitea_runtime.legal_holds h
+WHERE h.released_at IS NULL AND `+holdOnProject("h", "$1::bigint::text")+` AND h.scope IN ('project', 'agent')`, projectID)
 	if err == nil {
 		for rows.Next() {
 			var (
-				whole bool
-				agent int64
+				whole      bool
+				guid, text *string
 			)
-			if err = rows.Scan(&whole, &agent); err != nil {
+			if err = rows.Scan(&whole, &guid, &text); err != nil {
 				break
 			}
 			project = project || whole
-			if agent > 0 {
-				agents[agent] = true
+			for _, key := range []*string{guid, text} {
+				if key != nil {
+					agents[*key] = true
+				}
 			}
 		}
 		rows.Close()
@@ -971,7 +975,7 @@ WHERE released_at IS NULL AND project_id = $1 AND scope IN ('project', 'agent')`
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
-		return false, map[int64]bool{}, nil
+		return false, map[string]bool{}, nil
 	}
 	return false, nil, fmt.Errorf("agent workforce: read the legal holds: %w", err)
 }

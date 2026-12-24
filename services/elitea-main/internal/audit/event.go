@@ -63,6 +63,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -87,6 +89,14 @@ type Event struct {
 	// readers resolve the current email of the account UserID names.
 	ActorLabel string
 	ProjectID  *int64
+	// ProjectGUID is the GUID of the project of the row, as it is written after
+	// the switch (ADR-0068). A row with a GUID is written to project_guid and
+	// leaves project_id empty; the chain hashes it in form v5. Until the ids are
+	// typed (#4475) the middleware still sets ProjectID: its three places are
+	// internal/api/middleware/audit.go (the project of the request, the project
+	// of the annotation, and ProjectFromContext), and each of them sets
+	// ProjectGUID there instead.
+	ProjectGUID *uuid.UUID
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
