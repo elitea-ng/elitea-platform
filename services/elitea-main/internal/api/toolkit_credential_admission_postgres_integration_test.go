@@ -393,7 +393,7 @@ func storedToolkitSettings(t *testing.T, pool *pgxpool.Pool, toolkitID string) s
 	defer cancel()
 	var settings string
 	if err := pool.QueryRow(ctx,
-		`SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::int`, toolkitID).Scan(&settings); err != nil {
+		`SELECT settings::text FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::uuid`, toolkitID).Scan(&settings); err != nil {
 		t.Fatalf("read the stored settings of toolkit %s: %v", toolkitID, err)
 	}
 	// Normalized so a jsonb key reordering cannot fail the comparison.
