@@ -18,11 +18,11 @@ import type {
   ChatPipelineVersionDetails,
   UsePipelineChatResult,
 } from '../lib/hooks/usePipelineChat.hooks';
-import { usePipelineMCPToolsStatusMonitor } from '../lib/hooks/usePipelineMCPToolsStatusMonitor';
-import type { PipelineMcpToolLike } from '../lib/hooks/usePipelineMCPToolsStatusMonitor';
+import { usePipelineMCPToolsStatusMonitor, type PipelineMcpToolLike } from '../lib/hooks/usePipelineMCPToolsStatusMonitor';
 import { PipelineTriggerScopeContext } from '../lib/flow-editor/flowEditorContext';
 import { getUnsavedTestReason } from '../lib/flow-editor/helpers/pipelineReadiness.helpers';
 import { useSelectedProjectId } from '../lib/flow-editor/hooks/useSelectedProjectId';
+import { PipelineDefinitionErrorScope } from './PipelineDefinitionErrorScope';
 import { extractExistingToolkitIds, mainOverflow, triggerScope } from './configurationTab.lib';
 import { DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE } from '../lib/flowEditorVersionInputs.helpers';
 import { useFlowEditorVersionInputs } from '../lib/hooks/useFlowEditorVersionInputs';
@@ -333,20 +333,22 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
       <Box ref={splitContainerRef} sx={styles.splitContainer}>
         {/* #899: the Entrypoint node's Trigger surface addresses THIS project and version — see `PipelineTriggerScopeContext`. */}
         <PipelineTriggerScopeContext.Provider value={triggerScope(projectId, versionDetails)}>
-          <EditorPanel
-            ref={editorPanelRef}
-            setYamlDirty={setYamlDirty}
-            stopRun={() => chatPanelRef.current?.stopRun()}
-            sx={styles.editorPanel}
-            disabled={isReadOnly}
-            versionTools={versionTools}
-            llmSettings={flowEditorLlmSettings}
-            onTestPipeline={isReadOnly ? undefined : handleOpenTestPanel}
-            onShowHistory={showHistoryHandler}
-            testDisabledReason={testDisabledReason}
-            isTestPanelOpen={isTestPanelOpen}
-            onCanvasNodeInteraction={generalPane.handleCanvasNodeInteraction}
-          />
+          <PipelineDefinitionErrorScope applicationId={applicationId}>
+            <EditorPanel
+              ref={editorPanelRef}
+              setYamlDirty={setYamlDirty}
+              stopRun={() => chatPanelRef.current?.stopRun()}
+              sx={styles.editorPanel}
+              disabled={isReadOnly}
+              versionTools={versionTools}
+              llmSettings={flowEditorLlmSettings}
+              onTestPipeline={isReadOnly ? undefined : handleOpenTestPanel}
+              onShowHistory={showHistoryHandler}
+              testDisabledReason={testDisabledReason}
+              isTestPanelOpen={isTestPanelOpen}
+              onCanvasNodeInteraction={generalPane.handleCanvasNodeInteraction}
+            />
+          </PipelineDefinitionErrorScope>
         </PipelineTriggerScopeContext.Provider>
         {!isReadOnly && (
           <ChatPanel

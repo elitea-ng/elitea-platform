@@ -18,7 +18,7 @@ func (r *CurrentSecretVaultRepository) SetCurrentModelDefault(
 	ctx context.Context,
 	selection configurationapp.CurrentModelDefaultSelection,
 ) error {
-	target := selection.TargetProjectID
+	target64 := selection.TargetProjectID.Int64()
 	prefix := "default_" + selection.Section + "_model_"
 	return r.MutateProject(ctx, int64(selection.ProjectID), []centrysecrets.Mutation{
 		{
@@ -29,7 +29,7 @@ func (r *CurrentSecretVaultRepository) SetCurrentModelDefault(
 		{
 			Collection:   centrysecrets.RegularSecrets,
 			Name:         prefix + "project_id",
-			IntegerValue: &target,
+			IntegerValue: &target64,
 		},
 	})
 }

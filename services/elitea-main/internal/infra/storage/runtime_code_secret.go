@@ -21,7 +21,7 @@ var (
 // CodePersonalScope is implemented by CurrentExpansionScopeRepository.
 // It selects the executing actor's personal project without shared-project fallback.
 type CodePersonalScope interface {
-	PersonalProjectID(context.Context, int32) (int32, error)
+	PersonalProjectID(context.Context, int32) (objectids.ProjectID, error)
 }
 
 // CodeSecretPolicy reads the current default-secret policy.

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"os"
@@ -45,8 +46,8 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.
 		toolkitID > 1<<31-1 {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
-	project, actor := int32(projectID), int32(actorUserID)
-	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(project)), actor, objectids.ToolkitIDFromInt64(int64(int32(toolkitID))))
+	actor := int32(actorUserID)
+	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, projectID, actor, toolkitID)
 	if err != nil {
 		return conditionwait.Toolkit{}, err
 	}
@@ -57,12 +58,12 @@ func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.
 	// transient (the poller backs off; the admission answers unavailable),
 	// never "the toolkit is gone".
 	references, err := t.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type,
-		Settings: toolkit.Settings, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
+		Settings: toolkit.Settings, ProjectID: projectID, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsReferenceMode})
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit settings: %w", err)
 	}
 	resolved, err := t.settings.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{ToolkitType: toolkit.Type,
-		Settings: references, ProjectID: project, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsClaimMode})
+		Settings: references, ProjectID: projectID, UserID: actor, Mode: configurationapp.CurrentToolkitSettingsClaimMode})
 	if err != nil {
 		return conditionwait.Toolkit{}, fmt.Errorf("resolve toolkit credential: %w", err)
 	}

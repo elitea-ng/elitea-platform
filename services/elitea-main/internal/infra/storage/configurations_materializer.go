@@ -45,7 +45,7 @@ type CurrentConfigurationsMaterializer struct {
 type CurrentAgentPrebuiltMCPResolver interface {
 	ResolveCurrentAgentPrebuiltMCP(
 		context.Context,
-		int32,
+		objectids.ProjectID,
 		int32,
 		string,
 		map[string]any,

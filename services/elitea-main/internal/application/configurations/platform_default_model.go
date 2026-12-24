@@ -63,10 +63,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -103,7 +103,7 @@ const (
 // choice is never removed. Admin selects the admin vault instead of the
 // project vault.
 type CurrentModelDefaultClear struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Admin     bool
 	Section   string
 	Match     *CurrentModelDefault
@@ -133,7 +133,7 @@ type PlatformModelDefaultStore interface {
 	// LoadProjectModelDefault reads one project's own stored default for one
 	// key prefix (CurrentModelDefaultKeys) without a lock. A project with no
 	// vault answers an empty default.
-	LoadProjectModelDefault(context.Context, int32, string) (CurrentModelDefault, error)
+	LoadProjectModelDefault(context.Context, objectids.ProjectID, string) (CurrentModelDefault, error)
 }
 
 // PlatformModelDefaultWriter writes and clears stored defaults.
@@ -148,13 +148,13 @@ type PlatformModelDefaultWriter interface {
 type PlatformModelDefaultProjects interface {
 	// ListActiveProjectIDsAfter returns at most limit active project ids
 	// greater than after, in ascending order.
-	ListActiveProjectIDsAfter(ctx context.Context, after int32, limit int) ([]int32, error)
+	ListActiveProjectIDsAfter(ctx context.Context, after objectids.ProjectID, limit int) ([]objectids.ProjectID, error)
 }
 
 // PlatformModelDefaultRowQuery asks whether a model row can still resolve a
 // stored default.
 type PlatformModelDefaultRowQuery struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	Section   CurrentModelSection
 	// Name is data.name, or elitea_title for a vector storage row.
 	Name string
@@ -172,7 +172,7 @@ type PlatformModelDefaultRows interface {
 // PlatformModelDefaultModelRow identifies the model row a usage count or a
 // release is about.
 type PlatformModelDefaultModelRow struct {
-	OwnerProjectID int32
+	OwnerProjectID objectids.ProjectID
 	// RowID is the id of the row. A usage count reads it before the delete
 	// and does not count the row itself as a survivor. A release reads it
 	// after the delete, where it is 0.
@@ -199,8 +199,8 @@ type PlatformModelDefaultCandidate struct {
 type PlatformModelDefaultView struct {
 	Section string `json:"section"`
 	// ModelName and ModelProjectID are the stored value, empty when none.
-	ModelName      string `json:"model_name"`
-	ModelProjectID *int32 `json:"model_project_id"`
+	ModelName      string               `json:"model_name"`
+	ModelProjectID *objectids.ProjectID `json:"model_project_id"`
 	// Available is false when a value is stored and it is not one of the
 	// candidates: the model was deleted, disabled or narrowed. The console
 	// asks for a replacement.
@@ -229,7 +229,7 @@ type PlatformModelDefaultService struct {
 	projects        PlatformModelDefaultProjects
 	rows            PlatformModelDefaultRows
 	vaults          PlatformModelDefaultVaultCreator
-	publicProjectID int32
+	publicProjectID objectids.ProjectID
 
 	now        func() time.Time
 	usageMutex sync.Mutex
@@ -250,7 +250,7 @@ func NewPlatformModelDefaultService(
 	projects PlatformModelDefaultProjects,
 	rows PlatformModelDefaultRows,
 	vaults PlatformModelDefaultVaultCreator,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) (*PlatformModelDefaultService, error) {
 	if candidates == nil || store == nil || writer == nil || projects == nil || rows == nil || publicProjectID <= 0 {
 		return nil, ErrInvalidPlatformModelDefault
@@ -264,7 +264,7 @@ func NewPlatformModelDefaultService(
 
 // PublicProjectID is the catalogue project the service is bound to.
 func (s *PlatformModelDefaultService) PublicProjectID() objectids.ProjectID {
-	return objectids.ProjectIDFromInt64(int64(s.publicProjectID))
+	return s.publicProjectID
 }
 
 // Get reports the stored platform default and the models it may name.
@@ -311,7 +311,7 @@ func (s *PlatformModelDefaultService) Set(ctx context.Context, section CurrentMo
 		return ErrPlatformModelDefaultIneligible
 	}
 	if s.vaults != nil {
-		if err := s.vaults.EnsureProjectVault(ctx, strconv.FormatInt(int64(s.publicProjectID), 10)); err != nil {
+		if err := s.vaults.EnsureProjectVault(ctx, s.publicProjectID.String()); err != nil {
 			return currentModelCatalogDependencyError(ctx, "ensure the public project vault", err)
 		}
 	}
@@ -319,7 +319,7 @@ func (s *PlatformModelDefaultService) Set(ctx context.Context, section CurrentMo
 	return s.writer.SetCurrentModelDefault(ctx, CurrentModelDefaultSelection{
 		ProjectID:       s.publicProjectID,
 		Name:            name,
-		TargetProjectID: int64(s.publicProjectID),
+		TargetProjectID: s.publicProjectID,
 		Section:         string(section),
 	})
 }
@@ -350,7 +350,7 @@ func (s *PlatformModelDefaultService) SeedProjectModelDefault(ctx context.Contex
 	if ctx == nil || projectID <= 0 || projectID.Int64() > int64(^uint32(0)>>1) {
 		return ErrInvalidPlatformModelDefault
 	}
-	if int32(projectID) == s.publicProjectID {
+	if projectID == s.publicProjectID {
 		return nil
 	}
 	view, err := s.Get(ctx, CurrentModelSectionLLM)
@@ -361,9 +361,9 @@ func (s *PlatformModelDefaultService) SeedProjectModelDefault(ctx context.Contex
 		return nil
 	}
 	return s.writer.SetCurrentModelDefault(ctx, CurrentModelDefaultSelection{
-		ProjectID:       int32(projectID),
+		ProjectID:       projectID,
 		Name:            view.ModelName,
-		TargetProjectID: int64(s.publicProjectID),
+		TargetProjectID: s.publicProjectID,
 		Section:         string(CurrentModelSectionLLM),
 	})
 }
@@ -401,7 +401,7 @@ func (s *PlatformModelDefaultService) Usage(
 	}
 	if row.OwnerProjectID != s.publicProjectID || s.fansOut(row) {
 		var mutex sync.Mutex
-		err = s.forEachAffectedProject(ctx, row.OwnerProjectID, func(projectID int32) error {
+		err = s.forEachAffectedProject(ctx, row.OwnerProjectID, func(projectID objectids.ProjectID) error {
 			keys, err := s.matchingKeys(ctx, projectID, row.Section, match)
 			if err != nil {
 				return err
@@ -492,7 +492,7 @@ func (s *PlatformModelDefaultService) ReleaseDeletedProjectModelDefaults(
 	match := s.match(row)
 	var failed sync.Mutex
 	failures, firstFailure := 0, error(nil)
-	err := s.forEachAffectedProject(ctx, row.OwnerProjectID, func(projectID int32) error {
+	err := s.forEachAffectedProject(ctx, row.OwnerProjectID, func(projectID objectids.ProjectID) error {
 		keys, err := s.matchingKeys(ctx, projectID, row.Section, match)
 		for _, key := range keys {
 			if err != nil {
@@ -534,7 +534,7 @@ func (s *PlatformModelDefaultService) validModelRow(row PlatformModelDefaultMode
 }
 
 func (s *PlatformModelDefaultService) match(row PlatformModelDefaultModelRow) CurrentModelDefault {
-	return CurrentModelDefault{Name: row.Name, ProjectID: strconv.FormatInt(int64(row.OwnerProjectID), 10)}
+	return CurrentModelDefault{Name: row.Name, ProjectID: row.OwnerProjectID.String()}
 }
 
 // servedByAnotherRow reports whether another row of the owning project still
@@ -559,7 +559,7 @@ func (s *PlatformModelDefaultService) servedByAnotherRow(
 // matchingKeys reads one project's own defaults without a lock and returns the
 // key prefixes that name the model.
 func (s *PlatformModelDefaultService) matchingKeys(
-	ctx context.Context, projectID int32, section CurrentModelSection, match CurrentModelDefault,
+	ctx context.Context, projectID objectids.ProjectID, section CurrentModelSection, match CurrentModelDefault,
 ) ([]string, error) {
 	var keys []string
 	for _, key := range CurrentModelDefaultKeys(section) {
@@ -636,12 +636,12 @@ func (s *PlatformModelDefaultService) eligible(
 // bounded concurrency. It stops on an error fn returns, and above
 // MaxPlatformModelDefaultProjects projects.
 func (s *PlatformModelDefaultService) forEachAffectedProject(
-	ctx context.Context, ownerProjectID int32, fn func(int32) error,
+	ctx context.Context, ownerProjectID objectids.ProjectID, fn func(objectids.ProjectID) error,
 ) error {
 	if ownerProjectID != s.publicProjectID {
-		return s.forEachProject(ctx, []int32{ownerProjectID}, fn)
+		return s.forEachProject(ctx, []objectids.ProjectID{ownerProjectID}, fn)
 	}
-	after, seen := int32(0), 0
+	after, seen := objectids.ProjectID(0), 0
 	for {
 		page, err := s.projects.ListActiveProjectIDsAfter(ctx, after, PlatformModelDefaultProjectPage)
 		if err != nil {
@@ -651,7 +651,7 @@ func (s *PlatformModelDefaultService) forEachAffectedProject(
 		if seen > MaxPlatformModelDefaultProjects {
 			return ErrCurrentConfigurationLifecycleInternalLimit
 		}
-		projectIDs := make([]int32, 0, len(page))
+		projectIDs := make([]objectids.ProjectID, 0, len(page))
 		for _, projectID := range page {
 			if projectID <= after {
 				return errors.New("the active project page is not in ascending order")
@@ -673,7 +673,7 @@ func (s *PlatformModelDefaultService) forEachAffectedProject(
 // forEachProject runs fn for each project with bounded concurrency and joins
 // the errors.
 func (s *PlatformModelDefaultService) forEachProject(
-	ctx context.Context, projectIDs []int32, fn func(int32) error,
+	ctx context.Context, projectIDs []objectids.ProjectID, fn func(objectids.ProjectID) error,
 ) error {
 	if len(projectIDs) == 0 {
 		return nil
@@ -713,10 +713,10 @@ func containsPlatformModelDefaultCandidate(candidates []PlatformModelDefaultCand
 	return false
 }
 
-func parsePlatformModelDefaultProjectID(value string) (int32, bool) {
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || parsed <= 0 {
+func parsePlatformModelDefaultProjectID(value string) (objectids.ProjectID, bool) {
+	parsed, err := objectids.ParseProjectID32(value)
+	if err != nil || !parsed.Valid() {
 		return 0, false
 	}
-	return int32(parsed), true
+	return parsed, true
 }

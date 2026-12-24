@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 	"github.com/stretchr/testify/require"
@@ -65,7 +66,7 @@ func TestMCPDCRSecretRemainsInMainAcrossBothGrants(t *testing.T) {
 	require.NotContains(t, recorder.Body.String(), "private-fixture")
 	require.NotContains(t, result, "client_secret")
 	require.NotContains(t, result, "registration_access_token")
-	require.Equal(t, int32(7), store.binding.ProjectID)
+	require.Equal(t, objectids.ProjectID(7), store.binding.ProjectID)
 	require.Equal(t, int32(11), store.binding.ActorID)
 	require.True(t, store.expires.IsZero())
 

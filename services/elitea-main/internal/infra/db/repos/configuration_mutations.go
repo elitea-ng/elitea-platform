@@ -256,7 +256,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 	}
 	row, err := s.queries.InsertCurrentConfiguration(ctx, sqlcgen.InsertCurrentConfigurationParams{
 		ConfigurationUuid: input.UUID,
-		ProjectID:         input.ProjectID,
+		ProjectID:         int32(input.ProjectID.Int64()),
 		Label:             input.Label,
 		EliteaTitle:       input.EliteaTitle,
 		ConfigurationType: input.Type,
@@ -304,7 +304,7 @@ func (s *currentConfigurationMutationStore) ReplaceConfiguration(
 		StatusOk:        input.StatusOK,
 		StatusLogs:      input.StatusLogs,
 		ConfigurationID: input.ConfigurationID,
-		ProjectID:       input.ProjectID,
+		ProjectID:       int32(input.ProjectID.Int64()),
 	})
 	if err != nil {
 		return configurationapp.CurrentConfiguration{}, currentConfigurationWriteError(ctx, err, true)

@@ -57,12 +57,12 @@ type fakeToolkits struct {
 }
 
 func (f *fakeToolkits) Get(
-	_ context.Context, projectID, toolkitID int32,
+	_ context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID,
 ) (repos.CurrentToolkit, error) {
-	if projectID != testProject {
+	if projectID != objectids.ProjectIDFromInt64(int64(testProject)) {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
-	row, ok := f.rows[toolkitID]
+	row, ok := f.rows[int32(toolkitID.Int64())]
 	if !ok {
 		return repos.CurrentToolkit{}, repos.ErrCurrentToolkitNotFound
 	}
@@ -132,7 +132,7 @@ type recordingMinter struct {
 }
 
 func (m *recordingMinter) Mint(
-	_ context.Context, _, _ int64, _ string, lifetime time.Duration,
+	_ context.Context, _ int64, _ objectids.ProjectID, _ string, lifetime time.Duration,
 ) (material.Grant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -152,7 +152,7 @@ func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) e
 
 // ModelAvailable is the project catalogue the facade checks a tool-level
 // llm_model in (#3970): it holds gpt-x, as the tests' callers choose it.
-func (m *recordingMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (m *recordingMinter) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	return model == "gpt-x", nil
 }
 

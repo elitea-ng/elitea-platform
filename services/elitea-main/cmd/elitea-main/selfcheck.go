@@ -30,7 +30,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -39,6 +38,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 )
@@ -57,7 +57,7 @@ type selfCheckTarget struct {
 	Handler         http.Handler
 	Pool            *pgxpool.Pool
 	Log             *slog.Logger
-	PublicProjectID int
+	PublicProjectID objectids.ProjectID
 }
 
 // selfCheckHook is set by the selfcheck command and by nothing else. When it is
@@ -129,7 +129,7 @@ func constPath(p string) func(selfCheckTarget) string {
 // projectListPath is the route that lists the projects a caller can reach
 // (listProjects in v2.yaml).
 func projectListPath(t selfCheckTarget) string {
-	return "/api/v2/projects/project/default/" + strconv.Itoa(t.PublicProjectID)
+	return "/api/v2/projects/project/default/" + t.PublicProjectID.String()
 }
 
 // runSelfCheck makes the test identity, calls the list and removes the identity.

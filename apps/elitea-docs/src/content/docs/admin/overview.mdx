@@ -1,6 +1,6 @@
 ---
 title: "Admin console overview"
-description: "What the admin console is, who can open it, and how its navigation is organized in six labelled areas."
+description: "What the admin console is, who can open it, and how its menu is organized in five work views."
 ---
 
 The admin console is a separate application at `/admin/app`, distinct from the main Elitea app. It is where an administrator manages the deployment as a whole: users, projects, authentication, the LLM proxy, budgets, branding, and platform-wide configuration.
@@ -9,20 +9,33 @@ The admin console is a separate application at `/admin/app`, distinct from the m
 
 Sign in to Elitea, open the account menu at the bottom of the sidebar, and select **Admin portal**. The item is there only when your account holds an administration permission. You can also go to `/admin/app` directly. The console renders only if your account holds at least one administration-mode permission — otherwise you see an access-denied screen instead of an empty shell. Every individual page still enforces its own permission on the server on every request; the console's own check only decides whether it is worth rendering the navigation at all.
 
-<Screenshot id="admin-overview-nav" alt="Admin console Home beside the sidebar with its labelled areas" />
+<Screenshot id="admin-overview-nav" alt="Admin console Home beside the sidebar with its work views" />
 
-## Six labelled areas
+<a id="six-labelled-areas"></a>
+## Five work views
 
-The sidebar lists the console's pages in six labelled areas, in this order. Each area holds at most eight items. In a short window the links scroll, and your account stays at the bottom. When the sidebar is collapsed, the area labels are hidden and a line separates the areas; screen readers still announce each label.
+Earlier versions listed six labelled areas. The server still has the six areas, and the console groups them into the five views below.
 
-| Area | Items |
+The menu shows one **work view** at a time, named by the job you are doing. At the top it lists the views you can open, each with its icon, its name and the number of pages you can open in it. Below that it lists only the pages of the current view. A view is a way to sort pages. It is not a role, and it does not change what you may do: your roles decide which pages you can open.
+
+| Work view | Pages |
 | --- | --- |
-| **People and access** | Users, Access, Identity providers, SCIM |
-| **Projects and requests** | Projects, App and project requests |
+| **People and projects** | Users, Projects, App and project requests, Access, Identity providers, SCIM |
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, Model limits and rules, Budgets and alerts |
-| **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Agent credentials, Kill switch, Agent rules |
+| **Agents** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Agent credentials, Kill switch, Agent rules |
 | **Security** | Security signals, Audit, Break-glass, Data retention |
 | **Platform** | Configuration, Branding, E-mail, Schedules and tasks, Service Descriptors, Platform secrets, Client applications |
+
+Every page is in exactly one view and keeps its address, so an old link, a bookmark or a link in an e-mail shows the right menu.
+
+- The view comes from the address of the page you are on.
+- On **Home**, on a plan page and on the access denied page the address gives no view. The menu then shows the view you used last in this browser. If there is none, it shows the first view with a page you can change, otherwise the first view you can open.
+- Choosing a view opens the page you last had in it in this session, otherwise its first page.
+- A page that another role can change and you cannot carries the tag **Read only**. Reports such as **Usage**, **Logs** and **Audit** have no tag, because nobody changes them.
+- If you can open only one view, the menu has no list of views and the console opens that view's first page.
+- When the sidebar is collapsed, the views are icons with tooltips. The keyboard works as for pages, and focus stays on the view you chose.
+
+If your roles open **Kill switch**, a red outlined link **Open Kill switch** stays at the bottom of the menu in every view. It opens the page and does nothing else. Collapsed, it is a red icon with a tooltip. In a short window the page links scroll, and this link and your account stay in view.
 
 **Schedules and tasks** is one item for two pages: the recurring schedules and the background tasks. A strip of two tabs at the top of either page links the other, and the item is marked on both. The old addresses `/admin/app/schedules` and `/admin/app/tasks` keep working.
 
@@ -32,17 +45,18 @@ The sidebar lists the console's pages in six labelled areas, in this order. Each
 
 ## What a narrow role sees
 
-The areas and items in the sidebar come from the [capability document](#what-the-console-shows-follows-your-roles): an item is listed when one of your administration roles opens it, and an area is listed when it has an item for you. An area with nothing for you is left out. For the built-in roles:
+The views and pages in the menu come from the [capability document](#what-the-console-shows-follows-your-roles): a page is listed when one of your administration roles opens it, and a view is listed when it has a page for you. A view with nothing for you is left out. For the built-in roles:
 
-| Role | Areas and items |
+| Role | Views and pages |
 | --- | --- |
-| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All six areas and all their items |
-| [LLM manager](/admin/roles/llm-manager) | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
-| [Project administrator (all projects)](/admin/roles/project-administrator) | People and access (SCIM, view only), Projects and requests (Projects, App and project requests), Models and spend (Budgets and alerts, view only) |
-| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Security signals and Audit, both tabs of Audit view only; Break-glass, to review elevations) |
+| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All five views and all their pages |
+| [LLM manager](/admin/roles/llm-manager) | People and projects (Projects, view only), Models and spend (all seven pages; Usage and Logs view only) |
+| [Project administrator (all projects)](/admin/roles/project-administrator) | People and projects (Projects, App and project requests, SCIM view only), Models and spend (Budgets and alerts, view only) |
+| [Security auditor](/admin/roles/security-auditor) | People and projects (Access, view only), Security (Security signals and Audit, both tabs of Audit view only; Break-glass, to review elevations) |
 | [Emergency access](/admin/roles/emergency-access) | Security (Break-glass, to request an elevation) |
 
-## The Security area
+<a id="the-security-area"></a>
+## The Security view
 
 **Security** is the home of the Security auditor. It holds up to four items:
 
@@ -53,9 +67,9 @@ The areas and items in the sidebar come from the [capability document](#what-the
 | **Break-glass** | The one home of break-glass: the [elevation requests, approvals and reviews](/admin/break-glass), the reserved account with its sealed credentials, and the policy, at `/admin/app/security/break-glass`. Access and Configuration link here. | A holder of any `access.breakglass.*` permission. The account, the credentials and the policy need `access.breakglass.manage`. |
 | **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form. | A holder of `retention.manage` or `legal_hold.manage`. |
 
-The Security auditor does not see **Data retention**. **Agent credentials** is not in this area. It is in **Agents and governance**, one item with two tabs: **Credential inventory** and **Permission trimming**. Each tab keeps its own permission. The old addresses, `/admin/app/credential-inventory` and `/admin/app/permission-trimming`, open the tabs.
+The Security auditor does not see **Data retention**. **Agent credentials** is not in this area. It is in the **Agents** view, one item with two tabs: **Credential inventory** and **Permission trimming**. Each tab keeps its own permission. The old addresses, `/admin/app/credential-inventory` and `/admin/app/permission-trimming`, open the tabs.
 
-A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
+A person whose roles open only the Security view lands on its first item. The Security auditor also reads **Access** in the **People and projects** view. So the auditor lands on **Home**, with one card for each of the two views.
 
 ## Search the console (Cmd/Ctrl+K)
 
@@ -78,18 +92,17 @@ The search shows only what your roles open. A page, tab or setting that the [cap
 | Key | Does |
 | --- | --- |
 | **Up** and **Down** | Move through the results, and wrap at the ends |
-| **Tab** and **Shift+Tab** | Move to the first result of the next or the previous group |
 | **Enter** | Opens the highlighted result |
 | **Cmd/Ctrl+Enter** | Opens it in a new browser tab |
 | **Esc** | Closes the search |
 
-When your words also match pages that your roles do not open, the list ends with "N more pages need another role". A screen reader hears the number of results, and **Esc** returns the focus to the button that opened it.
+When your words also match pages that your roles do not open, the list ends with "N more pages need another role". The search is one combobox: the box and the results list are announced as such, a screen reader hears the highlighted result and the number of results, and **Esc** returns the focus to the button that opened it. Each page result names its [work view](#five-work-views) on its second line, and typing the name of a view, such as "models and spend", finds its pages.
 
-With nothing typed, the search lists the last eight results you chose, then every page your roles open. They are kept in your browser for your account only, hold a result's name and not the second line of its row (an email, an owner), and are cleared when you sign out.
+With nothing typed, the search lists the last eight results you chose, then every page your roles open, grouped by work view. They are kept in your browser for your account only, hold a result's name and not the second line of its row (an email, an owner), and are cleared when you sign out.
 
 ## Home
 
-The console opens on **Home**, at `/admin/app`, and **Home** at the top of the sidebar returns to it. Home has one card for each area your roles open, listing the items you can open there, and a **Waiting for you** section with the queues you decide:
+The console opens on **Home**, at `/admin/app`, and **Home** at the top of the sidebar returns to it. Home has one card for each work view your roles open something in. A card gives the view's name, one line about it and the number of pages you can open there, and it opens the page you last used in that view, or else its first page. Home also has a **Waiting for you** section with the queues you decide:
 
 | Queue | Shown when your roles |
 | --- | --- |
@@ -105,12 +118,12 @@ Each queue shows how many requests wait in it and links to its page. A queue of 
 
 Below the cards, Home answers "why can I not see this page?":
 
-- **Some pages need another role (N)** gives the number of pages your roles do not open. **Show the pages** lists them by area. If your roles open **Access**, a link **Who holds admin roles** opens its **Administrators** tab. If not, Home shows your deployment's IT support contact. It never names a person. If you cannot open **Kill switch**, it adds: "To stop an agent, ask an administrator who can open Kill switch."
+- **Some pages need another role (N)** gives the number of pages your roles do not open. **Show the pages** lists them by work view. If your roles open **Access**, a link **Who holds admin roles** opens its **Administrators** tab. If not, Home shows your deployment's IT support contact. It never names a person. If you cannot open **Kill switch**, it adds: "To stop an agent, ask an administrator who can open Kill switch."
 - **First steps** lists five things a new installation needs: set up e-mail, add a model provider, set a budget, invite a user and set branding. A step shows only when your roles can change its page. **Hide** removes the list, and the choice is kept in this browser for you, not for other people who use it. The console cannot tell which steps are done, so the list shows until you hide it.
 
 Home also shows the elevation of your browser session and, when you may ask for one, your own break-glass request (see [Break-glass access](/admin/break-glass#on-home)).
 
-If your roles open only one area, the console skips Home and opens that area's first item. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
+If your roles open only one view, the console skips Home and opens that view's first page. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no page, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
 
 If you type the address of a page your roles do not open, the console shows an access-denied page for that item instead. It names the item, lists the roles that open it, and says whom to ask: the IT support contact your deployment has set, or otherwise the people who manage the deployment. It never names an administrator. If the roles cannot be read, the page says so rather than claiming that no role opens the item.
 
@@ -143,7 +156,7 @@ While the console reads the capability document, the sidebar shows that it is lo
 
 ### The earlier navigation is gone
 
-Every deployment shows the six areas. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
+Every deployment shows the work views. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
 
 ## Dangerous actions ask for a reason
 
@@ -191,7 +204,7 @@ The console has no theme switch of its own. It uses the theme that you choose in
 
 <CardGroup cols={2}>
   <Card title="Configuration" icon="settings">Help Center, MCP servers, banner, maintenance, and the feature switches (MCP exposure, publishing, analytics, Support Assistant, Voice), as a set of schema-driven sections. The Features page is part of it.</Card>
-  <Card title="Agent rules" icon="list-checks">The limits, approvals, notices and connectors that govern every agent, on one page under Agents and governance.</Card>
+  <Card title="Agent rules" icon="list-checks">The limits, approvals, notices and connectors that govern every agent, on one page in the Agents view.</Card>
   <Card title="Client applications" icon="monitor-smartphone">The native desktop and mobile clients, and the Microsoft app registrations.</Card>
   <Card title="Branding" icon="palette">The white-label pack — colors, assets, and fonts.</Card>
   <Card title="E-mail" icon="mail">The outbound mail relay.</Card>
@@ -218,4 +231,4 @@ The document is computed from the same permission table that the server's checks
 
 `GET /api/v2/admin/console/items/{item_id}` names the roles, built-in and custom, that open one item, so a page you cannot open can tell you which role to ask for. It names no administrator.
 
-The sidebar's six areas are drawn from this document, and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.
+The sidebar's work views are drawn from this document (the server's six areas are grouped into the views on the web), and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.

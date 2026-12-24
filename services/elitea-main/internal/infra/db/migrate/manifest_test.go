@@ -1985,6 +1985,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// vector_guid_projects, empty after the migration (issue 4472). No
 	// permission.
 	//
+	// 417: shared/0417_chat_templates.sql, a project's chat templates (issue
+	// 4237): elitea_chat.chat_templates (the slot column and its unique key
+	// are the limit of five, a partial unique index the one default) and
+	// chat_template_participants, which store ids, not names. No permission:
+	// the project settings write and the project read already exist.
+	//
 	// 431: shared/0431_execution_platform_upgrade_cancel_reason.sql, the
 	// cancel_reason platform_upgrade of a run that the switch to GUIDs ends
 	// (ADR-0068, issue 4481), which the cancellation projection turns into

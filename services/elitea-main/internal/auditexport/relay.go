@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DB is the slice of *pgxpool.Pool the relay uses. Acquire gives the relay a
@@ -1313,7 +1315,8 @@ func deadLetterProject(e Event) *int64 {
 	if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID <= 0 {
 		return nil
 	}
-	return e.Tenant.ProjectID
+	project := e.Tenant.ProjectID.Int64()
+	return &project
 }
 
 // sinkRecordsLockKey serialises the prune of sink records against dead-letter

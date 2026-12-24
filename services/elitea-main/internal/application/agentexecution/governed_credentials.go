@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 
@@ -365,7 +366,7 @@ func (g *GovernedCredentials) freezeToolkit(ctx context.Context, tenant int64, b
 		// No configuration reference: a toolkit the agent binding binds is
 		// frozen at its digest alone (the broker resolves its reference from
 		// the one usable grant); an unbound one is not governed.
-		bound, err := g.resolver.BindToolkit(ctx, tenant, bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest)
+		bound, err := g.resolver.BindToolkit(ctx, objectids.ProjectIDFromInt64(tenant), bindingID, objectids.ToolkitIDFromInt64(toolkitID), digest)
 		if err != nil {
 			return nil, nil, refuse(err)
 		}

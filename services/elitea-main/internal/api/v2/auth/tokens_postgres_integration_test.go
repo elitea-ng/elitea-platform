@@ -600,10 +600,6 @@ func countTokens(ctx context.Context, t *testing.T, pool *pgxpool.Pool) int {
 	return total
 }
 
-func int64Address(value int64) *int64 {
-	return &value
-}
-
 // newTokenScopesDatabase is an isolated database with auth_core (whose
 // baseline projection carries admin_access and admin_scopes, shared 0265),
 // the token migrations and the security audit outbox.

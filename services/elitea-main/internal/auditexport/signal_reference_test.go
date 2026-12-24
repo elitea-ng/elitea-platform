@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -74,7 +75,7 @@ var (
 
 // signalEvent is a signal of project 3, run exec-1, ledger row id, with a
 // locator naming step:side (no locator when step is "").
-func signalEvent(id int64, project int64, run, stepRef string) Event {
+func signalEvent(id int64, project objectids.ProjectID, run, stepRef string) Event {
 	e := Event{
 		Source: SourceSecuritySignal, Tenant: Tenant{ProjectID: &project},
 		Signal: &Signal{Type: "content.prompt_injection", Labels: []string{"detector:x"}},

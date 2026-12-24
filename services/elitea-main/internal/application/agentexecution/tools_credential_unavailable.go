@@ -94,10 +94,10 @@ func (service *CurrentApplicationToolSnapshotService) unavailableToolkitEntry(
 		"event", "agent_toolkit_skipped",
 		"reason_code", FrozenToolkitCredentialUnavailable,
 		"toolkit_type", toolType,
-		"toolkit_id", toolID,
+		"toolkit_id", toolID.Int64(),
 		"project_id", request.ProjectID)
 	entry := map[string]any{
-		"id":                              toolID,
+		"id":                              toolID.Int64(),
 		"type":                            toolType,
 		"toolkit_name":                    name,
 		"settings":                        map[string]any{},

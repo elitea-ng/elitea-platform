@@ -23,6 +23,8 @@ package repos
 
 import (
 	"context"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -84,7 +86,7 @@ func catalogueNamesFor(
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	own, err := repository.List(ctx, projectID, configurationapp.CurrentModelSectionLLM, false)
+	own, err := repository.List(ctx, objectids.ProjectIDFromInt64(int64(projectID)), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatalf("list project %d candidates: %v", projectID, err)
 	}
@@ -94,7 +96,7 @@ func catalogueNamesFor(
 	}
 	response := configurationapp.BuildCurrentModelCatalog(configurationapp.CurrentModelCatalogRequest{
 		Section:           configurationapp.CurrentModelSectionLLM,
-		ProjectID:         projectID,
+		ProjectID:         objectids.ProjectIDFromInt64(int64(projectID)),
 		PublicProjectID:   1,
 		IncludeShared:     true,
 		ProjectItems:      own,

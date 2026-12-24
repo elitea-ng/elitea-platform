@@ -49,7 +49,7 @@ func (r *recordingModelDefaults) Usage(
 ) (configurationapp.PlatformModelDefaultUsage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.usages = append(r.usages, recordedModelDefaultCall{row.OwnerProjectID, row.Section, row.Name})
+	r.usages = append(r.usages, recordedModelDefaultCall{int32(row.OwnerProjectID.Int64()), row.Section, row.Name})
 	return configurationapp.PlatformModelDefaultUsage{ModelName: row.Name, Projects: 2}, nil
 }
 
@@ -58,7 +58,7 @@ func (r *recordingModelDefaults) ReleaseDeletedPlatformModelDefault(
 ) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.releases = append(r.releases, recordedModelDefaultCall{row.OwnerProjectID, row.Section, row.Name})
+	r.releases = append(r.releases, recordedModelDefaultCall{int32(row.OwnerProjectID.Int64()), row.Section, row.Name})
 	return false, nil
 }
 

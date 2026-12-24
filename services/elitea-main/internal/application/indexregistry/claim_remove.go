@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strconv"
@@ -54,7 +55,7 @@ type ClaimRef struct {
 // and the actor the execution job recorded, with the initiator kind the
 // authorizer labels it (`user`, `schedule`, `llm`).
 type ClaimPrincipal struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// ActorID is the execution job's actor as stored: a user id for an
 	// interactive run, a system principal otherwise.
 	ActorID   string
@@ -115,7 +116,7 @@ type ConversationTaint interface {
 // by the name the model gave and by the registry id the frozen catalog carried
 // for it.
 type ClaimRemovalRequest struct {
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	IndexName string
 	// IndexID is required: the worker always has it, since remove_index
 	// names an index from the frozen catalog. It must be the live row's id,
@@ -203,7 +204,7 @@ func (r *ClaimRemover) RemoveIndex(
 		actorID > math.MaxInt32 || strconv.FormatInt(actorID, 10) != principal.ActorID {
 		return RemovalForbidden, nil
 	}
-	allowed, err := r.permissions.HasProjectPermission(ctx, actorID, objectids.ProjectIDFromInt64(principal.ProjectID), IndexDeletePermission)
+	allowed, err := r.permissions.HasProjectPermission(ctx, actorID, principal.ProjectID, IndexDeletePermission)
 	if err != nil {
 		return "", dependencyError(ctx, ErrClaimRemovalUnavailable, err)
 	}
@@ -225,7 +226,7 @@ func (r *ClaimRemover) RemoveIndex(
 		}
 	}
 	scope := indexmetaapp.Request{
-		ProjectID: objectids.ProjectIDFromInt64(principal.ProjectID), ActorUserID: actorID, ToolkitID: objectids.ToolkitIDFromInt64(request.ToolkitID),
+		ProjectID: principal.ProjectID, ActorUserID: actorID, ToolkitID: request.ToolkitID,
 	}
 	item, found, err := r.registry.Find(ctx, scope, request.IndexName)
 	switch {
@@ -241,8 +242,8 @@ func (r *ClaimRemover) RemoveIndex(
 		return RemovalNotFound, nil
 	}
 	err = r.registry.Delete(ctx, indexmetaapp.DeleteRequest{
-		ProjectID: objectids.ProjectIDFromInt64(principal.ProjectID), ActorUserID: actorID,
-		ToolkitID: objectids.ToolkitIDFromInt64(request.ToolkitID), IndexMetaID: item.ID,
+		ProjectID: principal.ProjectID, ActorUserID: actorID,
+		ToolkitID: request.ToolkitID, IndexMetaID: item.ID,
 	})
 	var toolkitMissing *indexmetaapp.ScheduleToolkitMissingError
 	var cleanup *indexmetaapp.ScheduleCleanupError

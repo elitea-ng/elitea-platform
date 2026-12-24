@@ -49,7 +49,7 @@ func (r forgeCredentialResolver) ResolveForgeCredential(ctx context.Context, pro
 		Payload: map[string]any{key: map[string]any{
 			"elitea_title": credential.EliteaTitle, "private": credential.Private,
 		}},
-		CurrentProjectID: int32(projectID),
+		CurrentProjectID: objectids.ProjectIDFromInt64(int64(projectID)),
 		UserID:           &user,
 		Unsecret:         unsecret,
 	})

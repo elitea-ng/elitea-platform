@@ -464,11 +464,11 @@ func (r *IndexRegistryRepository) StopRegistryRun(
 	if err := request.Validate(); err != nil {
 		return false, err
 	}
-	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID)
+	projectID, ok := currentIndexCancellationDatabaseID(request.ProjectID.Int64())
 	if !ok {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}
-	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID)
+	toolkitID, ok := currentIndexCancellationDatabaseID(request.ToolkitID.Int64())
 	if !ok {
 		return false, indexingapp.ErrInvalidCurrentIndexCancel
 	}

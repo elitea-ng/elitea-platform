@@ -51,6 +51,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -136,7 +137,7 @@ type checkpointHead struct {
 	length    *int64
 	headHash  []byte
 	high      *int64
-	projectID *int64
+	projectID *objectids.ProjectID
 	status    string
 }
 
@@ -551,7 +552,7 @@ func projectSinkHead(h checkpointHead, partitioned bool, project int64) checkpoi
 		h.length, h.headHash, h.status = nil, nil, ""
 	}
 	if project > 0 {
-		p := project
+		p := objectids.ProjectIDFromInt64(project)
 		h.projectID = &p
 	}
 	return h

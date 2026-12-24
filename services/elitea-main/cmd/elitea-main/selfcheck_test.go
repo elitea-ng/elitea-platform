@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // routerOf answers by method-less path with a fixed status and body, and notes
@@ -34,7 +36,7 @@ func (r *routerOf) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 }
 
 func healthyRouter() *routerOf {
-	list := projectListPath(selfCheckTarget{PublicProjectID: 7})
+	list := projectListPath(selfCheckTarget{PublicProjectID: objectids.ProjectIDFromTestNumber(7)})
 	return &routerOf{
 		status: map[string]int{"/healthz": 200, "/readyz": 200, list: 200},
 		body:   map[string]string{list: `[{"id":"a"}]`},
@@ -43,7 +45,7 @@ func healthyRouter() *routerOf {
 }
 
 func TestSelfCheckCallsPassOnAHealthyRouter(t *testing.T) {
-	target := selfCheckTarget{PublicProjectID: 7, Log: slog.Default()}
+	target := selfCheckTarget{PublicProjectID: objectids.ProjectIDFromTestNumber(7), Log: slog.Default()}
 	h := healthyRouter()
 	target.Handler = h
 	for _, call := range selfCheckCalls {
@@ -56,7 +58,7 @@ func TestSelfCheckCallsPassOnAHealthyRouter(t *testing.T) {
 }
 
 func TestSelfCheckCallFailsWhenTheRouteAnswersWrongly(t *testing.T) {
-	target := selfCheckTarget{PublicProjectID: 7, Log: slog.Default()}
+	target := selfCheckTarget{PublicProjectID: objectids.ProjectIDFromTestNumber(7), Log: slog.Default()}
 	h := healthyRouter()
 	h.status[projectListPath(target)] = http.StatusInternalServerError
 	h.body[projectListPath(target)] = `{"error":"boom"}`
@@ -78,7 +80,7 @@ func TestSelfCheckCallFailsWhenTheRouteAnswersWrongly(t *testing.T) {
 }
 
 func TestSelfCheckCallRefusesAWithoutCredentialRequestThatIsAnswered(t *testing.T) {
-	target := selfCheckTarget{PublicProjectID: 7, Log: slog.Default()}
+	target := selfCheckTarget{PublicProjectID: objectids.ProjectIDFromTestNumber(7), Log: slog.Default()}
 	target.Handler = healthyRouter() // answers 200 with no credential: the auth middleware is missing
 	var open selfCheckCall
 	for _, c := range selfCheckCalls {

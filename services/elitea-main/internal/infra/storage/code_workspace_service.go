@@ -181,7 +181,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err := capability.Preflight(ctx, references); err != nil {
 		return nil, err
 	}
-	scope, err := NewSandboxBundleScope(visit.TenantID, project)
+	scope, err := NewSandboxBundleScope(visit.TenantID, int32(project.Int64()))
 	if err != nil {
 		return nil, err
 	}

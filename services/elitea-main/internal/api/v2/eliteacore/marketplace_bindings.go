@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
@@ -149,12 +150,12 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, a
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return
 		}
-		if err := marketplace.DetachTools(ctx, tx, schema, versionRow, node, marketplace.BindingMap(old)); err != nil {
+		if err := marketplace.DetachTools(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(old)); err != nil {
 			slog.ErrorContext(ctx, "marketplace bindings: detach failed", "error", err)
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return
 		}
-		if err := marketplace.AttachTools(ctx, tx, schema, appID, versionRow, node, marketplace.BindingMap(next)); err != nil {
+		if err := marketplace.AttachTools(ctx, tx, schema, objectids.ApplicationIDFromInt64(appID), objectids.ApplicationVersionIDFromInt64(versionRow), node, marketplace.BindingMap(next)); err != nil {
 			slog.ErrorContext(ctx, "marketplace bindings: attach failed", "error", err)
 			hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the bindings.")
 			return

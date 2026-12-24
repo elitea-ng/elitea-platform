@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"testing"
@@ -117,7 +119,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleEnforcesScopeAndAbsence
 			queries := &currentConfigurationQueriesStub{findRow: test.row, findErr: test.queryErr}
 			repository := newCurrentConfigurationsRepositoryForTest(t, &currentConfigurationProjectStore{}, queries)
 			configuration, found, err := repository.FindByEliteaTitle(
-				context.Background(), test.projectID, test.title, test.sharedOnly,
+				context.Background(), objectids.ProjectIDFromInt64(int64(test.projectID)), test.title, test.sharedOnly,
 			)
 			if (err != nil) != test.wantErr || found != test.wantFound {
 				t.Fatalf("configuration=%#v found=%t err=%v", configuration, found, err)
@@ -149,7 +151,7 @@ func TestCurrentConfigurationsRepositoryFindByEliteaTitleValidatesBeforeDatabase
 		{name: "long title", ctx: context.Background(), projectID: objectids.ProjectIDFromTestNumber(7), title: strings.Repeat("x", configurationapp.MaxCurrentExpansionIdentifierLength+1), want: configurationapp.ErrInvalidCurrentExpansion},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, _, err := repository.FindByEliteaTitle(test.ctx, test.projectID, test.title, false)
+			_, _, err := repository.FindByEliteaTitle(test.ctx, objectids.ProjectIDFromInt64(int64(test.projectID)), test.title, false)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error=%v want=%v", err, test.want)
 			}

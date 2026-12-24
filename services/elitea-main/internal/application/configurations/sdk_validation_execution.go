@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +67,7 @@ type CurrentSDKValidationContractResolver interface {
 // the existing output projector. ConfigurationID is deliberately absent: the
 // repository must persist configuration_id NULL until the real create commits.
 type CurrentSDKValidationCandidate struct {
-	ProjectID             int32
+	ProjectID             objectids.ProjectID
 	RevisionID            string
 	ConfigurationType     string
 	SettingsEntryID       string
@@ -123,7 +125,7 @@ const (
 // OlderThan must be an operator-selected retention cutoff rather than the
 // current request deadline.
 type CurrentSDKValidationCleanupRequest struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	OlderThan time.Time
 	Limit     int32
 }
@@ -262,7 +264,7 @@ func (v *CurrentSDKValidationExecutionValidator) ValidateCurrentSDKConfiguration
 		return err
 	}
 
-	projectID := strconv.FormatInt(int64(request.ProjectID), 10)
+	projectID := request.ProjectID.String()
 	authorID := strconv.FormatInt(int64(request.AuthorID), 10)
 	candidate := CurrentSDKValidationCandidate{
 		ProjectID:             request.ProjectID,

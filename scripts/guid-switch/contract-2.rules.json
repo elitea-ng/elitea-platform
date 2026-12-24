@@ -168,6 +168,7 @@
     "AuthorDetail": "stay",
     "BrandPack": "stay",
     "ChatProjectSkillPick": "skill",
+    "ChatTemplate": "stay",
     "ConfigurationModelItem": "stay",
     "ConfigurationRow": "stay",
     "ConnectorRequest": "stay",
@@ -516,6 +517,19 @@
       "pointer": "^#/components/schemas/(NotificationBulkDeleteRequest|UserRolesUpdateRequest)/",
       "decision": "stay",
       "why": "notifications and users"
+    },
+    {
+      "pointer": "^#/components/schemas/(ChatTemplateParticipant|ChatTemplateWrite)/properties/(participants/items/properties/)?id$",
+      "decision": "guid",
+      "name": "id",
+      "kind": "entity",
+      "why": "a participant of a template: an agent, pipeline, toolkit, MCP or skill, by the `kind` next to it"
+    },
+    {
+      "pointer": "^#/paths/~1elitea_core~1chat_templates~1",
+      "decision": "stay",
+      "name": "template_id",
+      "why": "a chat template is the project's own row, with its number"
     }
   ],
   "textFixes": [

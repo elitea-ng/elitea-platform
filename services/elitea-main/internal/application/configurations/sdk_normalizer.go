@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 var ErrCurrentSDKConfigurationRejected = errors.New("current SDK configuration was rejected")
@@ -11,7 +13,7 @@ var ErrCurrentSDKConfigurationRejected = errors.New("current SDK configuration w
 // to the language-agnostic validation execution adapter. Settings is an owned,
 // expanded and unsecreted copy. Implementations must never log or return it.
 type CurrentSDKConfigurationValidationRequest struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	AuthorID  int32
 	Type      string
 	Settings  map[string]any

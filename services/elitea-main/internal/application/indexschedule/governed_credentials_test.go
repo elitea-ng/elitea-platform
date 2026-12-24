@@ -3,6 +3,7 @@ package indexschedule
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
@@ -200,20 +201,20 @@ func TestGovernedIndexScheduleNeverRunsTheLegacyResolver(t *testing.T) {
 type legacyScopeStub struct{}
 
 func (legacyScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) { return 1, nil }
-func (legacyScopeStub) PersonalProjectID(context.Context, int32) (int32, error) {
+func (legacyScopeStub) PersonalProjectID(context.Context, int32) (objectids.ProjectID, error) {
 	return 2, nil
 }
 
 type legacyFinderStub struct{ t *testing.T }
 
-func (stub legacyFinderStub) FindByEliteaTitle(context.Context, int32, string, bool) (configurationapp.CurrentExpansionConfiguration, bool, error) {
+func (stub legacyFinderStub) FindByEliteaTitle(context.Context, objectids.ProjectID, string, bool) (configurationapp.CurrentExpansionConfiguration, bool, error) {
 	stub.t.Error("the legacy title lookup ran for a governed run")
 	return configurationapp.CurrentExpansionConfiguration{}, false, nil
 }
 
 type legacyUnsecreterStub struct{ t *testing.T }
 
-func (stub legacyUnsecreterStub) Unsecret(context.Context, int32, map[string]any) (map[string]any, error) {
+func (stub legacyUnsecreterStub) Unsecret(context.Context, objectids.ProjectID, map[string]any) (map[string]any, error) {
 	stub.t.Error("a secret was decrypted in Main for a governed run")
 	return nil, nil
 }

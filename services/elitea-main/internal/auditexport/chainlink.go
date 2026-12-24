@@ -41,6 +41,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -295,7 +296,7 @@ func withProjectTenant(events []Event, project int64) {
 		return
 	}
 	for i := range events {
-		p := project
+		p := objectids.ProjectIDFromInt64(project)
 		events[i].Tenant.ProjectID = &p
 	}
 }

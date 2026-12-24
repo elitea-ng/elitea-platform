@@ -520,7 +520,7 @@ ORDER BY interrupt_key`, responseID, projectID)
 			continue
 		}
 		references = append(references, &runtimev1.McpTokenReferenceV1{
-			Resource: resource, Reference: *decision.CredentialRef, Revision: 1, ToolkitId: uint64(toolkitID),
+			Resource: resource, Reference: *decision.CredentialRef, Revision: 1, ToolkitId: uint64(toolkitID.Int64()),
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -533,7 +533,7 @@ ORDER BY interrupt_key`, responseID, projectID)
 // delegatedCardBinding reads a delegated_auth card's frozen toolkit id and
 // the canonical resource of its server (FU-250). ok is false for any other
 // card, or one raised before the card carried display.toolkit_id.
-func delegatedCardBinding(cardJSON []byte) (int64, string, bool) {
+func delegatedCardBinding(cardJSON []byte) (objectids.ToolkitID, string, bool) {
 	var card struct {
 		Kind    string `json:"kind"`
 		Display struct {

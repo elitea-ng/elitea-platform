@@ -3887,6 +3887,9 @@ export const getGetRuntimeCapabilitiesUrl = (
  * name — the honest "this deployment did not say" answer, not a guessed
  * default.
  *
+ * Client contract 1.152 adds `allow_project_own_llms`, a deployment-wide
+ * fact like the rest of the answer, not a project's.
+ *
  * Client contract 1.147: the optional `project_id` makes the answer
  * about one project of the caller. The deployment's image model is one
  * way to run the `image_generation` tool; a project can have an image

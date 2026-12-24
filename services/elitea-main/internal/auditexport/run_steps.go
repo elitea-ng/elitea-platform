@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -75,26 +76,26 @@ func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {
 
 // RunStepDetails is details for source run_step.
 type RunStepDetails struct {
-	RowID            int64             `json:"row_id"`
-	RunID            string            `json:"run_id"`
-	StepID           string            `json:"step_id"`
-	Seq              int64             `json:"seq"`
-	Generation       int64             `json:"generation"`
-	Kind             string            `json:"kind"`
-	ApplicationID    *int64            `json:"application_id,omitempty"`
-	ReleaseID        *int64            `json:"release_id,omitempty"`
-	DefinitionDigest string            `json:"definition_digest,omitempty"`
-	NodeID           string            `json:"node_id,omitempty"`
-	Name             string            `json:"name,omitempty"`
-	ToolkitID        string            `json:"toolkit_id,omitempty"`
-	StartedAt        string            `json:"started_at"`
-	EndedAt          string            `json:"ended_at"`
-	Summary          json.RawMessage   `json:"summary"`
-	Retrieval        json.RawMessage   `json:"retrieval,omitempty"`
-	CitedStepIDs     []string          `json:"cited_step_ids"`
-	CitedDocumentIDs []string          `json:"cited_document_ids"`
-	Inputs           RunStepContentRef `json:"inputs"`
-	Outputs          RunStepContentRef `json:"outputs"`
+	RowID            int64                    `json:"row_id"`
+	RunID            string                   `json:"run_id"`
+	StepID           string                   `json:"step_id"`
+	Seq              int64                    `json:"seq"`
+	Generation       int64                    `json:"generation"`
+	Kind             string                   `json:"kind"`
+	ApplicationID    *objectids.ApplicationID `json:"application_id,omitempty"`
+	ReleaseID        *int64                   `json:"release_id,omitempty"`
+	DefinitionDigest string                   `json:"definition_digest,omitempty"`
+	NodeID           string                   `json:"node_id,omitempty"`
+	Name             string                   `json:"name,omitempty"`
+	ToolkitID        string                   `json:"toolkit_id,omitempty"`
+	StartedAt        string                   `json:"started_at"`
+	EndedAt          string                   `json:"ended_at"`
+	Summary          json.RawMessage          `json:"summary"`
+	Retrieval        json.RawMessage          `json:"retrieval,omitempty"`
+	CitedStepIDs     []string                 `json:"cited_step_ids"`
+	CitedDocumentIDs []string                 `json:"cited_document_ids"`
+	Inputs           RunStepContentRef        `json:"inputs"`
+	Outputs          RunStepContentRef        `json:"outputs"`
 }
 
 // RunStepContentRef is one content side by digest and reference.
@@ -156,7 +157,7 @@ func FromRunStep(r runevidence.Record) Event {
 	}
 	details := RunStepDetails{
 		RowID: r.ID, RunID: r.RunID, StepID: r.StepID, Seq: r.Seq, Generation: r.Generation, Kind: string(r.Kind),
-		ApplicationID: rawPtr(r.ApplicationID), ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: r.ToolkitID,
+		ApplicationID: r.ApplicationID, ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: r.ToolkitID,
 		StartedAt: r.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: r.EndedAt.UTC().Format(time.RFC3339Nano),
 		Summary: summary, CitedStepIDs: cited, CitedDocumentIDs: documents,
 		Inputs: contentRef(r.Inputs), Outputs: contentRef(r.Outputs),
@@ -174,7 +175,7 @@ func FromRunStep(r runevidence.Record) Event {
 		Source:    SourceRunStep,
 		EventType: "run_step." + string(r.Kind),
 		OCSF:      &OCSF{ClassUID: securityaudit.OCSFClassAPIActivity, CategoryUID: securityaudit.OCSFCategoryApplicationActivity},
-		Tenant:    Tenant{ProjectID: rawPtr(&project)},
+		Tenant:    Tenant{ProjectID: &project},
 		Actor:     actor,
 		Action:    string(r.Kind),
 		Target:    target,
@@ -204,13 +205,4 @@ func contentRef(m runevidence.ContentMeta) RunStepContentRef {
 		ref.Ref = runevidence.ContentBucket + "/" + m.ObjectKey
 	}
 	return ref
-}
-
-// rawPtr turns an optional typed id into the optional number an export row holds.
-func rawPtr[T ~int64](p *T) *int64 {
-	if p == nil {
-		return nil
-	}
-	n := int64(*p)
-	return &n
 }

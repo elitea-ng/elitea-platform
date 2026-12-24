@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"strings"
@@ -20,16 +21,16 @@ import (
 type Store interface {
 	// List returns the live rows of one toolkit, newest created first
 	// (created_at DESC, index_id DESC).
-	List(ctx context.Context, projectID, toolkitID int32) ([]Row, error)
+	List(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) ([]Row, error)
 	// FindByName returns the live row of one index name.
-	FindByName(ctx context.Context, projectID, toolkitID int32, name string) (Row, bool, error)
+	FindByName(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string) (Row, bool, error)
 	// SaveConfiguration replaces index_configuration and touches nothing else.
 	// ErrNotFound when the index has no live row.
-	SaveConfiguration(ctx context.Context, projectID, toolkitID int32, name string, configuration []byte) error
+	SaveConfiguration(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, name string, configuration []byte) error
 	// MarkDeleted tombstones the live row with this index id and returns it.
 	// ErrNotFound when there is none; ErrActiveRun when its run is active (its
 	// execution job is not terminal).
-	MarkDeleted(ctx context.Context, projectID, toolkitID int32, indexID string) (Row, error)
+	MarkDeleted(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, indexID string) (Row, error)
 	// PurgeDeleted removes a tombstone and its documents. It is only called
 	// once the vector store has deleted the index's points.
 	PurgeDeleted(ctx context.Context, indexID string) error
@@ -71,20 +72,20 @@ func NewService(
 	}, nil
 }
 
-func validRequest(request indexmetaapp.Request) (projectID, actorID, toolkitID int32, ok bool) {
+func validRequest(request indexmetaapp.Request) (projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID, ok bool) {
 	if request.ProjectID <= 0 || request.ProjectID > math.MaxInt32 ||
 		request.ActorUserID <= 0 || request.ActorUserID > math.MaxInt32 ||
 		request.ToolkitID <= 0 || request.ToolkitID > math.MaxInt32 {
 		return 0, 0, 0, false
 	}
-	return int32(request.ProjectID), int32(request.ActorUserID), int32(request.ToolkitID), true
+	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
 }
 
 // requireToolkit is the visibility check the retired pgvector path's
 // ResolveCurrentTarget made before it looked for a pgvector reference. The
 // registry needs no reference, but a toolkit the actor cannot see must still
 // answer exactly as it did.
-func (s *Service) requireToolkit(ctx context.Context, projectID, actorID, toolkitID int32) error {
+func (s *Service) requireToolkit(ctx context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) error {
 	toolkit, found, err := s.toolkits.GetCurrentToolkit(ctx, projectID, actorID, toolkitID)
 	if err != nil {
 		return dependencyError(ctx, indexmetaapp.ErrCurrentIndexMetaUnavailable, err)
@@ -95,7 +96,7 @@ func (s *Service) requireToolkit(ctx context.Context, projectID, actorID, toolki
 	return checkSnapshot(toolkit, toolkitID)
 }
 
-func checkSnapshot(toolkit indexingapp.CurrentToolkitSnapshot, toolkitID int32) error {
+func checkSnapshot(toolkit indexingapp.CurrentToolkitSnapshot, toolkitID objectids.ToolkitID) error {
 	if toolkit.ID != toolkitID || toolkit.ID <= 0 || toolkit.Type == "" ||
 		strings.ContainsAny(toolkit.Type, "\x00\r\n") {
 		return indexmetaapp.ErrCurrentIndexMetaTargetMissing
@@ -171,7 +172,7 @@ func (s *Service) FindSnapshot(
 	return s.find(ctx, projectID, toolkitID, collection)
 }
 
-func (s *Service) find(ctx context.Context, projectID, toolkitID int32, collection string) (indexmetaapp.Item, bool, error) {
+func (s *Service) find(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID, collection string) (indexmetaapp.Item, bool, error) {
 	row, found, err := s.store.FindByName(ctx, projectID, toolkitID, collection)
 	if err != nil {
 		return indexmetaapp.Item{}, false, dependencyError(ctx, indexmetaapp.ErrCurrentIndexMetaUnavailable, err)
@@ -216,7 +217,7 @@ func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	projectID, actorID, toolkitID := int32(request.ProjectID), int32(request.ActorUserID), int32(request.ToolkitID)
+	projectID, actorID, toolkitID := request.ProjectID, int32(request.ActorUserID), request.ToolkitID
 	if err := s.requireToolkit(ctx, projectID, actorID, toolkitID); err != nil {
 		return err
 	}
@@ -259,13 +260,13 @@ func (s *Service) Delete(ctx context.Context, request indexmetaapp.DeleteRequest
 
 	if err := s.schedules.DeleteCurrentIndexSchedule(ctx, projectID, toolkitID, row.Name); err != nil {
 		if errors.Is(err, indexmetaapp.ErrCurrentIndexScheduleToolkitMissing) {
-			return &indexmetaapp.ScheduleToolkitMissingError{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), IndexName: row.Name}
+			return &indexmetaapp.ScheduleToolkitMissingError{ProjectID: projectID, ToolkitID: toolkitID, IndexName: row.Name}
 		}
 		safe := dependencyError(ctx, indexmetaapp.ErrCurrentIndexScheduleUnavailable, err)
 		if !errors.Is(safe, indexmetaapp.ErrCurrentIndexScheduleUnavailable) {
 			return safe
 		}
-		return &indexmetaapp.ScheduleCleanupError{ProjectID: objectids.ProjectIDFromInt64(int64(projectID)), ToolkitID: objectids.ToolkitIDFromInt64(int64(toolkitID)), IndexName: row.Name}
+		return &indexmetaapp.ScheduleCleanupError{ProjectID: projectID, ToolkitID: toolkitID, IndexName: row.Name}
 	}
 	return nil
 }
@@ -286,7 +287,7 @@ func (s *Service) SaveConfiguration(ctx context.Context, request indexmetaapp.Co
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	projectID, actorID, toolkitID := int32(request.ProjectID), int32(request.ActorUserID), int32(request.ToolkitID)
+	projectID, actorID, toolkitID := request.ProjectID, int32(request.ActorUserID), request.ToolkitID
 	if err := s.requireToolkit(ctx, projectID, actorID, toolkitID); err != nil {
 		return err
 	}

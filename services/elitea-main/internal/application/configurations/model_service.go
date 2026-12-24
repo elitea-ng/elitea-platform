@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 )
 
@@ -14,21 +16,21 @@ var ErrInvalidCurrentModelCatalogRequest = errors.New("invalid current model cat
 // schema names supplied directly to a repository.
 type CurrentModelCatalogQuery struct {
 	Section         CurrentModelSection
-	ProjectID       int32
-	PublicProjectID int32
+	ProjectID       objectids.ProjectID
+	PublicProjectID objectids.ProjectID
 	IncludeShared   bool
 }
 
 // CurrentModelCandidateRepository reads one bounded, tenant-scoped candidate
 // list. sharedOnly is true only for the public-project fallback query.
 type CurrentModelCandidateRepository interface {
-	List(context.Context, int32, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error)
+	List(context.Context, objectids.ProjectID, CurrentModelSection, bool) ([]CurrentModelCatalogItem, error)
 }
 
 // CurrentModelDefaultsLoader reads the current project/public vault sources.
 // Secret precedence and encrypted-storage compatibility belong to its adapter.
 type CurrentModelDefaultsLoader interface {
-	Load(context.Context, int32, int32, CurrentModelSection) (CurrentModelCatalogDefaults, error)
+	Load(context.Context, objectids.ProjectID, objectids.ProjectID, CurrentModelSection) (CurrentModelCatalogDefaults, error)
 }
 
 // CurrentPlatformModelDefaultLoader reads the platform default model: the
@@ -37,7 +39,7 @@ type CurrentModelDefaultsLoader interface {
 // resolves falls back to the first catalogue model, which was the behaviour
 // before #6826.
 type CurrentPlatformModelDefaultLoader interface {
-	LoadPlatformModelDefault(context.Context, int32, CurrentModelSection) (CurrentModelDefault, error)
+	LoadPlatformModelDefault(context.Context, objectids.ProjectID, CurrentModelSection) (CurrentModelDefault, error)
 }
 
 // CurrentModelCatalogService orchestrates the current configuration rows and

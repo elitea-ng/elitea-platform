@@ -56,6 +56,8 @@ var surfaceRouterUnsetFields = map[string]string{
 	"MCPInternalOBO": reasonMCP,
 	"ProjectImageModels": "the image model a project holds, read by the runtime capabilities answer after its default-mode " +
 		"project gate admitted the caller (issue 4233); a read of the catalogue, no administration decision",
+	"AllowProjectOwnLLMs": "the deployment's project-own-LLM policy, a value the runtime capabilities answer states " +
+		"after its default-mode project gate admitted the caller (issues 4234, 4235); no administration decision",
 	"GovernedProviderToolkits": "the provider bridge's governed toolkit reads (#4015, ADR-0039 A1.6): bound, never " +
 		"mounted on the router, served only to InternalToolService's in-process calls for a run token, gated in the " +
 		"default mode against {projectID}; no administration decision",

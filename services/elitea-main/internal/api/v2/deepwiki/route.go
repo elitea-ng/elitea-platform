@@ -113,7 +113,7 @@ func NewRoute(
 		// `wiki_query` names nothing at all (wikis.go). One rewrite
 		// requiring code_toolkit refused the last two outright.
 		RewriteFor: rewriter.For,
-		Rewrite:    material.RewriteByProject(rewriter.Rewrite),
+		Rewrite:    rewriter.Rewrite,
 		Forward:    proxy.Forward,
 		Path:       material.RouteInvokePath,
 		Minter:     minter,

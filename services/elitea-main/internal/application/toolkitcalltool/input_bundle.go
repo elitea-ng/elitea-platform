@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -43,7 +44,7 @@ type AuthoritativeInputs struct {
 	// only (demo issue 6). It is not part of the input bundle, the digest or
 	// the idempotency key, so a rename does not change a run's identity.
 	ToolkitName    string
-	ToolkitID      int64
+	ToolkitID      objectids.ToolkitID
 	ToolkitVersion string
 	ToolName       string
 	Settings       json.RawMessage
@@ -210,7 +211,7 @@ func (f *InputBundleFactory) Build(
 	binding := executiondomain.ToolkitCallToolBinding{
 		ToolkitType:      inputs.ToolkitType,
 		ToolName:         inputs.ToolName,
-		ToolkitID:        objectids.ToolkitIDFromInt64(inputs.ToolkitID),
+		ToolkitID:        inputs.ToolkitID,
 		ToolkitVersion:   inputs.ToolkitVersion,
 		SettingsEntryID:  SettingsEntryID,
 		ArgumentsEntryID: ArgumentsEntryID,

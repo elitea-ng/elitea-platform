@@ -3,6 +3,7 @@ package configurations
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
@@ -114,7 +115,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviders(
 		}
 		allowed := true
 		if toolkitType == HostIntelToolkitType {
-			allowed, err = source.ToolkitTypeAllowed(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), toolkitType)
+			allowed, err = source.ToolkitTypeAllowed(ctx, w.request.ProjectID, toolkitType)
 			if err != nil {
 				return currentToolkitSettingsDependencyError(ctx, err)
 			}
@@ -171,7 +172,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 	provider WebProvider,
 	depth int,
 ) (map[string]any, bool, error) {
-	configuration, found, err := source.FindConfigurationByType(ctx, objectids.ProjectIDFromInt64(int64(w.request.ProjectID)), provider.ConfigurationType, false)
+	configuration, found, err := source.FindConfigurationByType(ctx, w.request.ProjectID, provider.ConfigurationType, false)
 	if err != nil {
 		return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 	}
@@ -180,8 +181,8 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		if err != nil {
 			return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 		}
-		if publicProjectID > 0 && publicProjectID != objectids.ProjectIDFromInt64(int64(w.request.ProjectID)) {
-			configuration, found, err = source.FindConfigurationByType(ctx, objectids.ProjectIDFromInt64(int64(publicProjectID)), provider.ConfigurationType, true)
+		if publicProjectID > 0 && publicProjectID != w.request.ProjectID {
+			configuration, found, err = source.FindConfigurationByType(ctx, publicProjectID, provider.ConfigurationType, true)
 			if err != nil {
 				return nil, false, currentToolkitSettingsDependencyError(ctx, err)
 			}
@@ -211,7 +212,7 @@ func (w *currentToolkitSettingsWalker) resolveWebProviderConfiguration(
 		data = unsecreted
 	}
 	data["configuration_uuid"] = configuration.UUID
-	data["configuration_project_id"] = configuration.ProjectID
+	data["configuration_project_id"] = int32(configuration.ProjectID.Int64())
 	data["configuration_type"] = configuration.Type
 	if w.request.Mode == CurrentToolkitSettingsReferenceMode {
 		data[CurrentFrozenConfigurationMarker] = true

@@ -85,8 +85,8 @@ func (handler *currentIndexCancelHandler) cancel(writer http.ResponseWriter, req
 	}
 
 	cancelRequest := indexingapp.CurrentIndexCancelRequest{
-		ProjectID:   projectID.Int64(),
-		ToolkitID:   toolkitID.Int64(),
+		ProjectID:   projectID,
+		ToolkitID:   toolkitID,
 		IndexName:   chi.URLParam(request, "indexName"),
 		ExecutionID: chi.URLParam(request, "taskID"),
 	}

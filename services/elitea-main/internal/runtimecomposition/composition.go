@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -1045,7 +1046,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// (issue 4233): the run is stamped with the project's model.
 		if catalog := dependencies.CurrentConfigurations.ModelCatalog(); catalog != nil {
 			projectImageModels, imageModelsErr := configurationapp.NewProjectImageModels(
-				catalog, int32(dependencies.CurrentConfigurations.publicProjectID.Int64()))
+				catalog, dependencies.CurrentConfigurations.publicProjectID)
 			if imageModelsErr != nil {
 				return nil, fmt.Errorf("construct project image models: %w", imageModelsErr)
 			}

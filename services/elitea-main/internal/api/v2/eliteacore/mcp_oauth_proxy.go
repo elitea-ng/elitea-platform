@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"math"
@@ -434,7 +435,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 		return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusServiceUnavailable, "oauth_credentials_unavailable"}
 	}
 	resolved, found, err := h.delegatedAuth.ResolveDelegatedAuthToolkitSettings(
-		ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)),
+		ctx, projectID, actorID, objectids.ToolkitIDFromInt64(int64(toolkitID)),
 	)
 	if err != nil {
 		return mcpOAuthCredentials{}, err
@@ -525,7 +526,7 @@ func (h *Handler) resolveMCPOAuthCredentials(
 	return mcpOAuthCredentials{}, &mcpOAuthResolutionError{http.StatusBadRequest, "untrusted_token_endpoint"}
 }
 
-func delegatedAuthIdentity(ctx context.Context, projectIDText string) (int32, int32, error) {
+func delegatedAuthIdentity(ctx context.Context, projectIDText string) (objectids.ProjectID, int32, error) {
 	projectID64, err := strconv.ParseInt(projectIDText, 10, 32)
 	if err != nil || projectID64 <= 0 {
 		return 0, 0, &mcpOAuthResolutionError{http.StatusBadRequest, "invalid_project_id"}
@@ -538,7 +539,7 @@ func delegatedAuthIdentity(ctx context.Context, projectIDText string) (int32, in
 	if !ok || actorID <= 0 || actorID > math.MaxInt32 {
 		return 0, 0, &mcpOAuthResolutionError{http.StatusUnauthorized, "authentication_required"}
 	}
-	return int32(projectID64), int32(actorID), nil
+	return objectids.ProjectIDFromInt64(projectID64), int32(actorID), nil
 }
 
 func decodeOptionalPositiveInt32(raw json.RawMessage) (int32, bool, error) {

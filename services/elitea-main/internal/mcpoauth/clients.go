@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -25,7 +26,7 @@ var ErrClientUnavailable = errors.New("DCR client unavailable")
 // Binding must match exactly on every code exchange and refresh.
 // Actor and project come from authenticated Main request context.
 type Binding struct {
-	ProjectID     int32
+	ProjectID     objectids.ProjectID
 	ActorID       int32
 	ClientID      string
 	TokenEndpoint string
@@ -90,7 +91,7 @@ func clientsAAD(f []any, projectOf vaultseal.IDField) ([]byte, error) {
 }
 
 func validBinding(binding Binding) bool {
-	if binding.ProjectID <= 0 || binding.ActorID <= 0 {
+	if !binding.ProjectID.Valid() || binding.ActorID <= 0 {
 		return false
 	}
 	for _, value := range []string{binding.ClientID, binding.TokenEndpoint} {
@@ -149,7 +150,7 @@ func (c *Clients) Save(ctx context.Context, binding Binding, secret string, expi
 		return "", fmt.Errorf("prune DCR clients: %w", err)
 	}
 	err := c.queries.InsertMCPOAuthClient(ctx, sqlcgen.InsertMCPOAuthClientParams{
-		ID: reference, ProjectID: binding.ProjectID, ActorID: binding.ActorID,
+		ID: reference, ProjectID: int32(binding.ProjectID.Int64()), ActorID: binding.ActorID,
 		ClientID: binding.ClientID, TokenEndpoint: binding.TokenEndpoint, Resource: binding.Resource,
 		EncryptedCredentials: encrypted,
 		SecretExpiresAt:      pgtype.Timestamptz{Time: expires, Valid: !expires.IsZero()},
@@ -165,7 +166,7 @@ func (c *Clients) Load(ctx context.Context, reference string, binding Binding) (
 		return "", ErrClientUnavailable
 	}
 	encrypted, err := c.queries.LoadMCPOAuthClient(ctx, sqlcgen.LoadMCPOAuthClientParams{
-		ID: reference, ProjectID: binding.ProjectID, ActorID: binding.ActorID,
+		ID: reference, ProjectID: int32(binding.ProjectID.Int64()), ActorID: binding.ActorID,
 		ClientID: binding.ClientID, TokenEndpoint: binding.TokenEndpoint, Resource: binding.Resource,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

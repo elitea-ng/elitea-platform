@@ -60,7 +60,7 @@ func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (
 	return r.publicProjectID, nil
 }
 
-func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (int32, error) {
+func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (objectids.ProjectID, error) {
 	if ctx == nil || userID <= 0 {
 		return 0, configurationapp.ErrInvalidCurrentExpansion
 	}
@@ -78,7 +78,7 @@ func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context,
 	if projectID <= 0 {
 		return 0, errors.New("resolved current personal project is invalid")
 	}
-	return projectID, nil
+	return objectids.ProjectIDFromInt64(int64(projectID)), nil
 }
 
 var _ configurationapp.CurrentExpansionScope = (*CurrentExpansionScopeRepository)(nil)

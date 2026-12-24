@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"strings"
 	"sync"
@@ -598,7 +600,7 @@ func currentLifecycleEffectsTestReconciler(
 	t *testing.T,
 	recorder *currentLifecycleEffectsRecorder,
 	allowProjectOwnLLMs bool,
-	publicProjectID int32,
+	publicProjectID objectids.ProjectID,
 ) *CurrentConfigurationLifecycleEffectsReconciler {
 	t.Helper()
 	reconciler, err := NewCurrentConfigurationLifecycleEffectsReconciler(
@@ -608,7 +610,7 @@ func currentLifecycleEffectsTestReconciler(
 		recorder,
 		CurrentProviderProjectPolicy{
 			AllowProjectOwnLLMs: allowProjectOwnLLMs,
-			PublicProjectID:     publicProjectID,
+			PublicProjectID:     objectids.ProjectIDFromInt64(int64(publicProjectID)),
 		},
 	)
 	if err != nil {

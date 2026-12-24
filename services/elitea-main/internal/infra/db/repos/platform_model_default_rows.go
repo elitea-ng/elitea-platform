@@ -40,8 +40,8 @@ SELECT id
 // than after, in ascending order. It is the keyset page of the same set
 // ListActiveCurrentProjectIDs reads.
 func (r *PlatformModelDefaultRowsRepository) ListActiveProjectIDsAfter(
-	ctx context.Context, after int32, limit int,
-) ([]int32, error) {
+	ctx context.Context, after objectids.ProjectID, limit int,
+) ([]objectids.ProjectID, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("the project directory is not available")
 	}
@@ -52,7 +52,7 @@ func (r *PlatformModelDefaultRowsRepository) ListActiveProjectIDsAfter(
 	if err != nil {
 		return nil, err
 	}
-	projectIDs, err := pgx.CollectRows(rows, pgx.RowTo[int32])
+	projectIDs, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ProjectID])
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
@@ -2540,10 +2541,15 @@ func (h *Handler) VersionValidator(w http.ResponseWriter, r *http.Request) {
 	// toolkit_errors. `valid` keeps meaning "the version exists", and the
 	// answer stays 200, so a reader of `valid` sees no change.
 	toolkitErrors := []map[string]any{}
+	definitionErrors := []map[string]any{}
 	if valid {
 		toolkitErrors = h.versionToolkitErrors(ctx, s, projectID, versionID)
+		// Issue 4245: a pipeline the Worker refuses is not valid. The rules
+		// are the ones a run applies when it starts (pipelinelimits).
+		definitionErrors = h.versionDefinitionErrors(ctx, s, versionID)
+		valid = len(definitionErrors) == 0
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors})
+	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors, "definition_errors": definitionErrors})
 }
 
 func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request, ctx context.Context, applicationID string) {
@@ -4775,7 +4781,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			createdVersionID = objectids.ApplicationVersionIDFromInt64(int64(vID))
 			if originListing > 0 {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-					ProjectID: parseProjectID(projectID), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
+					ProjectID: objectids.ProjectIDFromInt64(parseProjectID(projectID)), EntityKind: marketplace.KindAgent, EntityID: int64(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
 					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.Int64(),
 				}); err != nil {

@@ -158,9 +158,9 @@ func (h *StartHandler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 
 	request := indexingapp.StartRequest{
-		ProjectID:            projectID.Int64(),
+		ProjectID:            projectID,
 		ActorUserID:          actorUserID,
-		ToolkitID:            toolkitID.Int64(),
+		ToolkitID:            toolkitID,
 		ToolParameters:       toolParameters,
 		RequestedLLMModel:    requestedModel,
 		RequestedLLMSettings: requestedSettings,

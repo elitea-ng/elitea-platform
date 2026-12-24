@@ -3,6 +3,8 @@ package configurations
 import (
 	"context"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 )
 
@@ -86,14 +88,14 @@ const (
 // therefore still means those rows are never used by any runtime.
 type CurrentProviderProjectPolicy struct {
 	AllowProjectOwnLLMs bool
-	PublicProjectID     int32
+	PublicProjectID     objectids.ProjectID
 }
 
 // admits reports whether the project may own a provider row. It is the single
 // copy of the rule: the lifecycle reconciler and CurrentProviderAdmission both
 // call it, so a write route and the lifecycle cannot disagree about which
 // project is allowed its own credential.
-func (policy CurrentProviderProjectPolicy) admits(projectID int32) bool {
+func (policy CurrentProviderProjectPolicy) admits(projectID objectids.ProjectID) bool {
 	return policy.AllowProjectOwnLLMs || projectID == policy.PublicProjectID
 }
 
@@ -105,7 +107,7 @@ func (policy CurrentProviderProjectPolicy) admits(projectID int32) bool {
 type CurrentProviderConfigurationResolution struct {
 	EffectID          string
 	Revision          int64
-	ProjectID         int32
+	ProjectID         objectids.ProjectID
 	ConfigurationUUID string
 	Section           string
 	Configuration     CurrentConfigurationLifecycleSnapshot
@@ -128,7 +130,7 @@ type CurrentConfigurationLifecycleStatusUpdate struct {
 	EffectID          string
 	EventID           string
 	Revision          int64
-	ProjectID         int32
+	ProjectID         objectids.ProjectID
 	ConfigurationID   int32
 	ConfigurationUUID string
 	StatusOK          bool
@@ -146,7 +148,7 @@ type CurrentConfigurationRenameEffect struct {
 	EffectID          string
 	EventID           string
 	Revision          int64
-	ProjectID         int32
+	ProjectID         objectids.ProjectID
 	ConfigurationUUID string
 	Type              string
 	BeforeTitle       string
@@ -163,7 +165,7 @@ type CurrentDeletedLLMEffect struct {
 	EffectID  string
 	EventID   string
 	Revision  int64
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	ModelName string
 }
 
@@ -455,7 +457,7 @@ func (r *CurrentConfigurationLifecycleEffectsReconciler) setCurrentConfiguration
 	)
 }
 
-func (r *CurrentConfigurationLifecycleEffectsReconciler) currentProviderConfigurationAllowed(projectID int32) bool {
+func (r *CurrentConfigurationLifecycleEffectsReconciler) currentProviderConfigurationAllowed(projectID objectids.ProjectID) bool {
 	return r.policy.admits(projectID)
 }
 

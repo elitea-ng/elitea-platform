@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -39,13 +40,13 @@ func categoryOf(active, tags []string) string {
 // its snapshot is its instructions and tags.
 func recordSkillListing(ctx context.Context, db queryExecer, w listingWrite) error {
 	snap, err := marketplace.BuildSkillSnapshot(ctx, db, marketplace.SkillSource{
-		Schema: w.schema, SkillID: w.twinSkill, VersionID: w.publicVersion,
+		Schema: w.schema, SkillID: objectids.SkillIDFromInt64(w.twinSkill), VersionID: objectids.SkillVersionIDFromInt64(w.publicVersion),
 	})
 	if err != nil {
 		return fmt.Errorf("snapshot the skill: %w", err)
 	}
 	_, err = marketplace.RecordPublish(ctx, db, marketplace.PublishRecord{
-		Snapshot: snap, SourceProjectID: w.sourceProject, SourceEntityID: w.sourceSkill,
+		Snapshot: snap, SourceProjectID: objectids.ProjectIDFromInt64(w.sourceProject), SourceEntityID: w.sourceSkill,
 		EntityID: w.twinSkill, VersionID: w.publicVersion, VersionName: w.versionName,
 		ReleaseNotes: w.releaseNotes, PublisherID: w.publisher, Category: categoryOf(w.activeCategories, snap.Tags),
 	})

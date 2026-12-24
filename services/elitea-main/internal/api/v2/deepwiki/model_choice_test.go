@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -23,7 +24,7 @@ type catalogueMinter struct {
 	has string
 }
 
-func (m *catalogueMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+func (m *catalogueMinter) ModelAvailable(_ context.Context, _ objectids.ProjectID, model string) (bool, error) {
 	return model == m.has, nil
 }
 

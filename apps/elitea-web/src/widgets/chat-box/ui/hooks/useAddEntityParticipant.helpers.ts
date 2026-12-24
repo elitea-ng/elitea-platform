@@ -136,7 +136,7 @@ export interface CreatedConversation {
  * populates the very TanStack cache entry that later read serves from rather
  * than opening a second, private one.
  */
-async function withResolvedVersion(
+export async function withResolvedVersion(
   selection: unknown,
   fetchDetails: FetchParticipantDetails,
   fallbackProjectId: ProjectId,
@@ -206,7 +206,7 @@ async function conversationForSelection(
  * type, id and project lost the activation there, and the agent that answered
  * before kept the conversation (issue 3537).
  */
-function addedActiveParticipant(selection: unknown, updated: readonly Participant[]): Participant | undefined {
+export function addedActiveParticipant(selection: unknown, updated: readonly Participant[]): Participant | undefined {
   const matched = findSelectedConversationParticipant(selection, updated);
   if (matched) return canBecomeActive(matched) ? matched : undefined;
   if (isToolkitSelection(selection)) return undefined;
@@ -216,7 +216,7 @@ function addedActiveParticipant(selection: unknown, updated: readonly Participan
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
-function withActiveParticipant(conversation: CreatedConversation, active: Participant | undefined): CreatedConversation {
+export function withActiveParticipant(conversation: CreatedConversation, active: Participant | undefined): CreatedConversation {
   return active ? { ...conversation, activeParticipantId: active.id } : conversation;
 }
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/codeplatform"
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -205,12 +206,12 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 			if !ok {
 				return status("dependency_unavailable"), nil
 			}
-			numeric, err := strconv.ParseInt(id, 10, 32)
-			if err != nil || numeric < 1 {
+			toolkitID, ok := objectids.Param[objectids.ToolkitID](id)
+			if !ok {
 				return status("dependency_unavailable"), nil
 			}
 			// The native resolver independently applies exact ID/actor/folder visibility.
-			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+			revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: toolkitID, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 			if errors.Is(err, toolkit.ErrToolkitNotVisible) {
 				continue
 			}
@@ -344,15 +345,15 @@ func (r *CodeNativeReader) AuthorizeCodeReply(ctx context.Context, a domain.Admi
 			ids = append(ids, id)
 			continue
 		}
-		numeric, err := strconv.ParseInt(id, 10, 32)
-		if err != nil || numeric < 1 {
+		toolkitID, ok := objectids.Param[objectids.ToolkitID](id)
+		if !ok {
 			return domain.ErrConflict
 		}
 		var selected string
 		if json.Unmarshal(row["revision"], &selected) != nil {
 			return domain.ErrConflict
 		}
-		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: numeric, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
+		revision, err := r.runs.ResolveCodeToolkitRevision(ctx, toolkit.RunRequest{ProjectID: a.Job.ProjectID, ActorUserID: a.Job.ActorID, ToolkitID: toolkitID, ToolName: "catalog_metadata", Arguments: json.RawMessage("{}")})
 		if err != nil {
 			return err
 		}

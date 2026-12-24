@@ -21,8 +21,10 @@ import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-cor
  * per-tool error badges from `useValidateApplicationVersionQuery`, whose 400
  * response carries `toolkit_errors`. The Go handler
  * (`services/elitea-main/internal/api/v2/eliteacore/handler.go`,
- * `VersionValidator`) always answers 200 with `{valid, toolkit_errors}`:
- * `valid` says the version exists, and `toolkit_errors` (issue 3721) lists
+ * `VersionValidator`) always answers 200 with `{valid, toolkit_errors, definition_errors}`:
+ * `valid` says the version exists and, for a pipeline, that its definition
+ * raises no `definition_errors` (issue 4245; the editor does not show those
+ * yet, the run start still names the place), and `toolkit_errors` (issue 3721) lists
  * each attached toolkit whose credential fails, in the baseline's entry shape
  * (`loc[1]` = the toolkit id, `msg`). So this hook's `isError` is a
  * network/auth failure only. This function's shape (`{isError, error}` for

@@ -3,6 +3,7 @@ package toolkitexecution
 import (
 	"context"
 	"errors"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -75,7 +76,7 @@ func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSetting
 		return DelegatedAuthToolkitSettings{}, false, err
 	}
 
-	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(int32(projectID.Int64()))), actorID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
+	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, objectids.ProjectIDFromInt64(int64(projectID)), actorID, objectids.ToolkitIDFromInt64(int64(int32(toolkitID.Int64()))))
 	if err != nil || !found {
 		return DelegatedAuthToolkitSettings{}, found, err
 	}
@@ -86,7 +87,7 @@ func (s *CurrentDelegatedAuthToolkitSettings) ResolveDelegatedAuthToolkitSetting
 	request := configurationapp.CurrentToolkitSettingsRequest{
 		ToolkitType: toolkit.Type,
 		Settings:    toolkit.Settings,
-		ProjectID:   int32(projectID.Int64()),
+		ProjectID:   projectID,
 		UserID:      actorID,
 		Mode:        configurationapp.CurrentToolkitSettingsClaimMode,
 	}

@@ -7,7 +7,7 @@
  * SPA the one that ships. Its root route was a bare `<Outlet/>`: every page
  * worked by URL and NOTHING in the product linked any of them. An operator
  * opening `/admin/app/` landed on Users and had no way to reach the other nine.
- * (The index is Home under the six areas since ADR-0059 R3.3a, issue 2533.)
+ * (The index is Home under the work views since ADR-0059 R3.3a, issue 2533.)
  *
  * The whole admin suite was green throughout, because every journey in this
  * directory reaches its page with `page.goto(BASE_URL + '/admin/app/<path>')`.
@@ -46,6 +46,7 @@ import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { expectTextSpacingSurvives, expectTypeScale } from '../../fixtures/typeScale';
+import { clickNavItem, expectedViews, walkNavViews } from '../../fixtures/adminNavViews';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -122,15 +123,6 @@ const ITEMS = [
   },
 ] as const;
 
-const AREAS = [
-  { id: 'people_access', label: 'People and access' },
-  { id: 'projects', label: 'Projects and requests' },
-  { id: 'models_spend', label: 'Models and spend' },
-  { id: 'agents_governance', label: 'Agents and governance' },
-  { id: 'security', label: 'Security' },
-  { id: 'platform', label: 'Platform' },
-] as const;
-
 /** The ONE `goto` in this file: the landing page an operator actually opens. */
 async function openAdminLanding(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
@@ -141,16 +133,17 @@ async function openAdminLanding(page: Page): Promise<void> {
 adminTest('J37: the landing page is Home, beside a nav that marks the page it is showing', async ({ page }) => {
   await openAdminLanding(page);
 
-  // The index is Home under the six areas (ADR-0059 R3.3a, issue 2533): a
-  // card per area the document opens, and the queues the caller decides.
+  // The index is Home under the work views (ADR-0059 R3.3a, issue 2533): a
+  // card per work view the document opens, and the queues the caller decides.
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('admin-home-area-platform')).toBeVisible();
+  await expect(page.getByTestId('admin-home-view-platform')).toBeVisible();
   await expect(page.getByTestId('admin-home-queue-app-requests')).toBeVisible();
   // Its own link in the navigation is the one current.
   await expect(page.getByTestId('admin-nav-item-home')).toHaveAttribute('aria-current', 'page');
 
   // A card's link opens its page, and the nav marks it there.
-  await page.getByTestId('admin-home-item-users').click();
+  await page.getByTestId('admin-home-view-link-people_projects').click();
+  await clickNavItem(page, 'users');
   await page.waitForURL((url) => url.pathname === '/admin/app/users', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-nav-item-users')).toHaveAttribute('aria-current', 'page');
@@ -179,7 +172,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
   const nav = page.getByRole('navigation', { name: 'Admin navigation' });
 
   for (const item of ITEMS) {
-    await nav.getByTestId(`admin-nav-item-${item.id}`).click();
+    await clickNavItem(page, item.id);
 
     // The URL moved…
     await page.waitForURL((url) => url.pathname === item.path, { timeout: 20_000 });
@@ -196,18 +189,15 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
     );
   }
 
-  // Exactly the items above, each under its area's label, and Home above
-  // them. One more would mean an item nothing in this list covers.
-  await expect(nav.getByRole('link')).toHaveCount(ITEMS.length + 1);
-  for (const area of AREAS) {
-    const section = nav.getByTestId(`admin-nav-area-${area.id}`);
-    await expect(section.getByRole('heading', { name: area.label, exact: true })).toBeVisible();
-    await expect(section.getByRole('link')).toHaveCount(ITEMS.filter((item) => item.area === area.id).length);
-  }
+  // Exactly the pages above, each in its work view. One more would mean a page
+  // nothing in this list covers.
+  const expected = expectedViews(ITEMS.map((item) => item.id));
+  expect(await walkNavViews(page)).toEqual(expected);
+  await expect(nav.getByTestId('admin-nav-item-home')).toHaveCount(1);
 
   // "Schedules and tasks" is one item over two pages: the Tasks tab reaches
   // `/tasks`, and the same item stays marked.
-  await nav.getByTestId('admin-nav-item-schedules-tasks').click();
+  await clickNavItem(page, 'schedules-tasks');
   await page.getByTestId('admin-schedules-tasks-tab-tasks').click();
   await page.waitForURL((url) => url.pathname === '/admin/app/tasks', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks', exact: true })).toBeVisible({ timeout: 20_000 });
@@ -224,7 +214,7 @@ adminTest('J37b: every one of the admin pages is reachable by CLICKING the nav',
     ['agent-registry', 'admin-agents-tab-mandates', '/admin/app/agent-mandates', 'Mandates'],
     ['audit-trail', 'admin-audit-tab-history', '/admin/app/security/access-history', 'Access history'],
   ] as const) {
-    await nav.getByTestId(`admin-nav-item-${item}`).click();
+    await clickNavItem(page, item);
     await page.getByTestId(tab).click();
     await page.waitForURL((url) => url.pathname === path, { timeout: 20_000 });
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible({ timeout: 20_000 });
@@ -271,6 +261,8 @@ adminTest('J37e: collapsing the nav survives a full reload', async ({ page }) =>
   await openAdminLanding(page);
   const nav = page.getByRole('navigation', { name: 'Admin navigation' });
 
+  // The menu shows one work view: open the one that holds the page.
+  await clickNavItem(page, 'schedules-tasks');
   await expect(nav.getByText('Schedules and tasks')).toBeVisible();
   await page.getByTestId('admin-nav-collapse-toggle').click();
   await expect(nav.getByText('Schedules and tasks')).toHaveCount(0);
@@ -306,9 +298,8 @@ adminTest('J37f: every admin page renders on the one type scale', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 20_000 });
   await expectTextSpacingSurvives(page, 'admin landing');
 
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
   for (const item of ITEMS) {
-    await nav.getByTestId(`admin-nav-item-${item.id}`).click();
+    await clickNavItem(page, item.id);
     await expect(page.getByRole('heading', { level: 1, name: item.heading, exact: true })).toBeVisible({
       timeout: 20_000,
     });

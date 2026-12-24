@@ -176,12 +176,11 @@ func newCurrentModelQueries(tx sqlExecutor) (currentModelQueries, error) {
 // title (configurations.CurrentModelCredentialTypeReader, issue #4114). The
 // first row of a title wins, as in the gateway's credential lookup.
 func (r *CurrentModelsRepository) CredentialTypes(
-	ctx context.Context, projectNumber int32, sharedOnly bool,
+	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) (map[string]string, error) {
-	if ctx == nil || projectNumber <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
-	projectID := int64(projectNumber)
 	var rows []currentModelCredentialType
 	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
@@ -215,12 +214,11 @@ func (r *CurrentModelsRepository) CredentialTypes(
 // GatewayModelRows reads the model rows of projectID that the LLM gateway
 // lists, in its order (configurations.GatewayModelRowReader, issue 4291).
 func (r *CurrentModelsRepository) GatewayModelRows(
-	ctx context.Context, projectNumber int32, sharedOnly bool,
+	ctx context.Context, projectID objectids.ProjectID, sharedOnly bool,
 ) ([]configurationapp.GatewayModelRow, error) {
-	if ctx == nil || projectNumber <= 0 {
+	if ctx == nil || !projectID.Valid() {
 		return nil, configurationapp.ErrInvalidCurrentModelCatalogRequest
 	}
-	projectID := int64(projectNumber)
 	var rows []configurationapp.GatewayModelRow
 	err := r.projects.WithinProjectTx(ctx, projectID, pgx.TxOptions{
 		IsoLevel:   pgx.RepeatableRead,
@@ -385,7 +383,7 @@ func mapCurrentModelCandidate(
 
 	item := configurationapp.CurrentModelCatalogItem{
 		RowID:     row.ID,
-		ProjectID: row.ProjectID,
+		ProjectID: objectids.ProjectIDFromInt64(int64(row.ProjectID)),
 		Shared:    row.Shared,
 	}
 	// The GRANT is read for the cross-project read alone.

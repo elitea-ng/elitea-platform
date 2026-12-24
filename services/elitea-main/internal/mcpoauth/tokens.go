@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
 )
@@ -25,9 +26,9 @@ var ErrTokenUnavailable = errors.New("delegated authorization unavailable")
 
 // TokenBinding comes from authenticated identity and saved toolkit settings.
 type TokenBinding struct {
-	ProjectID int32
+	ProjectID objectids.ProjectID
 	ActorID   int32
-	ToolkitID int64
+	ToolkitID objectids.ToolkitID
 	Resource  string
 }
 
@@ -100,7 +101,7 @@ func tokensAAD(f []any, idOf vaultseal.IDField) ([]byte, error) {
 }
 
 func validTokenBinding(b TokenBinding) bool {
-	if b.ProjectID <= 0 || b.ActorID <= 0 || b.ToolkitID <= 0 || len(b.Resource) > 4096 || strings.ContainsAny(b.Resource, "\x00\r\n") {
+	if !b.ProjectID.Valid() || b.ActorID <= 0 || !b.ToolkitID.Valid() || len(b.Resource) > 4096 || strings.ContainsAny(b.Resource, "\x00\r\n") {
 		return false
 	}
 	u, err := url.Parse(b.Resource)
@@ -163,7 +164,7 @@ func (s *Tokens) Save(ctx context.Context, binding TokenBinding, token AccessTok
 		return TokenReference{}, fmt.Errorf("prune delegated grants: %w", err)
 	}
 	_, err = s.pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens
- (id,project_id,actor_id,toolkit_id,resource,revision,encrypted_token,expires_at) VALUES ($1,$2,$3,$4,$5,1,$6,$7)`, ref.Reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource, encrypted, expires)
+ (id,project_id,actor_id,toolkit_id,resource,revision,encrypted_token,expires_at) VALUES ($1,$2,$3,$4,$5,1,$6,$7)`, ref.Reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource, encrypted, expires)
 	if err != nil {
 		return TokenReference{}, fmt.Errorf("store delegated grant: %w", err)
 	}
@@ -207,7 +208,7 @@ func (s *Tokens) read(ctx context.Context, reference string, binding TokenBindin
 	var encrypted []byte
 	err = s.pool.QueryRow(ctx, `SELECT revision,expires_at,CASE WHEN $6 THEN encrypted_token ELSE NULL END
  FROM elitea_auth.mcp_oauth_tokens WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5
- AND revoked_at IS NULL AND expires_at > now() AND revision=1`, reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource, includeToken).Scan(&ref.Revision, &ref.ExpiresAt, &encrypted)
+ AND revoked_at IS NULL AND expires_at > now() AND revision=1`, reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource, includeToken).Scan(&ref.Revision, &ref.ExpiresAt, &encrypted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TokenReference{}, nil, ErrTokenUnavailable
 	}
@@ -223,6 +224,6 @@ func (s *Tokens) Revoke(ctx context.Context, reference string, binding TokenBind
 		return ErrTokenUnavailable
 	}
 	_, err := s.pool.Exec(ctx, `UPDATE elitea_auth.mcp_oauth_tokens SET revoked_at=COALESCE(revoked_at,now())
- WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5`, reference, binding.ProjectID, binding.ActorID, binding.ToolkitID, binding.Resource)
+ WHERE id=$1 AND project_id=$2 AND actor_id=$3 AND toolkit_id=$4 AND resource=$5`, reference, binding.ProjectID.Int64(), binding.ActorID, binding.ToolkitID.Int64(), binding.Resource)
 	return err
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 )
 
@@ -22,19 +24,19 @@ type currentConfigurationLifecycleEnvelope struct {
 }
 
 type currentConfigurationLifecycleSnapshot struct {
-	ID            int32          `json:"id"`
-	UUID          string         `json:"uuid"`
-	ProjectID     int32          `json:"project_id"`
-	EliteaTitle   string         `json:"elitea_title"`
-	Type          string         `json:"type"`
-	Section       string         `json:"section"`
-	Label         *string        `json:"label"`
-	Shared        bool           `json:"shared"`
-	StatusOK      bool           `json:"status_ok"`
-	Source        string         `json:"source"`
-	AuthorID      *int32         `json:"author_id"`
-	DataAvailable bool           `json:"data_available"`
-	Data          map[string]any `json:"data"`
+	ID            int32               `json:"id"`
+	UUID          string              `json:"uuid"`
+	ProjectID     objectids.ProjectID `json:"project_id"`
+	EliteaTitle   string              `json:"elitea_title"`
+	Type          string              `json:"type"`
+	Section       string              `json:"section"`
+	Label         *string             `json:"label"`
+	Shared        bool                `json:"shared"`
+	StatusOK      bool                `json:"status_ok"`
+	Source        string              `json:"source"`
+	AuthorID      *int32              `json:"author_id"`
+	DataAvailable bool                `json:"data_available"`
+	Data          map[string]any      `json:"data"`
 }
 
 // EncodeCurrentConfigurationLifecycleIntent emits the exact bounded outbox
