@@ -45,7 +45,7 @@ export CHAT_STREAM_SKIP_CHECK=1
 # The engine's model calls bill the wiki toolkit's project (the E2E seed's
 # 90200), and the gateway resolves a model per project: seed the mock chat
 # and embedding rows there too (standalone-stack.sh seed-llm / seed-index).
-export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-90200}"
+export SEED_EXTRA_PROJECTS="${SEED_EXTRA_PROJECTS:-00000000-0000-4000-8000-000000090200}"
 export CHAT_STREAM_PROJECT="${DEEPWIKI_REAL_PROJECT:-elitea-deepwiki-real}"
 export CHAT_STREAM_PORT="${DEEPWIKI_REAL_PORT:-8087}"
 # The runtime that holds the images is the one compose runs on: CI sets

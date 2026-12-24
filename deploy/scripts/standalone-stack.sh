@@ -749,7 +749,7 @@ seed_llm_main() {
   # project row whose tenant migrations have not run yet would fail rather than
   # be skipped.
   SEED_WRITERS="$(db_exception seed_llm_writer_identities -tAc \
-      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id
+      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id || ' ' || (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL))::text
          FROM centry.project p
          JOIN public.auth_core__project_user_role pur ON pur.project_id = p.id
          JOIN public.auth_core__project_role pr
@@ -785,6 +785,7 @@ seed_llm_main() {
     TARGET="$(printf '%s' "$writer_row" | awk '{print $1}')"
     WRITER_PAT="$(printf '%s' "$writer_row" | awk '{print $2}')"
     WRITER_PAT_ID="$(printf '%s' "$writer_row" | awk '{print $3}')"
+    TARGET_IS_DEFAULT="$(printf '%s' "$writer_row" | awk '{print $4}')"
     [ -n "$TARGET" ] && [ -n "$WRITER_PAT" ] && [ -n "$WRITER_PAT_ID" ] || continue
     TARGET_PROJECTS="${TARGET_PROJECTS} ${TARGET}"
 
@@ -816,7 +817,9 @@ seed_llm_main() {
     # deploy/scripts/embedding-path-check.sh asserts both directions.
     PUBLIC_PAIR=""
     # The public project of this stack is the default project of the install.
-    if [ "$TARGET" = "$(stack_service_psql -U elitea -d elitea -tAc "$(test_default_project_query)" </dev/null | tr -d '[:space:]')" ]; then
+    # The writer query says which row that is: seed-llm makes no other call to
+    # the database.
+    if [ "$TARGET_IS_DEFAULT" = true ]; then
       PUBLIC_PAIR="--public-embedding-pair"
     fi
 
