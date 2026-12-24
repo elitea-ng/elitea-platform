@@ -6,8 +6,9 @@ use super::ProtocolError;
 mod merge_contract_tests {
     use super::{Schema, scan_message};
     use crate::protocol::elitea::runtime::v1::{
-        ExecutionOutputEventTypeV1, ExecutionOutputFrameV1, ToolkitCallToolResultV1,
-        ToolkitExecuteReadResultV1, WorkerCommandTypeV1, execution_output_frame_v1,
+        ExecutionOutputEventTypeV1, ExecutionOutputFrameV1, ToolkitCallToolCommandV1,
+        ToolkitCallToolResultV1, ToolkitExecuteReadResultV1, WorkerCodePackagesV1,
+        WorkerCommandTypeV1, execution_output_frame_v1,
     };
     use prost::Message;
 
@@ -359,20 +360,55 @@ mod merge_contract_tests {
         )
         .unwrap();
         assert_eq!(policy.repeated_field(2).len(), 2);
-        // Fields 11 to 13 are the mirror registries (#3490, #3491); the
-        // reserved 3 to 10 and the next field 14 are unknown here.
-        for tag in [0x5a, 0x62, 0x6a] {
+        // Fields 11 to 13 are the mirror registries (#3490, #3491) and 14 and
+        // 15 the Python mirrors (#3666); the reserved 3 to 10 and the next
+        // field 16 are unknown here.
+        for tag in [0x5a, 0x62, 0x6a, 0x72, 0x7a] {
             assert!(scan_message(&[tag, 0x00], Schema::WorkerCodePackages).is_ok());
         }
-        for tag in [0x1a, 0x52, 0x72] {
+        for raw in [
+            [0x1a, 0x00].as_slice(),
+            [0x52, 0x00].as_slice(),
+            [0x82, 0x01, 0x00].as_slice(),
+        ] {
             assert!(matches!(
-                scan_message(&[tag, 0x00], Schema::WorkerCodePackages),
+                scan_message(raw, Schema::WorkerCodePackages),
                 Err(super::ProtocolError::IncompatibleVersion(_))
             ));
         }
         assert!(matches!(
             scan_message(&[0x0a, 0x00], Schema::WorkerCodePackages),
             Err(super::ProtocolError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
+    fn the_python_mirrors_survive_the_scan_of_a_real_encoding() {
+        // The fields a message sets must pass the scan that runs before the
+        // decode; a field the table lacks refuses the whole command.
+        let policy = WorkerCodePackagesV1 {
+            pyodide_registry: "https://pyodide.mirror.example/".to_owned(),
+            pypi_registry: "https://pypi.mirror.example/simple/".to_owned(),
+            ..Default::default()
+        };
+        let scanned = scan_message(&policy.encode_to_vec(), Schema::WorkerCodePackages).unwrap();
+        assert!(scanned.contains(14) && scanned.contains(15));
+    }
+
+    #[test]
+    fn the_attribution_execution_id_survives_the_scan_of_a_real_encoding() {
+        let command = ToolkitCallToolCommandV1 {
+            toolkit_type: "mcp".to_owned(),
+            attribution_execution_id: "desktop-turn".to_owned(),
+            ..Default::default()
+        };
+        let scanned =
+            scan_message(&command.encode_to_vec(), Schema::ToolkitCallToolCommand).unwrap();
+        assert!(scanned.contains(16));
+        // Fields 7 to 15 stay reserved.
+        assert!(matches!(
+            scan_message(&[0x3a, 0x00], Schema::ToolkitCallToolCommand),
+            Err(super::ProtocolError::IncompatibleVersion(_))
         ));
     }
 
@@ -389,6 +425,10 @@ mod merge_contract_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "wire_proto_tests.rs"]
+mod proto_table_tests;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Schema {
@@ -650,7 +690,8 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
             _ => None,
         },
         Schema::ToolkitCallToolCommand => match field {
-            1..=6 => Some(length()),
+            // 16 is the desktop turn a remote call is attributed to (#1238).
+            1..=6 | 16 => Some(length()),
             _ => None,
         },
         Schema::ToolkitAvailableToolsCommand => match field {
@@ -813,7 +854,8 @@ const fn root_budget_rule(field: u32) -> Option<FieldRule> {
 }
 
 /// `WorkerCodePackagesV1` (#2969): the mode 1, the repeated entries 2 and
-/// the mirror registries 11 to 13 (#3490, #3491); 3 to 10 stay reserved.
+/// the mirror registries 11 to 15 (#3490, #3491, #3666); 3 to 10 stay
+/// reserved.
 const fn code_packages_rule(field: u32) -> Option<FieldRule> {
     match field {
         1 => Some(varint()),
@@ -822,7 +864,7 @@ const fn code_packages_rule(field: u32) -> Option<FieldRule> {
             oneof: None,
             repeated: true,
         }),
-        11..=13 => Some(length()),
+        11..=15 => Some(length()),
         _ => None,
     }
 }
