@@ -444,7 +444,7 @@ func gov010(ctx context.Context, t *testing.T, w *world) {
 	})
 	cancel()
 	for _, source := range []string{"outbox", "events"} {
-		if _, stderr, err := w.cfg.mainCLI(ctx, "security-audit", "verify", "--tenant", w.p(), "--source", source); err != nil {
+		if _, stderr, err := w.cfg.mainCLI(ctx, "security-audit", "verify", "--partition", w.p(), "--source", source); err != nil {
 			t.Fatalf("security-audit verify --source %s: %v\n%s", source, err, stderr)
 		}
 	}
