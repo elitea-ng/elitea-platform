@@ -25,14 +25,14 @@ All edits occur in private source copies.
 | Public digest fixture | No existing fixture | Add `testdata/runtime_application_definition_digest_v1.json` |
 
 The digest domain is `elitea.runtime.application-definition.v1` followed by one zero byte.
-Framing contains project, application, version, and JSON byte length as four unsigned 64-bit big-endian values.
-Exact frozen pre-redemption JSON bytes follow those values.
+Framing contains the project, application, and version GUIDs as canonical lower-case text (36 bytes each), then the JSON byte length as an unsigned 64-bit big-endian value (ADR-0068).
+Exact frozen pre-redemption JSON bytes follow.
 The producer emits lowercase hexadecimal SHA-256 without a prefix.
 Stored metadata, names, aliases, and redeemed secrets never supply the emitted digest.
 Metadata within the frozen bytes remains ordinary definition data.
 
-The public vector uses project 17, application 31, version 41, and 65 exact JSON bytes.
-Its digest is `31e7aff6b702375b6eaca24b124cf465ff9b9c587756b655e53b8256342395d5`.
+The public vector uses the GUIDs ending in 17, 31 and 41, and 65 exact JSON bytes.
+Its digest is `e903a6ff083a5f0e54374e0875c6701473ef1073d7cc599ef3d8db41d383843f`.
 Worker's owner independently reproduces the vector and preserves the byte-identical fixture.
 
 ## Verification

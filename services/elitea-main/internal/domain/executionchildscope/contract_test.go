@@ -10,13 +10,13 @@ import (
 func ownerWireFixture(t *testing.T) (Wire, []byte) {
 	t.Helper()
 	definition := []byte(`{"agent_type":"pipeline","instructions":"nodes: [{id: send, type: http}]","body_number":184467440737095516170000000000000001}`)
-	full := FrozenDefinitionDigest(7, 31, 41, definition)
-	source, _ := NewSourceWire(7, 9, 31, 41, definition)
+	full := FrozenDefinitionDigest(proj(7), app(31), ver(41), definition)
+	source, _ := NewSourceWire(proj(7), 9, app(31), ver(41), definition)
 	sourceRef := source.Reference()
-	wire := Wire{SchemaVersion: Schema, Revision: 1, ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 3, TenantID: "tenant-a", ResourceProjectID: 7, ProjectionProjectID: 8, ActorID: 9, RootInputSHA256: Digest([]byte("original input")),
+	wire := Wire{SchemaVersion: Schema, Revision: 1, ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 3, TenantID: "tenant-a", ResourceProjectID: proj(7), ProjectionProjectID: proj(8), ActorID: 9, RootInputSHA256: Digest([]byte("original input")),
 		Family:            OriginalFamily{Kind: "agent_native", ParentThreadID: "original/root", ChildThreadID: "original/root/static-v1:family", NodeID: "elitea_agent_31_v_41", OriginalInvocationID: "original-invocation", OriginalCallID: "call-a", OriginalBatchSHA256: Digest([]byte("batch-a")), OriginalLineageWireB64: "YQ==", Ordinal: 1, InputSHA256: Digest([]byte("arguments")), CatalogSHA256: Digest([]byte("catalog")), AdmittedThreads: []string{"original/root/static-v1:family"}},
-		Selected:          SavedSelector{ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: full},
-		Members:           []Member{{ThreadID: "original/root/static-v1:family", ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: full, YAMLSHA256: Digest([]byte("nodes: [{id: send, type: http}]")), AllowedNodeIDs: []string{"send"}, SourceReference: &sourceRef}},
+		Selected:          SavedSelector{ApplicationID: app(31), VersionID: ver(41), FrozenDefinitionSHA256: full},
+		Members:           []Member{{ThreadID: "original/root/static-v1:family", ApplicationID: app(31), VersionID: ver(41), FrozenDefinitionSHA256: full, YAMLSHA256: Digest([]byte("nodes: [{id: send, type: http}]")), AllowedNodeIDs: []string{"send"}, SourceReference: &sourceRef}},
 		RequestedPurposes: []Purpose{CodeDebug, NestedHTTP}, Purposes: []Purpose{NestedHTTP}}
 	wire.Canonicalize()
 	return wire, definition
@@ -30,7 +30,7 @@ func TestOriginalOccurrenceSlotAndImmutableIntentAreSeparate(t *testing.T) {
 	for _, mutate := range []func(*Wire){
 		func(w *Wire) { w.Family.InputSHA256 = Digest([]byte("changed input")) },
 		func(w *Wire) { w.Family.CatalogSHA256 = Digest([]byte("changed catalog")) },
-		func(w *Wire) { w.Selected.VersionID++ },
+		func(w *Wire) { w.Selected.VersionID = ver(42) },
 		func(w *Wire) { w.Selected.FrozenDefinitionSHA256 = Digest([]byte("changed child")) },
 		func(w *Wire) { w.Family.ChildThreadID += "/sibling" },
 	} {
@@ -64,7 +64,7 @@ func TestCanonicalScopeWireRejectsTamperingAndExtraAuthority(t *testing.T) {
 		"caller revision":           func(w *Wire) { w.Revision = 2 },
 		"foreign root input":        func(w *Wire) { w.RootInputSHA256 = "invalid" },
 		"sibling member":            func(w *Wire) { w.Members[0].ThreadID += "/sibling" },
-		"changed version":           func(w *Wire) { w.Members[0].VersionID++ },
+		"changed version":           func(w *Wire) { w.Members[0].VersionID = ver(42) },
 		"scope replay":              func(w *Wire) { w.ScopeID = strings.Repeat("f", 64) },
 		"undeclared purpose":        func(w *Wire) { w.Purposes = []Purpose{PlatformBroker} },
 		"duplicate purpose":         func(w *Wire) { w.RequestedPurposes = []Purpose{NestedHTTP, NestedHTTP} },
@@ -120,13 +120,13 @@ func TestOwningDefinitionPreservesExactBytesAndSeparatesSameNodeNames(t *testing
 func TestDefinitionFrameNeverEquatesNumbersOrKeyOrder(t *testing.T) {
 	seen := map[string]bool{}
 	for _, raw := range []string{`{"n":1,"a":2}`, `{"n":1.0,"a":2}`, `{"a":2,"n":1}`, `{"n":184467440737095516170000000000000001}`} {
-		digest := FrozenDefinitionDigest(7, 31, 41, []byte(raw))
+		digest := FrozenDefinitionDigest(proj(7), app(31), ver(41), []byte(raw))
 		if seen[digest] {
 			t.Fatal("exact definition images equated")
 		}
 		seen[digest] = true
 	}
-	if FrozenDefinitionDigest(7, 31, 41, []byte(`{"n":1}`)) == FrozenDefinitionDigest(8, 31, 41, []byte(`{"n":1}`)) {
+	if FrozenDefinitionDigest(proj(7), app(31), ver(41), []byte(`{"n":1}`)) == FrozenDefinitionDigest(proj(8), app(31), ver(41), []byte(`{"n":1}`)) {
 		t.Fatal("resource project frame dropped")
 	}
 }
@@ -158,8 +158,8 @@ func TestMemberPathSupportsSixTiersAndRefusesSevenTiers(t *testing.T) {
 	wire.Members = append(wire.Members, Member{
 		MemberPath:             sixTierPath,
 		ThreadID:               sixTierThread,
-		ApplicationID:          31,
-		VersionID:              41,
+		ApplicationID:          app(31),
+		VersionID:              ver(41),
 		FrozenDefinitionSHA256: wire.Members[0].FrozenDefinitionSHA256,
 		YAMLSHA256:             wire.Members[0].YAMLSHA256,
 		AllowedNodeIDs:         []string{"send"},

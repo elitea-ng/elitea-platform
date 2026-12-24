@@ -6,5 +6,5 @@
   "version_id": "00000000-0000-0000-0000-000000000041",
   "frozen_pre_redemption_json": "{\"agent_type\":\"agent\",\"instructions\":\"Return fixture\",\"tools\":[]}",
   "frozen_pre_redemption_length": 65,
-  "frozen_definition_sha256": "31e7aff6b702375b6eaca24b124cf465ff9b9c587756b655e53b8256342395d5"
+  "frozen_definition_sha256": "e903a6ff083a5f0e54374e0875c6701473ef1073d7cc599ef3d8db41d383843f"
 }

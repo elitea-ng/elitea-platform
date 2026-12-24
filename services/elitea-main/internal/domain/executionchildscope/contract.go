@@ -118,21 +118,21 @@ func (family OriginalFamily) Validate() error {
 }
 
 type SavedSelector struct {
-	ApplicationID          uint64 `json:"application_id"`
-	VersionID              uint64 `json:"version_id"`
-	FrozenDefinitionSHA256 string `json:"frozen_definition_sha256"`
-	MemberPath             string `json:"member_path"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id"`
+	FrozenDefinitionSHA256 string                         `json:"frozen_definition_sha256"`
+	MemberPath             string                         `json:"member_path"`
 }
 
 type Member struct {
-	MemberPath             string           `json:"member_path"`
-	ThreadID               string           `json:"thread_id"`
-	ApplicationID          uint64           `json:"application_id"`
-	VersionID              uint64           `json:"version_id"`
-	FrozenDefinitionSHA256 string           `json:"frozen_definition_sha256"`
-	YAMLSHA256             string           `json:"yaml_sha256"`
-	AllowedNodeIDs         []string         `json:"allowed_node_ids"`
-	SourceReference        *SourceReference `json:"source_definition"`
+	MemberPath             string                         `json:"member_path"`
+	ThreadID               string                         `json:"thread_id"`
+	ApplicationID          objectids.ApplicationID        `json:"application_id"`
+	VersionID              objectids.ApplicationVersionID `json:"version_id"`
+	FrozenDefinitionSHA256 string                         `json:"frozen_definition_sha256"`
+	YAMLSHA256             string                         `json:"yaml_sha256"`
+	AllowedNodeIDs         []string                       `json:"allowed_node_ids"`
+	SourceReference        *SourceReference               `json:"source_definition"`
 }
 
 // RequestedMember must match Main-derived closure; it cannot add a member.
@@ -152,8 +152,8 @@ type Registration struct {
 }
 
 func (registration Registration) Validate() error {
-	if registration.SchemaVersion != Schema || registration.Family.Validate() != nil || registration.Selected.ApplicationID == 0 || registration.Selected.ApplicationID > 2147483647 ||
-		registration.Selected.VersionID == 0 || registration.Selected.VersionID > 2147483647 || !ValidDigest(registration.Selected.FrozenDefinitionSHA256) ||
+	if registration.SchemaVersion != Schema || registration.Family.Validate() != nil || !registration.Selected.ApplicationID.Valid() ||
+		!registration.Selected.VersionID.Valid() || !ValidDigest(registration.Selected.FrozenDefinitionSHA256) ||
 		!validMemberPath(registration.Selected.MemberPath) || len(registration.Purposes) > 6 {
 		return ErrDenied
 	}
@@ -238,8 +238,8 @@ type OwningDefinition struct {
 	ProjectionProjectID    objectids.ProjectID
 	ActorID                int64
 	RootInputSHA256        string
-	ApplicationID          uint64
-	VersionID              uint64
+	ApplicationID          objectids.ApplicationID
+	VersionID              objectids.ApplicationVersionID
 	FrozenDefinitionSHA256 string
 	YAMLSHA256             string
 	Instructions           string

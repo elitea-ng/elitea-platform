@@ -44,7 +44,7 @@ func TestRuntimeApplicationDefinitionDigestV1Fixture(t *testing.T) {
 	digest, err := runtimeApplicationDefinitionSHA256(objectids.ProjectID(fixture.ProjectID), fixture.ApplicationID, fixture.VersionID, json.RawMessage(fixture.Frozen))
 	require.NoError(t, err)
 	require.Equal(t, fixture.Digest, digest)
-	require.Equal(t, "31e7aff6b702375b6eaca24b124cf465ff9b9c587756b655e53b8256342395d5", digest)
+	require.Equal(t, "e903a6ff083a5f0e54374e0875c6701473ef1073d7cc599ef3d8db41d383843f", digest)
 }
 
 func TestRuntimeApplicationDefinitionDigestBindsExactBytesAndIdentities(t *testing.T) {
