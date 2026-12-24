@@ -1,0 +1,445 @@
+{
+  "why": "ADR-0068: every project, agent, version, toolkit and skill id becomes a GUID text, and every part of a deployment switches together. A field that carried a number is dropped and its number is reserved; the GUID travels in a new field number. These are the exact findings of that one change, as `buf breaking` reports them against the commit before it. Anything else, or a dropped field whose number is not reserved, still fails (scripts/ci/check-proto-breaking.mjs). Do not add entries for later changes.",
+  "allowed": [
+    {
+      "path": "elitea/gateway/v1/credential_resolver.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"owner_project_id\" on message \"ProviderCredentialRef\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"skill_id\" on message \"SkillExecutionItemV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"skill_version_id\" on message \"SkillExecutionItemV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"publisher_project_id\" on message \"SkillExecutionItemV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/agent.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"toolkit_id\" on message \"McpTokenReferenceV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactListBucketsRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactCreateBucketRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactListObjectsRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactObjectRefV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactPutObjectHeadV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/artifact_object.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ArtifactDeleteBatchRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/command.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"22\" with name \"root_application_id\" on message \"WorkerDelegationPolicyV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/command.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"caller_application_id\" on message \"WorkerDelegationGrantV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/command.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"callee_application_id\" on message \"WorkerDelegationGrantV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/command.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"toolkit_id\" on message \"WorkerPrincipalToolkitV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/compiled_code.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"project_id\" on message \"RustCompiledSnapshotBindingV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/compiled_code.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"project_id\" on message \"RustCompiledSnapshotGrantClaimsV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/content.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"application_id\" on message \"GetApplicationVersionRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/content.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"version_id\" on message \"GetApplicationVersionRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/content.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"toolkit_id\" on message \"AdmitExternalWaitRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/control.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"toolkit_id\" on message \"RemoveIndexRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/credential.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"toolkit_id\" on message \"BoundToolInvocationV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/egress_audit.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"project_id\" on message \"ReportRunSummaryRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/egress_audit.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"7\" with name \"project_id\" on message \"EgressSignalV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"InternalToolScopeV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"InternalToolInvokeRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"SearchCapabilitiesRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"id\" on message \"CapabilityIndexEntryV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"version_id\" on message \"CapabilityIndexEntryV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DescribeCapabilityRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"id\" on message \"DescribeCapabilityRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"version_id\" on message \"DescribeCapabilityRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"id\" on message \"DescribeCapabilityResponseV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"version_id\" on message \"DescribeCapabilityResponseV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"AdmitDelegatedLaunchRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"5\" with name \"id\" on message \"AdmitDelegatedLaunchRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"6\" with name \"version_id\" on message \"AdmitDelegatedLaunchRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"7\" with name \"active_ancestor_ids\" on message \"AdmitDelegatedLaunchRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"application_id\" on message \"AdmitDelegatedLaunchResponseV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"5\" with name \"version_id\" on message \"AdmitDelegatedLaunchResponseV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ReadSkillFileRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"skill_id\" on message \"ReadSkillFileRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"skill_version_id\" on message \"ReadSkillFileRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ProviderToolListRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/internal_tool.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ProviderToolInvokeRequestV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/sandbox.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"skill_version_id\" on message \"SkillScriptSpecV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/sandbox.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"project_id\" on message \"SandboxJobGrantClaimsV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/security_context.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"32\" with name \"application_id\" on message \"ExecutionSecurityContextV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/security_context.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"33\" with name \"application_version_id\" on message \"ExecutionSecurityContextV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/security_context.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"5\" with name \"tenant_project_id\" on message \"ExecutionSecurityContextV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/security_context.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"toolkit_id\" on message \"GovernedCredentialReferenceV1\" was deleted."
+    },
+    {
+      "path": "elitea/security/v1/security_signal.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"5\" with name \"project_id\" on message \"ReportedSignalV1\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteProjectRequest\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteProjectResponse\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"6\" with name \"graph_toolkit_ids\" on message \"DeleteProjectResponse\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"9\" with name \"busy_toolkit_ids\" on message \"DeleteProjectResponse\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"toolkit_id\" on message \"ToolkitGraphDeletion\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteToolkitRequest\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"toolkit_id\" on message \"DeleteToolkitRequest\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteToolkitResponse\" was deleted."
+    },
+    {
+      "path": "elitea/subapp/v1/platform.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"toolkit_id\" on message \"DeleteToolkitResponse\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/introspection.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"project_id\" on message \"IntrospectTokenResponse\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/introspection.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"9\" with name \"memory_toolkit_ids\" on message \"IntrospectTokenResponse\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/introspection.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ResolveObjectGuidsRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/introspection.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"toolkit_id\" on message \"ResolveObjectGuidsRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"GuidKeyGroup\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"ListGuidKeyWorkRequest\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"ListGuidKeyWorkResponse\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"ListUnstampedProjectsRequest\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"ListUnstampedProjectsResponse\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"StampGuidKeysRequest\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"StampGuidKeysResponse\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "MESSAGE_NO_DELETE",
+      "message": "Previously present message \"UnstampedProject\" was deleted from file."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "RPC_NO_DELETE",
+      "message": "Previously present RPC \"ListGuidKeyWork\" on service \"VectorService\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "RPC_NO_DELETE",
+      "message": "Previously present RPC \"ListUnstampedProjects\" on service \"VectorService\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "RPC_NO_DELETE",
+      "message": "Previously present RPC \"StampGuidKeys\" on service \"VectorService\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"5\" with name \"toolkit_id\" on message \"Namespace\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"UpsertHeader\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DropProjectRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"Scope\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"7\" with name \"toolkit_id\" on message \"Scope\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"3\" with name \"project_id\" on message \"ScoredPoint\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ListIndexesRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"ListDocumentsRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteMemoryUserRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"1\" with name \"project_id\" on message \"DeleteMemoryToolkitRequest\" was deleted."
+    },
+    {
+      "path": "elitea/vector/v1/vector.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"2\" with name \"toolkit_id\" on message \"DeleteMemoryToolkitRequest\" was deleted."
+    }
+  ]
+}

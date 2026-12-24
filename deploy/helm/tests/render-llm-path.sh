@@ -158,9 +158,11 @@ projectIdCopies() {
 }
 
 # distinctProjectIds <rendered file> — the non-empty copies, deduplicated, on one
-# line. More than one word here is a deployment whose surfaces disagree.
+# line. More than one word here is a deployment whose surfaces disagree. Empty
+# when no copy has a value: grep then exits 1, which pipefail would turn into an
+# exit of the whole suite, so that case is allowed to end the filter.
 distinctProjectIds() {
-  projectIdCopies "$1" | grep -v '^$' | sort -u | tr '\n' ' ' | sed -E 's/ $//'
+  projectIdCopies "$1" | { grep -v '^$' || true; } | sort -u | tr '\n' ' ' | sed -E 's/ $//'
 }
 
 # deployEnv <key> <rendered file> — read one plain env entry off the Deployment's
