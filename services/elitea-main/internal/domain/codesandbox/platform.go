@@ -21,8 +21,8 @@ type PlatformCompiledExecute struct {
 	SelectedDescriptorSHA256 string                      `json:"selected_descriptor_sha256"`
 }
 
-func (s PlatformCompiledExecute) MatchesRequest(tenant string, project int64, request, fingerprint string) bool {
-	if s.Binding.Validate() != nil || s.Binding.TenantID != tenant || int64(s.Binding.ProjectID) != project || s.Binding.PolicyRevision != "cargo-broker-execute-v1" || s.Binding.BasePreparedRequestSHA256 != fingerprint || !NonzeroDigest(s.SelectedDescriptorSHA256) {
+func (s PlatformCompiledExecute) MatchesRequest(tenant string, project objectids.ProjectID, request, fingerprint string) bool {
+	if s.Binding.Validate() != nil || s.Binding.TenantID != tenant || s.Binding.ProjectID != project || s.Binding.PolicyRevision != "cargo-broker-execute-v1" || s.Binding.BasePreparedRequestSHA256 != fingerprint || !NonzeroDigest(s.SelectedDescriptorSHA256) {
 		return false
 	}
 	key, err := s.Binding.Key()
@@ -75,7 +75,7 @@ type PlatformGrantClaims struct {
 }
 
 func (c PlatformGrantClaims) Validate() error {
-	if c.Schema != "elitea.sandbox.code-platform-owner-grant.v1" || c.Purpose != "platform_broker_runtime" || !Identity(c.TenantID) || c.ProjectID <= 0 || c.ProjectID > math.MaxInt32 || !recovery.ValidExecutionID(c.ExecutionID) || c.OriginalGeneration == 0 || c.OriginalGeneration > math.MaxInt64 || !recovery.ValidExecutionID(c.ClaimID) || c.ClaimAttempt == 0 || c.ClaimAttempt > math.MaxInt64 || c.LeaseEpoch == 0 || c.LeaseEpoch > math.MaxInt64 || !NonzeroDigest(c.FenceSHA256) || !NonzeroDigest(c.ActivationID) || c.Attempt < 1 || c.Attempt > 16 || !NonzeroDigest(c.DispatchActivation) || c.JobKey != JobKey(c.ExecutionID, c.DispatchActivation) || !NonzeroDigest(c.RequestDigest) || !NonzeroDigest(c.BindingSHA256) || !NonzeroDigest(c.PreparedSHA256) || !NonzeroDigest(c.PreparedFingerprint) || !recovery.ValidID(c.PolicySHA256) || c.MaxCalls < 1 || c.MaxCalls > 4096 || c.MaxTotalBytes < 1 || c.MaxTotalBytes > 67108864 || !Identity(c.SupervisorAudience) || !Identity(c.RequesterWorkloadIdentity) || c.IssuedAtMillis <= 0 || c.ExpiresAtMillis <= c.IssuedAtMillis || c.ExpiresAtMillis-c.IssuedAtMillis > 30000 {
+	if c.Schema != "elitea.sandbox.code-platform-owner-grant.v1" || c.Purpose != "platform_broker_runtime" || !Identity(c.TenantID) || !c.ProjectID.Valid() || !recovery.ValidExecutionID(c.ExecutionID) || c.OriginalGeneration == 0 || c.OriginalGeneration > math.MaxInt64 || !recovery.ValidExecutionID(c.ClaimID) || c.ClaimAttempt == 0 || c.ClaimAttempt > math.MaxInt64 || c.LeaseEpoch == 0 || c.LeaseEpoch > math.MaxInt64 || !NonzeroDigest(c.FenceSHA256) || !NonzeroDigest(c.ActivationID) || c.Attempt < 1 || c.Attempt > 16 || !NonzeroDigest(c.DispatchActivation) || c.JobKey != JobKey(c.ExecutionID, c.DispatchActivation) || !NonzeroDigest(c.RequestDigest) || !NonzeroDigest(c.BindingSHA256) || !NonzeroDigest(c.PreparedSHA256) || !NonzeroDigest(c.PreparedFingerprint) || !recovery.ValidID(c.PolicySHA256) || c.MaxCalls < 1 || c.MaxCalls > 4096 || c.MaxTotalBytes < 1 || c.MaxTotalBytes > 67108864 || !Identity(c.SupervisorAudience) || !Identity(c.RequesterWorkloadIdentity) || c.IssuedAtMillis <= 0 || c.ExpiresAtMillis <= c.IssuedAtMillis || c.ExpiresAtMillis-c.IssuedAtMillis > 30000 {
 		return ErrRejected
 	}
 	if c.CompiledExecute == nil {

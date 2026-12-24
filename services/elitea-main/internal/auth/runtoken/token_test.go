@@ -3,11 +3,14 @@ package runtoken
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -17,7 +20,7 @@ func testBinding() Binding {
 		Generation:  3,
 		ClaimID:     "claim-1",
 		FenceToken:  bytes.Repeat([]byte{7}, 32),
-		ProjectID:   42,
+		ProjectID:   objectids.ProjectIDFromTestNumber(42),
 		UserID:      9,
 		TokenID:     11,
 	}
@@ -185,7 +188,7 @@ func TestValidatorFollowsTheLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user.ID != "9" || user.UserID != "9" || user.TokenID != "11" || user.AuthType != "token" || binding.ProjectID != 42 {
+	if user.ID != "9" || user.UserID != "9" || user.TokenID != "11" || user.AuthType != "token" || binding.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("principal = %+v binding = %+v, want the actor's token principal", user, binding)
 	}
 
@@ -218,5 +221,39 @@ func TestValidatorFollowsTheLease(t *testing.T) {
 	leases.err = errors.New("pool timeout")
 	if _, _, err := validator.ValidateRunToken(ctx, token, AudienceModelGateway); !errors.Is(err, auth.ErrCredentialValidationUnavailable) {
 		t.Fatalf("store fault: err = %v, want ErrCredentialValidationUnavailable", err)
+	}
+}
+
+// A token minted before the switch to GUIDs names its project by number. It is
+// correctly signed and still inside its lifetime, and it is refused: its
+// payload does not read, and a project has no number any more.
+func TestVerifyRefusesATokenThatNamesItsProjectByNumber(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	signer := testSigner(t, "pat-signing-key", now)
+	token, err := signer.Issue(testBinding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(token[len(Prefix):strings.LastIndexByte(token, '.')])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if _, isText := fields["prj"].(string); !isText {
+		t.Fatalf("the project is %T in the payload, want its GUID as text", fields["prj"])
+	}
+	fields["prj"] = 42
+	fields["v"] = 2
+	old, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := Prefix + base64.RawURLEncoding.EncodeToString(old)
+	resigned := body + "." + base64.RawURLEncoding.EncodeToString(mac(signer.key, body))
+	if _, err := signer.Verify(resigned, AudienceModelGateway); !errors.Is(err, auth.ErrCredentialRejected) {
+		t.Fatalf("a signed token with a numeric project: err = %v, want ErrCredentialRejected", err)
 	}
 }
