@@ -703,7 +703,13 @@ const CATALOGUE = 'the id names the public catalogue agent or skill, or its cata
 const WIRE = 'the id is carried as a uint64 by the scope library wire messages (SourceReference, SourceWire), and their canonical bytes pin it';
 const AUDIT_ROW = 'the id is the one of an audit row, which names its object by the EntityType beside it';
 const MARKET = 'services/elitea-main/internal/marketplace';
+const LEDGER_OLD_FORM = 'a row of the signal ledger that was chained before the switch is verified with the number it was hashed with; new rows use the GUID fields';
+const SIGNALS = 'services/elitea-main/internal/securitysignal';
 export const EXCEPTIONS = [
+  { file: `${SIGNALS}/epoch_link.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/ledger.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/hold.go`, name: 'LegacyAgentID', reason: LEDGER_OLD_FORM },
+  { file: `${SIGNALS}/hold.go`, name: 'LegacyActorAgentID', reason: LEDGER_OLD_FORM },
   { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
   { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
   { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND },
