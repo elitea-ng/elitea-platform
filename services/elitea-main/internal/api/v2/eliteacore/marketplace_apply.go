@@ -86,7 +86,7 @@ func loadTarget(ctx context.Context, tx pgx.Tx, apply agentlifecycle.Marketplace
 }
 
 func (h *Handler) applyUpgradeTx(ctx context.Context, tx pgx.Tx, schema string, apply agentlifecycle.MarketplaceApply) error {
-	held, err := marketplace.LoadHeld(ctx, tx, apply.ProjectID.Int64(), apply.ApplicationID.Int64(), true)
+	held, err := marketplace.LoadHeld(ctx, tx, apply.ProjectID, apply.ApplicationID, true)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The agent was not installed from the Marketplace.")
 	}
@@ -185,7 +185,7 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, s
 
 	// Take the old definition off: its tool mappings through the old bindings,
 	// and its embedded agents.
-	if err := marketplace.DetachTools(ctx, tx, schema, baseVersion, prevNode, marketplace.BindingMap(held.Bindings)); err != nil {
+	if err := marketplace.DetachTools(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), prevNode, marketplace.BindingMap(held.Bindings)); err != nil {
 		return err
 	}
 	if err := removeNested(ctx, tx, schema, objectids.ApplicationVersionIDFromInt64(baseVersion), prevNode); err != nil {
@@ -221,10 +221,10 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 	if err := installNested(ctx, tx, schema, owner.Int64(), author, objectids.ApplicationVersionIDFromInt64(baseVersion), node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)
 	}
-	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID.Int64(), baseVersion, node, marketplace.BindingMap(payload.Bindings)); err != nil {
+	if err := marketplace.AttachTools(ctx, tx, schema, apply.ApplicationID, objectids.ApplicationVersionIDFromInt64(baseVersion), node, marketplace.BindingMap(payload.Bindings)); err != nil {
 		return err
 	}
-	if err := marketplace.MoveInstall(ctx, tx, apply.ProjectID.Int64(), apply.ApplicationID.Int64(), target, payload.Bindings); err != nil {
+	if err := marketplace.MoveInstall(ctx, tx, apply.ProjectID, apply.ApplicationID, target, payload.Bindings); err != nil {
 		return err
 	}
 	// The registry tier follows the listing up, never down: a person who set a
@@ -373,7 +373,7 @@ WHERE application_id = $1 ORDER BY id LIMIT 1`, schema), apply.ApplicationID).Sc
 	if kind == marketplace.OriginInstalled {
 		return agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An installed agent is upgraded, not merged.")
 	}
-	return marketplace.MoveFork(ctx, tx, schema, apply.ProjectID.Int64(), apply.ApplicationID.Int64(), target, apply.ActorID)
+	return marketplace.MoveFork(ctx, tx, schema, apply.ProjectID, apply.ApplicationID, target, apply.ActorID)
 }
 
 // reconcileComposition approves the internal edges a Marketplace change wrote,

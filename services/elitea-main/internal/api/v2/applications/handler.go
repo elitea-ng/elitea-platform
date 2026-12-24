@@ -1204,7 +1204,7 @@ func (h *Handler) recordMarketplaceDismissal(ctx context.Context, projectID, app
 	if user, ok := auth.UserFromContext(ctx); ok {
 		by, _ = strconv.ParseInt(user.ID, 10, 64)
 	}
-	if err := marketplace.MarkDismissed(ctx, h.pool, project, marketplace.KindAgent, application, by); err != nil {
+	if err := marketplace.MarkDismissed(ctx, h.pool, objectids.ProjectIDFromInt64(project), marketplace.KindAgent, application, by); err != nil {
 		slog.WarnContext(ctx, "marketplace: could not record the dismissal of a deleted agent",
 			"project_id", project, "application_id", application, "error", err)
 	}

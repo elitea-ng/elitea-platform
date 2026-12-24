@@ -274,8 +274,8 @@ type forkTarget struct {
 }
 
 func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema string, projectID objectids.ProjectID, appID int64, wanted string) (forkTarget, bool) {
-	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, appID, marketplace.OriginLookup{
-		ProjectID: projectID.Int64(), PublicProjectID: publicProjectIDOrDefault(),
+	origin, err := marketplace.GetOrigin(ctx, h.pool, schema, objectids.ApplicationIDFromInt64(appID), marketplace.OriginLookup{
+		ProjectID: projectID, PublicProjectID: publicProjectIDOrDefault(),
 	})
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent is not a fork of a Marketplace listing.")
@@ -545,7 +545,7 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	selfApprove, reason := !needsApproval, "direct_low_tier"
 	if needsApproval {
-		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID.Int64())
+		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID)
 		if err != nil {
 			return internal()
 		}

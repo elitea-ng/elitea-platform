@@ -130,7 +130,7 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 		// The project holds the version: its snapshot stays while it does.
 		project, _ := strconv.ParseInt(projectID, 10, 64)
 		if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
-			ProjectID: project, EntityKind: marketplace.KindSkill, EntityID: int64(localSkillID),
+			ProjectID: objectids.ProjectIDFromInt64(project), EntityKind: marketplace.KindSkill, EntityID: int64(localSkillID),
 			ListingID: listingID, VersionID: body.PublicVersionID.Int64(), Digest: listingDigest,
 			Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: int64(userID),
 		}); err != nil {

@@ -251,7 +251,7 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 	for _, person := range people {
 		key := fmt.Sprintf("delegation-%s-%d-%d-%d-%s-%s-%d", kind, grant.ProjectID,
 			grant.Edge.CallerEntityID, grant.Edge.CalleeEntityID, grant.Edge.Kind, digest, person)
-		if err := marketplace.Notify(ctx, tx, key, grant.ProjectID.Int64(), person, eventType, meta); err != nil {
+		if err := marketplace.Notify(ctx, tx, key, grant.ProjectID, person, eventType, meta); err != nil {
 			return 0, err
 		}
 	}
@@ -271,7 +271,7 @@ func callerEditors(ctx context.Context, tx pgx.Tx, schema string, grant dg.Grant
 			out = append(out, id)
 		}
 	}
-	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID.Int64(), grant.Edge.CallerEntityID, 0) {
+	for _, id := range marketplace.OwnersOf(ctx, tx, grant.ProjectID, objectids.ApplicationIDFromInt64(grant.Edge.CallerEntityID), 0) {
 		add(id)
 	}
 	for _, id := range []*int64{grant.ProposedBy, grant.ApprovedBy} {

@@ -101,9 +101,9 @@ func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID o
 			continue
 		}
 		text := fmt.Sprintf("%s: %s %s was yanked from the Marketplace.%s", SuspensionReasonListingYanked, version.ListingName, version.Name, why)
-		if err := h.suspender.SuspendAgent(ctx, actor, objectids.ProjectIDFromInt64(holder.ProjectID), objectids.ApplicationIDFromInt64(holder.EntityID), text); err != nil {
+		if err := h.suspender.SuspendAgent(ctx, actor, holder.ProjectID, holder.EntityID, text); err != nil {
 			slog.ErrorContext(ctx, "marketplace yank: suspend the agent failed",
-				"project_id", holder.ProjectID, "application_id", holder.EntityID, "error", err)
+				"project_id", holder.ProjectID.Int64(), "application_id", holder.EntityID.Int64(), "error", err)
 		}
 	}
 }

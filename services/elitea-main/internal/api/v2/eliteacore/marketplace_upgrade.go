@@ -161,7 +161,7 @@ func (h *Handler) MarketplaceUpgradePlan(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID.Int64(), appID, false)
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
@@ -304,7 +304,7 @@ func (h *Handler) MarketplaceUpgrade(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusBadRequest, "invalid_request", "version_id must be an id.")
 		return
 	}
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID.Int64(), appID, false)
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if errors.Is(err, marketplace.ErrNotFound) {
 		hireError(w, http.StatusNotFound, "not_found", "The agent was not hired from the marketplace.")
 		return
@@ -412,7 +412,7 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 		reason = req.ApprovalReason
 	}
 	if needsApproval {
-		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID.Int64())
+		personal, err := marketplace.IsPersonalProject(ctx, h.pool, req.ProjectID)
 		if err != nil {
 			slog.ErrorContext(ctx, "marketplace upgrade: read the project failed", "project_id", req.ProjectID, "error", err)
 			return internal()
@@ -509,7 +509,7 @@ func (h *Handler) MarketplaceUpgradePolicy(w http.ResponseWriter, r *http.Reques
 		hireError(w, http.StatusBadRequest, "invalid_request", "policy must be pinned, notify or auto.")
 		return
 	}
-	found, err := marketplace.SetPolicy(ctx, h.pool, projectID.Int64(), appID, body.Policy)
+	found, err := marketplace.SetPolicy(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), body.Policy)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace upgrade policy: write failed", "application_id", appID, "error", err)
 		hireError(w, http.StatusInternalServerError, "internal_error", "Failed to save the policy.")
@@ -529,7 +529,7 @@ func (h *Handler) MarketplaceUpgradePolicy(w http.ResponseWriter, r *http.Reques
 // upgrades when the rule allows it and otherwise tells them why not. It never
 // fails the caller: a problem is logged and the agent stays pinned.
 func (h *Handler) settleInstall(ctx context.Context, projectID objectids.ProjectID, appID int64) {
-	held, err := marketplace.LoadHeld(ctx, h.pool, projectID.Int64(), appID, false)
+	held, err := marketplace.LoadHeld(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), false)
 	if err != nil || held.Mode != marketplace.ModeInstall || held.Policy == marketplace.PolicyPinned || !held.ToolsEnabled {
 		return
 	}
@@ -546,7 +546,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID objectids.Project
 		slog.ErrorContext(ctx, "marketplace settle: read the pinned version failed", "application_id", appID, "error", err)
 		return
 	}
-	owners := marketplace.OwnersOf(ctx, h.pool, projectID.Int64(), appID, installerOf(ctx, h.pool, held))
+	owners := marketplace.OwnersOf(ctx, h.pool, projectID, objectids.ApplicationIDFromInt64(appID), installerOf(ctx, h.pool, held))
 	base := map[string]any{
 		"project_id": projectID, "application_id": appID, "listing_id": held.ListingID,
 		"version_id": newer.VersionID, "listing_name": newer.ListingName, "version_name": newer.Name,
@@ -558,7 +558,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID objectids.Project
 		}
 		for _, owner := range owners {
 			key := fmt.Sprintf("%s-%d-%d-%d-%d", kind, projectID, appID, newer.VersionID, owner)
-			if err := marketplace.Notify(ctx, h.pool, key, projectID.Int64(), owner, kind, meta); err != nil {
+			if err := marketplace.Notify(ctx, h.pool, key, projectID, owner, kind, meta); err != nil {
 				slog.WarnContext(ctx, "marketplace settle: notify failed", "application_id", appID, "error", err)
 			}
 		}

@@ -206,9 +206,9 @@ LIMIT $1 OFFSET $2`, schema, publishedPredicate, orderColumn), limit, offset)
 // counter stays null: nothing counts conversations per published agent. A read
 // failure leaves the counters as they were rather than failing the listing.
 func (h *Handler) fillMarketplaceAdoption(ctx context.Context, agents []publishedAgent) {
-	ids := make([]int64, 0, len(agents))
+	ids := make([]objectids.ApplicationID, 0, len(agents))
 	for _, agent := range agents {
-		ids = append(ids, int64(agent.PublicAgentID))
+		ids = append(ids, agent.PublicAgentID)
 	}
 	counts, err := marketplace.ActiveProjectCounts(ctx, h.pool, ids)
 	if err != nil {
@@ -216,7 +216,7 @@ func (h *Handler) fillMarketplaceAdoption(ctx context.Context, agents []publishe
 		return
 	}
 	for i := range agents {
-		if count, ok := counts[int64(agents[i].PublicAgentID)]; ok {
+		if count, ok := counts[agents[i].PublicAgentID]; ok {
 			number := json.Number(strconv.Itoa(count))
 			agents[i].Adoption.ProjectCount = &number
 		}

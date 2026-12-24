@@ -9,13 +9,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // PublishRecord is what a publish writes into the Marketplace, in the publish
 // transaction.
 type PublishRecord struct {
 	Snapshot        Snapshot
-	SourceProjectID int64
+	SourceProjectID objectids.ProjectID
 	// SourceEntityID is the agent or skill in the source project.
 	SourceEntityID int64
 	// EntityID is the public catalogue agent or skill, and VersionID the
@@ -87,7 +89,7 @@ ON CONFLICT ON CONSTRAINT listings_origin_key DO UPDATE SET
     delist_reason = CASE WHEN listings.delisted_by IS NOT NULL THEN listings.delist_reason ELSE '' END,
     updated_at = clock_timestamp()
 RETURNING id`,
-		snap.Kind, rec.SourceProjectID, rec.SourceEntityID, nullablePositive(rec.EntityID),
+		snap.Kind, rec.SourceProjectID.Int64(), rec.SourceEntityID, nullablePositive(rec.EntityID),
 		clamp(snap.Name, 255), snap.Description, snap.Icon, clamp(category, 64), tags, types,
 		snap.Requirements.HasWriteTools, searchText(snap.Name, snap.Description, snap.SoulSummary, strings.Join(tags, " ")),
 		publisher, snap.Tier).Scan(&listingID)
@@ -164,7 +166,7 @@ WHERE l.id = $1`, listingID); err != nil {
 // delists a listing that has no hireable version left. The snapshots stay: a
 // project may have them installed or as a fork origin. kind is the listing
 // kind and sourceProjectID the project that published them.
-func Withdraw(ctx context.Context, db DB, kind string, sourceProjectID int64, catalogueVersionIDs []int64) error {
+func Withdraw(ctx context.Context, db DB, kind string, sourceProjectID objectids.ProjectID, catalogueVersionIDs []int64) error {
 	if len(catalogueVersionIDs) == 0 {
 		return nil
 	}
@@ -172,7 +174,7 @@ func Withdraw(ctx context.Context, db DB, kind string, sourceProjectID int64, ca
 UPDATE elitea_marketplace.listing_versions AS v SET withdrawn_at = COALESCE(v.withdrawn_at, clock_timestamp())
 FROM elitea_marketplace.listings AS l
 WHERE l.id = v.listing_id AND l.kind = $1 AND l.source_project_id = $2 AND v.version_id = ANY($3::bigint[])
-RETURNING v.listing_id`, kind, sourceProjectID, catalogueVersionIDs)
+RETURNING v.listing_id`, kind, sourceProjectID.Int64(), catalogueVersionIDs)
 	if err != nil {
 		return fmt.Errorf("marketplace: withdraw the versions: %w", err)
 	}

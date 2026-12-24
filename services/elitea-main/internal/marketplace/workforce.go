@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Workforce managers on the Marketplace (ADR-0051 decision 6, issue 1632).
@@ -29,7 +31,7 @@ var ErrProposalNotOpen = errors.New("marketplace: the proposal is not open")
 
 // PublishReportInput is the decision on one drafted report.
 type PublishReportInput struct {
-	ProjectID  int64
+	ProjectID  objectids.ProjectID
 	ProposalID int64
 	// ListingID, when not zero, must be the listing the proposal reports on.
 	ListingID int64
@@ -90,7 +92,7 @@ WHERE project_id = $1 AND id = $2 AND kind = 'feedback_report' FOR UPDATE`, in.P
 			text, edited = strings.TrimSpace(*in.Text), true
 		}
 		feedbackID, err = SaveWorkforceReport(ctx, tx, ReportInput{
-			ListingID: listingID, ProjectID: in.ProjectID, HiredEntityID: hired, AgentID: *proposer,
+			ListingID: listingID, ProjectID: in.ProjectID, HiredEntityID: objectids.ApplicationIDFromInt64(hired), AgentID: objectids.ApplicationIDFromInt64(*proposer),
 			ApprovedBy: in.ApprovedBy, Policy: in.Policy, Outcome: draft.Outcome, Stage: stage,
 			ReasonCode: draft.ReasonCode, Body: text, Scorecard: draft.Scorecard,
 		})
@@ -117,7 +119,7 @@ WHERE project_id = $1 AND id = $2`, in.ProjectID, in.ProposalID, in.ApprovedBy, 
 // the one the agent named (versionID 0); the policy's hire passes the
 // proposal's own version, because the conditions it checked were that version's.
 // applied records the agent that was hired.
-func SettleHireProposalTx(ctx context.Context, tx DB, projectID, proposalID, listingID, versionID, decidedBy int64, applied map[string]any) error {
+func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID, versionID, decidedBy int64, applied map[string]any) error {
 	if projectID <= 0 || proposalID <= 0 || decidedBy <= 0 {
 		return ErrInvalidRequest
 	}

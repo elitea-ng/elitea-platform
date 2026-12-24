@@ -10,11 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Install is the record of one hire.
 type Install struct {
-	ProjectID   int64
+	ProjectID   objectids.ProjectID
 	EntityKind  string
 	EntityID    int64
 	ListingID   int64
@@ -128,7 +130,7 @@ type Origin struct {
 // OriginLookup names the project and the public catalogue project an origin is
 // read for.
 type OriginLookup struct {
-	ProjectID int64
+	ProjectID objectids.ProjectID
 	// PublicProjectID is the project whose schema holds the published
 	// catalogue, as text: a fork made before forks recorded their origin
 	// version names its source by that project and the catalogue agent.
@@ -138,7 +140,7 @@ type OriginLookup struct {
 // GetOrigin reads the origin of an agent from its version meta and the
 // listing. schema is the quoted tenant schema. It answers ErrNotFound for an
 // agent that was not hired from the Marketplace.
-func GetOrigin(ctx context.Context, db DB, schema string, applicationID int64, lookup OriginLookup) (Origin, error) {
+func GetOrigin(ctx context.Context, db DB, schema string, applicationID objectids.ApplicationID, lookup OriginLookup) (Origin, error) {
 	var raw []byte
 	err := db.QueryRow(ctx, fmt.Sprintf(`
 SELECT meta::text FROM %s.application_versions
@@ -233,7 +235,7 @@ func wideningToLatest(ctx context.Context, db DB, listingID, pinned int64, lates
 // origin version. Such a fork has only the parent entity in its meta. When that
 // entity is a published agent that still has a listing, the fork is offered the
 // listing's newest version, and its update review is a two-way diff.
-func legacyForkOrigin(ctx context.Context, db DB, schema string, applicationID int64, lookup OriginLookup) (Origin, error) {
+func legacyForkOrigin(ctx context.Context, db DB, schema string, applicationID objectids.ApplicationID, lookup OriginLookup) (Origin, error) {
 	var raw []byte
 	err := db.QueryRow(ctx, fmt.Sprintf(`
 SELECT meta::text FROM %s.application_versions
@@ -318,7 +320,7 @@ WHERE l.kind = $1 AND v.version_id = $2`, kind, catalogueVersionID).Scan(&match.
 // IsPersonalProject reports whether a project is a person's own: one member,
 // so no second approver. The platform names a personal project
 // project_user_<id>. A database without centry.project answers false.
-func IsPersonalProject(ctx context.Context, db DB, projectID int64) (bool, error) {
+func IsPersonalProject(ctx context.Context, db DB, projectID objectids.ProjectID) (bool, error) {
 	var personal bool
 	err := db.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name LIKE 'project\_user\_%')`, projectID).Scan(&personal)

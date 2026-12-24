@@ -9,6 +9,8 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // MoveFork records that a fork now stands on a listing version: the origin keys
@@ -16,7 +18,7 @@ import (
 // moved, so the next update diffs from there. A fork made before forks recorded
 // their origin gets the record here, as its first one. schema is the quoted
 // tenant schema.
-func MoveFork(ctx context.Context, db DB, schema string, projectID, applicationID int64, version StoredVersion, actor int64) error {
+func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, actor int64) error {
 	origin, err := json.Marshal(map[string]any{
 		MetaOriginKind:        OriginForked,
 		MetaOriginListingID:   strconv.FormatInt(version.ListingID, 10),
@@ -48,7 +50,7 @@ ON CONFLICT (project_id, entity_kind, entity_id) DO UPDATE SET
 
 // MoveInstall pins an installed agent to a listing version with the bindings
 // of that version, and turns its tools on.
-func MoveInstall(ctx context.Context, db DB, projectID, applicationID int64, version StoredVersion, bindings []Binding) error {
+func MoveInstall(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, bindings []Binding) error {
 	raw, err := json.Marshal(bindings)
 	if err != nil {
 		return fmt.Errorf("marketplace: encode the bindings: %w", err)
