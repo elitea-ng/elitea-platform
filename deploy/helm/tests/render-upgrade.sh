@@ -271,8 +271,16 @@ else:
 
 # ── the fence coverage rule ──────────────────────────────────────────────
 penv = env_of(next(c for c in pod_spec(job)["containers"] if c["name"] == "elitea-upgrade"))
-rep = json.loads(penv["ELITEA_UPGRADE_REPLICAS"]["value"])
+# The two names the Go fence reads (fence_k8s.go: EnvOpenReplicas, EnvExempt, LabelExempt).
+check("ELITEA_UPGRADE_REPLICAS" not in penv and "ELITEA_UPGRADE_WORKLOAD_NAME" not in penv, "the chart sets a variable that no Go code reads")
+rep = {"deployments": json.loads(penv["ELITEA_UPGRADE_OPEN_REPLICAS"]["value"])}
+rep["exempt"] = [n for n in penv["ELITEA_UPGRADE_EXEMPT"]["value"].split(",") if n]
 mapped, exempt = set(rep["deployments"]), set(rep["exempt"])
+# Every workload of the upgrade carries the exempt label on the object and on its pods.
+for kname, w in workloads.items():
+    tpl = w["spec"]["template"] if "template" in w["spec"] else w["spec"]["jobTemplate"]["spec"]["template"]
+    check(w["metadata"]["labels"].get("elitea.ai/upgrade-exempt") == "true", f"{kname}: the object has no elitea.ai/upgrade-exempt label")
+    check(tpl["metadata"]["labels"].get("elitea.ai/upgrade-exempt") == "true", f"{kname}: the pod template has no elitea.ai/upgrade-exempt label")
 for d in docs:
     if d["kind"] == "Deployment":
         n = d["metadata"]["name"]
@@ -303,7 +311,6 @@ else:
 check(penv["ELITEA_UPGRADE_WINDOW_MAX_SECONDS"]["value"] == "14400", "window default")
 check(penv["ELITEA_UPGRADE_DRAIN_RUNS_SECONDS"]["value"] == "600", "drain default")
 check(penv["ELITEA_UPGRADE_KEEP_DAYS"]["value"] == "14", "keep days default")
-check(penv["ELITEA_UPGRADE_WORKLOAD_NAME"]["value"] == "elitea-upgrade", "workload name")
 check(penv["ELITEA_UPGRADE_RELEASE"]["value"] == "elitea", "release name")
 check(penv["ELITEA_UPGRADE_NAMESPACE"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.namespace", "namespace is not the pod's")
 
@@ -435,8 +442,8 @@ fi
 # ── KEDA, and the upgrade off ────────────────────────────────────────────
 if render keda --set keda.enabled=true; then
   if out="$(check keda default 2>&1)" || grep -q "exempt" <<<"$out"; then
-    got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_REPLICAS") | .value' "$WORK/keda.yaml" | grep -v '^---')"
-    if grep -q '"keda-operator"' <<<"$got" && grep -q '"elitea-main":' <<<"$got"; then pass "KEDA on: the operator is exempt, main is mapped"; else fail "KEDA on: replica map $got"; fi
+    got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_EXEMPT" or .name=="ELITEA_UPGRADE_OPEN_REPLICAS") | .value' "$WORK/keda.yaml" | grep -v '^---')"
+    if grep -q 'keda-operator' <<<"$got" && grep -q '"elitea-main":' <<<"$got"; then pass "KEDA on: the operator is exempt, main is mapped"; else fail "KEDA on: replica map $got"; fi
   fi
 fi
 if render off --set main.migrations.enabled=false; then

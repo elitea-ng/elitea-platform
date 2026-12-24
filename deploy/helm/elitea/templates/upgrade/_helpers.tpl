@@ -10,10 +10,10 @@
     <main>-upgrade-watchdog   CronJob, every 5 minutes
     <main>-upgrade-cleanup    CronJob, daily
 
-  Every one of them has the label app.kubernetes.io/name=elitea-upgrade on its
-  Job or CronJob and on its pods. The fence of the upgrade stops "every
-  Deployment, CronJob and running Job of the release", so it leaves the
-  workloads with that name alone. The NetworkPolicies of NATS and Qdrant admit
+  Every one of them has the label app.kubernetes.io/name=elitea-upgrade and the
+  label elitea.ai/upgrade-exempt=true on its Job or CronJob and on its pods. The
+  fence of the upgrade stops "every Deployment, CronJob and running Job of the
+  release", so it leaves the workloads with the second label alone. The NetworkPolicies of NATS and Qdrant admit
   the pods by the same name.
 
   Hook order. The upgrade is a hook, so it runs before the release's own
@@ -55,6 +55,17 @@
 app.kubernetes.io/name: {{ include "elitea.upgrade.appName" .ctx }}
 app.kubernetes.io/instance: {{ .ctx.Release.Name }}
 app.kubernetes.io/component: {{ .component }}
+{{ include "elitea.upgrade.exemptLabel" . }}
+{{- end }}
+
+{{- /*
+  The label the fence of the upgrade reads (fence_k8s.go, LabelExempt): a
+  workload that carries it is never stopped and never counted as a writer. It is
+  on the Job or CronJob and on its pods, so the running upgrade does not stop
+  itself and the watchdog and the clean-up keep running in the window.
+*/ -}}
+{{- define "elitea.upgrade.exemptLabel" -}}
+elitea.ai/upgrade-exempt: "true"
 {{- end }}
 
 {{- define "elitea.upgrade.labels" -}}
@@ -254,7 +265,7 @@ true
 {{- $env := include "elitea.upgrade.mainEnv" $ctx | fromJson -}}
 {{- $secrets := include "elitea.upgrade.mainSecrets" $ctx | fromJson -}}
 {{- /* What this template sets itself: a main.env or main.secrets entry of the same name would be a second writer. */ -}}
-{{- range $key := list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_WORKLOAD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_REPLICAS" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" }}
+{{- range $key := list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" }}
 {{- $env = omit $env $key }}
 {{- $secrets = omit $secrets $key }}
 {{- end }}
@@ -293,13 +304,14 @@ true
       fieldPath: metadata.name
 - name: ELITEA_UPGRADE_RELEASE
   value: {{ $ctx.Release.Name | quote }}
-# The label app.kubernetes.io/name of every upgrade workload: the fence leaves it alone.
-- name: ELITEA_UPGRADE_WORKLOAD_NAME
-  value: {{ include "elitea.upgrade.appName" $ctx | quote }}
 - name: ELITEA_UPGRADE_COMPONENTS
   value: {{ include "elitea.upgrade.components" $ctx | quote }}
-- name: ELITEA_UPGRADE_REPLICAS
-  value: {{ include "elitea.upgrade.replicas" $ctx | quote }}
+# What the fence reads (fence_k8s.go): the replica counts of the new manifest, and the
+# Deployments of the subcharts that it must leave running.
+- name: ELITEA_UPGRADE_OPEN_REPLICAS
+  value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).deployments | toJson | quote }}
+- name: ELITEA_UPGRADE_EXEMPT
+  value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).exempt | join "," | quote }}
 - name: ELITEA_UPGRADE_WINDOW_MAX_SECONDS
   value: {{ include "elitea.integer" (dict "field" "upgrade.window.maxSeconds" "value" (dig "window" "maxSeconds" 14400 ($v.upgrade | default dict)) "min" 600 "max" 604800) | quote }}
 - name: ELITEA_UPGRADE_DRAIN_RUNS_SECONDS

@@ -56,6 +56,11 @@ const (
 	// EnvOpenReplicas is a JSON object, deployment name to replica count: what
 	// the new manifest renders. The open step scales to it. The chart sets it.
 	EnvOpenReplicas = "ELITEA_UPGRADE_OPEN_REPLICAS"
+	// EnvExempt is a comma list of Deployment names that the fence leaves running
+	// although they carry the instance label: the operator and the metrics server
+	// of the subcharts (KEDA, the metrics adapter). They write nothing, and the
+	// pause of the ScaledObjects needs the operator. The chart sets it.
+	EnvExempt = "ELITEA_UPGRADE_EXEMPT"
 	// EnvLastStop is a comma list of workload names that stop in wave two. The
 	// default is elitea-main, elitea-scheduler and elitea-pgbouncer, the
 	// generated names of the chart.
@@ -89,6 +94,8 @@ type KubeConfig struct {
 	LastStop string
 	// OpenReplicas is what the new manifest renders, by Deployment name.
 	OpenReplicas map[string]int
+	// Exempt names Deployments that stay running (see EnvExempt).
+	Exempt []string
 	// Extra is an extra health check of the open step (WP9 adds the real calls).
 	Extra func(ctx context.Context, env Env) error
 	// Poll is how long to wait between two looks (default one second).
@@ -126,6 +133,13 @@ func KubeConfigFromEnv(lookup func(string) (string, bool)) (KubeConfig, error) {
 	cfg.Release, _ = lookup(EnvRelease)
 	cfg.Self, _ = lookup("HOSTNAME")
 	cfg.LastStop, _ = lookup(EnvLastStop)
+	if raw, ok := lookup(EnvExempt); ok {
+		for _, n := range strings.Split(raw, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				cfg.Exempt = append(cfg.Exempt, n)
+			}
+		}
+	}
 	if raw, ok := lookup(EnvOpenReplicas); ok && strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), &cfg.OpenReplicas); err != nil {
 			return KubeConfig{}, fmt.Errorf("%w: %s is not a JSON object of replica counts", ErrUsage, EnvOpenReplicas)
@@ -146,9 +160,12 @@ func NewKubeFence(cfg KubeConfig) (Fence, Opener) {
 }
 
 func newKubePlatform(cfg KubeConfig) *kubePlatform {
-	p := &kubePlatform{cfg: cfg, last: parseWaveSet(cfg.LastStop, "elitea-main", "elitea-scheduler", "elitea-pgbouncer"), sleep: sleepCtx, poll: time.Second}
+	p := &kubePlatform{cfg: cfg, exemptNames: map[string]bool{}, last: parseWaveSet(cfg.LastStop, "elitea-main", "elitea-scheduler", "elitea-pgbouncer"), sleep: sleepCtx, poll: time.Second}
 	if cfg.Poll > 0 {
 		p.poll = cfg.Poll
+	}
+	for _, n := range cfg.Exempt {
+		p.exemptNames[n] = true
 	}
 	return p
 }
@@ -160,6 +177,11 @@ type kubePlatform struct {
 	poll  time.Duration
 	// release is the instance label value, found once.
 	release string
+	// exemptNames are the names of cfg.Exempt.
+	exemptNames map[string]bool
+	// selfJob is the name of the Job that owns the job's own pod (read once).
+	selfJob     string
+	selfJobDone bool
 }
 
 func (k *kubePlatform) name() string { return "kubernetes" }
@@ -308,7 +330,37 @@ type scaledObject struct {
 	Metadata objMeta `json:"metadata"`
 }
 
-func exempt(m objMeta) bool { return m.Labels[LabelExempt] == ExemptValue }
+func labelExempt(m objMeta) bool { return m.Labels[LabelExempt] == ExemptValue }
+
+// skip says that the fence leaves this object alone: it carries the exempt
+// label, it is named in EnvExempt, or it is the Job that owns the job's own pod.
+// The last rule holds even when a label is missing: the upgrade must never stop
+// itself, because that would delete the run it is part of.
+func (k *kubePlatform) skip(ctx context.Context, m objMeta) bool {
+	if labelExempt(m) || k.exemptNames[m.Name] {
+		return true
+	}
+	return m.Name != "" && m.Name == k.ownJob(ctx)
+}
+
+// ownJob is the name of the Job that owns the job's own pod. A pod that cannot
+// be read has none: the label is then the only rule.
+func (k *kubePlatform) ownJob(ctx context.Context) string {
+	if k.selfJobDone || k.cfg.Self == "" {
+		return k.selfJob
+	}
+	k.selfJobDone = true
+	var me pod
+	if err := k.do(ctx, http.MethodGet, k.podsPath()+"/"+url.PathEscape(k.cfg.Self), nil, "", nil, &me); err != nil {
+		return ""
+	}
+	for _, o := range me.Metadata.OwnerReferences {
+		if o.Kind == "Job" {
+			k.selfJob = o.Name
+		}
+	}
+	return k.selfJob
+}
 
 func (j job) finished() bool {
 	for _, c := range j.Status.Conditions {
@@ -469,7 +521,7 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 	}
 	probed := false
 	for _, d := range deps.Items {
-		if exempt(d.Metadata) {
+		if k.skip(ctx, d.Metadata) {
 			continue
 		}
 		n := 1
@@ -492,7 +544,7 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 			return fmt.Errorf("list the ScaledObjects: %w", err)
 		}
 		for _, so := range sos.Items {
-			if exempt(so.Metadata) {
+			if k.skip(ctx, so.Metadata) {
 				continue
 			}
 			if err := k.do(ctx, http.MethodPatch, k.scaledObjectsPath()+"/"+url.PathEscape(so.Metadata.Name), dry, mergePatch,
@@ -532,7 +584,7 @@ func (k *kubePlatform) list(ctx context.Context) ([]Item, error) {
 		return nil, fmt.Errorf("list the Deployments: %w", err)
 	}
 	for _, d := range deps.Items {
-		if exempt(d.Metadata) {
+		if k.skip(ctx, d.Metadata) {
 			continue
 		}
 		n := 1
@@ -547,7 +599,7 @@ func (k *kubePlatform) list(ctx context.Context) ([]Item, error) {
 		return nil, fmt.Errorf("list the CronJobs: %w", err)
 	}
 	for _, c := range crons.Items {
-		if exempt(c.Metadata) {
+		if k.skip(ctx, c.Metadata) {
 			continue
 		}
 		s := c.Spec.Suspend != nil && *c.Spec.Suspend
@@ -559,7 +611,7 @@ func (k *kubePlatform) list(ctx context.Context) ([]Item, error) {
 		return nil, fmt.Errorf("list the Jobs: %w", err)
 	}
 	for _, j := range jobs.Items {
-		if exempt(j.Metadata) || j.finished() {
+		if k.skip(ctx, j.Metadata) || j.finished() {
 			continue
 		}
 		items = append(items, Item{Key: "job/" + j.Metadata.Name, Kind: kindJob, Name: j.Metadata.Name, Wave: WaveOne})
@@ -574,7 +626,7 @@ func (k *kubePlatform) list(ctx context.Context) ([]Item, error) {
 			return nil, fmt.Errorf("list the ScaledObjects: %w", err)
 		}
 		for _, so := range sos.Items {
-			if exempt(so.Metadata) {
+			if k.skip(ctx, so.Metadata) {
 				continue
 			}
 			old, had := so.Metadata.Annotations[AnnotationKedaPause]
@@ -677,7 +729,7 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 		return nil, fmt.Errorf("list the pods: %w", err)
 	}
 	for _, p := range pods.Items {
-		if exempt(p.Metadata) || p.Metadata.Name == k.cfg.Self {
+		if labelExempt(p.Metadata) || p.Metadata.Name == k.cfg.Self {
 			continue
 		}
 		if p.Status.Phase == "Succeeded" || p.Status.Phase == "Failed" {
@@ -688,6 +740,10 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 			owner, ownerName = p.Metadata.OwnerReferences[0].Kind, p.Metadata.OwnerReferences[0].Name
 		}
 		if owner == "StatefulSet" || owner == "DaemonSet" {
+			continue
+		}
+		// A pod of a Deployment that stays running (the operator of KEDA).
+		if k.exemptNames[trimHash(ownerName)] || (owner == "Job" && ownerName == k.ownJob(ctx)) {
 			continue
 		}
 		what := "pod/" + p.Metadata.Name
@@ -701,7 +757,7 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 		return nil, fmt.Errorf("list the Deployments: %w", err)
 	}
 	for _, d := range deps.Items {
-		if exempt(d.Metadata) {
+		if k.skip(ctx, d.Metadata) {
 			continue
 		}
 		if d.Spec.Replicas == nil || *d.Spec.Replicas > 0 {
@@ -713,7 +769,7 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 		return nil, fmt.Errorf("list the CronJobs: %w", err)
 	}
 	for _, c := range crons.Items {
-		if !exempt(c.Metadata) && (c.Spec.Suspend == nil || !*c.Spec.Suspend) {
+		if !k.skip(ctx, c.Metadata) && (c.Spec.Suspend == nil || !*c.Spec.Suspend) {
 			out = append(out, Alive{What: "cronjob/" + c.Metadata.Name + " (not suspended)", Wave: WaveOne})
 		}
 	}
@@ -722,7 +778,7 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 		return nil, fmt.Errorf("list the Jobs: %w", err)
 	}
 	for _, j := range jobs.Items {
-		if !exempt(j.Metadata) && !j.finished() {
+		if !k.skip(ctx, j.Metadata) && !j.finished() {
 			out = append(out, Alive{What: "job/" + j.Metadata.Name, Wave: WaveOne})
 		}
 	}
@@ -736,7 +792,7 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 			return nil, fmt.Errorf("list the ScaledObjects: %w", err)
 		}
 		for _, so := range sos.Items {
-			if !exempt(so.Metadata) && so.Metadata.Annotations[AnnotationKedaPause] != "0" {
+			if !k.skip(ctx, so.Metadata) && so.Metadata.Annotations[AnnotationKedaPause] != "0" {
 				out = append(out, Alive{What: "scaledobject/" + so.Metadata.Name + " (not paused)", Wave: WaveOne})
 			}
 		}

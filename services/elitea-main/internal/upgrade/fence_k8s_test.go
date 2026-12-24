@@ -270,7 +270,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.fail(w, 404, "not found")
 			return
 		}
-		f.ok(w, map[string]any{"metadata": meta("x", pd.labels, nil)})
+		f.ok(w, map[string]any{"metadata": meta("x", pd.labels, map[string]any{"ownerReferences": []any{map[string]any{"kind": pd.kind, "name": pd.owner}}})})
 	case strings.HasSuffix(p, pre+"scaledobjects") && r.Method == http.MethodGet:
 		var items []any
 		for n, s := range f.scaled {
