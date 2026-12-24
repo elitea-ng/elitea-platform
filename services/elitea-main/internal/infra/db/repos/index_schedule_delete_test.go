@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 
@@ -34,19 +35,19 @@ func TestCurrentIndexScheduleDeleteRepositoryRemovesOnlyTarget(t *testing.T) {
 	result, err := repository.Delete(
 		context.Background(),
 		indexscheduleapp.DeleteMutation{
-			ProjectID: 7, ToolkitID: 19, IndexMetaID: "docs",
+			ProjectID: g7Project(7), ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 			TargetKey: "-1",
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 7 ||
+	if projects.projectID != g7Project(7) ||
 		projects.options.AccessMode != pgx.ReadWrite ||
-		queries.lockToolkitID != 19 ||
-		queries.update.ToolkitID != 19 {
+		queries.lockToolkitID != g7Toolkit(19) ||
+		queries.update.ToolkitID != g7Toolkit(19) {
 		t.Fatalf(
-			"project=%d lock=%d update=%+v",
+			"project=%s lock=%s update=%+v",
 			projects.projectID,
 			queries.lockToolkitID,
 			queries.update,
@@ -124,7 +125,7 @@ func TestCurrentIndexScheduleDeleteRepositoryDistinguishesNotFound(t *testing.T)
 			_, err = repository.Delete(
 				context.Background(),
 				indexscheduleapp.DeleteMutation{
-					ProjectID: 7, ToolkitID: 19,
+					ProjectID: g7Project(7), ToolkitID: g7Toolkit(19),
 					IndexMetaID: "docs", TargetKey: "11",
 				},
 			)
@@ -136,7 +137,7 @@ func TestCurrentIndexScheduleDeleteRepositoryDistinguishesNotFound(t *testing.T)
 }
 
 type currentIndexScheduleDeleteQueriesStub struct {
-	lockToolkitID int32
+	lockToolkitID objectids.ToolkitID
 	meta          []byte
 	err           error
 	update        sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams
@@ -146,7 +147,7 @@ type currentIndexScheduleDeleteQueriesStub struct {
 
 func (stub *currentIndexScheduleDeleteQueriesStub) LockCurrentIndexScheduleToolkitMeta(
 	_ context.Context,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) ([]byte, error) {
 	stub.lockToolkitID = toolkitID
 	return append([]byte(nil), stub.meta...), stub.err

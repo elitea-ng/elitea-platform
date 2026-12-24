@@ -18,7 +18,7 @@ import (
 func TestConfigurationMetadataReadsAStoredNullAsAnEmptyObject(t *testing.T) {
 	row := sqlcgen.GetCurrentConfigurationRow{
 		ID:        1,
-		ProjectID: 1,
+		ProjectID: g7Project(1),
 		Data:      []byte(`{"base_url":"https://example.invalid"}`),
 		Meta:      []byte("null"),
 		CreatedAt: pgtype.Timestamp{Valid: true},
@@ -40,7 +40,7 @@ func TestConfigurationMetadataReadsAStoredNullAsAnEmptyObject(t *testing.T) {
 func TestConfigurationDataStillRefusesAStoredNull(t *testing.T) {
 	row := sqlcgen.GetCurrentConfigurationRow{
 		ID:        1,
-		ProjectID: 1,
+		ProjectID: g7Project(1),
 		Data:      []byte("null"),
 		Meta:      []byte("{}"),
 		CreatedAt: pgtype.Timestamp{Valid: true},
@@ -56,7 +56,7 @@ func TestConfigurationMetadataRefusesOtherMalformedValues(t *testing.T) {
 	for _, meta := range []string{`[]`, `"text"`, `{} {}`, ``, `{`} {
 		row := sqlcgen.GetCurrentConfigurationRow{
 			ID:        1,
-			ProjectID: 1,
+			ProjectID: g7Project(1),
 			Data:      []byte(`{}`),
 			Meta:      []byte(meta),
 			CreatedAt: pgtype.Timestamp{Valid: true},

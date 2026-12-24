@@ -34,7 +34,7 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 	a := storage.CodeDebugAdmission{OriginalVisit: code.OriginalVisitRef{VisitID: strings.Repeat("1", 64), Revision: 1, DigestSHA256: strings.Repeat("2", 64)}, Attempt: 1, SchemaVersion: storage.CodeDebugAdmissionSchema, NodeID: "run", GraphThreadID: "thread", GraphStep: "2", ActivationID: strings.Repeat("a", 64), DefinitionSHA256: strings.Repeat("b", 64), YAMLSHA256: strings.Repeat("c", 64), ConfigurationJSON: `{"id":"run","type":"code","debug":true}`, RequestSHA256: strings.Repeat("d", 64), SourceSHA256: strings.Repeat("e", 64), InputSHA256: strings.Repeat("f", 64), SnapshotSHA256: strings.Repeat("3", 64), ByteLength: 10}
 	raw, _ := json.Marshal(a)
 	claim := storage.ContentClaim{ExecutionID: "execution-1", Generation: 7}
-	auth := storage.CodeDebugAuthorization{TenantID: "7", ProjectID: 7, ActorID: 11, Language: "python"}
+	auth := storage.CodeDebugAuthorization{TenantID: "7", ProjectID: g7Project(7), ActorID: 11, Language: "python"}
 	repository := new(CodeDebugArtifactsRepository)
 	key := strings.Repeat("4", 64) + ".json"
 	for _, state := range []string{"staging", "committed"} {
@@ -44,7 +44,7 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 			t.Fatal("same original visit failed to reconcile", err)
 		}
 		args := tx.rowCalls[0].args
-		if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(7) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
+		if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(g7Project(7)) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
 			t.Fatal("reservation lookup did not bind complete immutable visit")
 		}
 	}
@@ -71,7 +71,7 @@ func (w *debugWriterLockStub) LockCurrentCodeDebugWriter(context.Context, storag
 	}
 	w.held = true
 	w.locks++
-	return storage.CodeDebugAuthorization{ProjectID: 7, ActorID: 11}, func() { w.held = false; w.closes++ }, nil
+	return storage.CodeDebugAuthorization{ProjectID: g7Project(7), ActorID: 11}, func() { w.held = false; w.closes++ }, nil
 }
 
 type debugVisitTransactionStub struct {

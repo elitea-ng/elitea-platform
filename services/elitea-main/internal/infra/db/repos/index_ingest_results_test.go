@@ -144,7 +144,7 @@ func TestIndexIngestResultsRepositoryReturnsAuthoritativeDurableArtifact(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actual != verified || len(queries.artifactArgs) != 1 || queries.artifactArgs[0].ArtifactID != request.Artifact.ArtifactID || queries.artifactArgs[0].ImmutableVersion != request.Artifact.ImmutableVersion || queries.artifactArgs[0].ResourceProjectID != 42 {
+	if actual != verified || len(queries.artifactArgs) != 1 || queries.artifactArgs[0].ArtifactID != request.Artifact.ArtifactID || queries.artifactArgs[0].ImmutableVersion != request.Artifact.ImmutableVersion || queries.artifactArgs[0].ResourceProjectID != g7Project(42) {
 		t.Fatalf("durable artifact lookup lost identity: actual=%+v args=%+v", actual, queries.artifactArgs)
 	}
 
@@ -393,8 +393,8 @@ func storedIndexIngestFixture() (sqlcgen.GetExpectedIndexIngestHeaderRow, []sqlc
 	manifestDigest := runtimedomain.SHA256([]byte("manifest"))
 	header := sqlcgen.GetExpectedIndexIngestHeaderRow{
 		TenantID:                    "tenant-1",
-		ResourceProjectID:           42,
-		ProjectionProjectID:         42,
+		ResourceProjectID:           g7Project(42),
+		ProjectionProjectID:         g7Project(42),
 		CapabilityID:                executiondomain.IndexIngestCapability,
 		CommandID:                   "command-index-1",
 		ExecutionID:                 "execution-index-1",

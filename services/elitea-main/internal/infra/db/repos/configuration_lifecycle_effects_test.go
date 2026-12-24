@@ -35,12 +35,12 @@ func TestCurrentConfigurationLifecycleEffectsStatusUsesExactTenantFence(t *testi
 		t.Fatalf("updated=%t calls=%d", updated, queries.statusCalls)
 	}
 	if queries.statusParams != (sqlcgen.SetCurrentConfigurationLifecycleStatusParams{
-		StatusOk: true, ProjectID: 7, ConfigurationID: 41,
+		StatusOk: true, ProjectID: g7Project(7), ConfigurationID: 41,
 		ConfigurationUuid: target.ConfigurationUUID,
 	}) {
 		t.Fatalf("params=%+v", queries.statusParams)
 	}
-	assertCurrentConfigurationLifecycleProjectTx(t, projects, 7, pgx.ReadWrite)
+	assertCurrentConfigurationLifecycleProjectTx(t, projects, g7Project(7), pgx.ReadWrite)
 
 	queries.statusRows = 0
 	updated, err = repository.SetCurrentConfigurationLifecycleStatus(context.Background(), target)
@@ -58,15 +58,15 @@ func TestCurrentConfigurationLifecycleEffectsRenameScanIsBoundedAndDetached(t *t
 	second := []byte(`{"unchanged":true}`)
 	queries := &currentConfigurationLifecycleEffectsProjectQueriesStub{
 		listRows: []sqlcgen.ListCurrentConfigurationRenameToolkitsRow{
-			{ID: 2, SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: first, SettingsBytes: int64(len(first)), TotalBytes: int64(len(first))},
-			{ID: 5, SettingsVersion: "abcdefabcdefabcdefabcdefabcdefab", Settings: second, SettingsBytes: int64(len(second)), TotalBytes: int64(len(first) + len(second))},
+			{ID: g7Toolkit(2), SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: first, SettingsBytes: int64(len(first)), TotalBytes: int64(len(first))},
+			{ID: g7Toolkit(5), SettingsVersion: "abcdefabcdefabcdefabcdefabcdefab", Settings: second, SettingsBytes: int64(len(second)), TotalBytes: int64(len(first) + len(second))},
 		},
 	}
 	projects := &currentConfigurationLifecycleEffectsProjectStore{}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 	limits := configurationapp.CurrentConfigurationRenameScanLimits{MaxRows: 3, MaxSettingsBytes: 1024, MaxTotalBytes: 2048}
 
-	toolkits, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), 9, limits)
+	toolkits, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), g7Project(9), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,25 +79,25 @@ func TestCurrentConfigurationLifecycleEffectsRenameScanIsBoundedAndDetached(t *t
 	}) {
 		t.Fatalf("params=%+v", queries.listParams)
 	}
-	assertCurrentConfigurationLifecycleProjectTx(t, projects, 9, pgx.ReadOnly)
+	assertCurrentConfigurationLifecycleProjectTx(t, projects, g7Project(9), pgx.ReadOnly)
 	first[0] = '!'
 	if toolkits[0].Settings[0] != '{' {
 		t.Fatal("returned settings alias the generated query row")
 	}
 
 	queries.listRows = []sqlcgen.ListCurrentConfigurationRenameToolkitsRow{{
-		ID: 2, SettingsVersion: currentConfigurationLifecycleEffectsVersion,
+		ID: g7Toolkit(2), SettingsVersion: currentConfigurationLifecycleEffectsVersion,
 		SettingsBytes: 1025, TotalBytes: 1025,
 	}}
-	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), 9, limits); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit) {
+	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), g7Project(9), limits); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit) {
 		t.Fatalf("oversized settings error=%v", err)
 	}
 
 	queries.listRows = []sqlcgen.ListCurrentConfigurationRenameToolkitsRow{
-		{ID: 2, SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: []byte(`{}`), SettingsBytes: 2, TotalBytes: 2},
-		{ID: 2, SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: []byte(`{}`), SettingsBytes: 2, TotalBytes: 4},
+		{ID: g7Toolkit(2), SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: []byte(`{}`), SettingsBytes: 2, TotalBytes: 2},
+		{ID: g7Toolkit(2), SettingsVersion: currentConfigurationLifecycleEffectsVersion, Settings: []byte(`{}`), SettingsBytes: 2, TotalBytes: 4},
 	}
-	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), 9, limits); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) {
+	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), g7Project(9), limits); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) {
 		t.Fatalf("unordered row error=%v", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	settings := []byte(`{"elitea_title":"after","private":true}`)
 	queries := &currentConfigurationLifecycleEffectsProjectQueriesStub{
 		getRow: sqlcgen.GetCurrentConfigurationRenameToolkitRow{
-			ID: 17, SettingsVersion: currentConfigurationLifecycleEffectsVersion,
+			ID: objectids.PG(g7Toolkit(17)), SettingsVersion: currentConfigurationLifecycleEffectsVersion,
 			Settings: settings, SettingsBytes: int64(len(settings)),
 		},
 		casRows: 1,
@@ -114,11 +114,11 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	projects := &currentConfigurationLifecycleEffectsProjectStore{}
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 
-	toolkit, found, err := repository.GetCurrentConfigurationRenameToolkit(context.Background(), 7, 17)
+	toolkit, found, err := repository.GetCurrentConfigurationRenameToolkit(context.Background(), g7Project(7), g7Toolkit(17))
 	if err != nil || !found || toolkit.ToolkitID != 17 || !bytes.Equal(toolkit.Settings, settings) {
 		t.Fatalf("toolkit=%#v found=%t error=%v", toolkit, found, err)
 	}
-	if queries.getParams.ToolkitID != 17 || queries.getParams.MaxSettingsBytes != configurationapp.MaxCurrentConfigurationRenameSettingsBytes {
+	if queries.getParams.ToolkitID != g7Toolkit(17) || queries.getParams.MaxSettingsBytes != configurationapp.MaxCurrentConfigurationRenameSettingsBytes {
 		t.Fatalf("get params=%+v", queries.getParams)
 	}
 	settings[0] = '!'
@@ -137,11 +137,11 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	if err != nil || !updated {
 		t.Fatalf("updated=%t error=%v", updated, err)
 	}
-	if queries.casParams.ToolkitID != 17 || queries.casParams.ExpectedVersion != currentConfigurationLifecycleEffectsVersion ||
+	if queries.casParams.ToolkitID != g7Toolkit(17) || queries.casParams.ExpectedVersion != currentConfigurationLifecycleEffectsVersion ||
 		!bytes.Equal(queries.casParams.Settings, updatedSettings) {
 		t.Fatalf("cas params=%+v", queries.casParams)
 	}
-	assertCurrentConfigurationLifecycleProjectTx(t, projects, 7, pgx.ReadWrite)
+	assertCurrentConfigurationLifecycleProjectTx(t, projects, g7Project(7), pgx.ReadWrite)
 
 	queries.casRows = 0
 	updated, err = repository.CompareAndSwapCurrentConfigurationRenameToolkit(
@@ -156,7 +156,7 @@ func TestCurrentConfigurationLifecycleEffectsRenameGetAndCAS(t *testing.T) {
 	}
 
 	queries.getErr = pgx.ErrNoRows
-	_, found, err = repository.GetCurrentConfigurationRenameToolkit(context.Background(), 7, 99)
+	_, found, err = repository.GetCurrentConfigurationRenameToolkit(context.Background(), g7Project(7), g7Toolkit(99))
 	if err != nil || found {
 		t.Fatalf("missing found=%t error=%v", found, err)
 	}
@@ -203,11 +203,11 @@ func TestCurrentConfigurationLifecycleEffectsApplicationReplacementIsAtomicAndBo
 	}
 	if queries.replaceParams != (sqlcgen.ReplaceCurrentDeletedLLMApplicationReferencesParams{
 		DeletedModelName: "old-model", ScanLimit: 4, MaxRows: 3,
-		DefaultModelName: "default-model", DefaultModelProjectID: 1,
+		DefaultModelName: "default-model", DefaultModelProjectID: objectids.PG(g7Project(1)),
 	}) {
 		t.Fatalf("params=%+v", queries.replaceParams)
 	}
-	assertCurrentConfigurationLifecycleProjectTx(t, projects, 7, pgx.ReadWrite)
+	assertCurrentConfigurationLifecycleProjectTx(t, projects, g7Project(7), pgx.ReadWrite)
 
 	queries.replaceRow = sqlcgen.ReplaceCurrentDeletedLLMApplicationReferencesRow{MatchedCount: 4, UpdatedCount: 0}
 	if _, err := repository.ReplaceCurrentDeletedLLMApplicationReferences(context.Background(), replacement); !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalLimit) {
@@ -231,7 +231,7 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 	if _, err := repository.SetCurrentConfigurationLifecycleStatus(context.Background(), configurationapp.CurrentConfigurationLifecycleStatusTarget{}); !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
 		t.Fatalf("invalid status error=%v", err)
 	}
-	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), 7, configurationapp.CurrentConfigurationRenameScanLimits{}); !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
+	if _, err := repository.ListCurrentConfigurationRenameToolkits(context.Background(), g7Project(7), configurationapp.CurrentConfigurationRenameScanLimits{}); !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
 		t.Fatalf("invalid scan error=%v", err)
 	}
 	if _, err := repository.ListActiveCurrentProjectIDs(context.Background(), configurationapp.MaxCurrentDeletedLLMProjects+2); !errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
@@ -309,23 +309,23 @@ func mustCurrentConfigurationLifecycleEffectsRepository(
 func assertCurrentConfigurationLifecycleProjectTx(
 	t *testing.T,
 	store *currentConfigurationLifecycleEffectsProjectStore,
-	projectID int64,
+	projectID objectids.ProjectID,
 	accessMode pgx.TxAccessMode,
 ) {
 	t.Helper()
 	if store.projectID != projectID || store.options.IsoLevel != pgx.ReadCommitted || store.options.AccessMode != accessMode {
-		t.Fatalf("project=%d options=%+v", store.projectID, store.options)
+		t.Fatalf("project=%s options=%+v", store.projectID, store.options)
 	}
 }
 
 type currentConfigurationLifecycleEffectsProjectStore struct {
-	projectID int64
+	projectID objectids.ProjectID
 	options   pgx.TxOptions
 	err       error
 }
 
 func (s *currentConfigurationLifecycleEffectsProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectID = projectID.Int64()
+	s.projectID = projectID
 	s.options = options
 	if s.err != nil {
 		return s.err

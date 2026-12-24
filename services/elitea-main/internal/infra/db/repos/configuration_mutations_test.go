@@ -35,7 +35,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
 
 	var escaped configurationapp.CurrentConfigurationMutationStore
-	err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		escaped = store
 		created, err := store.InsertConfiguration(context.Background(), configurationapp.CurrentConfigurationCreate{
 			UUID:        row.ConfigurationUuid,
@@ -73,10 +73,10 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !projectStore.committed || projectStore.projectID != 7 || projectStore.options.AccessMode != pgx.ReadWrite {
+	if !projectStore.committed || projectStore.projectID != g7Project(7) || projectStore.options.AccessMode != pgx.ReadWrite {
 		t.Fatalf("transaction committed=%v project=%d options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
 	}
-	if queries.insertEvent.ProjectID != 7 || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
+	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
 		queries.insertEvent.Revision != 1 || queries.insertEvent.Operation != string(configurationapp.CurrentConfigurationCreated) ||
 		queries.insertEvent.ActorID != 42 {
 		t.Fatalf("lifecycle event=%#v", queries.insertEvent)
@@ -160,7 +160,7 @@ func TestCurrentConfigurationMutationRepositoryRollsBackIncompleteAndRedactsFail
 				queries.insertEventErr = errors.New("database detail with plaintext-must-not-be-durable")
 			}
 			repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-			err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, test.run)
+			err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), test.run)
 			if test.name == "missing lifecycle intent" {
 				if !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
 					t.Fatalf("incomplete error=%v", err)
@@ -244,7 +244,7 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 				latest:     test.latest,
 			}
 			repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-			if err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
+			if err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 				return test.run(context.Background(), store)
 			}); err != nil {
 				t.Fatal(err)
@@ -275,7 +275,7 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 		latest:     1,
 	}
 	repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
-	err := repository.WithinCurrentConfigurationMutation(context.Background(), 7, func(store configurationapp.CurrentConfigurationMutationStore) error {
+	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
 		existing, err := store.GetForMutation(context.Background(), 21)
 		if err != nil {
 			return err
@@ -438,14 +438,14 @@ func currentMutationLifecycleSnapshot(
 
 type currentMutationProjectStore struct {
 	tx        sqlExecutor
-	projectID int64
+	projectID objectids.ProjectID
 	options   pgx.TxOptions
 	committed bool
 	commitErr error
 }
 
 func (s *currentMutationProjectStore) WithinProjectTx(_ context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	s.projectID = projectID.Int64()
+	s.projectID = projectID
 	s.options = options
 	if err := fn(s.tx); err != nil {
 		return err

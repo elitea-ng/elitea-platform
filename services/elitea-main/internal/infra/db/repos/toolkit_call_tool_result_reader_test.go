@@ -35,7 +35,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 		}
 	}
 	binding, state, err := repo.ReadToolkitCallToolResultBinding(ctx, request)
-	if err != nil || binding.ToolkitID != 19 || binding.ToolkitType != "github" || state != "PENDING" {
+	if err != nil || binding.ToolkitID != g7Toolkit(19) || binding.ToolkitType != "github" || state != "PENDING" {
 		t.Fatalf("binding=%+v state=%s err=%v", binding, state, err)
 	}
 	command, err := proto.Marshal(&runtimev1.WorkerCommandV1{ExecutionId: request.ExecutionID, Generation: 1, CapabilityCommand: &runtimev1.WorkerCommandV1_ToolkitCallTool{ToolkitCallTool: &runtimev1.ToolkitCallToolCommandV1{ToolkitId: "19", ToolName: "list_issues"}}})

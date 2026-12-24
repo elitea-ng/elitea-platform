@@ -35,7 +35,7 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 	}
 
 	result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
-		ProjectID: 7, ActorUserID: 11, ToolkitID: 19, IndexMetaID: "docs",
+		ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 		RequestedUserID: -1,
 		Schedule: indexscheduleapp.Schedule{
 			Cron: "0 3 * * *", Enabled: true,
@@ -49,19 +49,19 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 7 ||
+	if projects.projectID != g7Project(7) ||
 		projects.options.IsoLevel != pgx.ReadCommitted ||
 		projects.options.AccessMode != pgx.ReadWrite {
-		t.Fatalf("project=%d options=%+v", projects.projectID, projects.options)
+		t.Fatalf("project=%s options=%+v", projects.projectID, projects.options)
 	}
 	if result.EffectiveUserID != 11 {
 		t.Fatalf("effective user=%d", result.EffectiveUserID)
 	}
-	if !reflect.DeepEqual(queries.lockToolkitIDs, []int32{19}) {
+	if !reflect.DeepEqual(queries.lockToolkitIDs, []objectids.ToolkitID{g7Toolkit(19)}) {
 		t.Fatalf("lock toolkit IDs=%+v", queries.lockToolkitIDs)
 	}
 	if len(queries.updateParams) != 1 ||
-		queries.updateParams[0].ToolkitID != 19 {
+		queries.updateParams[0].ToolkitID != g7Toolkit(19) {
 		t.Fatalf("update=%+v", queries.updateParams)
 	}
 
@@ -163,7 +163,7 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 			mutationSchedule := schedule
 			mutationSchedule.Credentials = test.credentials
 			result, err := repository.Patch(context.Background(), indexscheduleapp.Mutation{
-				ProjectID: 7, ActorUserID: 11, ToolkitID: 19, IndexMetaID: "docs",
+				ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 				RequestedUserID: -1, Schedule: mutationSchedule,
 			})
 			if err != nil {
@@ -244,7 +244,7 @@ func TestCurrentIndexSchedulePatchRepositoryBoundsAndRedactsFailures(t *testing.
 				t.Fatal(err)
 			}
 			_, err = repository.Patch(context.Background(), indexscheduleapp.Mutation{
-				ProjectID: 7, ActorUserID: 11, ToolkitID: 19, IndexMetaID: "docs",
+				ProjectID: g7Project(7), ActorUserID: 11, ToolkitID: g7Toolkit(19), IndexMetaID: "docs",
 				RequestedUserID: -1,
 				Schedule: indexscheduleapp.Schedule{
 					Cron: "0 3 * * *", CreatedBy: 11, Timezone: "UTC",
@@ -262,13 +262,13 @@ func TestCurrentIndexSchedulePatchRepositoryBoundsAndRedactsFailures(t *testing.
 }
 
 type currentScheduleProjectStore struct {
-	projectID int64
+	projectID objectids.ProjectID
 	options   pgx.TxOptions
 	*scriptedExecutor
 }
 
 func (store *currentScheduleProjectStore) WithinProjectTx(ctx context.Context, projectID objectids.ProjectID, options pgx.TxOptions, fn func(sqlExecutor) error) error {
-	store.projectID = projectID.Int64()
+	store.projectID = projectID
 	store.options = options
 	return fn(store.scriptedExecutor)
 }
@@ -277,13 +277,13 @@ type scriptedCurrentIndexSchedulePatchQueries struct {
 	rowResults     []scriptedRow
 	updateRows     []int64
 	updateErrors   []error
-	lockToolkitIDs []int32
+	lockToolkitIDs []objectids.ToolkitID
 	updateParams   []sqlcgen.UpdateCurrentIndexScheduleToolkitMetaParams
 }
 
 func (queries *scriptedCurrentIndexSchedulePatchQueries) LockCurrentIndexScheduleToolkit(
 	_ context.Context,
-	toolkitID int32,
+	toolkitID objectids.ToolkitID,
 ) (sqlcgen.LockCurrentIndexScheduleToolkitRow, error) {
 	queries.lockToolkitIDs = append(queries.lockToolkitIDs, toolkitID)
 	if len(queries.rowResults) == 0 {

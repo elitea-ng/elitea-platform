@@ -81,7 +81,7 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	t.Helper()
 	// Main runtime IDs are hex encodings of 16 random bytes, not UUIDs.
 	execution, generation := "0123456789abcdef0123456789abcdef", uint64(2)
-	snapshot, err := app.FreezeSnapshot(31, 41, httpProofPipeline)
+	snapshot, err := app.FreezeSnapshot(g7App(31), g7Version(41), httpProofPipeline)
 	if err != nil || snapshot == nil {
 		t.Fatal(err)
 	}
@@ -90,10 +90,10 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := app.Rule{ID: 5, ProjectID: 7, Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
+	rule := app.Rule{ID: 5, ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
 	rule.Normalize()
 	inputs := []byte(`{"path":{"item":"i-1"}}`)
-	thread := app.RootGraphThread("tenant", 7, 7, "root-thread")
+	thread := app.RootGraphThread("tenant", g7Project(7), g7Project(7), "root-thread")
 	node := snapshot.Nodes[0]
 	inv := app.Invocation{SchemaVersion: app.Schema, NodeID: "fetch", ThreadID: thread, Step: 3, Attempt: 1, BindingDigest: node.BindingDigest, InputsB64: base64.StdEncoding.EncodeToString(inputs), InputsDigest: app.Digest(inputs)}
 	inv.ActivationID = app.VisitID(thread, "fetch", 3, app.BindingBytes(node.BindingDigest))
@@ -101,7 +101,7 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	if err != nil {
 		t.Fatal(err)
 	}
-	template, err := snapshot.Verify(31, 41, httpProofPipeline, inv)
+	template, err := snapshot.Verify(g7App(31), g7Version(41), httpProofPipeline, inv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	wire, _ := json.Marshal(receipt)
 	sha := app.Digest(wire)
 	inputsDigest := app.Digest(inputs)
-	record := httpRecoveryRecord{state: "completed", activation: inv.ActivationID, effect: effect, requestDigest: rendered.Digest, bindingDigest: node.BindingDigest, policyDigest: rule.PolicyDigest(), outputBucket: "outputs", request: rendered.Wire, receiptWire: wire, receiptSHA: &sha, input: input, tenant: "tenant", project: 7, projection: 7, inputs: inputs, ruleWire: rule.PolicyWire(), inputsDigest: &inputsDigest, attempt: 1}
+	record := httpRecoveryRecord{state: "completed", activation: inv.ActivationID, effect: effect, requestDigest: rendered.Digest, bindingDigest: node.BindingDigest, policyDigest: rule.PolicyDigest(), outputBucket: "outputs", request: rendered.Wire, receiptWire: wire, receiptSHA: &sha, input: input, tenant: "tenant", project: g7Project(7), projection: g7Project(7), inputs: inputs, ruleWire: rule.PolicyWire(), inputsDigest: &inputsDigest, attempt: 1}
 	journal := recovery.Receipt{Schema: recovery.Schema, ActivationID: strings.Repeat("c", 64), JournalRevision: 4, NodeID: "fetch", GraphThread: thread, Step: 3, Attempt: 1, FailureClass: "invalid_result", StopReason: "effect_reconciliation_required", ReplaySafety: recovery.ReplaySafety{Kind: "completed_external_effect", ReceiptID: effect}, AllowedActions: []string{"resume_result"}}
 	if journal.Validate() != nil {
 		t.Fatal("journal fixture invalid")
@@ -286,23 +286,23 @@ nodes:
     tool: child_pipe
 `
 	rootRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": rootYAML})
-	rootRaw, err := storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	rootRaw, err := storage.FreezeHTTPChildVersion(g7App(11), g7Version(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootSrc, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	rootSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rootSrcRef := rootSrc.Reference()
 
 	childRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": httpProofPipeline})
-	childRaw, err = storage.FreezeHTTPChildVersion(31, 41, childRaw)
+	childRaw, err = storage.FreezeHTTPChildVersion(g7App(31), g7Version(41), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	childFull := scope.FrozenDefinitionDigest(7, 31, 41, childRaw)
-	childSrc, err := scope.NewSourceWire(7, 9, 31, 41, childRaw)
+	childFull := scope.FrozenDefinitionDigest(g7Project(7), g7App(31), g7Version(41), childRaw)
+	childSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(31), g7Version(41), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,18 +318,18 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootThread := app.RootGraphThread("tenant", 7, 7, "root-thread")
+	rootThread := app.RootGraphThread("tenant", g7Project(7), g7Project(7), "root-thread")
 	childThread := "m1:item-0/worker"
 
-	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
+	rootFull := scope.FrozenDefinitionDigest(g7Project(7), g7App(11), g7Version(12), rootRaw)
 	wire := scope.Wire{
 		SchemaVersion:       scope.Schema,
 		Revision:            1,
 		ExecutionID:         execution,
 		Generation:          generation,
 		TenantID:            "tenant",
-		ResourceProjectID:   7,
-		ProjectionProjectID: 7,
+		ResourceProjectID:   g7Project(7),
+		ProjectionProjectID: g7Project(7),
 		ActorID:             9,
 		RootInputSHA256:     scope.Digest(input),
 		Family: scope.OriginalFamily{
@@ -347,10 +347,10 @@ nodes:
 			CatalogSHA256:   scope.Digest([]byte("c")),
 			AdmittedThreads: []string{"m1:item-0", childThread},
 		},
-		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Selected: scope.SavedSelector{ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: rootFull},
 		Members: []scope.Member{
-			{MemberPath: "", ThreadID: "m1:item-0", ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull, YAMLSHA256: scope.Digest([]byte(rootYAML)), AllowedNodeIDs: []string{"worker"}, SourceReference: &rootSrcRef},
-			{MemberPath: "worker", ThreadID: childThread, ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: childFull, YAMLSHA256: scope.Digest([]byte(httpProofPipeline)), AllowedNodeIDs: []string{"fetch"}, SourceReference: &childSrcRef},
+			{MemberPath: "", ThreadID: "m1:item-0", ApplicationID: g7App(11), VersionID: g7Version(12), FrozenDefinitionSHA256: rootFull, YAMLSHA256: scope.Digest([]byte(rootYAML)), AllowedNodeIDs: []string{"worker"}, SourceReference: &rootSrcRef},
+			{MemberPath: "worker", ThreadID: childThread, ApplicationID: g7App(31), VersionID: g7Version(41), FrozenDefinitionSHA256: childFull, YAMLSHA256: scope.Digest([]byte(httpProofPipeline)), AllowedNodeIDs: []string{"fetch"}, SourceReference: &childSrcRef},
 		},
 		RequestedPurposes: []scope.Purpose{scope.NestedHTTP},
 		Purposes:          []scope.Purpose{scope.NestedHTTP},
@@ -359,11 +359,11 @@ nodes:
 	scopeRef := wire.Reference()
 	scopeWireBytes := wire.CanonicalBytes()
 
-	childSnap, err := app.FreezeSnapshot(31, 41, httpProofPipeline)
+	childSnap, err := app.FreezeSnapshot(g7App(31), g7Version(41), httpProofPipeline)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := app.Rule{ID: 5, ProjectID: 7, Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
+	rule := app.Rule{ID: 5, ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
 	rule.Normalize()
 	inputs := []byte(`{"path":{"item":"i-1"}}`)
 	node := childSnap.Nodes[0]
@@ -383,7 +383,7 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	tpl, err := childSnap.Verify(31, 41, httpProofPipeline, inv)
+	tpl, err := childSnap.Verify(g7App(31), g7Version(41), httpProofPipeline, inv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,8 +416,8 @@ nodes:
 		receiptSHA:         &receiptSHA,
 		input:              input,
 		tenant:             "tenant",
-		project:            7,
-		projection:         7,
+		project:            g7Project(7),
+		projection:         g7Project(7),
 		actorID:            9,
 		inputs:             inputs,
 		ruleWire:           rule.PolicyWire(),

@@ -44,7 +44,7 @@ func TestCurrentAgentCancellationSettlesWithoutFailureMetadata(t *testing.T) {
 			err := persistCurrentAgentRuntimeTerminal(
 				t.Context(),
 				executor,
-				7,
+				g7Project(7),
 				executiondomain.AgentAdhocCapability,
 				outputRecord{ExecutionID: "execution-1", Generation: 3},
 				test.failureCode,
@@ -74,7 +74,7 @@ func TestCurrentAgentCancellationSettlesAfterEmptyResponseWasRemoved(t *testing.
 	err := persistCurrentAgentRuntimeTerminal(
 		t.Context(),
 		executor,
-		7,
+		g7Project(7),
 		executiondomain.AgentAdhocCapability,
 		outputRecord{ExecutionID: "execution-1", Generation: 3},
 		"CANCELLED",
@@ -92,7 +92,7 @@ func TestCurrentAgentFailureRequiresExistingResponse(t *testing.T) {
 	err := persistCurrentAgentRuntimeTerminal(
 		t.Context(),
 		executor,
-		7,
+		g7Project(7),
 		executiondomain.AgentApplicationCapability,
 		outputRecord{ExecutionID: "execution-1", Generation: 3},
 		"INTERNAL",
@@ -420,8 +420,8 @@ func TestCanonicalCancellationOutputMatchesPythonGeneratedGolden(t *testing.T) {
 				ExecutionID:           original.GetIdentity().GetExecutionId(),
 				Generation:            original.GetIdentity().GetGeneration(),
 				TenantID:              original.GetIdentity().GetTenantId(),
-				ResourceProjectID:     1,
-				ProjectionProjectID:   1,
+				ResourceProjectID:     g7Project(1),
+				ProjectionProjectID:   g7Project(1),
 				CommandID:             original.GetIdentity().GetCommandId(),
 				WorkloadIdentity:      "spiffe://elitea.test/python-reference",
 				WorkloadSessionID:     original.GetFence().GetWorkloadSessionId(),

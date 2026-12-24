@@ -26,7 +26,7 @@ func TestCurrentModelsRepositoryReadsTheCredentialLink(t *testing.T) {
 		currentModelRow(5, 7, configurationapp.CurrentModelSectionLLM, label, false, `{"name":"unlinked"}`),
 	}}
 	repository := newCurrentModelsRepositoryForTest(t, &currentModelProjectStore{}, queries)
-	items, err := repository.List(context.Background(), 7, configurationapp.CurrentModelSectionLLM, false)
+	items, err := repository.List(context.Background(), g7Project(7), configurationapp.CurrentModelSectionLLM, false)
 	if err != nil {
 		t.Fatal(err)
 	}

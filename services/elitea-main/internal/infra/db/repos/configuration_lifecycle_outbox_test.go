@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 	queries := &currentConfigurationLifecycleQueriesStub{
 		claimRows: []sqlcgen.ClaimConfigurationLifecycleEventsRow{{
 			EventID:           "11111111-1111-4111-8111-111111111111",
-			ResourceProjectID: 7,
+			ResourceProjectID: objectids.PG(g7Project(7)),
 			ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 			Revision:          3,
 			Operation:         string(configurationapp.CurrentConfigurationUpdated),
@@ -243,7 +244,7 @@ func currentConfigurationLifecycleClaimRowForTest(
 ) sqlcgen.ClaimConfigurationLifecycleEventsRow {
 	return sqlcgen.ClaimConfigurationLifecycleEventsRow{
 		EventID:           eventID,
-		ResourceProjectID: 7,
+		ResourceProjectID: objectids.PG(g7Project(7)),
 		ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 		Revision:          1,
 		Operation:         string(configurationapp.CurrentConfigurationCreated),
