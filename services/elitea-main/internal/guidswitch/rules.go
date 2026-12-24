@@ -94,6 +94,11 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
  WHEN 'toolkit' THEN 'toolkit' WHEN 'mcp' THEN 'toolkit' WHEN 'skill' THEN 'skill' WHEN 'conversation' THEN 'chat' END`
 	}
+	// A pin also names a configuration. The configuration keeps its number as the
+	// id of its table, and its uuid column is what a pin holds after the switch.
+	pinObject := func(column string) string {
+		return `CASE ` + column + ` WHEN 'configuration' THEN 'configuration' ELSE (` + object(column) + `) END`
+	}
 	version := func(column string) string {
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent_version' WHEN 'agent' THEN 'agent_version' WHEN 'pipeline' THEN 'agent_version'
  WHEN 'skill' THEN 'skill_version' END`
@@ -133,8 +138,8 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noScope,
 		},
 		Kind: map[string]string{
-			"shared centry.social_pins.entity_id":                   object("entity"),
-			"project social_pins.entity_id":                         object("entity_name"),
+			"shared centry.social_pins.entity_id":                   pinObject("entity"),
+			"project social_pins.entity_id":                         pinObject("entity_name"),
 			"project social_likes.entity_id":                        object("entity_name"),
 			"project social_feedbacks.entity_id":                    object("entity_name"),
 			"project project_entity_pins.entity_id":                 object("entity_kind"),

@@ -14,14 +14,18 @@ import (
 
 // The kinds of object that have a GUID.
 const (
-	KindProject        = "project"
-	KindAgent          = "agent"
-	KindAgentVersion   = "agent_version"
-	KindToolkit        = "toolkit"
-	KindChat           = "chat"
-	KindSkill          = "skill"
-	KindSkillVersion   = "skill_version"
-	KindTeam           = "agent_team"
+	KindProject      = "project"
+	KindAgent        = "agent"
+	KindAgentVersion = "agent_version"
+	KindToolkit      = "toolkit"
+	KindChat         = "chat"
+	KindSkill        = "skill"
+	KindSkillVersion = "skill_version"
+	KindTeam         = "agent_team"
+	// KindConfiguration is a configuration of a project. Its id stays a number
+	// (the table has its own uuid column); the kind exists so that a pin of a
+	// configuration can be rewritten to that uuid (decision 6).
+	KindConfiguration  = "configuration"
 	sharedProjectTable = "centry.project"
 	sharedTeamTable    = "elitea_chat.agent_teams"
 )
@@ -34,6 +38,7 @@ var tenantObjectTables = map[string]string{
 	"elitea_tools":         KindToolkit,
 	"skills":               KindSkill,
 	"skill_versions":       KindSkillVersion,
+	"configuration":        KindConfiguration,
 }
 
 // Class is how a column holds its ids.
@@ -451,7 +456,7 @@ func kindOf(e Entry, rules Rules) (kindRule, error) {
 		return kindRule{expr: expr}, nil
 	}
 	switch e.Object {
-	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam:
+	case KindProject, KindAgent, KindAgentVersion, KindToolkit, KindChat, KindSkill, KindSkillVersion, KindTeam, KindConfiguration:
 		return kindRule{name: e.Object}, nil
 	}
 	return kindRule{}, fmt.Errorf("the object is %q: several kinds or none, and Rules.Kind has no rule", e.Object)

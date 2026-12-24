@@ -91,6 +91,9 @@ INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x'
 INSERT INTO p_1.chat_conversations (name, author_id) VALUES ('c1', 1);
 INSERT INTO p_1.skills (name, description, owner_id, author_id) VALUES ('s1', 'd', 1, 1);
 INSERT INTO p_1.social_pins (entity_name, entity_id, user_id) VALUES ('application', 2, 1), ('toolkit', 1, 1), ('configuration', 5, 1), ('application', 99, 1);
+INSERT INTO p_1.configuration (id, uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source)
+  VALUES (5, 'c0000000-0000-4000-8000-000000000005', 1, 'cfg5', 'x', 'x', '{}', '{}', false, true, 'x'),
+         (3, 'c0000000-0000-4000-8000-000000000003', 1, 'cfg3', 'x', 'x', '{}', '{}', false, true, 'x');
 INSERT INTO p_1.social_likes (entity_name, entity_id, user_id) VALUES ('application', 1, 1);
 INSERT INTO p_1.project_entity_pins (user_id, entity_kind, entity_id) VALUES (1, 'skill', 1), (1, 'agent', 99);
 INSERT INTO p_1.chat_participants (entity_name, entity_meta) VALUES
@@ -198,8 +201,10 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.Equal(t, app2p1, guid(q(`SELECT id::text FROM $S.applications WHERE name = 'a2'`)))
 	require.Equal(t, app2p1, guid(q(`SELECT application_id::text FROM $S.application_versions WHERE name = 'v2'`)))
 
+	const cfg5, cfg3 = "c0000000-0000-4000-8000-000000000005", "c0000000-0000-4000-8000-000000000003"
 	// A kind that the row names: the number 2 of an application, the number 1 of a toolkit.
-	require.ElementsMatch(t, []string{app2p1, tool1p1}, column(t, pool, q(`SELECT entity_id::text FROM $S.social_pins ORDER BY entity_id::text`)), "pins of a configuration and of a missing agent are removed")
+	require.ElementsMatch(t, []string{app2p1, tool1p1, cfg5}, column(t, pool, q(`SELECT entity_id::text FROM $S.social_pins ORDER BY entity_id::text`)), "a pin of a configuration holds the uuid of the configuration; the pin of a missing agent is removed")
+	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations keep their numbers and uuids")
 	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
 	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
 	// The participant of an agent has the GUID in its metadata; the user keeps its number.
@@ -207,7 +212,7 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.JSONEq(t, `{"id": 2}`, guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)))
 
 	// The shared pins: a conversation is a chat.
-	require.ElementsMatch(t, []string{app2p1, chat1p1}, column(t, pool, `SELECT entity_id::text FROM centry.social_pins ORDER BY entity_id::text`))
+	require.ElementsMatch(t, []string{app2p1, chat1p1, cfg3}, column(t, pool, `SELECT entity_id::text FROM centry.social_pins ORDER BY entity_id::text`), "a pin of a configuration holds its uuid")
 
 	// The project of a row that has no project column.
 	require.Equal(t, ver1p2, guid(`SELECT application_version_id::text FROM elitea_lifecycle.release_gate_runs`), "the gate is in project 2")

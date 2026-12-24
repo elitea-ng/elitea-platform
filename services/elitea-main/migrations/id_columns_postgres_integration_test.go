@@ -22,8 +22,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -151,7 +151,7 @@ func needsIDEntry(column catalogueColumn) bool {
 // scope "project" and lose the schema name; the others get scope.
 func readCatalogue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, scope string) map[string]catalogueColumn {
 	t.Helper()
-	projectSchema, err := tenantschema.NameInt(1)
+	projectSchema, err := tenantschema.LegacyNameInt(1)
 	require.NoError(t, err)
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
