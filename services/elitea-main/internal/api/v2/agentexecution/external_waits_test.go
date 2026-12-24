@@ -55,7 +55,7 @@ func externalWaitRoute(t *testing.T, waits *fakeWaits, permissions ...string) ht
 		FormSessions:       authtest.FormSessions{},
 	}
 	resolver := currentStartPermissionResolverFunc(func(_ context.Context, _ auth.User, mode, project string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || project != "7" {
+		if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{UserID: 11, Permissions: []string{}}, nil
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: append([]string{}, permissions...)}, nil
@@ -77,7 +77,7 @@ func callWaits(handler http.Handler, method, path, body string) *httptest.Respon
 }
 
 func TestExternalWaitRoutesAnswerTheirStatuses(t *testing.T) {
-	base := "/api/v2/elitea_core/task/prompt_lib/7/" + waitResponse + "/external-waits"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/" + waitResponse + "/external-waits"
 	cases := []struct {
 		name    string
 		err     error
@@ -130,7 +130,7 @@ func TestExternalWaitRoutesAnswerTheirStatuses(t *testing.T) {
 }
 
 func TestExternalWaitRoutesAreGatedByTheLedgersPermissions(t *testing.T) {
-	base := "/api/v2/elitea_core/task/prompt_lib/7/" + waitResponse + "/external-waits"
+	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/" + waitResponse + "/external-waits"
 	// Continue now needs the decision permission; Check now and the list the read one.
 	waits := &fakeWaits{}
 	onlyRead := externalWaitRoute(t, waits, "models.applications.task.get")
@@ -158,7 +158,7 @@ func TestTheWaitListNamesTheCardAndTheChecks(t *testing.T) {
 		SHA: strings.Repeat("a", 40), LastCheckedAt: checked, WaitUntil: checked.Add(time.Hour), Summary: summary, CanContinue: true,
 		InterruptKey: strings.Repeat("b", 64), ToolCallID: "call-1", AgentPath: []string{"Reviewer"}}, {WaitID: waitUUID}}}
 	handler := externalWaitRoute(t, waits, "models.applications.task.get")
-	response := callWaits(handler, http.MethodGet, "/api/v2/elitea_core/task/prompt_lib/7/"+waitResponse+"/external-waits", "")
+	response := callWaits(handler, http.MethodGet, "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/"+waitResponse+"/external-waits", "")
 	var body externalWaitList
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &body) != nil || len(body.Waits) != 2 {
 		t.Fatalf("list = %d %s", response.Code, response.Body.String())

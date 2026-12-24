@@ -48,7 +48,7 @@ func TestCurrentNodeRecoveryRouteStrictPublicAdmission(t *testing.T) {
 			useCase := &recoveryUseCase{err: spec.err}
 			config := apimw.AuthConfig{PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, u auth.User) (auth.User, error) { return u, nil }), FormSessions: authtest.FormSessions{}}
 			permissions := currentStartPermissionResolverFunc(func(_ context.Context, u auth.User, mode, project string) (auth.PermissionResolution, error) {
-				if mode != auth.PermissionModeDefault || project != "7" {
+				if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
 					t.Fatal(mode, project)
 				}
 				p := []string{}
@@ -61,7 +61,7 @@ func TestCurrentNodeRecoveryRouteStrictPublicAdmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/task/prompt_lib/7/10000000-0000-4000-8000-000000000043/node_recovery/actions", strings.NewReader(spec.body))
+			req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/10000000-0000-4000-8000-000000000043/node_recovery/actions", strings.NewReader(spec.body))
 			authtest.SignIn(req, "11")
 			req.RemoteAddr = "10.0.0.8:43120"
 			w := httptest.NewRecorder()
@@ -106,33 +106,33 @@ func TestCurrentNodeRecoveryRoutePerThreadReadAndAuthorizationMatrix(t *testing.
 		wantActorID int64
 	}{
 		// §3a Authorization Matrix: owner, member, foreign-project, other user without permission, unauthenticated, token vs session
-		{name: "owner session read fanout child thread", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: childThread, wantActorID: 11},
-		{name: "owner token read fanout child thread", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, actor: "11", auth: authToken, permission: true, status: 200, calls: 1, wantThread: childThread, wantActorID: 11},
-		{name: "owner token submit fanout action", method: http.MethodPost, project: "7", body: string(actionBody), actor: "11", auth: authToken, permission: true, status: 202, calls: 1, wantActorID: 11},
-		{name: "owner read default without query", method: http.MethodGet, project: "7", actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: "", wantActorID: 11},
-		{name: "project member denied in tx on foreign execution read", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, actor: "22", auth: authSession, permission: true, err: app.ErrNotAllowed, status: 404, calls: 1, wantThread: childThread, wantActorID: 22},
-		{name: "project member token denied in tx on foreign execution submit", method: http.MethodPost, project: "7", body: string(actionBody), actor: "22", auth: authToken, permission: true, err: app.ErrNotAllowed, status: 409, calls: 1, wantActorID: 22},
-		{name: "foreign project actor denied permission", method: http.MethodGet, project: "88", query: "graph_thread=" + childThread, actor: "11", auth: authSession, permission: false, status: 403, calls: 0},
-		{name: "foreign project actor denied in tx", method: http.MethodGet, project: "88", query: "graph_thread=" + childThread, actor: "11", auth: authToken, permission: true, err: app.ErrNotAllowed, status: 404, calls: 1, wantThread: childThread, wantActorID: 11},
-		{name: "other user without permission on fanout child read", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, actor: "99", auth: authSession, permission: false, status: 403, calls: 0},
-		{name: "other user without permission on submit", method: http.MethodPost, project: "7", body: string(actionBody), actor: "99", auth: authToken, permission: false, status: 403, calls: 0},
-		{name: "unauthenticated read rejected 401", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, auth: authNone, permission: true, status: 401, calls: 0},
-		{name: "unauthenticated submit rejected 401", method: http.MethodPost, project: "7", body: string(actionBody), auth: authNone, permission: true, status: 401, calls: 0},
+		{name: "owner session read fanout child thread", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: childThread, wantActorID: 11},
+		{name: "owner token read fanout child thread", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, actor: "11", auth: authToken, permission: true, status: 200, calls: 1, wantThread: childThread, wantActorID: 11},
+		{name: "owner token submit fanout action", method: http.MethodPost, project: "00000000-0000-0000-0000-000000000007", body: string(actionBody), actor: "11", auth: authToken, permission: true, status: 202, calls: 1, wantActorID: 11},
+		{name: "owner read default without query", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: "", wantActorID: 11},
+		{name: "project member denied in tx on foreign execution read", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, actor: "22", auth: authSession, permission: true, err: app.ErrNotAllowed, status: 404, calls: 1, wantThread: childThread, wantActorID: 22},
+		{name: "project member token denied in tx on foreign execution submit", method: http.MethodPost, project: "00000000-0000-0000-0000-000000000007", body: string(actionBody), actor: "22", auth: authToken, permission: true, err: app.ErrNotAllowed, status: 409, calls: 1, wantActorID: 22},
+		{name: "foreign project actor denied permission", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000088", query: "graph_thread=" + childThread, actor: "11", auth: authSession, permission: false, status: 403, calls: 0},
+		{name: "foreign project actor denied in tx", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000088", query: "graph_thread=" + childThread, actor: "11", auth: authToken, permission: true, err: app.ErrNotAllowed, status: 404, calls: 1, wantThread: childThread, wantActorID: 11},
+		{name: "other user without permission on fanout child read", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, actor: "99", auth: authSession, permission: false, status: 403, calls: 0},
+		{name: "other user without permission on submit", method: http.MethodPost, project: "00000000-0000-0000-0000-000000000007", body: string(actionBody), actor: "99", auth: authToken, permission: false, status: 403, calls: 0},
+		{name: "unauthenticated read rejected 401", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, auth: authNone, permission: true, status: 401, calls: 0},
+		{name: "unauthenticated submit rejected 401", method: http.MethodPost, project: "00000000-0000-0000-0000-000000000007", body: string(actionBody), auth: authNone, permission: true, status: 401, calls: 0},
 		// Query bounds & smuggling guards
-		{name: "graph_thread at 1024 byte limit accepted", method: http.MethodGet, project: "7", query: "graph_thread=" + threadAtLimit, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: threadAtLimit, wantActorID: 11},
-		{name: "graph_thread at 1025 bytes rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + threadOverLimit, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "oversized raw query over 2048 bytes rejected before parse", method: http.MethodGet, project: "7", query: "graph_thread=" + strings.Repeat("a", 2050), actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "unknown query param rejected", method: http.MethodGet, project: "7", query: "child_thread_id=" + childThread, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "empty graph_thread rejected", method: http.MethodGet, project: "7", query: "graph_thread=", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "duplicate graph_thread rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread + "&graph_thread=other", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "trailing ampersand smuggling rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread + "&", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "leading ampersand smuggling rejected", method: http.MethodGet, project: "7", query: "&graph_thread=" + childThread, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "semicolon delimiter smuggling rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread + ";extra=1", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "malformed percent encoding rejected", method: http.MethodGet, project: "7", query: "graph_thread=p1:%ZZbad", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "control char graph_thread rejected", method: http.MethodGet, project: "7", query: "graph_thread=p1:bad%0athread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "unicode line separator U+2028 rejected", method: http.MethodGet, project: "7", query: "graph_thread=p1:bad%E2%80%A8thread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "unicode paragraph separator U+2029 rejected", method: http.MethodGet, project: "7", query: "graph_thread=p1:bad%E2%80%A9thread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
-		{name: "post rejects query param", method: http.MethodPost, project: "7", query: "graph_thread=" + childThread, body: string(actionBody), actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "graph_thread at 1024 byte limit accepted", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + threadAtLimit, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: threadAtLimit, wantActorID: 11},
+		{name: "graph_thread at 1025 bytes rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + threadOverLimit, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "oversized raw query over 2048 bytes rejected before parse", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + strings.Repeat("a", 2050), actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "unknown query param rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "child_thread_id=" + childThread, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "empty graph_thread rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "duplicate graph_thread rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread + "&graph_thread=other", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "trailing ampersand smuggling rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread + "&", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "leading ampersand smuggling rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "&graph_thread=" + childThread, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "semicolon delimiter smuggling rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread + ";extra=1", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "malformed percent encoding rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=p1:%ZZbad", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "control char graph_thread rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=p1:bad%0athread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "unicode line separator U+2028 rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=p1:bad%E2%80%A8thread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "unicode paragraph separator U+2029 rejected", method: http.MethodGet, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=p1:bad%E2%80%A9thread", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "post rejects query param", method: http.MethodPost, project: "00000000-0000-0000-0000-000000000007", query: "graph_thread=" + childThread, body: string(actionBody), actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
 	} {
 		t.Run(spec.name, func(t *testing.T) {
 			useCase := &recoveryUseCase{err: spec.err}

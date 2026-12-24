@@ -24,7 +24,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 	}
 
 	baseBody := func(extra string) string {
-		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":7,"participant_id":0,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":7}`
+		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":0,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`
 	}
 
 	t.Run("orchestrator contract enables orchestrator on unpinned turn", func(t *testing.T) {
@@ -34,7 +34,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 		req := httptest.NewRequest(
 			http.MethodPost,
-			"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
+			"/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
 			strings.NewReader(baseBody("")+`,"orchestrator":{"enabled":true}}`),
 		)
 		req.Header.Set("Content-Type", "application/json")
@@ -82,7 +82,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 		useCase := &currentStartUseCaseStub{}
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 
-		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
+		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
 		rec1 := httptest.NewRecorder()
 		route.ServeHTTP(rec1, currentStartRequest(appWithOrch))
 		if rec1.Code != http.StatusUnprocessableEntity || useCase.calls != 0 {
@@ -91,7 +91,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 
 		orchAddressed := httptest.NewRequest(
 			http.MethodPost,
-			"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
+			"/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
 			strings.NewReader(baseBody("")+`,"addressed_to":[21]}`),
 		)
 		orchAddressed.Header.Set("Content-Type", "application/json")
@@ -148,7 +148,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 
 	permissions := currentStartPermissionResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 		// Owner "11" and member "12" are allowed in project 7 only. Foreign user "99" is denied; other user "13" lacks chat permission.
-		if projectID != "7" {
+		if projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
@@ -215,8 +215,8 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	// B2: Public HTTP route MUST NOT serve /admit_launch (only internal mTLS gRPC serves unredacted launch specs).
 	forgedPublicAdmit := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/elitea_core/orchestrator/capabilities/7/admit_launch",
-		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":5,"current_depth":1}`),
+		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","current_depth":1}`),
 	)
 	forgedPublicAdmit.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(forgedPublicAdmit, "11")
@@ -232,9 +232,9 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{"search", route, "/api/v2/elitea_core/orchestrator/capabilities/7/search", `{"query":"helper","limit":5}`},
-		{"describe", route, "/api/v2/elitea_core/orchestrator/capabilities/7/describe", `{"kind":"agent","id":5}`},
-		{"admit_launch", internalAdmitRoute, "/api/v2/elitea_core/orchestrator/capabilities/7/admit_launch", `{"parent_execution_id":"exec-1","kind":"agent","id":5,"current_depth":1}`},
+		{"search", route, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/search", `{"query":"helper","limit":5}`},
+		{"describe", route, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/describe", `{"kind":"agent","id":"00000000-0000-0000-0000-000000000005"}`},
+		{"admit_launch", internalAdmitRoute, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch", `{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","current_depth":1}`},
 	}
 
 	for _, ep := range endpoints {
@@ -250,12 +250,12 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 				{label: "owner", userID: "11", path: ep.path, wantStatus: http.StatusOK},
 				{label: "member", userID: "12", path: ep.path, wantStatus: http.StatusOK},
 				{label: "other_user_no_perm", userID: "13", path: ep.path, wantStatus: http.StatusForbidden},
-				{label: "foreign_project", userID: "11", path: strings.Replace(ep.path, "/7/", "/8/", 1), wantStatus: http.StatusForbidden},
+				{label: "foreign_project", userID: "11", path: strings.Replace(ep.path, "/00000000-0000-0000-0000-000000000007/", "/00000000-0000-0000-0000-000000000008/", 1), wantStatus: http.StatusForbidden},
 				{label: "unauthenticated", userID: "", path: ep.path, wantStatus: http.StatusUnauthorized},
 				{label: "forged_x_auth_header", userID: "", path: ep.path, forgedHdr: true, wantStatus: http.StatusUnauthorized},
 				{label: "run_token_same_project", bearer: "elmrt_project7", path: ep.path, wantStatus: http.StatusOK},
 				{label: "run_token_wrong_project", bearer: "elmrt_project8", path: ep.path, wantStatus: http.StatusForbidden},
-				{label: "run_token_cross_project_target", bearer: "elmrt_project7", path: strings.Replace(ep.path, "/7/", "/8/", 1), wantStatus: http.StatusForbidden},
+				{label: "run_token_cross_project_target", bearer: "elmrt_project7", path: strings.Replace(ep.path, "/00000000-0000-0000-0000-000000000007/", "/00000000-0000-0000-0000-000000000008/", 1), wantStatus: http.StatusForbidden},
 			}
 			for _, tc := range cases {
 				t.Run(tc.label, func(t *testing.T) {
@@ -283,7 +283,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 
 	// Uniform 404 when hidden/foreign/missing entity raises ErrCapabilityNotFound.
 	stub.describeErr = agentexecutionapp.ErrCapabilityNotFound
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/7/describe", strings.NewReader(`{"kind":"agent","id":999}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/describe", strings.NewReader(`{"kind":"agent","id":"00000000-0000-0000-0000-000000000999"}`))
 	req.Header.Set("Content-Type", "application/json")
 	authtest.SignIn(req, "11")
 	rec := httptest.NewRecorder()
@@ -341,7 +341,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		{"non_orchestrator_token_rejected", nonOrchTok, http.StatusUnauthorized},
 		{"orchestrator_token_allowed", orchTok, http.StatusOK},
 	} {
-		r := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/7/search", strings.NewReader(`{"query":"helper","limit":5}`))
+		r := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/search", strings.NewReader(`{"query":"helper","limit":5}`))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", "Bearer "+tc.tok)
 		w := httptest.NewRecorder()

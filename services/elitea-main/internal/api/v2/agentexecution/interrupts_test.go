@@ -120,7 +120,7 @@ func newInterruptTestRoute(t *testing.T, useCase ExecutionInterruptUseCase, gran
 		FormSessions:       authtest.FormSessions{},
 	}
 	permissions := currentStartPermissionResolverFunc(func(_ context.Context, _ auth.User, mode, project string) (auth.PermissionResolution, error) {
-		if mode != auth.PermissionModeDefault || project != "7" {
+		if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{UserID: 11, Permissions: []string{}}, nil
 		}
 		return auth.PermissionResolution{UserID: 11, Permissions: append([]string{}, granted...)}, nil
@@ -158,23 +158,23 @@ func TestExecutionInterruptDecisionStrictAdmission(t *testing.T) {
 		calls    int
 		envelope string
 	}{
-		{"applied", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 200, 1, ""},
-		{"replay", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, func() domain.DecideResult { r := ok; r.Replay = true; return r }(), nil, 200, 1, ""},
-		{"already resolved", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrAlreadyResolved, 409, 1, "agent_interrupt_already_resolved"},
-		{"no card", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrNotFound, 404, 1, "agent_interrupt_not_found"},
-		{"action not offered", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrInvalidDecision, 400, 1, "agent_interrupt_invalid_decision"},
-		{"not the owner", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrNotAllowed, 403, 1, ""},
-		{"no permission", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionList}, ok, nil, 403, 0, ""},
-		{"foreign project", decisionPath("8", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 403, 0, ""},
-		{"uppercase key", decisionPath("7", interruptTestResponse, strings.ToUpper(interruptTestKey)), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
-		{"zero key", decisionPath("7", interruptTestResponse, strings.Repeat("0", 64)), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
-		{"bad response id", decisionPath("7", "not-a-uuid", interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
-		{"query string", decisionPath("7", interruptTestResponse, interruptTestKey) + "?value=x", approve, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
-		{"over 8192 bytes", decisionPath("7", interruptTestResponse, interruptTestKey), oversized, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
-		{"empty body", decisionPath("7", interruptTestResponse, interruptTestKey), nil, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
-		{"authorize (FU-250)", decisionPath("7", interruptTestResponse, interruptTestKey), []byte(`{"action":"authorize","expected_revision":1,"request_id":"` + strings.Repeat("ab", 32) + `"}`), []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
-		{"store failure", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, errors.New("database down"), 500, 1, ""},
-		{"deadline", decisionPath("7", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, context.DeadlineExceeded, 504, 1, ""},
+		{"applied", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 200, 1, ""},
+		{"replay", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, func() domain.DecideResult { r := ok; r.Replay = true; return r }(), nil, 200, 1, ""},
+		{"already resolved", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrAlreadyResolved, 409, 1, "agent_interrupt_already_resolved"},
+		{"no card", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrNotFound, 404, 1, "agent_interrupt_not_found"},
+		{"action not offered", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrInvalidDecision, 400, 1, "agent_interrupt_invalid_decision"},
+		{"not the owner", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, domain.ErrNotAllowed, 403, 1, ""},
+		{"no permission", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionList}, ok, nil, 403, 0, ""},
+		{"foreign project", decisionPath("00000000-0000-0000-0000-000000000008", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 403, 0, ""},
+		{"uppercase key", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, strings.ToUpper(interruptTestKey)), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
+		{"zero key", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, strings.Repeat("0", 64)), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
+		{"bad response id", decisionPath("00000000-0000-0000-0000-000000000007", "not-a-uuid", interruptTestKey), approve, []string{domain.PermissionDecide}, ok, nil, 404, 0, "agent_interrupt_not_found"},
+		{"query string", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey) + "?value=x", approve, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
+		{"over 8192 bytes", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), oversized, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
+		{"empty body", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), nil, []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
+		{"authorize (FU-250)", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), []byte(`{"action":"authorize","expected_revision":1,"request_id":"` + strings.Repeat("ab", 32) + `"}`), []string{domain.PermissionDecide}, ok, nil, 400, 0, "agent_interrupt_invalid_decision"},
+		{"store failure", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, errors.New("database down"), 500, 1, ""},
+		{"deadline", decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), approve, []string{domain.PermissionDecide}, domain.DecideResult{}, context.DeadlineExceeded, 504, 1, ""},
 	} {
 		t.Run(spec.name, func(t *testing.T) {
 			useCase := &interruptUseCaseStub{result: spec.result, err: spec.err}
@@ -217,7 +217,7 @@ func TestExecutionInterruptDecisionUsesContractFixtures(t *testing.T) {
 		}
 		useCase := &interruptUseCaseStub{result: domain.DecideResult{InterruptKey: interruptTestKey, State: domain.StateDecided, Revision: 2, RequestID: strings.Repeat("ab", 32)}}
 		w := httptest.NewRecorder()
-		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("7", interruptTestResponse, interruptTestKey), raw))
+		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), raw))
 		// A schema-valid authorize reaches the ledger, which checks its
 		// credential reference for the run's actor (FU-250).
 		invalid := strings.Contains(filepath.Base(path), ".invalid.")
@@ -246,7 +246,7 @@ func TestExecutionInterruptListMatchesContract(t *testing.T) {
 	for _, item := range fixture.Interrupts {
 		list.Interrupts = append(list.Interrupts, domain.ListedInterrupt{Card: item.Card, State: item.State, Revision: item.Revision})
 	}
-	path := "/api/v2/elitea_core/task/prompt_lib/7/" + interruptTestResponse + "/interrupts"
+	path := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/" + interruptTestResponse + "/interrupts"
 	for _, spec := range []struct {
 		name    string
 		list    domain.List
@@ -305,7 +305,7 @@ func TestInterruptLogsCarryNoValues(t *testing.T) {
 	} {
 		useCase := &interruptUseCaseStub{result: domain.DecideResult{InterruptKey: interruptTestKey, State: domain.StateDecided, Revision: 2, RequestID: strings.Repeat("ab", 32)}, err: spec.err}
 		w := httptest.NewRecorder()
-		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("7", interruptTestResponse, interruptTestKey), spec.body))
+		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), spec.body))
 	}
 	logs := captured.String()
 	if !strings.Contains(logs, "execution interrupt decided") || !strings.Contains(logs, "execution interrupt request failed") {
@@ -338,7 +338,7 @@ func TestAuthorizeRefusalsAreTypedAndNonEnumerating(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	accepted := &interruptUseCaseStub{result: domain.DecideResult{InterruptKey: interruptTestKey, State: domain.StateDecided, Revision: 2, RequestID: strings.Repeat("ab", 32)}}
 	w := httptest.NewRecorder()
-	newInterruptTestRoute(t, accepted, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("7", interruptTestResponse, interruptTestKey), raw))
+	newInterruptTestRoute(t, accepted, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), raw))
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), body.CredentialRef) {
 		t.Fatalf("accepted authorize: status=%d body=%s", w.Code, w.Body.String())
 	}
@@ -358,7 +358,7 @@ func TestAuthorizeRefusalsAreTypedAndNonEnumerating(t *testing.T) {
 	} {
 		useCase := &interruptUseCaseStub{err: test.err}
 		w := httptest.NewRecorder()
-		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("7", interruptTestResponse, interruptTestKey), raw))
+		newInterruptTestRoute(t, useCase, domain.PermissionDecide).ServeHTTP(w, interruptRequest(http.MethodPost, decisionPath("00000000-0000-0000-0000-000000000007", interruptTestResponse, interruptTestKey), raw))
 		if w.Code != test.status || !strings.Contains(w.Body.String(), test.code) || strings.Contains(w.Body.String(), body.CredentialRef) {
 			t.Fatalf("%v: status=%d body=%s", test.err, w.Code, w.Body.String())
 		}

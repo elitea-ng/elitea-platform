@@ -91,7 +91,7 @@ func newSteeringTestRoute(t *testing.T, useCase SteeringUseCase, permissions []s
 
 func steeringRequest(method, suffix, body, key string) *http.Request {
 	request := httptest.NewRequest(method,
-		"/api/v2/elitea_core/task/prompt_lib/7/"+steeringTestResponse+"/steering"+suffix, strings.NewReader(body))
+		"/api/v2/elitea_core/task/prompt_lib/00000000-0000-0000-0000-000000000007/"+steeringTestResponse+"/steering"+suffix, strings.NewReader(body))
 	if key != "" {
 		request.Header.Set("Idempotency-Key", key)
 	}
