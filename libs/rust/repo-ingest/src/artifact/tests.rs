@@ -172,22 +172,31 @@ fn the_platform_settings_match_python() {
 #[test]
 fn the_platform_credential_is_checked() {
     for bad in [
-        json!({"api_base": "https://p/llm/v1", "organization": "1"}),
+        json!({"api_base": "https://p/llm/v1", "organization": PROJECT}),
         json!({"api_key": "k", "organization": "x"}),
         json!({"api_key": "k", "organization": "0"}),
+        json!({"api_key": "k", "organization": "00000000-0000-0000-0000-000000000000"}),
+        // An old number, and a GUID that is not in the canonical form.
+        json!({"api_key": "k", "organization": 5}),
+        json!({"api_key": "k", "organization": "5"}),
+        json!({"api_key": "k", "organization": "0B6A3C9E-7F1D-4C52-9A8E-2D4F6B1C3E57"}),
         json!({"api_key": "k"}),
-        json!({"api_key": "line\nbreak", "organization": "1"}),
+        json!({"api_key": "line\nbreak", "organization": PROJECT}),
     ] {
         let error = PlatformObjects::from_llm_settings(&bad).err();
         assert_eq!(error.map(|e| e.error_type), Some(ErrorType::Value), "{bad}");
     }
     // `api_base` is not needed: the peer is the configured platform listener.
     let parsed = PlatformObjects::from_llm_settings(
-        &json!({"api_key": "bearer-secret-9", "organization": 5}),
+        &json!({"api_key": "bearer-secret-9", "organization": PROJECT}),
     );
     assert_eq!(
-        parsed.as_ref().map(PlatformObjects::project_id).ok(),
-        Some(5)
+        parsed
+            .as_ref()
+            .map(|objects| objects.project_id().to_string())
+            .ok()
+            .as_deref(),
+        Some(PROJECT)
     );
     let shown = format!("{parsed:?}");
     assert!(!shown.contains("bearer-secret-9"), "{shown}");
@@ -390,7 +399,7 @@ struct Seen {
     key: String,
     cursor: String,
     bearer: String,
-    project_id: i64,
+    project_id: String,
 }
 
 /// The scripted elitea-main: a listing (paged by `page_size`) and the
@@ -412,6 +421,9 @@ struct Platform {
     seen: Arc<Mutex<Vec<Seen>>>,
 }
 
+/// The project every test names.
+const PROJECT: &str = "00000000-0000-0000-0000-000000000042";
+
 const BEARER: &str = "callback-bearer-xyz";
 
 impl Platform {
@@ -422,7 +434,7 @@ impl Platform {
         bucket: &str,
         key: &str,
         cursor: &str,
-        project_id: i64,
+        project_id: &str,
     ) -> Result<(), Status> {
         let bearer = request
             .metadata()
@@ -437,13 +449,13 @@ impl Platform {
                 key: key.to_owned(),
                 cursor: cursor.to_owned(),
                 bearer: bearer.clone(),
-                project_id,
+                project_id: project_id.to_owned(),
             });
         }
         if bearer != format!("Bearer {BEARER}") {
             return Err(artifact_refusal(401, "Unauthorized", "no bearer"));
         }
-        if project_id != 42 || bucket != "docs" {
+        if project_id != PROJECT || bucket != "docs" {
             return Err(artifact_refusal(404, "NotFound", "bucket not found"));
         }
         Ok(())
@@ -480,7 +492,7 @@ impl ArtifactObjectService for Platform {
             &message.bucket,
             &message.prefix,
             &message.cursor,
-            message.project_id,
+            &message.project_id,
         )?;
         if self.vanish_after_first_page && !message.cursor.is_empty() {
             return Err(artifact_refusal(404, "NotFound", "bucket not found"));
@@ -538,7 +550,7 @@ impl ArtifactObjectService for Platform {
             &object.bucket,
             &object.key,
             "",
-            object.project_id,
+            &object.project_id,
         )?;
         if self.hang {
             std::future::pending::<()>().await;
@@ -631,7 +643,7 @@ impl Run {
         let platform = PlatformObjects::from_llm_settings(&json!({
             "api_base": "https://elitea-platform.invalid/llm/v1",
             "api_key": BEARER,
-            "organization": "42"
+            "organization": PROJECT
         }))
         .unwrap_or_else(|e| panic!("{e}"));
         Self {
@@ -770,7 +782,7 @@ async fn a_folder_is_listed_paged_and_downloaded() {
     assert!(
         seen.iter()
             .all(|call| call.bearer == format!("Bearer {BEARER}")
-                && call.project_id == 42
+                && call.project_id == PROJECT
                 && call.bucket == "docs")
     );
 }

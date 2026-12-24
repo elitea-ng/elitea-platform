@@ -427,46 +427,46 @@
    "llm_settings": {
     "api_base": "https://platform.example/llm/v1",
     "api_key": "k",
-    "organization": "42"
+    "organization": "00000000-0000-0000-0000-000000000042"
    },
    "base_url": "https://platform.example",
-   "project_id": "42"
+   "project_id": "00000000-0000-0000-0000-000000000042"
   },
   {
    "llm_settings": {
     "api_base": "https://platform.example/llm/api/v2/",
     "api_key": "k",
-    "organization": 7
+    "organization": "00000000-0000-0000-0000-000000000007"
    },
    "base_url": "https://platform.example",
-   "project_id": "7"
+   "project_id": "00000000-0000-0000-0000-000000000007"
   },
   {
    "llm_settings": {
     "api_base": "https://platform.example/llm",
     "api_key": "k",
-    "project_id": "9"
+    "project_id": "00000000-0000-0000-0000-000000000009"
    },
    "base_url": "https://platform.example",
-   "project_id": "9"
+   "project_id": "00000000-0000-0000-0000-000000000009"
   },
   {
    "llm_settings": {
     "openai_api_base": "https://p.example/base/llm/v1",
     "openai_api_key": "k",
-    "openai_organization": "3"
+    "openai_organization": "00000000-0000-0000-0000-000000000003"
    },
    "base_url": "https://p.example/base",
-   "project_id": "3"
+   "project_id": "00000000-0000-0000-0000-000000000003"
   },
   {
    "llm_settings": {
     "api_base": "https://platform.example/v1",
     "api_key": "k",
-    "organization": "42"
+    "organization": "00000000-0000-0000-0000-000000000042"
    },
    "base_url": "https://platform.example/v1",
-   "project_id": "42"
+   "project_id": "00000000-0000-0000-0000-000000000042"
   },
   {
    "llm_settings": {
