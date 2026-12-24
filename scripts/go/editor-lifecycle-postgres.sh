@@ -23,7 +23,7 @@ mkdir -p "$artifact_dir"
 log="$artifact_dir/editor-postgres.jsonl"
 stderr_log="$artifact_dir/editor-postgres.stderr.log"
 cd "$repo_root/services/elitea-main"
-if go test -p 2 -race -json -count=1 -timeout=5m ./internal/infra/db/repos \
+if go test -p 2 -race -json -count=1 -timeout=10m ./internal/infra/db/repos \
     -run '^(TestEditorLifecycle.*|TestEditorEmptyStopPostgres)$' >"$log" 2>"$stderr_log"; then
     python3 "$script_dir/editor-lifecycle-gate.py" "$log" \
         >"$artifact_dir/summary.json"

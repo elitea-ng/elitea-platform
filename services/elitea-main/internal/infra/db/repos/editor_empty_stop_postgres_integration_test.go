@@ -22,7 +22,7 @@ import (
 // fresh History reads use production paths; no result or trace is invented.
 func TestEditorEmptyStopPostgres(t *testing.T) {
 	for _, key := range []string{"ELITEA_AI_PROJECT_ID", "AI_PROJECT_ID", "PUBLIC_PROJECT_ID", "SHARED_PROJECT_ID"} {
-		t.Setenv(key, "99")
+		t.Setenv(key, objectids.ProjectIDFromTestNumber(99).String())
 	}
 	pool := editorLifecyclePostgresPool(t)
 
@@ -35,7 +35,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		if err != nil || !outcome.Created {
 			t.Fatalf("admission: %+v %v", outcome, err)
 		}
-		before, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), "1", c.ID, 50, 0)
+		before, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
 		if err != nil || len(before.Rows) != 1 {
 			t.Fatalf("original receipt: %+v %v", before, err)
 		}
@@ -53,7 +53,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		durable := editorEmptyStopRuntime(t, pool, outcome.ExecutionID, request.IdempotencyKey)
 		readSnapshot := editorLifecycleSnapshot(t, pool)
 		for _, id := range []string{c.ID, c.UUID} {
-			page, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), "1", id, 50, 0)
+			page, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, id, 50, 0)
 			if err != nil || len(page.Rows) != 1 || page.HasMore {
 				t.Fatalf("fresh History %s: %+v %v", id, page, err)
 			}
