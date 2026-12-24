@@ -22,6 +22,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
 const marketplaceConversationProject = "00000000-0000-0000-0000-000000000021"
@@ -31,6 +32,7 @@ const marketplaceConversationProject = "00000000-0000-0000-0000-000000000021"
 // tables this read touches.
 func seedMarketplaceConversationTenant(t *testing.T, repo *ConversationsRepo) {
 	t.Helper()
+	t.Setenv(publicproject.Canonical, objectids.ProjectIDFromTestNumber(1).String())
 	dbtest.On(repo.pool).CreateProject(t, objectids.ProjectIDFromTestNumber(21), "marketplace conversation")
 }
 

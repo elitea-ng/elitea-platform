@@ -468,7 +468,7 @@ func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 		t.Fatalf("meta = %v", meta)
 	}
 	// It is listed with the Local work threads, not with the chats.
-	_, listing, _ := f.do(t, http.MethodGet, "7", "/list/1?source=local_work&archived=include", "")
+	_, listing, _ := f.do(t, http.MethodGet, "7", "/list/00000000-0000-0000-0000-000000000001?source=local_work&archived=include", "")
 	found := false
 	rows, _ := listing["rows"].([]any)
 	for _, raw := range rows {

@@ -160,6 +160,7 @@ INSERT INTO p_00000000000000000000000000000002.configuration (
         true, true, 'user'
     , now() AT TIME ZONE 'UTC');
 
+DELETE FROM p_00000000000000000000000000000001.configuration;
 INSERT INTO p_00000000000000000000000000000001.configuration (
     id, uuid, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source

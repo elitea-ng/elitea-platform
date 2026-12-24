@@ -319,7 +319,7 @@ ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 	}
 	for i, tool := range tools {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, application_id, kind, actor,
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, started_at, ended_at, prev_hash, hash)
 VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:11', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
     decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, i+1, tool, at); err != nil {
@@ -533,7 +533,7 @@ func TestPermissionTrimming_GrantsYoungerThanTheWindowAreNotCandidates(t *testin
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
 WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
-VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'worker_egress', 'project',
+VALUES ('70000000-0000-4000-8000-000000001501', '00000000-0000-0000-0000-000000000001', 'Egress', 'worker_egress', 'worker_egress', 'project',
         '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}

@@ -58,8 +58,8 @@ VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC')
 		t.Fatalf("insert message group into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id)
-VALUES (gen_random_uuid(), 'canvas_message', 0, '{}'::jsonb, $1)
+INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+VALUES (gen_random_uuid(), 'canvas_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
 RETURNING id, uuid::text`, groupID).Scan(&itemID, &itemUUID); err != nil {
 		t.Fatalf("insert canvas item into %s: %v", schemaName, err)
 	}
@@ -98,8 +98,8 @@ VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, false, now() AT TIME ZONE 'UTC')
 		t.Fatalf("insert message group: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id)
-VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1) RETURNING id`, groupID).Scan(&itemID); err != nil {
+INSERT INTO `+schemaName+`.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`, groupID).Scan(&itemID); err != nil {
 		t.Fatalf("insert text item: %v", err)
 	}
 	return itemID

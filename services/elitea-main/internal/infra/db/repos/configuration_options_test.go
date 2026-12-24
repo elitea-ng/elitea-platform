@@ -93,7 +93,7 @@ func TestCurrentConfigurationsRepositoryListsOptionCandidatesAcrossAuthorizedSco
 	if !reflect.DeepEqual(items, want) {
 		t.Fatalf("items=%#v want=%#v", items, want)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7, 1}) {
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(1)}) {
 		t.Fatalf("tenant routing=%v", store.projectIDs)
 	}
 	for _, options := range store.options {
@@ -150,7 +150,7 @@ func TestCurrentConfigurationsRepositoryDoesNotDuplicatePublicOptionScope(t *tes
 	if err != nil || len(items) != 1 || items[0].Shared {
 		t.Fatalf("items=%#v err=%v", items, err)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{1}) ||
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1)}) ||
 		len(queries.optionParams) != 1 ||
 		queries.optionParams[0].SharedOnly {
 		t.Fatalf("routing=%v params=%#v", store.projectIDs, queries.optionParams)
@@ -190,7 +190,7 @@ func TestCurrentConfigurationsRepositoryStopsOptionPrefetchAtGlobalSentinel(t *t
 	if err != nil || len(items) != 2 {
 		t.Fatalf("items=%#v err=%v", items, err)
 	}
-	if !reflect.DeepEqual(store.projectIDs, []int64{7}) || len(queries.optionParams) != 1 {
+	if !reflect.DeepEqual(store.projectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) || len(queries.optionParams) != 1 {
 		t.Fatalf("sentinel issued extra query: routing=%v params=%#v", store.projectIDs, queries.optionParams)
 	}
 }

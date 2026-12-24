@@ -135,7 +135,7 @@ func TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent(t *testing.T) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:jira.example.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: g7Project(1), Kind: TrimEgressHost,
@@ -168,8 +168,8 @@ func TestEgressEntryRemovalForgetsItsSighting(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 0, 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
-       (1, 0, 'egress_host', 'project:api.atlassian.com', now() - interval '40 days', now())`); err != nil {
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:jira.example.com', now() - interval '40 days', now()),
+       ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:api.atlassian.com', now() - interval '40 days', now())`); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(t.Context())

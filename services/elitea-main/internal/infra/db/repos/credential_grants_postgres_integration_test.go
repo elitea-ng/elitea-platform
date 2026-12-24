@@ -142,7 +142,7 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, credentialgrant.ErrReferenceNotFound)
 	toolkit, err := store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(11))
 	require.NoError(t, err)
-	require.EqualValues(t, 7, toolkit.TenantProjectID)
+	require.Equal(t, identityTenant(7), toolkit.TenantProjectID)
 	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(12))
 	require.ErrorIs(t, err, credentialgrant.ErrToolkitNotBound)
 
@@ -202,7 +202,7 @@ func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testi
 		{"project without a tenant schema", 41, 8, 3, false},
 		{"no user", 0, 7, 3, false},
 	} {
-		ok, err := access.AgentAccessible(t.Context(), tc.user, objectids.ProjectIDFromTestNumber(uint64(tc.project)), objectids.ApplicationIDFromTestNumber(uint64(tc.app)))
+		ok, err := access.AgentAccessible(t.Context(), tc.user, identityTenant(uint64(tc.project)), objectids.ApplicationIDFromTestNumber(uint64(tc.app)))
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, ok, tc.name)
 	}

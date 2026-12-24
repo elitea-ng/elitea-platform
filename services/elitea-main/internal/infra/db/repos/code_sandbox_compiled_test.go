@@ -89,7 +89,7 @@ func newOriginalCompiledCodeFixture(t *testing.T) originalCompiledCodeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	application, _ := json.Marshal(map[string]any{"id": 17, "version_id": 19, "source_definition": f.source.Reference, "version_details": map[string]any{"instructions": "untrusted runtime decoration"}})
+	application, _ := json.Marshal(map[string]any{"id": g7App(17).String(), "version_id": g7Version(19).String(), "source_definition": f.source.Reference, "version_details": map[string]any{"instructions": "untrusted runtime decoration"}})
 	f.access.input, err = proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("original-public-thread"), Application: application})
 	if err != nil {
 		t.Fatal(err)
