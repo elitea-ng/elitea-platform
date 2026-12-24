@@ -126,6 +126,31 @@ fn native_python_command(wheels_dir: Option<&std::path::Path>) -> Command {
     command
 }
 
+fn verify_native_python_wheels(
+    wheels_dir: &std::path::Path,
+    prepared_dependencies: bool,
+) -> Result<Option<&std::path::Path>, Box<dyn std::error::Error>> {
+    if prepared_dependencies {
+        // The supervisor already verified `request["dependency_bundle_sha256"]`
+        // (the outer transport bundle over `elitea-python-lock.json` and
+        // `skill-wheels.tar`) and cross-checked `skill-wheels.tar` against
+        // `elitea-python-lock.json` before mounting `/workspace/wheels`
+        // read-only. Inside the container, `/workspace/wheels/bundle.json`
+        // carries the inner unpacked-wheels manifest self-digest (distinct
+        // from the outer transport bundle digest), so verify the unpacked
+        // tree's self-digest, bounds, and per-file SHA-256s here (matching
+        // `skill_script_exec::execute_in_dirs`).
+        skill_script_exec::verify_wheels_bundle_dir(wheels_dir, None)?;
+        Ok(Some(wheels_dir))
+    } else {
+        match std::fs::symlink_metadata(wheels_dir) {
+            Ok(_) => Err("unexpected wheels directory without dependency_bundle_sha256".into()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+}
+
 fn adapter(language: &str) -> Result<&'static str, &'static str> {
     match language {
         "python" => Ok("/opt/elitea-code/python.mjs"),
@@ -318,18 +343,10 @@ fn prepare()
             .is_some_and(is_native_python_policy);
     if native_python {
         std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
-        let wheels_dir = if prepared_dependencies {
-            let dir = std::path::Path::new(WORKSPACE_WHEELS_DIR);
-            // The bundle on disk must be the one this request names.
-            let expected = request
-                .get("dependency_bundle_sha256")
-                .and_then(serde_json::Value::as_str)
-                .ok_or("Code request has no dependency bundle digest")?;
-            skill_script_exec::verify_wheels_bundle_dir(dir, Some(expected))?;
-            Some(dir)
-        } else {
-            None
-        };
+        let wheels_dir = verify_native_python_wheels(
+            std::path::Path::new(WORKSPACE_WHEELS_DIR),
+            prepared_dependencies,
+        )?;
         let command = native_python_command(wheels_dir);
         let binding = if request["revision"] == 5 {
             Some(code_platform_launch::capture(
@@ -811,5 +828,101 @@ mod tests {
             }))
             .is_err()
         );
+    }
+
+    fn sha256_lower_hex(bytes: &[u8]) -> String {
+        use sha2::{Digest as _, Sha256};
+        Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    #[test]
+    fn native_python_wheels_verify_inner_self_digest_and_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let wheels_dir = dir.path().join("wheels");
+        std::fs::create_dir_all(wheels_dir.join("yaml")).unwrap();
+
+        let pkg_bytes = b"SAFE = True\n";
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+        let pkg_sha = sha256_lower_hex(pkg_bytes);
+        let files = serde_json::json!([{
+            "bytes": pkg_bytes.len(),
+            "path": "yaml/__init__.py",
+            "sha256": pkg_sha,
+        }]);
+        let requirements = serde_json::json!(["PyYAML"]);
+        let canonical = serde_json::to_vec(&serde_json::json!({
+            "files": files,
+            "requirements": requirements,
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+        }))
+        .unwrap();
+        let inner_digest = sha256_lower_hex(&canonical);
+        // Outer transport bundle digest (`request["dependency_bundle_sha256"]`)
+        // differs from inner `bundle.json` self-digest.
+        let outer_digest = "d".repeat(64);
+        assert_ne!(inner_digest, outer_digest);
+
+        let manifest = serde_json::json!({
+            "dependency_bundle_sha256": inner_digest,
+            "files": files,
+            "platform": {"os": "linux", "arch": "arm64", "abi": "gnu"},
+            "resolved_packages": [{
+                "name": "pyyaml",
+                "version": "6.0.2",
+                "wheel_sha256": "e".repeat(64),
+            }],
+            "requirements": requirements,
+            "revision": 1,
+            "runtime": "cpython-3.12-skill-wheels",
+        });
+        let manifest_bytes = serde_json::to_vec(&manifest).unwrap();
+        std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+
+        // 1. Valid prepared bundle passes even though inner digest != outer digest.
+        assert_eq!(
+            verify_native_python_wheels(&wheels_dir, true).unwrap(),
+            Some(wheels_dir.as_path())
+        );
+
+        // 2. Tampered wheel file content fails closed.
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), b"SAFE = False\n").unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+
+        // 3. Tampered bundle.json self-digest fails closed.
+        let mut bad_manifest = manifest.clone();
+        bad_manifest["dependency_bundle_sha256"] = serde_json::json!(outer_digest);
+        std::fs::write(
+            wheels_dir.join("bundle.json"),
+            serde_json::to_vec(&bad_manifest).unwrap(),
+        )
+        .unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+
+        // 4. Unexpected extra file fails closed.
+        std::fs::write(wheels_dir.join("extra.py"), b"x = 1\n").unwrap();
+        assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+        std::fs::remove_file(wheels_dir.join("extra.py")).unwrap();
+
+        // 5. Missing wheels dir when prepared_dependencies == true fails closed.
+        let missing = dir.path().join("missing-wheels");
+        assert!(verify_native_python_wheels(&missing, true).is_err());
+
+        // 6. Absent wheels dir when prepared_dependencies == false returns Ok(None).
+        assert_eq!(verify_native_python_wheels(&missing, false).unwrap(), None);
+
+        // 7. Unexpected wheels dir (and symlink) when prepared_dependencies == false fails closed.
+        assert!(verify_native_python_wheels(&wheels_dir, false).is_err());
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("symlink-wheels");
+            std::os::unix::fs::symlink(&wheels_dir, &link).unwrap();
+            assert!(verify_native_python_wheels(&link, false).is_err());
+        }
     }
 }
