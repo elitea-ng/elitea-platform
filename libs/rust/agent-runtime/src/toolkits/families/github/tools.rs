@@ -5,6 +5,7 @@ use adk_core::{AdkError, ErrorCategory, ErrorComponent, Tool, ToolContext};
 use adk_tool::BasicToolset;
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use crate::toolkits::families::office_host::SharedOfficeToolHost;
@@ -186,7 +187,7 @@ pub(crate) fn build_github_toolset(
 /// toolkit configuration whose credential polls and the run's wait
 /// authority. Without it the tool is not offered at all.
 pub(crate) struct WaitBinding {
-    pub(crate) toolkit_id: u64,
+    pub(crate) toolkit_id: ToolkitId,
     pub(crate) authority: super::external_wait::ExternalWaitAuthority,
 }
 

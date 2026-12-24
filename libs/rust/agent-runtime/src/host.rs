@@ -33,6 +33,7 @@ use adk_core::{Event, Llm, Toolset};
 use adk_graph::Checkpointer;
 use adk_session::SessionService;
 use async_trait::async_trait;
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde_json::{Map, Value};
 
 /// Stable, data-free classification of a host failure.
@@ -154,8 +155,8 @@ impl std::error::Error for HostError {}
 /// One nested application version, resolved for execution.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedApplicationVersion {
-    pub application_id: u64,
-    pub version_id: u64,
+    pub application_id: ApplicationId,
+    pub version_id: ApplicationVersionId,
     /// The platform's opaque definition identity, when it states one. Never
     /// recomputed from the (redeemed) settings below.
     pub definition_digest: Option<[u8; 32]>,
@@ -189,8 +190,8 @@ pub trait DefinitionSource: Send + Sync {
     /// [`HostErrorCode::NotFound`], terminal for the turn.
     async fn application_version(
         &self,
-        application_id: u64,
-        version_id: u64,
+        application_id: ApplicationId,
+        version_id: ApplicationVersionId,
     ) -> Result<ResolvedApplicationVersion, HostError>;
 
     /// Read one attachment of this turn. Callers treat every failure as
@@ -238,7 +239,7 @@ impl ReasoningEffort {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModelRequest {
     /// The project whose model configuration and budget the call uses.
-    pub model_project_id: u32,
+    pub model_project_id: ProjectId,
     pub model_name: String,
     pub system_instruction: String,
     pub max_tokens: Option<u32>,
@@ -526,7 +527,7 @@ pub const CI_CHECKS_COMPLETED: &str = "ci_checks_completed";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExternalWaitRequest {
     /// The configuration of the toolkit whose credential polls.
-    pub toolkit_id: u64,
+    pub toolkit_id: ToolkitId,
     /// The model's call this wait answers.
     pub tool_call_id: String,
     /// Always [`CI_CHECKS_COMPLETED`] today.

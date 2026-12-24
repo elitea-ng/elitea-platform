@@ -116,7 +116,7 @@ struct Snapshot {
     description: String,
     content: String,
     kind: String,
-    skill_id: Value,
+    skill_id: Option<SkillId>,
     icon_meta: Value,
     /// The skill was written in another project and this project has not
     /// trusted its current text (ADR-0051 amendment 1, A1.6). Its text reaches
@@ -281,7 +281,7 @@ impl InstructionPlan {
             name: "Project Context".to_owned(),
             description: context.activation_description.clone(),
             content: context.content.clone(),
-            skill_id: Value::Null,
+            skill_id: None,
             icon_meta: Value::Null,
             kind: "project_context".to_owned(),
             untrusted: false,
@@ -696,7 +696,7 @@ impl Snapshot {
         {
             object.insert("loaded_by_model".to_owned(), Value::Bool(true));
             if let Some(version) = self.skill_version_id {
-                object.insert("skill_version_id".to_owned(), Value::from(version.as_i64()));
+                object.insert("skill_version_id".to_owned(), json!(version.to_string()));
             }
         }
         public
@@ -708,7 +708,7 @@ impl Snapshot {
         ResolvedSkillSnapshot {
             id: self.id.clone(),
             name: self.name.clone(),
-            skill_id: self.skill_id.as_i64().map(SkillId::from_i64),
+            skill_id: self.skill_id,
             skill_version_id: self.skill_version_id,
             publisher_project_id: self.publisher_project_id,
             source_scope: self.source_scope.clone(),
@@ -740,9 +740,6 @@ impl Snapshot {
             || self.content.contains('\0')
             || self.description.len() > 8192
             || !serde_json::to_vec(&self.icon_meta).is_ok_and(|value| value.len() <= 4096)
-            || (!self.skill_id.is_null()
-                && !self.skill_id.is_number()
-                && !self.skill_id.is_string())
             || self.revision != content_digest(&self.content)
             || !matches!(self.kind.as_str(), "skill" | "project_context")
             || self.files_manifest.len() > MAX_SKILL_FILES
@@ -1095,7 +1092,7 @@ impl Tool for InstructionTool {
             if source.is_from_catalogue() {
                 obj.insert("loaded_by_model".to_owned(), Value::Bool(true));
                 if let Some(version) = source.skill_version_id {
-                    obj.insert("skill_version_id".to_owned(), Value::from(version.as_i64()));
+                    obj.insert("skill_version_id".to_owned(), json!(version.to_string()));
                 }
             }
             if let Some(manifest) = &source.manifest_sha256 {
@@ -1308,6 +1305,23 @@ fn parse_skill_allowed_tools(
     }
 }
 
+/// An id of a frozen skill: absent or null is no object; anything else must
+/// be a string in the canonical GUID form that is not the nil GUID.
+fn optional_guid<T: std::str::FromStr + Copy>(
+    object: &serde_json::Map<String, Value>,
+    key: &str,
+    is_valid: fn(T) -> bool,
+) -> Result<Option<T>, NativeAgentAssemblyError> {
+    match object.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => match text.parse::<T>() {
+            Ok(id) if is_valid(id) => Ok(Some(id)),
+            _ => Err(invalid()),
+        },
+        Some(_) => Err(invalid()),
+    }
+}
+
 fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
     let object = skill.as_object().ok_or_else(invalid)?;
     // ADR-0058 E1.18a: a malformed author mark refuses the snapshot like any
@@ -1351,20 +1365,14 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
             .unwrap_or_default()
             .to_owned(),
         content: text("instructions")?,
-        skill_id: object.get("skill_id").cloned().unwrap_or(Value::Null),
+        skill_id: optional_guid(object, "skill_id", SkillId::is_valid)?,
         icon_meta: object.get("icon_meta").cloned().unwrap_or(Value::Null),
         kind: "skill".to_owned(),
         untrusted,
         record: marks.record,
         author_is_actor: marks.author_is_actor,
-        skill_version_id: object
-            .get("skill_version_id")
-            .and_then(Value::as_i64)
-            .map(SkillVersionId::from_i64),
-        publisher_project_id: object
-            .get("publisher_project_id")
-            .and_then(Value::as_i64)
-            .map(ProjectId::from_i64),
+        skill_version_id: optional_guid(object, "skill_version_id", SkillVersionId::is_valid)?,
+        publisher_project_id: optional_guid(object, "publisher_project_id", ProjectId::is_valid)?,
         manifest_sha256: object
             .get("manifest_sha256")
             .and_then(Value::as_str)

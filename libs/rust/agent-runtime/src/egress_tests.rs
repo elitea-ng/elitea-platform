@@ -369,7 +369,7 @@ fn delegation_narrows_a_callee_to_the_run_allowlist() {
     use std::collections::BTreeSet;
 
     let jira = |url: &str| {
-        json!({"id": 7, "type": "jira", "toolkit_name": "Jira",
+        json!({"id": "00000000-0000-0000-0000-000000000007", "type": "jira", "toolkit_name": "Jira",
             "settings": {"jira_configuration": {"base_url": url}, "limit": 5}})
     };
     let caller = DelegationScope::root(

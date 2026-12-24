@@ -222,7 +222,7 @@ fn toolset(client: &Arc<GovernedOperationClient>, family: &Family) -> Arc<dyn To
         .toolset(&GovernedToolkitSpec::new(
             "governed",
             family.tool_type,
-            Some(31),
+            Some(elitea_object_ids::ToolkitId::from_test_number(31)),
             &family.settings,
             &policy(),
         ))
@@ -263,7 +263,10 @@ async fn each_reference_family_redeems_once() {
         let call = &calls[0];
         assert_eq!(call.operation_id, family.operation, "{}", family.tool_type);
         assert_eq!(call.resource_ref, family.resource, "{}", family.tool_type);
-        assert_eq!(call.toolkit_id, 31);
+        assert_eq!(
+            call.toolkit_id,
+            elitea_object_ids::ToolkitId::from_test_number(31)
+        );
         assert_eq!(call.tool_call_id, "call-1");
         assert_eq!(call.invocation_id.len(), 36);
         assert_eq!(&call.invocation_id[14..15], "7", "a UUID v7");
@@ -312,7 +315,7 @@ async fn an_unmapped_tool_raises_one_catalogue_denial_signal() {
         .toolset(&GovernedToolkitSpec::new(
             "governed",
             family.tool_type,
-            Some(31),
+            Some(elitea_object_ids::ToolkitId::from_test_number(31)),
             &family.settings,
             &policy,
         ))
@@ -556,15 +559,15 @@ fn the_resource_is_bound_only_from_the_argument_the_tool_acts_on() {
 }
 
 /// Main binds every grant to a toolkit id: a toolkit without one (or with
-/// one Main cannot hold) is not governable and advertises no tools. (The
+/// the nil GUID) is not governable and advertises no tools. (The
 /// materializer reports this error as `toolkit_not_governable`, as the
 /// unadapted-family test shows; the frozen snapshot already refuses a stored
-/// toolkit whose id is past `i64::MAX`.)
+/// toolkit whose id is the nil GUID.)
 #[tokio::test]
 async fn a_toolkit_without_a_bindable_id_is_not_governable() {
     let family = families().remove(0);
     let (client, redeemer) = governed(answering(family.kind, family.material, family.target));
-    for toolkit_id in [None, Some(0), Some(u64::MAX), Some(1 << 63)] {
+    for toolkit_id in [None, Some(elitea_object_ids::ToolkitId::default())] {
         let refused = client.toolset(&GovernedToolkitSpec::new(
             "governed",
             family.tool_type,
@@ -836,9 +839,9 @@ fn every_mapping_is_in_the_shared_operation_catalogue() {
 
 fn snapshot_version() -> Value {
     json!({"tools": [
-        {"id": 1, "type": "jira", "toolkit_name": "tracker", "settings": {
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "tracker", "settings": {
             "jira_configuration": {"base_url": "https://jira.example.test", "token": CLAIM_TIME_SECRET}}},
-        {"id": 2, "type": "slack", "toolkit_name": "chat", "settings": {
+        {"id": "00000000-0000-0000-0000-000000000002", "type": "slack", "toolkit_name": "chat", "settings": {
             "slack_configuration": {"slack_token": CLAIM_TIME_SECRET, "channel_id": "C12345678"}}}
     ]})
 }
@@ -918,7 +921,7 @@ async fn governed_provider_pass(
     let host = super::families::provider::ProviderToolHost::new(
         InternalToolClient::new(serve(None, Some(fake))),
         Bearer::new("governed-run-token").expect("bearer"),
-        elitea_object_ids::ProjectId::from_i64(7),
+        elitea_object_ids::ProjectId::from_test_number(7),
     );
     let authority = super::families::artifact::ArtifactToolAuthority::new(Arc::new(
         super::imagegen_tests::NoPlatform,
@@ -953,9 +956,9 @@ async fn governed_provider_pass(
 async fn a_governed_run_admits_a_wiki_toolkit_with_its_index_reads_only() {
     use super::families::UnsupportedSetting;
     let version = json!({"tools": [
-        {"id": 41, "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}},
-        {"id": 43, "type": "wiki_query", "toolkit_name": "all-wikis", "settings": {}},
-        {"id": 1, "type": "jira", "toolkit_name": "tracker", "settings": {
+        {"id": "00000000-0000-0000-0000-000000000041", "type": "wikis_query", "toolkit_name": "team-wiki", "settings": {}},
+        {"id": "00000000-0000-0000-0000-000000000043", "type": "wiki_query", "toolkit_name": "all-wikis", "settings": {}},
+        {"id": "00000000-0000-0000-0000-000000000001", "type": "jira", "toolkit_name": "tracker", "settings": {
             "jira_configuration": {"base_url": "https://jira.example.test", "token": CLAIM_TIME_SECRET}}}
     ]});
     let materialized = governed_provider_pass(
@@ -1003,7 +1006,7 @@ async fn a_governed_run_admits_a_wiki_toolkit_with_its_index_reads_only() {
 #[tokio::test]
 async fn a_governed_run_leaves_out_a_toolkit_with_no_governed_tool() {
     let version = json!({"tools": [
-        {"id": 42, "type": "inventory_search", "toolkit_name": "graph", "settings": {}}
+        {"id": "00000000-0000-0000-0000-000000000042", "type": "inventory_search", "toolkit_name": "graph", "settings": {}}
     ]});
     let materialized = governed_provider_pass(
         &version,
@@ -1074,7 +1077,7 @@ async fn a_governed_call_builds_its_client_under_the_runs_egress_policy() {
         .toolset(&GovernedToolkitSpec::new(
             "governed",
             "jira",
-            Some(31),
+            Some(elitea_object_ids::ToolkitId::from_test_number(31)),
             &settings,
             &policy,
         ))
@@ -1127,7 +1130,7 @@ async fn an_in_process_egress_refusal_raises_one_host_refused_signal() {
         .toolset(&GovernedToolkitSpec::new(
             "governed",
             "jira",
-            Some(31),
+            Some(elitea_object_ids::ToolkitId::from_test_number(31)),
             &settings,
             &policy,
         ))

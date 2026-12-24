@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, ErrorDetails};
+use elitea_object_ids::ToolkitId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -254,7 +255,7 @@ pub struct DelegatedAuthorizationRequirement {
     /// (`authorization_tool_name`) and the frozen authority stay unchanged.
     /// Absent when unknown, so earlier encodings are unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    toolkit_id: Option<u64>,
+    toolkit_id: Option<ToolkitId>,
 }
 
 /// The encoded requirement is persisted (interrupt state) and compared, so
@@ -412,8 +413,8 @@ impl DelegatedAuthorizationRequirement {
                 == discovery::configured_metadata(other.resource_metadata.as_ref())
     }
 
-    pub(crate) fn with_toolkit_id(mut self, id: Option<u64>) -> Self {
-        let id = id.filter(|id| *id > 0 && i64::try_from(*id).is_ok());
+    pub(crate) fn with_toolkit_id(mut self, id: Option<ToolkitId>) -> Self {
+        let id = id.filter(|id| id.is_valid());
         self.toolkit_id = id;
         if let Some(id) = id
             && let Some(metadata) = self
@@ -432,17 +433,17 @@ impl DelegatedAuthorizationRequirement {
 
     /// The frozen toolkit this requirement names (`with_toolkit_id`), when
     /// the toolkit was materialized from a saved reference.
-    pub fn toolkit_id(&self) -> Option<u64> {
+    pub fn toolkit_id(&self) -> Option<ToolkitId> {
         self.toolkit_id.or_else(|| self.metadata_toolkit_id())
     }
 
-    fn metadata_toolkit_id(&self) -> Option<u64> {
+    fn metadata_toolkit_id(&self) -> Option<ToolkitId> {
         self.resource_metadata
             .as_ref()
             .and_then(|metadata| metadata.get("toolkit_id"))
             .and_then(Value::as_str)
-            .and_then(|id| id.parse::<u64>().ok())
-            .filter(|id| *id > 0)
+            .and_then(|id| id.parse::<ToolkitId>().ok())
+            .filter(|id| id.is_valid())
     }
 
     pub fn toolkit_type(&self) -> &str {
@@ -619,9 +620,7 @@ fn valid_requirement(requirement: &DelegatedAuthorizationRequirement) -> bool {
     {
         return false;
     }
-    requirement
-        .toolkit_id
-        .is_none_or(|id| id > 0 && i64::try_from(id).is_ok())
+    requirement.toolkit_id.is_none_or(ToolkitId::is_valid)
         && requirement
             .resource_metadata_url()
             .is_none_or(|url| valid_https_url(url).is_some())
@@ -827,6 +826,7 @@ mod tests {
 
     use adk_core::{Tool, Toolset};
     use adk_tool::{BasicToolset, FunctionTool};
+    use elitea_object_ids::ToolkitId;
     use serde_json::{Value, json};
 
     use super::{
@@ -853,8 +853,10 @@ mod tests {
             None,
         )
         .unwrap();
-        let named = base.clone().with_toolkit_id(Some(5));
-        assert_eq!(named.toolkit_id(), Some(5));
+        let named = base
+            .clone()
+            .with_toolkit_id(Some(ToolkitId::from_test_number(5)));
+        assert_eq!(named.toolkit_id(), Some(ToolkitId::from_test_number(5)));
         assert!(named.resource_metadata().is_none());
         assert_eq!(
             named.authorization_tool_name(),
@@ -866,18 +868,24 @@ mod tests {
             decode_delegated_authorization_requirement(&encoded)
                 .unwrap()
                 .toolkit_id(),
-            Some(5)
+            Some(ToolkitId::from_test_number(5))
         );
         assert!(
             !encode_delegated_authorization_requirement(&base)
                 .unwrap()
                 .contains("toolkit_id")
         );
-        assert_eq!(base.clone().with_toolkit_id(Some(0)).toolkit_id(), None);
+        assert_eq!(
+            base.clone()
+                .with_toolkit_id(Some(ToolkitId::default()))
+                .toolkit_id(),
+            None
+        );
         assert!(
-            decode_delegated_authorization_requirement(
-                &encoded.replace(r#""toolkit_id":5"#, r#""toolkit_id":0"#)
-            )
+            decode_delegated_authorization_requirement(&encoded.replace(
+                r#""toolkit_id":"00000000-0000-0000-0000-000000000005""#,
+                r#""toolkit_id":"00000000-0000-0000-0000-000000000000""#
+            ))
             .is_none()
         );
     }
@@ -915,7 +923,7 @@ mod tests {
     #[test]
     fn authorization_tool_name_is_order_explicit() {
         let metadata: Value = serde_json::from_str(
-            r#"{"toolkit_id":"7","provided_settings":{"scopes":["read"],"mcp_client_id":"client"},"oauth_authorization_server":{"token_endpoint":"https://id.example.invalid/token","authorization_endpoint":"https://id.example.invalid/authorize"},"scopes_supported":["read"],"configuration_uuid":"cfg","authorization_servers":["https://id.example.invalid"],"resource_name":"Records"}"#,
+            r#"{"toolkit_id":"00000000-0000-0000-0000-000000000007","provided_settings":{"scopes":["read"],"mcp_client_id":"client"},"oauth_authorization_server":{"token_endpoint":"https://id.example.invalid/token","authorization_endpoint":"https://id.example.invalid/authorize"},"scopes_supported":["read"],"configuration_uuid":"cfg","authorization_servers":["https://id.example.invalid"],"resource_name":"Records"}"#,
         )
         .unwrap();
         let requirement = DelegatedAuthorizationRequirement::new(

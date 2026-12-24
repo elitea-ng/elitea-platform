@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use super::{DelegationPolicyError, GrantKind, GrantSet, ToolSelection, ToolkitGrant};
 use crate::toolkits::target_scope;
+use elitea_object_ids::ApplicationId;
 
 /// The most grants one policy carries (Main's bound).
 pub const MAX_GRANT_EDGES: usize = 256;
@@ -61,8 +62,8 @@ impl EdgeKind {
 /// calls and how.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct EdgeKey {
-    pub caller: u64,
-    pub callee: u64,
+    pub caller: ApplicationId,
+    pub callee: ApplicationId,
     pub kind: EdgeKind,
 }
 

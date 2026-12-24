@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use adk_core::{ReadonlyContext, Toolset};
 use adk_tool::SimpleToolContext;
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use super::families::index_tools::{
@@ -26,7 +27,7 @@ use super::snapshot::FrozenToolSnapshot;
 
 /// One recorded call: the tool, the toolkit id, the doctype, the catalog's
 /// names, the arguments.
-type RecordedCall = (IndexToolName, u64, String, Vec<String>, Value);
+type RecordedCall = (IndexToolName, ToolkitId, String, Vec<String>, Value);
 
 /// Records every call and answers with a canned value per tool.
 struct RecordingHost {
@@ -98,7 +99,7 @@ fn catalog_value() -> Value {
 
 fn github_tool(indexes: Option<Value>, selected: &[&str]) -> Value {
     let mut tool = json!({
-        "id": 41,
+        "id": "00000000-0000-0000-0000-000000000041",
         "type": "github",
         "toolkit_name": "repo",
         "settings": {
@@ -360,7 +361,7 @@ async fn selected_tools_keep_only_the_named_index_tools() {
             .clone();
     let toolset = build_index_toolset(
         "repo",
-        41,
+        ToolkitId::from_test_number(41),
         "github",
         &settings,
         IndexCatalog::default(),
@@ -377,7 +378,7 @@ async fn selected_tools_keep_only_the_named_index_tools() {
         .clone();
     let toolset = build_index_toolset(
         "repo",
-        41,
+        ToolkitId::from_test_number(41),
         "github",
         &everything,
         IndexCatalog::default(),
@@ -397,7 +398,7 @@ async fn selected_tools_keep_only_the_named_index_tools() {
     assert!(
         build_index_toolset(
             "repo",
-            41,
+            ToolkitId::from_test_number(41),
             "github",
             &malformed,
             IndexCatalog::default(),
@@ -413,7 +414,7 @@ async fn a_tool_call_reaches_the_host_with_the_catalog_and_a_failure_is_the_resu
     let (authority, host) = lend(false);
     let toolset = build_index_toolset(
         "repo",
-        41,
+        ToolkitId::from_test_number(41),
         "github",
         &Map::new(),
         IndexCatalog::parse(&catalog_value()).expect("catalog"),
@@ -442,7 +443,8 @@ async fn a_tool_call_reaches_the_host_with_the_catalog_and_a_failure_is_the_resu
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].0, IndexToolName::SearchIndex);
     assert_eq!(
-        recorded[0].1, 41,
+        recorded[0].1,
+        ToolkitId::from_test_number(41),
         "the frozen toolkit's id travels with the call"
     );
     assert_eq!(recorded[0].2, "code");
@@ -452,7 +454,7 @@ async fn a_tool_call_reaches_the_host_with_the_catalog_and_a_failure_is_the_resu
     let (failing, _) = lend(true);
     let toolset = build_index_toolset(
         "repo",
-        41,
+        ToolkitId::from_test_number(41),
         "github",
         &Map::new(),
         IndexCatalog::default(),
@@ -632,7 +634,7 @@ async fn a_malformed_catalog_drops_the_index_tools_and_keeps_the_family() {
 
 fn gitlab_tool(indexes: Option<Value>, selected: &[&str]) -> Value {
     let mut tool = json!({
-        "id": 42,
+        "id": "00000000-0000-0000-0000-000000000042",
         "type": "gitlab",
         "toolkit_name": "release_repository",
         "settings": {
@@ -653,7 +655,7 @@ fn gitlab_tool(indexes: Option<Value>, selected: &[&str]) -> Value {
 
 fn bitbucket_tool(indexes: Option<Value>, selected: &[&str]) -> Value {
     let mut tool = json!({
-        "id": 43,
+        "id": "00000000-0000-0000-0000-000000000043",
         "type": "bitbucket",
         "toolkit_name": "app_repository",
         "settings": {
@@ -895,7 +897,7 @@ async fn an_index_only_selection_is_accepted_only_when_the_index_toolset_is_comp
     // whatever the toolkit carries: a catalog on `aha` is not a catalog this
     // stage reads.
     let version = json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "aha",
         "toolkit_name": "ideas",
         "indexes": catalog_value(),
@@ -926,7 +928,7 @@ async fn an_index_only_selection_is_accepted_only_when_the_index_toolset_is_comp
 async fn an_artifact_toolkit_without_an_artifact_authority_still_serves_its_index_tools() {
     let (authority, host) = lend(false);
     let version = json!({"tools": [{
-        "id": 9,
+        "id": "00000000-0000-0000-0000-000000000009",
         "type": "artifact",
         "toolkit_name": "files",
         "indexes": catalog_value(),
@@ -976,7 +978,7 @@ async fn an_artifact_toolkit_without_an_artifact_authority_still_serves_its_inde
     // Without a catalog the artifact family on such a path is skipped as
     // before (#906): no authority, no family, nothing to serve.
     let version = json!({"tools": [{
-        "id": 9,
+        "id": "00000000-0000-0000-0000-000000000009",
         "type": "artifact",
         "toolkit_name": "files",
         "settings": {"bucket": "docs", "selected_tools": []}
@@ -1068,7 +1070,7 @@ async fn index_tools_with_an_unknown_name_stand_alone_and_report_the_name() {
     use super::materialize::LeftOutReason;
     let (authority, _) = lend(false);
     let version = json!({"tools": [{
-        "id": 51,
+        "id": "00000000-0000-0000-0000-000000000051",
         "type": "jira",
         "toolkit_name": "tracker",
         "indexes": catalog_value(),

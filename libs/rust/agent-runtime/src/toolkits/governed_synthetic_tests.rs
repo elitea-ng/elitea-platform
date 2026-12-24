@@ -128,7 +128,7 @@ fn run(
         .toolset(&GovernedToolkitSpec::new(
             "widgets",
             "synthetic",
-            Some(9),
+            Some(elitea_object_ids::ToolkitId::from_test_number(9)),
             &settings,
             &policy(),
         ))

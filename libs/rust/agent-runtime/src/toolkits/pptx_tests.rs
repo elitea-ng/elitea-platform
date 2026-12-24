@@ -270,7 +270,7 @@ fn the_configuration_is_strict() {
 
 fn pptx_version() -> Value {
     json!({"tools": [{
-        "id": 7,
+        "id": "00000000-0000-0000-0000-000000000007",
         "type": "pptx",
         "toolkit_name": "deck",
         "settings": {"bucket_name": "bucket", "selected_tools": ["to_markdown", "fill_template"]}

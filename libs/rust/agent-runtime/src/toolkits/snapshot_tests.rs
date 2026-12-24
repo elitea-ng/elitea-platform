@@ -1,3 +1,4 @@
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde_json::{Map, Value, json};
 
 use super::snapshot::{
@@ -94,9 +95,9 @@ fn object(value: &Value) -> Map<String, Value> {
     value.as_object().cloned().expect("fixture object")
 }
 
-fn configured_tool(id: u64, tool_type: &str, toolkit_name: &str) -> Value {
+fn configured_tool(id: u128, tool_type: &str, toolkit_name: &str) -> Value {
     json!({
-        "id": id,
+        "id": ToolkitId::from_test_number(id).to_string(),
         "type": tool_type,
         "name": toolkit_name,
         "description": "Current toolkit",
@@ -105,7 +106,7 @@ fn configured_tool(id: u64, tool_type: &str, toolkit_name: &str) -> Value {
             "selected_tools": ["search", "read"],
             "credential": {
                 "__elitea_configuration_ref__": true,
-                "configuration_project_id": 7,
+                "configuration_project_id": "00000000-0000-0000-0000-000000000007",
                 "configuration_type": tool_type,
                 "configuration_uuid": "configuration-1",
                 "token": "{{secret.RUNTIME_TOKEN}}"
@@ -122,7 +123,7 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
     let tools = vec![
         configured_tool(19, "sharepoint", "team_docs"),
         json!({
-            "id": 52,
+            "id": "00000000-0000-0000-0000-000000000052",
             "type": "mcp",
             "name": "documentation-mcp",
             "description": "Saved external MCP server",
@@ -136,12 +137,12 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
             "toolkit_name": "documentation-mcp"
         }),
         json!({
-            "id": 44,
+            "id": "00000000-0000-0000-0000-000000000044",
             "type": "application",
             "name": "nested-agent",
             "description": null,
             "author_id": 11,
-            "settings": {"application_id": 3, "application_version_id": 4},
+            "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
             "meta": {},
             "created_at": "2026-08-07T10:00:00Z",
             "toolkit_name": "nested-agent",
@@ -161,15 +162,30 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
 
     assert_eq!(snapshot.len(), 3);
     assert_eq!(references[0].kind(), FrozenToolKind::Configured);
-    assert_eq!(references[0].tool_id(), Some(19));
+    assert_eq!(
+        references[0].tool_id(),
+        Some(ToolkitId::from_test_number(19))
+    );
     assert_eq!(references[0].tool_type(), "sharepoint");
     assert_eq!(references[0].toolkit_name(), "team_docs");
     assert_eq!(references[1].kind(), FrozenToolKind::Mcp);
-    assert_eq!(references[1].tool_id(), Some(52));
+    assert_eq!(
+        references[1].tool_id(),
+        Some(ToolkitId::from_test_number(52))
+    );
     assert_eq!(references[1].toolkit_name(), "documentation-mcp");
     assert_eq!(references[2].kind(), FrozenToolKind::Application);
-    assert_eq!(references[2].tool_id(), Some(44));
-    assert_eq!(references[2].application_identity(), Some((3, 4)));
+    assert_eq!(
+        references[2].tool_id(),
+        Some(ToolkitId::from_test_number(44))
+    );
+    assert_eq!(
+        references[2].application_identity(),
+        Some((
+            ApplicationId::from_test_number(3),
+            ApplicationVersionId::from_test_number(4)
+        ))
+    );
 }
 
 #[test]
@@ -180,12 +196,12 @@ fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
         "description": "Read-only child agent",
         "author_id": 11,
         "participant_id": 29,
-        "project_id": 7,
+        "project_id": ProjectId::from_test_number(7).to_string(),
         "settings": {
             "variables": [],
-            "application_id": 3,
+            "application_id": "00000000-0000-0000-0000-000000000003",
             "selected_tools": [],
-            "application_version_id": 4
+            "application_version_id": "00000000-0000-0000-0000-000000000004"
         },
         "id": null,
         "toolkit_name": "release-notes",
@@ -200,7 +216,13 @@ fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
     assert_eq!(reference.kind(), FrozenToolKind::Application);
     assert_eq!(reference.tool_id(), None);
     assert_eq!(reference.toolkit_name(), "release-notes");
-    assert_eq!(reference.application_identity(), Some((3, 4)));
+    assert_eq!(
+        reference.application_identity(),
+        Some((
+            ApplicationId::from_test_number(3),
+            ApplicationVersionId::from_test_number(4)
+        ))
+    );
 }
 
 #[test]
@@ -257,23 +279,27 @@ fn malformed_or_secret_bearing_shapes_fail_without_data_in_diagnostics() {
     let invalid = vec![
         json!("not-an-object"),
         json!({"id": 1, "type": "github", "settings": {}}),
-        json!({"id": 1, "type": "github\n", "toolkit_name": "github", "settings": {}}),
-        json!({"id": 0, "type": "github", "toolkit_name": "github", "settings": {}}),
+        json!({"id": "00000000-0000-0000-0000-000000000001", "type": "github\n", "toolkit_name": "github", "settings": {}}),
+        json!({"id": "00000000-0000-0000-0000-000000000000", "type": "github", "toolkit_name": "github", "settings": {}}),
+        // An old number, and a GUID that is not in the canonical form.
+        json!({"id": 7, "type": "github", "toolkit_name": "github", "settings": {}}),
+        json!({"id": "7", "type": "github", "toolkit_name": "github", "settings": {}}),
+        json!({"id": "0B6A3C9E-7F1D-4C52-9A8E-2D4F6B1C3E57", "type": "github", "toolkit_name": "github", "settings": {}}),
         json!({
-            "id": 1,
+            "id": "00000000-0000-0000-0000-000000000001",
             "type": "github",
             "toolkit_name": "github",
             "settings": {"selected_tools": ["ok", 7]}
         }),
         json!({
-            "id": 44,
+            "id": "00000000-0000-0000-0000-000000000044",
             "type": "application",
             "name": "nested-agent",
             "description": null,
             "author_id": 11,
             "settings": {
-                "application_id": 3,
-                "application_version_id": 4,
+                "application_id": "00000000-0000-0000-0000-000000000003",
+                "application_version_id": "00000000-0000-0000-0000-000000000004",
                 "credential": "plaintext-must-not-cross"
             },
             "meta": {},
@@ -318,7 +344,7 @@ fn tool_count_and_selection_lists_are_explicitly_bounded() {
     let oversized_selection_request = request(
         AgentExecutionKind::Adhoc,
         vec![json!({
-            "id": 1,
+            "id": "00000000-0000-0000-0000-000000000001",
             "type": "github",
             "toolkit_name": "github",
             "settings": {"selected_tools": selected}
@@ -381,9 +407,9 @@ fn missing_saved_id_requires_the_exact_internal_builder_contract() {
     }
 }
 
-fn left_out_tool(id: u64, tool_type: &str, toolkit_name: &str, reason: &Value) -> Value {
+fn left_out_tool(id: u128, tool_type: &str, toolkit_name: &str, reason: &Value) -> Value {
     json!({
-        "id": id,
+        "id": ToolkitId::from_test_number(id).to_string(),
         "type": tool_type,
         "name": toolkit_name,
         "toolkit_name": toolkit_name,

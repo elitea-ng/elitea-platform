@@ -44,6 +44,7 @@ mod session;
 
 use adk_core::{AdkError, ErrorCategory, ErrorComponent, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use futures::stream::{self, StreamExt as _};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
@@ -134,7 +135,7 @@ pub async fn materialize_governed_mcp_toolsets(
                 event = "agent_toolkit_refused",
                 reason_code = "toolkit_not_governable",
                 toolkit_type = reference.tool_type(),
-                toolkit_id = reference.tool_id(),
+                toolkit_id = ?reference.tool_id(),
                 "a governed run left out an MCP connection it cannot govern"
             );
             out.left_out.push(LeftOutToolkit::not_governable(
@@ -202,7 +203,7 @@ pub async fn materialize_governed_mcp_toolsets(
                     event = "agent_toolkit_refused",
                     reason_code,
                     toolkit_type = reference.tool_type(),
-                    toolkit_id = reference.tool_id(),
+                    toolkit_id = ?reference.tool_id(),
                     "a governed MCP listing was refused; the connection was left out"
                 );
                 out.left_out.push(LeftOutToolkit::not_governable(
@@ -219,7 +220,7 @@ pub async fn materialize_governed_mcp_toolsets(
 /// canonical target an envelope must name, and what Main binds a grant to.
 struct GovernedServer {
     config: RemoteMcpConfig,
-    toolkit_id: i64,
+    toolkit_id: ToolkitId,
     target: String,
     credential_reference_id: String,
     /// The reusable call session of this server only (#1474).
@@ -232,11 +233,7 @@ impl GovernedServer {
         reference: &FrozenToolReference<'_>,
         policy: &ToolAdmissionPolicy,
     ) -> Result<Option<Self>, McpMaterializationError> {
-        let Some(toolkit_id) = reference
-            .tool_id()
-            .and_then(|id| i64::try_from(id).ok())
-            .filter(|id| *id > 0)
-        else {
+        let Some(toolkit_id) = reference.tool_id().filter(|id| id.is_valid()) else {
             return Ok(None);
         };
         if reference.tool_type() != MCP_PROVIDER_TYPE || reference.is_internal_builder() {

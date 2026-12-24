@@ -354,7 +354,7 @@ mod tests {
             .unwrap()
             .with_configured_oauth("https://login.example.test", settings.as_object().unwrap())
             .unwrap()
-            .with_toolkit_id(Some(12));
+            .with_toolkit_id(Some(elitea_object_ids::ToolkitId::from_test_number(12)));
             let resolved = base.with_discovered_metadata(&json!({
                 "authorization_endpoint": "https://login.example.test/authorize", "token_endpoint": "https://login.example.test/token",
                 "client_secret": "provider-secret", "unexpected": "body"
@@ -368,8 +368,13 @@ mod tests {
                 resolved.resource_metadata().unwrap()["scopes_supported"],
                 json!(["offline_access", "read"])
             );
-            assert_eq!(resolved.resource_metadata().unwrap()["toolkit_id"], "12");
-            assert!(!resolved.same_authority(&base.with_toolkit_id(Some(13))));
+            assert_eq!(
+                resolved.resource_metadata().unwrap()["toolkit_id"],
+                "00000000-0000-0000-0000-000000000012"
+            );
+            assert!(!resolved.same_authority(
+                &base.with_toolkit_id(Some(elitea_object_ids::ToolkitId::from_test_number(13)))
+            ));
         }
     }
 

@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::str::FromStr;
 
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
 use serde_json::{Map, Value};
 
 use crate::request::{AgentExecutionKind, AgentExecutionRequest};
@@ -269,7 +271,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn tool_id(&self) -> Option<u64> {
+    pub const fn tool_id(&self) -> Option<ToolkitId> {
         match self {
             Self::Configured(reference) | Self::Mcp(reference) => reference.tool_id,
             Self::Application(reference) => reference.tool_id,
@@ -318,7 +320,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn application_identity(&self) -> Option<(u64, u64)> {
+    pub const fn application_identity(&self) -> Option<(ApplicationId, ApplicationVersionId)> {
         match self {
             Self::Application(reference) => {
                 Some((reference.application_id, reference.application_version_id))
@@ -344,7 +346,7 @@ impl FrozenToolReference<'_> {
     }
 
     #[must_use]
-    pub const fn application_project_id(&self) -> Option<u64> {
+    pub const fn application_project_id(&self) -> Option<ProjectId> {
         match self {
             Self::Application(reference) => reference.project_id,
             Self::Configured(_) | Self::Mcp(_) => None,
@@ -353,7 +355,7 @@ impl FrozenToolReference<'_> {
 }
 
 pub struct FrozenConfiguredToolReference<'a> {
-    tool_id: Option<u64>,
+    tool_id: Option<ToolkitId>,
     tool_type: &'a str,
     toolkit_name: &'a str,
     settings: &'a Map<String, Value>,
@@ -362,13 +364,13 @@ pub struct FrozenConfiguredToolReference<'a> {
 }
 
 pub struct FrozenApplicationReference<'a> {
-    tool_id: Option<u64>,
+    tool_id: Option<ToolkitId>,
     toolkit_name: &'a str,
     description: Option<&'a str>,
     agent_type: &'a str,
-    application_id: u64,
-    application_version_id: u64,
-    project_id: Option<u64>,
+    application_id: ApplicationId,
+    application_version_id: ApplicationVersionId,
+    project_id: Option<ProjectId>,
 }
 
 fn authoritative_tools(
@@ -455,7 +457,7 @@ fn parse_reference(value: &Value) -> Result<FrozenToolReference<'_>, FrozenToolS
             validate_internal_builder(tool, tool_type, toolkit_name, settings)?;
             None
         }
-        value => Some(positive_integer(value).ok_or_else(invalid_input)?),
+        value => Some(guid(value, ToolkitId::is_valid).ok_or_else(invalid_input)?),
     };
     validate_optional_tool_names(settings, "selected_tools")?;
     validate_optional_tool_names(settings, "excluded_tools")?;
@@ -531,7 +533,7 @@ fn parse_stored_application_reference<'a>(
     tool: &'a Map<String, Value>,
     id: &Value,
 ) -> Result<FrozenApplicationReference<'a>, FrozenToolSnapshotError> {
-    let tool_id = positive_integer(Some(id)).ok_or_else(invalid_input)?;
+    let tool_id = guid(Some(id), ToolkitId::is_valid).ok_or_else(invalid_input)?;
     let name = required_identifier(tool, "name")?;
     let toolkit_name = required_identifier(tool, "toolkit_name")?;
     let description = tool.get("description").and_then(Value::as_str);
@@ -556,9 +558,12 @@ fn parse_stored_application_reference<'a>(
         .filter(|settings| settings.len() == 2)
         .ok_or_else(invalid_input)?;
     let application_id =
-        positive_integer(settings.get("application_id")).ok_or_else(invalid_input)?;
-    let application_version_id =
-        positive_integer(settings.get("application_version_id")).ok_or_else(invalid_input)?;
+        guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
+    let application_version_id = guid(
+        settings.get("application_version_id"),
+        ApplicationVersionId::is_valid,
+    )
+    .ok_or_else(invalid_input)?;
     Ok(FrozenApplicationReference {
         tool_id: Some(tool_id),
         toolkit_name,
@@ -598,11 +603,14 @@ fn parse_adhoc_application_reference(
     }
     // Required and validated, but not carried: nothing reads it.
     positive_integer(tool.get("participant_id")).ok_or_else(invalid_input)?;
-    let project_id = positive_integer(tool.get("project_id")).ok_or_else(invalid_input)?;
+    let project_id = guid(tool.get("project_id"), ProjectId::is_valid).ok_or_else(invalid_input)?;
     let application_id =
-        positive_integer(settings.get("application_id")).ok_or_else(invalid_input)?;
-    let application_version_id =
-        positive_integer(settings.get("application_version_id")).ok_or_else(invalid_input)?;
+        guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
+    let application_version_id = guid(
+        settings.get("application_version_id"),
+        ApplicationVersionId::is_valid,
+    )
+    .ok_or_else(invalid_input)?;
     Ok(FrozenApplicationReference {
         tool_id: None,
         toolkit_name,
@@ -660,6 +668,16 @@ fn valid_identifier(value: &str, allow_empty: bool) -> bool {
     (allow_empty || !value.is_empty())
         && value.len() <= MAX_TOOL_IDENTIFIER_BYTES
         && !value.bytes().any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
+}
+
+/// An id of a frozen entry: a JSON string in the canonical GUID form that is
+/// not the nil GUID. A number, other text or the nil GUID is no id.
+fn guid<T: FromStr + Copy>(value: Option<&Value>, is_valid: fn(T) -> bool) -> Option<T> {
+    value?
+        .as_str()?
+        .parse::<T>()
+        .ok()
+        .filter(|id| is_valid(*id))
 }
 
 fn positive_integer(value: Option<&Value>) -> Option<u64> {

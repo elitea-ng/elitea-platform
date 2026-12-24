@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use adk_core::{ReadonlyContext, Result as AdkResult, Tool, ToolContext, Toolset};
 use async_trait::async_trait;
+use elitea_object_ids::ToolkitId;
 use ring::rand::{SecureRandom as _, SystemRandom};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
@@ -72,8 +73,8 @@ impl GovernedOperationClient {
     /// # Errors
     ///
     /// [`GovernedError::ToolkitNotGovernable`] when no adapter governs the
-    /// type, or the toolkit has no positive id Main can bind a grant to (none,
-    /// zero, or past `i64::MAX`); [`GovernedError::InvalidConfiguration`] when the configured
+    /// type, or the toolkit has no id Main can bind a grant to (none, or the
+    /// nil GUID); [`GovernedError::InvalidConfiguration`] when the configured
     /// target or the declaration client cannot be built.
     pub fn toolset(
         self: &Arc<Self>,
@@ -88,8 +89,7 @@ impl GovernedOperationClient {
         // redeem, so the toolkit advertises no tools at all.
         let toolkit_id = spec
             .toolkit_id
-            .and_then(|id| i64::try_from(id).ok())
-            .filter(|id| *id > 0)
+            .filter(|id| id.is_valid())
             .ok_or(GovernedError::ToolkitNotGovernable)?;
         let target = adapter.configured_target(spec.settings)?;
         let settings = spec.settings.clone();
@@ -271,7 +271,7 @@ pub(crate) enum Redeemed {
 pub struct GovernedToolkitSpec<'a> {
     pub toolkit_name: &'a str,
     pub toolkit_type: &'a str,
-    pub toolkit_id: Option<u64>,
+    pub toolkit_id: Option<ToolkitId>,
     pub settings: &'a Map<String, Value>,
     pub policy: &'a Arc<ToolAdmissionPolicy>,
     pub(crate) attachments: Option<&'a AttachmentHost>,
@@ -283,7 +283,7 @@ impl<'a> GovernedToolkitSpec<'a> {
     pub const fn new(
         toolkit_name: &'a str,
         toolkit_type: &'a str,
-        toolkit_id: Option<u64>,
+        toolkit_id: Option<ToolkitId>,
         settings: &'a Map<String, Value>,
         policy: &'a Arc<ToolAdmissionPolicy>,
     ) -> Self {
@@ -338,7 +338,7 @@ pub(crate) fn credential_reference_id(settings: &Map<String, Value>) -> String {
 struct GovernedToolkit {
     adapter: Arc<dyn AuthAdapter>,
     name: String,
-    toolkit_id: i64,
+    toolkit_id: ToolkitId,
     credential_reference_id: String,
     target: String,
     settings: Map<String, Value>,
