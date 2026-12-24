@@ -62,7 +62,7 @@ func DeviceToolCalls(m Markers) map[string]map[string]any {
 
 func triggerDesktopDevice(ctx context.Context, env Env) ([]string, error) {
 	commit := localturn.DeviceCommit{
-		ProjectID: 7, ActorUserID: 1, ExecutionID: "exec-desktop-device",
+		ProjectID: fixtureProject, ActorUserID: 1, ExecutionID: "exec-desktop-device",
 		SignalContract: localturn.SignalContractOutcomeKinds,
 	}
 	for _, key := range []string{"run-secure", "run-app", "run-browser", "run-shell"} {
