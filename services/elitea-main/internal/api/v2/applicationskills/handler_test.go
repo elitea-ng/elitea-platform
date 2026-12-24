@@ -594,7 +594,7 @@ func (function currentApplicationSkillsPrincipalValidatorFunc) ValidatePrincipal
 func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 	t *testing.T,
 ) {
-	versionID := int32(19)
+	versionID := uint64(19)
 	reader := &currentApplicationSkillsReaderStub{
 		skills: []handler.CurrentApplicationSkill{
 			{

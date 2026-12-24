@@ -144,8 +144,8 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 		string(review.IconMeta) != "null" {
 		t.Fatalf("review version=%+v icon=%s", review, review.IconMeta)
 	}
-	if _, found := byID[103]; found {
-		t.Fatalf("non-agent mapping escaped filter: %+v", byID[103])
+	if _, found := byID[objectids.SkillIDFromTestNumber(103)]; found {
+		t.Fatalf("non-agent mapping escaped filter: %+v", byID[objectids.SkillIDFromTestNumber(103)])
 	}
 
 	projectTwo := httptest.NewRecorder()

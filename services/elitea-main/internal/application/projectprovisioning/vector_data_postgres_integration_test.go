@@ -49,7 +49,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 	if remover.calls != 1 {
 		t.Fatalf("the store was called %d times by the delete's run", remover.calls)
 	}
-	entry := readJournal(ctx, t, pool, projectID.Int64())
+	entry := readJournal(ctx, t, pool, projectID)
 	if entry.Completed || entry.Attempts != 1 {
 		t.Fatalf("journal = %+v, want one failed run and the row open", entry)
 	}
@@ -79,7 +79,7 @@ func TestTheVectorStepIsRecordedRunAndRetriedUntilReached(t *testing.T) {
 	if completed, err := deciding.ResumeDeletion(ctx, projectID); err != nil || !completed {
 		t.Fatalf("resume: completed=%v err=%v", completed, err)
 	}
-	entry = readJournal(ctx, t, pool, projectID.Int64())
+	entry = readJournal(ctx, t, pool, projectID)
 	if !entry.Completed || !journalDone(entry, projectprovisioning.StepVectorData) {
 		t.Fatalf("journal = %+v, want complete with the vector step done", entry)
 	}

@@ -492,7 +492,7 @@ func TestListPagesTheBlueprintsTaggedIdentities(t *testing.T) {
 	ctx := context.Background()
 	var want []string
 	for i := range 5 {
-		want = append(want, h.activeAgent(t, objectids.ApplicationID(i+1)).ID)
+		want = append(want, h.activeAgent(t, objectids.ApplicationIDFromTestNumber(uint64(i+1))).ID)
 	}
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "not elitea"})
 	h.mock.AddAgent(entratest.AgentIdentity{DisplayName: "other", BlueprintID: uuid.NewString(), Tags: []string{"elitea:managed"}})
@@ -653,7 +653,7 @@ func TestConfigurationRefusesMultiTenantAliasesAndSecrets(t *testing.T) {
 		"bare scope":      func(c *agentid.Config) { c.AllowedResourceScopes = []string{"User.Read"} },
 		"http graph":      func(c *agentid.Config) { c.GraphBaseURL = "http://graph.microsoft.com" },
 		"authority path":  func(c *agentid.Config) { c.Authority = "https://login.microsoftonline.com/common" },
-		"bad sponsor":     func(c *agentid.Config) { c.SponsorGroups = map[int64]string{1: "group"} },
+		"bad sponsor":     func(c *agentid.Config) { c.SponsorGroups = map[objectids.ProjectID]string{objectids.ProjectIDFromTestNumber(1): "group"} },
 		"bad blueprint":   func(c *agentid.Config) { c.BlueprintAppID = "blueprint" },
 		"negative limit":  func(c *agentid.Config) { c.IdentityLimit = -1 },
 		"no session read": func(c *agentid.Config) { c.Sessions = nil },

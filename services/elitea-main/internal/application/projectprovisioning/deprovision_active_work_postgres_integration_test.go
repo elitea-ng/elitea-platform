@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 )
 
-func seedActiveJob(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64, executionID, capability string) {
+func seedActiveJob(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, executionID, capability string) {
 	t.Helper()
 	bundle := "bundle-" + executionID
 	if _, err := pool.Exec(ctx, `
@@ -37,7 +38,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $2, 1, 'cmd-' || $2, ($1::integer)::text, $1::integer, $1::integer, '7', '7', $3, 'v1', $4,
+    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $3, 'v1', $4,
     decode(repeat('61', 32), 'hex'), 'scope-' || $2, 'key-' || $2, 'RUNNING', 'RUNNING')`,
 		projectID, executionID, capability, bundle); err != nil {
 		t.Fatalf("seed running %s job: %v", capability, err)
@@ -59,23 +60,23 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 		t.Fatalf("provision: %v", err)
 	}
 	projectID := created.ProjectID
-	seedActiveJob(ctx, t, pool, projectID.Int64(), "exec-1211-agent", execution.AgentApplicationCapability)
-	seedActiveJob(ctx, t, pool, projectID.Int64(), "exec-1211-index", execution.IndexIngestCapability)
+	seedActiveJob(ctx, t, pool, projectID, "exec-1211-agent", execution.AgentApplicationCapability)
+	seedActiveJob(ctx, t, pool, projectID, "exec-1211-index", execution.IndexIngestCapability)
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_storage.buckets (project_id, name, bucket_type) VALUES ($1, 'docs', 'local')`, projectID); err != nil {
 		t.Fatal(err)
 	}
-	resourcesBefore := snapshotProject(ctx, t, pool, projectID.Int64())
+	resourcesBefore := snapshotProject(ctx, t, pool, projectID)
 
 	if _, err := provisioner.Deprovision(ctx, projectID); !errors.Is(err, projectprovisioning.ErrProjectWorkActive) {
 		t.Fatalf("deprovision err = %v, want ErrProjectWorkActive", err)
 	}
 	// Nothing changed (the 409 is TRUE): the row and every resource the delete
 	// would have removed are still there, and no cleanup was recorded.
-	if rows := projectRowCount(ctx, t, pool, projectID.Int64()); rows != 1 {
+	if rows := projectRowCount(ctx, t, pool, projectID); rows != 1 {
 		t.Fatalf("a refused delete changed state: project rows=%d", rows)
 	}
-	assertProjectIntact(ctx, t, pool, projectID.Int64(), resourcesBefore)
-	if rows := journalRows(ctx, t, pool, projectID.Int64()); rows != 0 {
+	assertProjectIntact(ctx, t, pool, projectID, resourcesBefore)
+	if rows := journalRows(ctx, t, pool, projectID); rows != 0 {
 		t.Fatalf("a refused delete wrote %d cleanup journal row(s)", rows)
 	}
 
@@ -96,7 +97,7 @@ func TestDeprovisionRefusesWhileProjectWorkIsActive(t *testing.T) {
 	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
 		t.Fatalf("deprovision after the work settled: %v (steps=%+v)", err, result.RollbackSteps)
 	}
-	if rows := projectRowCount(ctx, t, pool, projectID.Int64()); rows != 0 {
+	if rows := projectRowCount(ctx, t, pool, projectID); rows != 0 {
 		t.Fatalf("after delete: project rows=%d, want 0", rows)
 	}
 }
@@ -108,11 +109,11 @@ type projectSnapshot struct {
 	vaultKeys, vaultData, liveBuckets, systemUsers, projectRoles, userRoles int
 }
 
-func snapshotProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) projectSnapshot {
+func snapshotProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) projectSnapshot {
 	t.Helper()
 	var snap projectSnapshot
-	vault := fmt.Sprintf("project-%d", projectID)
-	email := fmt.Sprintf("system_user_%d@centry.user", projectID)
+	vault := fmt.Sprintf("project-%s", projectID)
+	email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 	for dest, query := range map[*int]struct {
 		sql  string
 		args []any
@@ -131,7 +132,7 @@ func snapshotProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, proj
 	return snap
 }
 
-func assertProjectIntact(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64, before projectSnapshot) {
+func assertProjectIntact(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, before projectSnapshot) {
 	t.Helper()
 	if before.vaultKeys == 0 || before.vaultData == 0 || before.liveBuckets == 0 || before.systemUsers == 0 ||
 		before.projectRoles == 0 || before.userRoles == 0 {

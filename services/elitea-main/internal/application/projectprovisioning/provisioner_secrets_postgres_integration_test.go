@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
 
@@ -72,7 +73,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 			projectprovisioning.StepProjectSecrets, result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
 		t.Fatalf("the new project has %d vault rows, want 2 (one key, one data)", got)
 	}
 
@@ -94,11 +95,11 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 	// readable vault must not mint a second key over the first, which would
 	// orphan the data row.
 	secrets := v2secrets.NewHandler(pool)
-	before := vaultKeyBytes(ctx, t, pool, projectID.Int64())
+	before := vaultKeyBytes(ctx, t, pool, projectID)
 	if err := secrets.EnsureProjectVault(ctx, fmt.Sprintf("%d", projectID)); err != nil {
 		t.Fatalf("second EnsureProjectVault: %v", err)
 	}
-	if after := vaultKeyBytes(ctx, t, pool, projectID.Int64()); string(after) != string(before) {
+	if after := vaultKeyBytes(ctx, t, pool, projectID); string(after) != string(before) {
 		t.Error("a second EnsureProjectVault replaced the stored key, orphaning the data row")
 	}
 }
@@ -155,7 +156,7 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 		t.Fatalf("the vault step did not run before the failure, so this test proves nothing: %+v", result.Steps)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
 		t.Errorf("%d vault rows survived compensation; the next project to draw id %d would adopt them",
 			got, projectID)
 	}
@@ -243,7 +244,7 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 	var schemaExists bool
 	if err := pool.QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`,
-		fmt.Sprintf("p_%d", projectID),
+		projectSchemaName(projectID),
 	).Scan(&schemaExists); err != nil {
 		t.Fatalf("check schema: %v", err)
 	}
@@ -259,7 +260,7 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 		{"quota rows", `SELECT count(*) FROM centry.project_quota WHERE project_id = $1`, projectID},
 		{"project roles", `SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, projectID},
 		{"system users", `SELECT count(*) FROM public.auth_core__user WHERE email = $1`,
-			fmt.Sprintf("system_user_%d@centry.user", projectID)},
+			fmt.Sprintf("system_user_%s@centry.user", projectID)},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, check.query, check.arg).Scan(&rows); err != nil {
@@ -293,7 +294,7 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 	projectID := created.ProjectID
 
 	// PREMISE.
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 2 {
 		t.Fatalf("the project was provisioned with %d vault rows, so this test cannot prove a delete", got)
 	}
 	// A second project's vault, to prove the delete names one project only.
@@ -308,10 +309,10 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 		t.Fatalf("deprovision: %v", err)
 	}
 
-	if got := countVaultRows(ctx, t, pool, projectID.Int64()); got != 0 {
+	if got := countVaultRows(ctx, t, pool, projectID); got != 0 {
 		t.Errorf("%d vault rows survived the delete", got)
 	}
-	if got := countVaultRows(ctx, t, pool, kept.ProjectID.Int64()); got != 2 {
+	if got := countVaultRows(ctx, t, pool, kept.ProjectID); got != 2 {
 		t.Errorf("deleting one project removed another project's vault: %d rows left, want 2", got)
 	}
 }
@@ -411,9 +412,9 @@ func TestProvisionRefusesAnOwnerWithNoAccount(t *testing.T) {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func countVaultRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) int {
+func countVaultRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) int {
 	t.Helper()
-	vaultID := fmt.Sprintf("project-%d", projectID)
+	vaultID := fmt.Sprintf("project-%s", projectID)
 	var rows int
 	if err := pool.QueryRow(ctx, `
 SELECT
@@ -426,12 +427,12 @@ SELECT
 	return rows
 }
 
-func vaultKeyBytes(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) []byte {
+func vaultKeyBytes(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []byte {
 	t.Helper()
 	var stored []byte
 	if err := pool.QueryRow(ctx,
 		`SELECT data FROM centry.secrets_key WHERE id = $1`,
-		fmt.Sprintf("project-%d", projectID),
+		fmt.Sprintf("project-%s", projectID),
 	).Scan(&stored); err != nil {
 		t.Fatalf("read vault key for project %d: %v", projectID, err)
 	}

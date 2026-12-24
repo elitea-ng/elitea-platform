@@ -441,7 +441,7 @@ func (r *fakeRepo) MarkTransferGrantConsumed(_ context.Context, id string) error
 func (r *fakeRepo) setException(projectID, userID int64, bucket string, permissions []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := fakeMemberKey{projectID, userID}
+	key := fakeMemberKey{objectids.ProjectIDFromTestNumber(uint64(projectID)), userID}
 	if r.exceptions[key] == nil {
 		r.exceptions[key] = map[string][]string{}
 	}
@@ -455,7 +455,7 @@ func (r *fakeRepo) setException(projectID, userID int64, bucket string, permissi
 func (r *fakeRepo) setProjectAdmin(projectID, userID int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.admins[fakeMemberKey{projectID, userID}] = true
+	r.admins[fakeMemberKey{objectids.ProjectIDFromTestNumber(uint64(projectID)), userID}] = true
 }
 
 func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.ProjectID) ([]repos.BucketPermissionRow, error) {
@@ -465,7 +465,7 @@ func (r *fakeRepo) ListBucketPermissions(_ context.Context, projectID objectids.
 	userIDs := []int64{}
 	byUser := map[int64]map[string][]string{}
 	for key, buckets := range r.exceptions {
-		if objectids.ProjectIDFromTestNumber(uint64(key.projectID)) != projectID || len(buckets) == 0 {
+		if key.projectID != projectID || len(buckets) == 0 {
 			continue
 		}
 		byUser[key.userID] = buckets

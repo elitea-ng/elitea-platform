@@ -23,14 +23,14 @@ import (
 )
 
 type fakeRemover struct {
-	calls    []int64
+	calls    []objectids.ProjectID
 	summary  string
 	err      error
 	deadline []time.Duration
 }
 
 func (f *fakeRemover) DeleteProjectData(ctx context.Context, projectID objectids.ProjectID) (string, error) {
-	f.calls = append(f.calls, projectID.Int64())
+	f.calls = append(f.calls, projectID)
 	if deadline, ok := ctx.Deadline(); ok {
 		f.deadline = append(f.deadline, time.Until(deadline))
 	} else {
@@ -132,8 +132,8 @@ func TestTheStepCallsTheRemoverAndRecordsItsSummary(t *testing.T) {
 	if note != "deleted 2 wiki index(es)" {
 		t.Errorf("note = %q", note)
 	}
-	if !slices.Equal(remover.calls, []int64{7}) {
-		t.Errorf("remover called with %v, want [7]", remover.calls)
+	if !slices.Equal(remover.calls, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}) {
+		t.Errorf("remover called with %v, want project 7", remover.calls)
 	}
 }
 

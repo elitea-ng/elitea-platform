@@ -80,7 +80,6 @@ const (
 	onboardingMakerID    = 1
 	onboardingMakerEmail = "dev@elitea.ai"
 
-
 	// The deployment default model the fixture puts in the public vault. The
 	// model picker of a new project must resolve to this value.
 	onboardingDefaultModelName = "gpt-4o"
@@ -140,7 +139,7 @@ func TestCreateProjectRouteGivesTheNewProjectAUsableSecretsVault(t *testing.T) {
 	// is worse than an absent pair, because the secrets handler never overwrites
 	// an unreadable vault and the project would 500 for ever. So the real reader
 	// has to open it.
-	vault, err := environment.vaults.LoadProjectVault(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)))
+	vault, err := environment.vaults.LoadProjectVault(ctx, projectID)
 	if err != nil {
 		t.Fatalf("the new project's vault does not open: %v", err)
 	}
@@ -823,7 +822,7 @@ ORDER BY table_name`, schema)
 	return names
 }
 
-func onboardingContainsID(values []int64, want int64) bool {
+func onboardingContainsID(values []objectids.ProjectID, want objectids.ProjectID) bool {
 	for _, value := range values {
 		if value == want {
 			return true

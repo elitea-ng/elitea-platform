@@ -479,7 +479,7 @@ func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID ob
 	return bucketName, policy.MaxObjectBytes, policy.RetentionDefaultDays, nil
 }
 
-func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (objectids.ProjectID, error) {
+func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return row.ID, nil
@@ -516,7 +516,7 @@ func (a *testAttachmentStore) RecordAttachmentObject(ctx context.Context, bucket
 	return err
 }
 
-func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (objectids.ProjectID, error) {
+func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
 		return 0, err

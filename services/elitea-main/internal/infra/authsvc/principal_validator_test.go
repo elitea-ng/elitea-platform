@@ -237,7 +237,7 @@ func TestPrincipalDatabaseIDRejectsBeforeNarrowing(t *testing.T) {
 // same token presented as a bearer. Storage is the only source: a binding the
 // incoming principal claims is replaced by what the row says.
 func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
-	bound := int32(5)
+	bound := objectids.PGOpt(projectIDAddress(5))
 	cases := []struct {
 		name       string
 		row        sqlcgen.GetActivePATPrincipalByIDRow
@@ -247,13 +247,13 @@ func TestPrincipalValidatorReloadsTokenProjectBinding(t *testing.T) {
 	}{
 		{
 			name:       "bound to an active project",
-			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: true},
+			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: bound, BoundProjectActive: true},
 			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(true),
 		},
 		{
 			name:       "bound to a suspended project",
-			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: &bound, BoundProjectActive: false},
+			row:        sqlcgen.GetActivePATPrincipalByIDRow{TokenID: 42, UserID: 7, ProjectID: bound, BoundProjectActive: false},
 			wantID:     ptr(objectids.ProjectIDFromTestNumber(5)),
 			wantActive: ptr(false),
 		},

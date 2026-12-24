@@ -12,12 +12,12 @@ import (
 )
 
 type recordingSeeder struct {
-	seeded []int64
+	seeded []objectids.ProjectID
 	err    error
 }
 
 func (s *recordingSeeder) SeedProjectModelDefault(_ context.Context, projectID objectids.ProjectID) error {
-	s.seeded = append(s.seeded, projectID.Int64())
+	s.seeded = append(s.seeded, projectID)
 	return s.err
 }
 
@@ -31,7 +31,7 @@ func TestCreateProjectSecretsSeedsThePlatformDefaultModel(t *testing.T) {
 	if err := createProjectSecrets(context.Background(), provisioner, &provisionState{projectID: objectids.ProjectIDFromTestNumber(7)}); err != nil {
 		t.Fatalf("createProjectSecrets: %v", err)
 	}
-	if len(seeder.seeded) != 1 || seeder.seeded[0] != 7 {
+	if len(seeder.seeded) != 1 || seeder.seeded[0] != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("seed calls = %v, want one for project 7", seeder.seeded)
 	}
 	if len(vault.ensured) != 1 {

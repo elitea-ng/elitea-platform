@@ -3,7 +3,6 @@ package authsvc
 import (
 	"context"
 	"errors"
-	"math"
 	"strings"
 	"testing"
 
@@ -99,17 +98,13 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 	}
 
 	for name, test := range map[string]struct {
-		stored *int32
+		stored *objectids.ProjectID
 		want   *objectids.ProjectID
 	}{
-		"bound":    {stored: int32Address(42), want: projectIDAddress(42)},
-		"unbound":  {stored: nil, want: nil},
-		"zero":     {stored: int32Address(0), want: nil},
-		"negative": {stored: int32Address(-1), want: nil},
-		"maximumInt32": {
-			stored: int32Address(math.MaxInt32),
-			want:   projectIDAddress(math.MaxInt32),
-		},
+		"bound":   {stored: projectIDAddress(42), want: projectIDAddress(42)},
+		"unbound": {stored: nil, want: nil},
+		// The nil GUID names no project: a binding that holds it is no binding.
+		"zero": {stored: projectIDAddress(0), want: nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
@@ -122,7 +117,7 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 						TokenID:   42,
 						UserID:    7,
 						Email:     "owner@example.test",
-						ProjectID: test.stored,
+						ProjectID: objectids.PGOpt(test.stored),
 					}, nil
 				}),
 			}
@@ -206,19 +201,18 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 	}
 
 	for name, test := range map[string]struct {
-		stored *int32
+		stored *objectids.ProjectID
 		active bool
 		want   *bool
 	}{
 		// The row an unbound token produces: no binding, and the LEFT JOIN
 		// scans false into the lifecycle column.
 		"unbound reports no lifecycle state": {stored: nil, active: false, want: nil},
-		"bound and live":                     {stored: int32Address(42), active: true, want: boolAddress(true)},
-		"bound and suspended":                {stored: int32Address(42), active: false, want: boolAddress(false)},
+		"bound and live":                     {stored: projectIDAddress(42), active: true, want: boolAddress(true)},
+		"bound and suspended":                {stored: projectIDAddress(42), active: false, want: boolAddress(false)},
 		// A stored value that names no project reads as unbound, exactly as
 		// tokenProjectID reads it.
-		"zero binding reports no lifecycle state":     {stored: int32Address(0), active: true, want: nil},
-		"negative binding reports no lifecycle state": {stored: int32Address(-1), active: true, want: nil},
+		"zero binding reports no lifecycle state": {stored: projectIDAddress(0), active: true, want: nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookups := 0
@@ -231,7 +225,7 @@ func TestLocalValidatorReportsBoundProjectLifecycleState(t *testing.T) {
 						TokenID:            42,
 						UserID:             7,
 						Email:              "owner@example.test",
-						ProjectID:          test.stored,
+						ProjectID:          objectids.PGOpt(test.stored),
 						BoundProjectActive: test.active,
 					}, nil
 				}),
@@ -265,10 +259,6 @@ func assertBoundProjectActive(t *testing.T, got, want *bool) {
 }
 
 func boolAddress(value bool) *bool {
-	return &value
-}
-
-func int32Address(value int32) *int32 {
 	return &value
 }
 
