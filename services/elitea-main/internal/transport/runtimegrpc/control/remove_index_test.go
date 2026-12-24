@@ -31,7 +31,7 @@ func validRemoveIndexRequest(fence runtimedomain.Fence) *runtimev1.RemoveIndexRe
 		Identity:  identityForFence(fence),
 		Fence:     fenceProto(fence),
 		ClaimId:   "claim-1",
-		ToolkitId: 19,
+		ToolkitId: "00000000-0000-0000-0000-000000000019",
 		IndexName: "docs",
 		IndexId:   "0b0f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5b",
 	}
@@ -110,7 +110,7 @@ func TestRemoveIndexRejectsBeforeTheRemoverIsAsked(t *testing.T) {
 		},
 		"no toolkit": {
 			arrange: func(_ *ServerConfig, request *runtimev1.RemoveIndexRequestV1, _ *runtimedomain.ActiveLease, _ *workloadAuthorizerStub) {
-				request.ToolkitId = 0
+				request.ToolkitId = ""
 			},
 			code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION,
 		},

@@ -137,7 +137,7 @@ func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
 	}
 	validSpec := func() *runtimev1.SkillScriptSpecV1 {
 		return &runtimev1.SkillScriptSpecV1{
-			SkillVersionId: 42,
+			SkillVersionId: "00000000-0000-0000-0000-000000000042",
 			ManifestSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			ScriptPath:     "scripts/run_report.py",
 			Args:           []string{"--format", "csv"},

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/gatewaygrant"
 )
@@ -140,7 +141,7 @@ func TestCallRowSet_Admits(t *testing.T) {
 	set.AdmitProvider("no-such-provider")
 	for _, tc := range []struct {
 		name  string
-		owner int64
+		owner objectids.ProjectID
 		row   CredentialRow
 		want  bool
 	}{
@@ -169,7 +170,7 @@ func TestAdmitModel(t *testing.T) {
 		request    string
 		match      bool
 		admitted   CredentialRow
-		owner      int64
+		owner      objectids.ProjectID
 		refused    CredentialRow
 	}{
 		{

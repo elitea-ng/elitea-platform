@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
 )
@@ -69,7 +70,7 @@ func TestAGovernedRunReachesOnlyTheAllowlistOnTheGovernedHandler(t *testing.T) {
 	defer internaltoolgrpc.SetProviderPollInterval(time.Millisecond)()
 	server, public, governed := governedProviders(t, true)
 	ctx := asCaller(governedToken)
-	listing, err := server.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+	listing, err := server.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,13 +83,13 @@ func TestAGovernedRunReachesOnlyTheAllowlistOnTheGovernedHandler(t *testing.T) {
 	}
 
 	_, err = server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 43, Tool: "ask", Arguments: json.RawMessage(`{"question":"?"}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(43), Tool: "ask", Arguments: json.RawMessage(`{"question":"?"}`),
 	})
 	if status.Code(err) != codes.PermissionDenied || !strings.HasPrefix(status.Convert(err).Message(), internaltoolgrpc.GovernedRefusalCode) {
 		t.Fatalf("ask on a governed run: %v, want the named refusal", err)
 	}
 	result, err := server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
-		ProjectID: 7, ToolkitID: 43, Tool: "search_code", Arguments: json.RawMessage(`{"query":"setup"}`),
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(43), Tool: "search_code", Arguments: json.RawMessage(`{"query":"setup"}`),
 	})
 	if err != nil || !result.GetOk() {
 		t.Fatalf("an allowlisted tool on a governed run: %v %+v", err, result)
@@ -102,7 +103,7 @@ func TestAGovernedRunReachesOnlyTheAllowlistOnTheGovernedHandler(t *testing.T) {
 
 	// Another project: the governed handler's routes refuse it (the fake's
 	// project check stands in for the run-token scope), never served publicly.
-	if _, err := server.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: 8, ToolkitId: "43"}); status.Code(err) != codes.PermissionDenied {
+	if _, err := server.ListProviderTools(ctx, &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000008", ToolkitId: "00000000-0000-0000-0000-000000000043"}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("another project: %v", err)
 	}
 	if public.served() != 0 {
@@ -119,7 +120,7 @@ func TestAGovernedRunIsRefusedReadSourceAndGeneratePage(t *testing.T) {
 	ctx := asCaller(governedToken)
 	for _, tool := range []string{"read_source", "generate_page"} {
 		_, err := server.CallProviderToolAs(ctx, internaltoolgrpc.ProviderToolCall{
-			ProjectID: 7, ToolkitID: 43, Tool: tool, Arguments: json.RawMessage(`{"path":"src/a.py"}`),
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(43), Tool: tool, Arguments: json.RawMessage(`{"path":"src/a.py"}`),
 		})
 		if status.Code(err) != codes.PermissionDenied || !strings.HasPrefix(status.Convert(err).Message(), internaltoolgrpc.GovernedRefusalCode) {
 			t.Fatalf("%s on a governed run: %v, want the named refusal", tool, err)
@@ -142,7 +143,7 @@ func TestAGovernedRunIsRefusedReadSourceAndGeneratePage(t *testing.T) {
 func TestAGovernedRunWithoutTheGovernedHandlerIsRefused(t *testing.T) {
 	t.Parallel()
 	server, public, _ := governedProviders(t, false)
-	_, err := server.ListProviderTools(asCaller(governedToken), &runtimev1.ProviderToolListRequestV1{ProjectId: 7, ToolkitId: "43"})
+	_, err := server.ListProviderTools(asCaller(governedToken), &runtimev1.ProviderToolListRequestV1{ProjectId: "00000000-0000-0000-0000-000000000007", ToolkitId: "00000000-0000-0000-0000-000000000043"})
 	if status.Code(err) != codes.PermissionDenied || !strings.HasPrefix(status.Convert(err).Message(), internaltoolgrpc.GovernedRefusalCode) {
 		t.Fatalf("got %v", err)
 	}

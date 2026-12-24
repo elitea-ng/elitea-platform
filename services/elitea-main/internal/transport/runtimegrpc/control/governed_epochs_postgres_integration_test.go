@@ -148,7 +148,7 @@ VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-112
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	proposed, err := agentidentity.NewBinding("0192f5e2-7c3a-7b1e-8a9d-000000001121", agentidentity.Proposal{
-		TenantProjectID: objectids.ProjectIDFromInt64(epochsTenant), ApplicationID: 3, ApplicationVersionID: 11,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(11),
 		DefinitionDigest: [32]byte{11}, Mode: agentidentity.IdentityModeDedicatedAgent,
 		ExternalAgentIdentityID: epochsExternal,
 	}, epochsAllowModes{}, epochsRevision, "100", now)
@@ -162,7 +162,7 @@ VALUES ($1::uuid, $2, 3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-112
 	<-w.changes // the approval's own signal
 
 	m, err := mandate.New("0192f5e2-7c3a-7b1e-8a9d-000000002121", mandate.Request{
-		TenantProjectID: objectids.ProjectIDFromInt64(epochsTenant), Kind: mandate.KindAutonomous, AgentBindingID: w.binding.ID,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), Kind: mandate.KindAutonomous, AgentBindingID: w.binding.ID,
 		OperationScopes: []string{"github.issues.read"}, ExpiresAt: now.Add(time.Hour),
 	}, epochsTTL{}, epochsRevision, "100", now)
 	require.NoError(t, err)
@@ -187,7 +187,7 @@ func (w *epochsWorld) storeContext(t *testing.T, executionID string) {
 	ctx := context.Background()
 	encoded, ref, err := securitycontext.Context{
 		PolicyRevisionID: epochsRevision, PolicyDigest: runtimedomain.SHA256([]byte("policy")),
-		TenantProjectID: objectids.ProjectIDFromInt64(epochsTenant), SubjectPrincipalRef: "",
+		TenantProjectID: objectids.ProjectIDFromTestNumber(uint64(epochsTenant)), SubjectPrincipalRef: "",
 		AgentBindingID: w.binding.ID, AgentBindingEpoch: w.binding.RevocationEpoch,
 		MandateID: w.mandate.ID, MandateEpoch: w.mandate.RevocationEpoch,
 		DefinitionDigest: runtimedomain.Digest{11}, IssuedAt: time.Now().UTC().Truncate(time.Millisecond),

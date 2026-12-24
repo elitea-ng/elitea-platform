@@ -412,7 +412,7 @@ func TestMalformedCallsAndUnlistedPeersAreStatuses(t *testing.T) {
 	for name, request := range map[string]*gatewayv1.ResolveProviderCredentialsRequest{
 		"empty":     {Grant: "good-grant", GrantScope: "good-scope"},
 		"bad id":    {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, "x'; drop")}},
-		"bad owner": {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(0, rowOwn)}},
+		"bad owner": {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(objectids.ProjectID{}, rowOwn)}},
 		"twice":     {Grant: "good-grant", GrantScope: "good-scope", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn), ref(callerProject, rowOwn)}},
 	} {
 		if _, err := f.server.ResolveProviderCredentials(gatewayContext(t), request); status.Code(err) != codes.InvalidArgument {

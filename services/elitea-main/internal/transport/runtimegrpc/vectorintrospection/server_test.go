@@ -86,10 +86,10 @@ func mustHash(t *testing.T, token string) [32]byte {
 
 func ptr[T any](value T) *T { return &value }
 
-func user(tokenID string, project int64, active bool) auth.User {
+func user(tokenID string, project uint64, active bool) auth.User {
 	return auth.User{
 		UserID: "5", TokenID: tokenID,
-		TokenProjectID: ptr(objectids.ProjectIDFromInt64(project)), TokenProjectActive: ptr(active),
+		TokenProjectID: ptr(objectids.ProjectIDFromTestNumber(project)), TokenProjectActive: ptr(active),
 	}
 }
 
@@ -120,23 +120,23 @@ func newTestServer(t *testing.T) *Server {
 			claimToken(0x0f): user("1", 7, true),
 		},
 		fakeFacts{
-			1: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},
-			3: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},
-			5: {UserID: 5, ProjectID: 8, ExpiresAt: expires, Provider: "deepwiki"},
-			6: {UserID: 6, ProjectID: 7, ExpiresAt: expires, Provider: "deepwiki"},
-			7: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "inventory"},
-			8: {UserID: 5, ProjectID: 7, ExpiresAt: expires, Provider: "elsewhere"},
+			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			3: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			5: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "deepwiki"},
+			6: {UserID: 6, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			7: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "inventory"},
+			8: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "elsewhere"},
 		},
 		fakeClaimTokens{
-			mustHash(t, claimToken(0x01)): {ProjectID: 7, ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires},
-			mustHash(t, claimToken(0x02)): {ProjectID: 7, ActorID: 42, Sources: []string{"not-a-source"}, ExpiresAt: expires},
-			mustHash(t, claimToken(0x03)): {ProjectID: 7, ActorID: 42, ExpiresAt: expires},
+			mustHash(t, claimToken(0x01)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x02)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"not-a-source"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x03)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ExpiresAt: expires},
 			// The memory source, for a run in a one-person conversation and for
 			// one in a conversation with several people.
-			mustHash(t, claimToken(0x14)): {ProjectID: 7, ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
-			mustHash(t, claimToken(0x15)): {ProjectID: 7, ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x14)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
+			mustHash(t, claimToken(0x15)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires},
 			// A run that has read personal memory.
-			mustHash(t, claimToken(0x16)): {ProjectID: 7, ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
+			mustHash(t, claimToken(0x16)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
 		},
 		[]string{"dns:elitea-vector"},
 		nil,
@@ -153,7 +153,7 @@ func TestIntrospectAdmitsALiveCallbackToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != 7 || response.GetPrincipal() != "user:5" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:5" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK || response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != vectorv1.Source_SOURCE_DEEPWIKI {
 		t.Fatalf("unexpected response %v", response)
@@ -167,7 +167,7 @@ func TestIntrospectRefusesEverythingElse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", token, err)
 		}
-		if response.GetActive() || response.GetProjectId() != 0 {
+		if response.GetActive() || response.GetProjectId() != "" {
 			t.Fatalf("%q admitted: %v", token, response)
 		}
 	}
@@ -243,7 +243,7 @@ func TestIntrospectAdmitsALiveWorkerClaimToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != 7 || response.GetPrincipal() != "user:42" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:42" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 		response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 ||
@@ -268,7 +268,7 @@ func TestIntrospectRefusesEveryOtherClaimToken(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if response.GetActive() || response.GetProjectId() != 0 || len(response.GetAllowedSources()) != 0 {
+		if response.GetActive() || response.GetProjectId() != "" || len(response.GetAllowedSources()) != 0 {
 			t.Fatalf("%s admitted: %v", name, response)
 		}
 	}

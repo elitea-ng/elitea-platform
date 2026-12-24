@@ -21,6 +21,7 @@ import (
 	grpcpeer "google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -510,7 +511,7 @@ func compiledSnapshotFixture(t *testing.T) snapshotFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding.TenantID, binding.ProjectID, binding.PolicyRevision = "tenant", 2, "cargo-broker-execute-v1"
+	binding.TenantID, binding.ProjectID, binding.PolicyRevision = "tenant", objectids.ProjectIDFromTestNumber(2), "cargo-broker-execute-v1"
 	binding.SourceSHA256 = code.Digest([]byte("fn main(){}"))
 	fixture, err := os.ReadFile("../../../../../../libs/proto/elitea/runtime/v1/code_prepared_workspace_both_v5.json")
 	if err != nil {

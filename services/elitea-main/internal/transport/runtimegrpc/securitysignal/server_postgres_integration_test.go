@@ -43,7 +43,7 @@ const (
 	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
 	bootstrapSchema = "../../../infra/db/migrations/001_initial.sql"
 	reporter        = "elitea-subapp-callback"
-	reportedProject = 61
+	reportedProject = 61 // the number of the reported project, as GUID text below
 	reportedUser    = 6101
 )
 
@@ -119,7 +119,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, q := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES (` + strconv.Itoa(reportedProject) + `, 'reported', 1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + objectids.ProjectIDFromTestNumber(reportedProject).String() + `', 'reported', 1) ON CONFLICT DO NOTHING`,
 		`INSERT INTO auth_core__user (id, email) VALUES (` + strconv.Itoa(reportedUser) + `, NULL) ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -172,7 +172,7 @@ func asReporter() context.Context {
 func authnFailed() *securityv1.ReportedSignalV1 {
 	return &securityv1.ReportedSignalV1{
 		EventId: uuid.NewString(), Type: "access.authn_failed", Disposition: "rejected",
-		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: reportedProject, ActorUserId: reportedUser,
+		OccurredAtUnixMs: time.Now().Add(-time.Second).UnixMilli(), ProjectId: objectids.ProjectIDFromTestNumber(reportedProject).String(), ActorUserId: reportedUser,
 		Labels: []string{"reason:peer_not_allowed"}, ClientKey: "203.0.113.9",
 	}
 }
@@ -235,8 +235,8 @@ func TestAReportedSignalReachesTheLedgerOnce(t *testing.T) {
 	if err := json.Unmarshal(canonical, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c.ProjectID != reportedProject || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
-		t.Fatalf("stored project %d actor %+v", c.ProjectID, c.Actor)
+	if c.ProjectID != objectids.ProjectIDFromTestNumber(reportedProject) || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(reportedUser) {
+		t.Fatalf("stored project %s actor %+v", c.ProjectID, c.Actor)
 	}
 	if clientKey == nil || *clientKey != "203.0.113.9" {
 		t.Fatalf("stored client key %v", clientKey)
@@ -248,7 +248,7 @@ func TestARefusedBatchWritesNothing(t *testing.T) {
 	pool := newPool(t)
 	server := newService(t, pool, securitysignal.IngesterConfig{Keys: signaltest.Keys()})
 	good, unknown := authnFailed(), authnFailed()
-	unknown.ProjectId = 999_999
+	unknown.ProjectId = objectids.ProjectIDFromTestNumber(999_999).String()
 	_, err := server.Report(asReporter(), &securityv1.ReportRequestV1{Signals: []*securityv1.ReportedSignalV1{good, unknown}})
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("an unknown project: %v, want InvalidArgument", err)

@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
 )
@@ -39,7 +40,7 @@ func peerContext(dnsNames ...string) context.Context {
 
 func valid() *runtimev1.ReportRunSummaryRequestV1 {
 	return &runtimev1.ReportRunSummaryRequestV1{
-		ReplicaId: "elitea-egress-proxy-6d9f-abcde", ExecutionId: "exec-1", ProjectId: 7, Final: true,
+		ReplicaId: "elitea-egress-proxy-6d9f-abcde", ExecutionId: "exec-1", ProjectId: "00000000-0000-0000-0000-000000000007", Final: true,
 		TokenExpiresAtUnix: 1_800_000_000, Connections: 2, BytesUp: 10, BytesDown: 20,
 		HostsReached: []*runtimev1.EgressHostReachedV1{{Host: "pypi.org", Port: 443, Connections: 2, BytesUp: 10, BytesDown: 20}},
 		HostsRefused: []*runtimev1.EgressHostRefusedV1{{Host: "evil.example", Port: 443, Reason: "sni-mismatch", Count: 1}},
@@ -66,7 +67,7 @@ func TestReportIsBoundToTheProxyIdentity(t *testing.T) {
 		t.Fatalf("reports: %d", len(sink.reports))
 	}
 	got := sink.reports[0]
-	if got.ExecutionID != "exec-1" || got.ProjectID != 7 || !got.Final || got.HostsReached[0].Port != 443 ||
+	if got.ExecutionID != "exec-1" || got.ProjectID != objectids.ProjectIDFromTestNumber(7) || !got.Final || got.HostsReached[0].Port != 443 ||
 		got.HostsRefused[0].Reason != "sni-mismatch" {
 		t.Fatalf("%+v", got)
 	}
@@ -81,7 +82,7 @@ func TestMalformedReportsAreRefused(t *testing.T) {
 		"the worker's":           func(r *runtimev1.ReportRunSummaryRequestV1) { r.ReplicaId = "worker" },
 		"a command's worker row": func(r *runtimev1.ReportRunSummaryRequestV1) { r.ReplicaId = "worker:cmd-1" },
 		"bad execution":          func(r *runtimev1.ReportRunSummaryRequestV1) { r.ExecutionId = "a b" },
-		"no project":             func(r *runtimev1.ReportRunSummaryRequestV1) { r.ProjectId = 0 },
+		"no project":             func(r *runtimev1.ReportRunSummaryRequestV1) { r.ProjectId = "" },
 		"negative bytes":         func(r *runtimev1.ReportRunSummaryRequestV1) { r.BytesUp = -1 },
 		"too many hosts": func(r *runtimev1.ReportRunSummaryRequestV1) {
 			for range 256 {

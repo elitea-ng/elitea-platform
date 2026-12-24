@@ -52,7 +52,7 @@ type storedRunSteps struct {
 }
 
 func (s *storedRunSteps) RunContext(_ context.Context, executionID string, _ uint64) (runevidence.RunContext, error) {
-	return runevidence.RunContext{RunID: executionID, ProjectID: 1}, nil
+	return runevidence.RunContext{RunID: executionID, ProjectID: objectids.ProjectIDFromTestNumber(1)}, nil
 }
 
 func (s *storedRunSteps) StoredStepIDs(context.Context, string, []string) (map[string]bool, error) {
@@ -107,9 +107,9 @@ type oneCaseRun struct {
 }
 
 func (r *oneCaseRun) run() evaluation.Run {
-	application, version, author := 4, 9, 7
+	author := 7
 	return evaluation.Run{
-		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromInt64(int64(application))), ApplicationVersionID: new(objectids.ApplicationVersionIDFromInt64(int64(version))), CreatedBy: &author,
+		ID: "8", DatasetID: "5", ApplicationID: new(objectids.ApplicationIDFromTestNumber(4)), ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(9)), CreatedBy: &author,
 		Status: evaluation.RunStatusRunning, ExecutionMode: evaluation.ExecutionModeRuntimePlane,
 		Progress: evaluation.RunProgress{Total: 1},
 		Snapshot: evaluation.RunSnapshot{

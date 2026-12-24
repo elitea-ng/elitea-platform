@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -49,13 +50,13 @@ type deriveStore struct {
 }
 
 func (d *deriveStore) StoreWorkerSignal(_ context.Context, s runtimesignal.WorkerSignal) (runtimesignal.WorkerSignalOutcome, error) {
-	in, err := securitysignal.DeriveWorkerSignal(s, 7, "")
+	in, err := securitysignal.DeriveWorkerSignal(s, objectids.ProjectIDFromTestNumber(7), "")
 	if err != nil {
 		return runtimesignal.WorkerSignalOutcome{}, err
 	}
 	d.inputs = append(d.inputs, in)
 	var out runtimesignal.WorkerSignalOutcome
-	if dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s, 7, ""); ok {
+	if dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s, objectids.ProjectIDFromTestNumber(7), ""); ok {
 		d.inputs = append(d.inputs, dropped)
 		out.DroppedRaised = true
 	}
@@ -372,13 +373,13 @@ func TestDroppedBeforeRaisesOneSignalDropped(t *testing.T) {
 			continue
 		}
 		d := dropped[0]
-		if !slices.Contains(d.Labels, securitysignal.LabelCount+"5") || d.Summary == nil || d.Summary.Count != 5 || d.ExecutionID != testSignalExecution || d.ProjectID != 7 {
+		if !slices.Contains(d.Labels, securitysignal.LabelCount+"5") || d.Summary == nil || d.Summary.Count != 5 || d.ExecutionID != testSignalExecution || d.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("platform.signal_dropped = %+v", d)
 		}
 		// A redelivered frame raises it under the same event id.
 		again, _ := securitysignal.DeriveWorkerDroppedSignal(runtimesignal.WorkerSignal{
 			ExecutionID: testSignalExecution, Generation: 1, EventID: payload.GetEventId(), DroppedBefore: 5, OccurredAt: time.Now(),
-		}, 7, "")
+		}, objectids.ProjectIDFromTestNumber(7), "")
 		if again.EventID != d.EventID {
 			t.Fatal("a redelivery would raise a second platform.signal_dropped")
 		}
@@ -448,7 +449,7 @@ func TestSecuritySignalV1HasNoFreeTextField(t *testing.T) {
 func TestAWorkerCannotReportAnotherProducersType(t *testing.T) {
 	_, err := securitysignal.DeriveWorkerSignal(runtimesignal.WorkerSignal{
 		ExecutionID: testSignalExecution, Generation: 1, EventID: uuid.NewString(), Type: "access.authz_denied", Disposition: "rejected",
-	}, 7, "")
+	}, objectids.ProjectIDFromTestNumber(7), "")
 	if !errors.Is(err, securitysignal.ErrRejected) || !errors.Is(err, securitysignal.ErrNotAWorkerType) {
 		t.Fatalf("err = %v", err)
 	}
