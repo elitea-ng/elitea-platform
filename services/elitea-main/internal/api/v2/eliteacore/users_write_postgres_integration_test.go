@@ -904,3 +904,16 @@ func applyTable(t *testing.T, pool *pgxpool.Pool, file, prefix string) {
 		t.Fatalf("apply %s of %s: %v", prefix, file, err)
 	}
 }
+
+// applyFile applies a whole shared migration; the ledger migrations skip the
+// tables a harness lacks.
+func applyFile(t *testing.T, pool *pgxpool.Pool, file string) {
+	t.Helper()
+	body, err := fs.ReadFile(migrations.Files, file)
+	if err != nil {
+		t.Fatalf("read %s: %v", file, err)
+	}
+	if _, err := pool.Exec(context.Background(), string(body)); err != nil {
+		t.Fatalf("apply %s: %v", file, err)
+	}
+}
