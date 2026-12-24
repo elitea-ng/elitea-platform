@@ -261,7 +261,7 @@ func TestAProjectSessionIsBoundToThePersonsProjectAndTheRoleIsReadAtEachCall(t *
 	grant := s.signInFor(userID, projectOneResource)
 	validator := s.validatorOf(projectOneResource)
 	user, err := validator.Authenticate(t.Context(), grant.AccessToken)
-	if err != nil || user.ProjectID != "1001" || !slices.Equal(user.Roles, []string{"editor"}) ||
+	if err != nil || user.ProjectID != gid(projectOne) || !slices.Equal(user.Roles, []string{"editor"}) ||
 		user.CredentialKind != auth.CredentialKindMCP || !slices.Equal(user.CredentialScopes, []string{agentScope}) {
 		t.Fatalf("principal = %+v, %v", user, err)
 	}
