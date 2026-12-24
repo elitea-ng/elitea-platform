@@ -75,14 +75,14 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.pool == nil {
-		record(http.StatusServiceUnavailable, 0, 0, 0, "no database on this deployment")
+		record(http.StatusServiceUnavailable, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "no database on this deployment")
 		writeError(w, http.StatusServiceUnavailable, "webhooks are not available on this deployment")
 		return
 	}
 	// THE BODY IS READ ONCE, FIRST, AND KEPT (inbound.go says why).
 	raw, err := readInboundRaw(r)
 	if err != nil {
-		record(http.StatusRequestEntityTooLarge, 0, 0, 0, "body too large")
+		record(http.StatusRequestEntityTooLarge, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "body too large")
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
@@ -90,7 +90,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 
 	id, ok := parseWebhookID(chi.URLParam(r, "webhookID"))
 	if !ok {
-		record(http.StatusUnauthorized, 0, 0, 0, "malformed webhook id")
+		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "malformed webhook id")
 		signalRefusalPresented(r, SignalReasonWebhookIDMalformed)
 		writeError(w, http.StatusUnauthorized, webhookRefusal)
 		return
@@ -98,20 +98,20 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	project, err := h.webhookProject(r.Context(), id)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		record(http.StatusUnauthorized, 0, 0, 0, "no such webhook")
+		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "no such webhook")
 		signalRefusalPresented(r, SignalReasonWebhookUnknown)
 		writeError(w, http.StatusUnauthorized, webhookRefusal)
 		return
 	case err != nil:
 		h.log().Error("pipelinetriggers: inbound webhook directory lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, 0, 0, 0, "webhook lookup failed")
+		record(http.StatusServiceUnavailable, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "webhook lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this webhook could not be checked")
 		return
 	}
-	schema, err := tenantschema.QuoteInt(project.Int64())
+	schema, err := tenantschema.Quote(project.String())
 	if err != nil {
 		h.log().Error("pipelinetriggers: the webhook directory names no project", "err", err)
-		record(http.StatusServiceUnavailable, 0, 0, 0, "webhook lookup failed")
+		record(http.StatusServiceUnavailable, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "webhook lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this webhook could not be checked")
 		return
 	}
@@ -121,14 +121,14 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		// The directory and the webhook are written together, so a directory
 		// row without its webhook is a fault of this deployment. The sender
 		// gets the single refusal and the operator gets the log and the signal.
-		h.log().Error("pipelinetriggers: a webhook directory row has no webhook", "project_id", project.Int64())
-		record(http.StatusUnauthorized, project, 0, 0, "directory row without a webhook")
+		h.log().Error("pipelinetriggers: a webhook directory row has no webhook", "project_id", project.String())
+		record(http.StatusUnauthorized, project, 0, objectids.ApplicationVersionID{}, "directory row without a webhook")
 		signalRefusalPresented(r, SignalReasonWebhookDirectoryOrphan)
 		writeError(w, http.StatusUnauthorized, webhookRefusal)
 		return
 	case err != nil:
 		h.log().Error("pipelinetriggers: inbound webhook lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, project, 0, 0, "webhook lookup failed")
+		record(http.StatusServiceUnavailable, project, 0, objectids.ApplicationVersionID{}, "webhook lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this webhook could not be checked")
 		return
 	}

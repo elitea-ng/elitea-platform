@@ -188,9 +188,9 @@ func (h *Handler) webhookProject(ctx context.Context, id uuid.UUID) (objectids.P
 	).Scan(&project)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, ErrNotFound
+		return objectids.ProjectID{}, ErrNotFound
 	case err != nil:
-		return 0, fmt.Errorf("pipelinetriggers: read the webhook directory: %w", err)
+		return objectids.ProjectID{}, fmt.Errorf("pipelinetriggers: read the webhook directory: %w", err)
 	}
 	return project, nil
 }
@@ -261,7 +261,7 @@ func (h *Handler) createWebhook(ctx context.Context, input webhookInput) (create
 	if h.vault == nil {
 		return createdWebhook{}, errNoWebhookVault
 	}
-	schema, err := tenantschema.QuoteInt(input.ProjectID.Int64())
+	schema, err := tenantschema.Quote(input.ProjectID.String())
 	if err != nil {
 		return createdWebhook{}, err
 	}
@@ -290,7 +290,7 @@ INSERT INTO %s.inbound_webhooks
 VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16,
         $17, $18, NULLIF($19, ''), NULLIF($20, ''))
 RETURNING %s`, schema, webhookColumns),
-			id.String(), input.Name, input.Description, input.ApplicationID.Int64(), input.VersionID.Int64(), input.TargetKind,
+			id.String(), input.Name, input.Description, input.ApplicationID, input.VersionID, input.TargetKind,
 			input.Target.ConversationUUID, input.Target.Prompt, input.Target.grantArg(), input.OwnerID, input.CreatedBy,
 			input.Mode.AuthMode, input.Mode.Provider, input.Mode.SignatureHeader, secretName, hash,
 			input.EventFilter, input.AllowVariableOverrides, input.MandateID, string(input.OnApprovalRequired)))
@@ -299,7 +299,7 @@ RETURNING %s`, schema, webhookColumns),
 		}
 		_, writeErr = tx.Exec(ctx, `
 INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES ($1::uuid, $2)`,
-			id.String(), input.ProjectID.Int64())
+			id.String(), input.ProjectID)
 		return writeErr
 	})
 	if err != nil {
@@ -385,8 +385,8 @@ func notifyWebhookSuspended(
 		"message":        "The webhook " + name + " is suspended: its owner has no access to the project.",
 		"webhook_id":     id.String(),
 		"webhook_name":   name,
-		"application_id": hook.ApplicationID.Int64(),
-		"version_id":     hook.VersionID.Int64(),
+		"application_id": hook.ApplicationID.String(),
+		"version_id":     hook.VersionID.String(),
 		"reason":         webhookSuspendedOwnerAccess,
 	})
 	if err != nil {
@@ -398,19 +398,19 @@ func notifyWebhookSuspended(
 	}
 	if _, err := savepoint.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-SELECT gen_random_uuid(), FALSE, $1::bigint, recipient.user_id, $2::jsonb, $3, now(), now()
+SELECT gen_random_uuid(), FALSE, $1::uuid, recipient.user_id, $2::jsonb, $3, now(), now()
   FROM (
-        SELECT project.owner_id AS user_id FROM centry.project AS project WHERE project.id = $1::bigint
+        SELECT project.owner_id AS user_id FROM centry.project AS project WHERE project.id = $1::uuid
         UNION
         SELECT assignment.user_id
           FROM public.auth_core__project_user_role AS assignment
           JOIN public.auth_core__project_role AS project_role
             ON project_role.id = assignment.role_id AND project_role.project_id = assignment.project_id
-         WHERE assignment.project_id = $1::bigint AND project_role.name IN ('admin', 'super_admin')
+         WHERE assignment.project_id = $1::uuid AND project_role.name IN ('admin', 'super_admin')
        ) AS recipient
   JOIN public.auth_core__user AS account ON account.id = recipient.user_id
  WHERE account.email NOT LIKE '%@centry.user'`,
-		projectID.Int64(), string(meta), string(notifications.EventTypeInboundWebhookSuspended)); err != nil {
+		projectID, string(meta), string(notifications.EventTypeInboundWebhookSuspended)); err != nil {
 		_ = savepoint.Rollback(ctx)
 		return err
 	}

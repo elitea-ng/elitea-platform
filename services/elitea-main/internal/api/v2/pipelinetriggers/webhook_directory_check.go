@@ -71,7 +71,7 @@ func (h *Handler) CheckWebhookDirectory(ctx context.Context) error {
 	}
 	seen := map[string]bool{}
 	for _, project := range schemas {
-		quoted, err := tenantschema.QuoteInt(project.Int64())
+		quoted, err := tenantschema.Quote(project.String())
 		if err != nil {
 			return err
 		}
@@ -140,13 +140,17 @@ SELECT namespace.nspname
 		if err := rows.Scan(&name); err != nil {
 			return nil, fmt.Errorf("pipelinetriggers: list the webhook schemas: %w", err)
 		}
-		project, ok := tenantschema.ProjectID(name)
+		text, ok := tenantschema.ProjectID(name)
 		if !ok {
 			// Not a project schema of this deployment: nothing here writes
 			// it, so nothing here checks it.
 			continue
 		}
-		projects = append(projects, objectids.ProjectIDFromInt64(project))
+		project, err := objectids.ParseProjectID(text)
+		if err != nil {
+			continue
+		}
+		projects = append(projects, project)
 	}
 	return projects, rows.Err()
 }

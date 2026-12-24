@@ -426,7 +426,7 @@ func (h *Handler) SweepWebhookOverlaps(ctx context.Context) (int, error) {
 
 // sweepProjectOverlaps ends the overlaps of one project.
 func (h *Handler) sweepProjectOverlaps(ctx context.Context, projectID objectids.ProjectID) (int, error) {
-	schema, err := tenantschema.QuoteInt(projectID.Int64())
+	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
 	}

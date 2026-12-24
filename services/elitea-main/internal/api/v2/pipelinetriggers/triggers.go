@@ -246,7 +246,7 @@ func (h *Handler) CreateOrRotateTrigger(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if !h.legacyCreateAllowed(w, r, schema, objectids.ProjectIDFromInt64(projectID), objectids.ApplicationVersionIDFromInt64(versionID)) {
+	if !h.legacyCreateAllowed(w, r, schema, projectID, versionID) {
 		return
 	}
 	if h.vault == nil {

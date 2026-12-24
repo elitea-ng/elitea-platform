@@ -53,17 +53,21 @@ const webhookListLimit = 500
 
 // listWebhooks reads the webhooks of a project, newest first, at most
 // webhookListLimit of them; the second result is true when there were more.
-// `versionID` 0 means every version, `ownerID` 0 means every owner.
+// A zero `versionID` means every version, `ownerID` 0 means every owner.
 func (h *Handler) listWebhooks(
 	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID int64, includeRevoked bool,
 ) ([]webhookRow, bool, error) {
+	var versionFilter any
+	if versionID.Valid() {
+		versionFilter = versionID
+	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
- WHERE ($1::bigint = 0 OR version_id = $1)
+ WHERE ($1::uuid IS NULL OR version_id = $1::uuid)
    AND ($2::bigint = 0 OR owner_id = $2)
    AND ($3 OR state <> 'revoked')
  ORDER BY created_at DESC, id DESC
- LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionID, ownerID, includeRevoked)
+ LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerID, includeRevoked)
 	if err != nil {
 		if undefinedSchemaOrTable(err) {
 			return nil, false, nil
@@ -220,7 +224,7 @@ SELECT tool.id, tool.type, COALESCE(mapping.selected_tools, 'null'::jsonb)::text
 		if err := rows.Scan(&id, &toolType, &selected); err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&set, "%d|%s|%s\n", id.Int64(), toolType, canonicalSelection(selected))
+		fmt.Fprintf(&set, "%s|%s|%s\n", id.String(), toolType, canonicalSelection(selected))
 	}
 	return set.String(), rows.Err()
 }
