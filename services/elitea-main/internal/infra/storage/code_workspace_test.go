@@ -22,7 +22,7 @@ import (
 )
 
 func workspaceSelectionFixture() CodeWorkspaceSelection {
-	return CodeWorkspaceSelection{12, strings.Repeat("1", 64), "123", strings.Repeat("2", 40), CodeWorkspaceRead, []string{"src"}}
+	return CodeWorkspaceSelection{objectids.ToolkitIDFromTestNumber(12), strings.Repeat("1", 64), "123", strings.Repeat("2", 40), CodeWorkspaceRead, []string{"src"}}
 }
 func workspaceFilesFixture() []CodeWorkspaceFile {
 	digest := sha256.Sum256([]byte("hello"))
@@ -437,14 +437,12 @@ func TestCodeWorkspaceFinalIntentRequiresCompletedExactSnapshot(t *testing.T) {
 	}
 }
 
-func TestCodeWorkspaceSelectionRefusesAToolkitIDAboveTheDatabaseRange(t *testing.T) {
+func TestCodeWorkspaceSelectionRefusesTheNilToolkitID(t *testing.T) {
 	policy := DefaultCodeWorkspacePolicy()
-	for _, id := range []int64{0, -1, 1 << 31, 1<<32 + 1} {
-		selection := workspaceSelectionFixture()
-		selection.ToolkitID = objectids.ToolkitIDFromInt64(id)
-		if err := selection.Validate(policy); err == nil {
-			t.Fatalf("accepted toolkit id %d", id)
-		}
+	selection := workspaceSelectionFixture()
+	selection.ToolkitID = objectids.ToolkitID{}
+	if err := selection.Validate(policy); err == nil {
+		t.Fatal("accepted the nil toolkit id")
 	}
 	if err := workspaceSelectionFixture().Validate(policy); err != nil {
 		t.Fatal(err)
