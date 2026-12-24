@@ -18,16 +18,27 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
 
 type restartComposeService struct {
-	Image     string    `yaml:"image"`
-	Build     yaml.Node `yaml:"build"`
-	Restart   string    `yaml:"restart"`
-	DependsOn yaml.Node `yaml:"depends_on"`
+	Image      string    `yaml:"image"`
+	Build      yaml.Node `yaml:"build"`
+	Restart    string    `yaml:"restart"`
+	DependsOn  yaml.Node `yaml:"depends_on"`
+	Entrypoint []string  `yaml:"entrypoint"`
+	Command    []string  `yaml:"command"`
+}
+
+// isUpgradeStep says whether the service runs one step of the automatic upgrade
+// (/elitea-migrate upgrade ...): it ends when the step ends, though no service
+// waits for it (the post steps run last), so a restart policy would run the step
+// again and again.
+func (s restartComposeService) isUpgradeStep() bool {
+	return len(s.Entrypoint) > 0 && strings.HasSuffix(s.Entrypoint[0], "elitea-migrate") && len(s.Command) > 0 && s.Command[0] == "upgrade"
 }
 
 type restartComposeFile struct {
@@ -65,7 +76,10 @@ func TestEveryComposeServiceHasTheRestartPolicyItsLifetimeNeeds(t *testing.T) {
 			t.Fatalf("%s: %v", relative, err)
 		}
 		files[relative] = file
-		for _, service := range file.Services {
+		for name, service := range file.Services {
+			if service.isUpgradeStep() {
+				oneShots[name] = relative + " (a step of the upgrade that ends)"
+			}
 			for _, dependency := range service.completedDependencies() {
 				oneShots[dependency] = relative
 			}
