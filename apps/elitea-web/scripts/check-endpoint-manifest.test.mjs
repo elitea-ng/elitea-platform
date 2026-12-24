@@ -1116,7 +1116,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // reads and writes have no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
 // 722 -> 724 (contract 1.151, 2026-12-23): checkSkillNames and checkToolkitImport, the reads behind
 // the import dialogs. No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the dialogs land.
-const GENERATED_OPERATION_COUNT = 724;
+// 724 -> 737 (contract 1.153, 2026-12-23): eleven inbound webhook operations (create, lists, read,
+// change, revoke, pause, resume, move to version, rotate, regenerate) and the two public hook routes.
+// No caller yet, so MANIFEST_ENTRY_COUNT is unchanged until the webhook screens land.
+const GENERATED_OPERATION_COUNT = 737;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

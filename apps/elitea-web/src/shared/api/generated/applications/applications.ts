@@ -122,6 +122,7 @@ import type {
   ConversationRunList,
   CopyAgentMemory200,
   CopyAgentMemoryBody,
+  CreateInboundWebhookRequest,
   CredentialReviewRefusal,
   DecideAgentWorkforceAppealBody,
   DefaultIcon,
@@ -187,6 +188,9 @@ import type {
   ImportRefusal,
   ImportWizardRequest,
   ImportWizardResponse,
+  InboundWebhook,
+  InboundWebhookConnectionsRefusal,
+  InboundWebhookList,
   InvalidClientVersionError,
   InvalidClientVersionResponse,
   InvalidQueryParameterError,
@@ -210,6 +214,7 @@ import type {
   ListProjectsParams,
   ListPublicApplicationsParams,
   ListRunStepsParams,
+  ListVersionInboundWebhooksParams,
   MandateRefusal,
   MarkAgentProposalCreated200,
   MarkAgentProposalCreatedBody,
@@ -223,6 +228,7 @@ import type {
   MonitoringRunFigures,
   MonitoringRunStarted,
   MonitoringTurnReading,
+  MoveInboundWebhookRequest,
   N400Response,
   N401Response,
   N403Response,
@@ -275,6 +281,7 @@ import type {
   ReleaseGateSuiteList,
   ReleaseGateSuiteRequest,
   ResolvedApplicationVersion,
+  RotateInboundWebhookRequest,
   RunCapRefusal,
   RunPipelineInboundTriggerParams,
   RunStepContent,
@@ -295,6 +302,7 @@ import type {
   TrendingAuthor,
   UnpublishRequest,
   UnpublishResponse,
+  UpdateInboundWebhookRequest,
   UploadAgentMediaBody,
   UploadApplicationIconBody,
   UploadedIconsList,
@@ -46507,6 +46515,11 @@ export type rotatePipelineInboundTriggerResponse404 = {
   status: 404;
 };
 
+export type rotatePipelineInboundTriggerResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
 export type rotatePipelineInboundTriggerResponse422 = {
   data: PipelineThreadTargetRefusal;
   status: 422;
@@ -46525,6 +46538,7 @@ export type rotatePipelineInboundTriggerResponseError = (
   | rotatePipelineInboundTriggerResponse400
   | rotatePipelineInboundTriggerResponse403
   | rotatePipelineInboundTriggerResponse404
+  | rotatePipelineInboundTriggerResponse409
   | rotatePipelineInboundTriggerResponse422
   | rotatePipelineInboundTriggerResponse503
 ) & {
@@ -48490,6 +48504,3565 @@ export function useRunPipelineInboundTrigger<
     tokenId,
     pipelineInboundTriggerRunRequest,
     params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listProjectInboundWebhooksResponse200 = {
+  data: InboundWebhookList;
+  status: 200;
+};
+
+export type listProjectInboundWebhooksResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listProjectInboundWebhooksResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listProjectInboundWebhooksResponseSuccess =
+  listProjectInboundWebhooksResponse200 & {
+    headers: Headers;
+  };
+export type listProjectInboundWebhooksResponseError = (
+  listProjectInboundWebhooksResponse401 | listProjectInboundWebhooksResponse403
+) & {
+  headers: Headers;
+};
+
+export type listProjectInboundWebhooksResponse =
+  | listProjectInboundWebhooksResponseSuccess
+  | listProjectInboundWebhooksResponseError;
+
+export const getListProjectInboundWebhooksUrl = (projectId: string) => {
+  return `/projects/${projectId}/inbound_webhooks`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). The webhooks the caller owns, in this
+ * project, newest first, at most 500. A revoked webhook is not listed.
+ * The list never carries a secret.
+ *
+ * Gated on `models.applications.version.details` in the project.
+ * @summary List the caller's own inbound webhooks in a project
+ */
+export const listProjectInboundWebhooks = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listProjectInboundWebhooksResponse> => {
+  return eliteaFetch<listProjectInboundWebhooksResponse>(
+    getListProjectInboundWebhooksUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListProjectInboundWebhooksQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/inbound_webhooks`] as const;
+};
+
+export const getListProjectInboundWebhooksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListProjectInboundWebhooksQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listProjectInboundWebhooks>>
+  > = ({ signal }) =>
+    listProjectInboundWebhooks(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListProjectInboundWebhooksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectInboundWebhooks>>
+>;
+export type ListProjectInboundWebhooksQueryError = N401Response | ErrorResponse;
+
+export function useListProjectInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectInboundWebhooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectInboundWebhooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the caller's own inbound webhooks in a project
+ */
+
+export function useListProjectInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListProjectInboundWebhooksQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listVersionInboundWebhooksResponse200 = {
+  data: InboundWebhookList;
+  status: 200;
+};
+
+export type listVersionInboundWebhooksResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listVersionInboundWebhooksResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listVersionInboundWebhooksResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listVersionInboundWebhooksResponseSuccess =
+  listVersionInboundWebhooksResponse200 & {
+    headers: Headers;
+  };
+export type listVersionInboundWebhooksResponseError = (
+  | listVersionInboundWebhooksResponse401
+  | listVersionInboundWebhooksResponse403
+  | listVersionInboundWebhooksResponse404
+) & {
+  headers: Headers;
+};
+
+export type listVersionInboundWebhooksResponse =
+  | listVersionInboundWebhooksResponseSuccess
+  | listVersionInboundWebhooksResponseError;
+
+export const getListVersionInboundWebhooksUrl = (
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/projects/${projectId}/application_versions/${versionId}/inbound_webhooks?${stringifiedParams}`
+    : `/projects/${projectId}/application_versions/${versionId}/inbound_webhooks`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). Every webhook bound to this version,
+ * whoever owns it. A revoked webhook is listed only with
+ * `include_revoked=true`. The list never carries a secret.
+ *
+ * Gated on `models.applications.version.details` in the project.
+ * @summary List the inbound webhooks of an agent version
+ */
+export const listVersionInboundWebhooks = async (
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listVersionInboundWebhooksResponse> => {
+  return eliteaFetch<listVersionInboundWebhooksResponse>(
+    getListVersionInboundWebhooksUrl(projectId, versionId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListVersionInboundWebhooksQueryKey = (
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+) => {
+  return [
+    `/projects/${projectId}/application_versions/${versionId}/inbound_webhooks`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListVersionInboundWebhooksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListVersionInboundWebhooksQueryKey(projectId, versionId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listVersionInboundWebhooks>>
+  > = ({ signal }) =>
+    listVersionInboundWebhooks(projectId, versionId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListVersionInboundWebhooksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listVersionInboundWebhooks>>
+>;
+export type ListVersionInboundWebhooksQueryError = N401Response | ErrorResponse;
+
+export function useListVersionInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  versionId: string,
+  params: undefined | ListVersionInboundWebhooksParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listVersionInboundWebhooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListVersionInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+          TError,
+          Awaited<ReturnType<typeof listVersionInboundWebhooks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListVersionInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the inbound webhooks of an agent version
+ */
+
+export function useListVersionInboundWebhooks<
+  TData = Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  versionId: string,
+  params?: ListVersionInboundWebhooksParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listVersionInboundWebhooks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListVersionInboundWebhooksQueryOptions(
+    projectId,
+    versionId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createInboundWebhookResponse201 = {
+  data: InboundWebhook;
+  status: 201;
+};
+
+export type createInboundWebhookResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type createInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type createInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type createInboundWebhookResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type createInboundWebhookResponse422 = {
+  data: InboundWebhookConnectionsRefusal;
+  status: 422;
+};
+
+export type createInboundWebhookResponseSuccess =
+  createInboundWebhookResponse201 & {
+    headers: Headers;
+  };
+export type createInboundWebhookResponseError = (
+  | createInboundWebhookResponse400
+  | createInboundWebhookResponse401
+  | createInboundWebhookResponse403
+  | createInboundWebhookResponse404
+  | createInboundWebhookResponse409
+  | createInboundWebhookResponse422
+) & {
+  headers: Headers;
+};
+
+export type createInboundWebhookResponse =
+  createInboundWebhookResponseSuccess | createInboundWebhookResponseError;
+
+export const getCreateInboundWebhookUrl = (
+  projectId: string,
+  versionId: string,
+) => {
+  return `/projects/${projectId}/application_versions/${versionId}/inbound_webhooks`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). Makes a webhook that runs this version
+ * when a sender calls its address. A version may hold many webhooks; each
+ * has a name that is unique on the version (compared without regard to
+ * case). The new webhook is owned by the caller, and a run uses the
+ * owner's authority: the owner must hold `models.chat.messages.create`,
+ * which is checked here and again on every delivery.
+ *
+ * The answer carries the secret ONCE, in `secret` (and `secret_url` for a
+ * bearer webhook). No read returns it again. The address is
+ * `/api/v2/hooks/{id}`, with the webhook's GUID as the id.
+ *
+ * Before the webhook exists, every connection of the version is checked
+ * for the owner. A version with a connection that needs a person to sign
+ * in, or that does not resolve, is refused with 422 and the list of
+ * connections; nothing is written.
+ *
+ * Gated on `models.applications.version.update` in the project, and on
+ * the run permission.
+ * @summary Create an inbound webhook for an agent version
+ */
+export const createInboundWebhook = async (
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createInboundWebhookResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createInboundWebhookResponse>(
+    getCreateInboundWebhookUrl(projectId, versionId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(createInboundWebhookRequest),
+    },
+  );
+};
+
+export const getCreateInboundWebhookQueryKey = (
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest?: CreateInboundWebhookRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/application_versions/${versionId}/inbound_webhooks`,
+    createInboundWebhookRequest,
+  ] as const;
+};
+
+export const getCreateInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof createInboundWebhook>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateInboundWebhookQueryKey(
+      projectId,
+      versionId,
+      createInboundWebhookRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createInboundWebhook>>
+  > = ({ signal }) =>
+    createInboundWebhook(projectId, versionId, createInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof createInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createInboundWebhook>>
+>;
+export type CreateInboundWebhookQueryError =
+  ErrorResponse | N401Response | InboundWebhookConnectionsRefusal;
+
+export function useCreateInboundWebhook<
+  TData = Awaited<ReturnType<typeof createInboundWebhook>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof createInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateInboundWebhook<
+  TData = Awaited<ReturnType<typeof createInboundWebhook>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof createInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateInboundWebhook<
+  TData = Awaited<ReturnType<typeof createInboundWebhook>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Create an inbound webhook for an agent version
+ */
+
+export function useCreateInboundWebhook<
+  TData = Awaited<ReturnType<typeof createInboundWebhook>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  versionId: string,
+  createInboundWebhookRequest: CreateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateInboundWebhookQueryOptions(
+    projectId,
+    versionId,
+    createInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getInboundWebhookResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type getInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getInboundWebhookResponseSuccess = getInboundWebhookResponse200 & {
+  headers: Headers;
+};
+export type getInboundWebhookResponseError = (
+  | getInboundWebhookResponse401
+  | getInboundWebhookResponse403
+  | getInboundWebhookResponse404
+) & {
+  headers: Headers;
+};
+
+export type getInboundWebhookResponse =
+  getInboundWebhookResponseSuccess | getInboundWebhookResponseError;
+
+export const getGetInboundWebhookUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). The webhook, without its secret. A
+ * revoked webhook is still readable: its row stays. A webhook of another
+ * project, a malformed id and an unknown id all answer 404.
+ *
+ * Gated on `models.applications.version.details` in the project.
+ * @summary Read an inbound webhook
+ */
+export const getInboundWebhook = async (
+  projectId: string,
+  webhookId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getInboundWebhookResponse> => {
+  return eliteaFetch<getInboundWebhookResponse>(
+    getGetInboundWebhookUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetInboundWebhookQueryKey = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return [`/projects/${projectId}/inbound_webhooks/${webhookId}`] as const;
+};
+
+export const getGetInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetInboundWebhookQueryKey(projectId, webhookId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInboundWebhook>>
+  > = ({ signal }) =>
+    getInboundWebhook(projectId, webhookId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInboundWebhook>>
+>;
+export type GetInboundWebhookQueryError = N401Response | ErrorResponse;
+
+export function useGetInboundWebhook<
+  TData = Awaited<ReturnType<typeof getInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhook<
+  TData = Awaited<ReturnType<typeof getInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhook<
+  TData = Awaited<ReturnType<typeof getInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read an inbound webhook
+ */
+
+export function useGetInboundWebhook<
+  TData = Awaited<ReturnType<typeof getInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetInboundWebhookQueryOptions(
+    projectId,
+    webhookId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateInboundWebhookResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type updateInboundWebhookResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateInboundWebhookResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type updateInboundWebhookResponseSuccess =
+  updateInboundWebhookResponse200 & {
+    headers: Headers;
+  };
+export type updateInboundWebhookResponseError = (
+  | updateInboundWebhookResponse400
+  | updateInboundWebhookResponse401
+  | updateInboundWebhookResponse403
+  | updateInboundWebhookResponse404
+  | updateInboundWebhookResponse409
+) & {
+  headers: Headers;
+};
+
+export type updateInboundWebhookResponse =
+  updateInboundWebhookResponseSuccess | updateInboundWebhookResponseError;
+
+export const getUpdateInboundWebhookUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). Every field is optional. The address,
+ * the secret, the version, the owner and the authentication mode do not
+ * change here; use Move to version, Rotate and Regenerate. Only the owner
+ * may change a webhook (403 `webhook_not_owner`), and a revoked webhook
+ * cannot be changed (409 `webhook_revoked`).
+ *
+ * Gated on `models.applications.version.update` in the project.
+ * @summary Change the name, the description or the controls of an inbound webhook
+ */
+export const updateInboundWebhook = async (
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateInboundWebhookResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateInboundWebhookResponse>(
+    getUpdateInboundWebhookUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(updateInboundWebhookRequest),
+    },
+  );
+};
+
+export const getUpdateInboundWebhookQueryKey = (
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest?: UpdateInboundWebhookRequest,
+) => {
+  return [
+    "PATCH",
+    `/projects/${projectId}/inbound_webhooks/${webhookId}`,
+    updateInboundWebhookRequest,
+  ] as const;
+};
+
+export const getUpdateInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateInboundWebhookQueryKey(
+      projectId,
+      webhookId,
+      updateInboundWebhookRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateInboundWebhook>>
+  > = ({ signal }) =>
+    updateInboundWebhook(projectId, webhookId, updateInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateInboundWebhook>>
+>;
+export type UpdateInboundWebhookQueryError = ErrorResponse | N401Response;
+
+export function useUpdateInboundWebhook<
+  TData = Awaited<ReturnType<typeof updateInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof updateInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateInboundWebhook<
+  TData = Awaited<ReturnType<typeof updateInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof updateInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateInboundWebhook<
+  TData = Awaited<ReturnType<typeof updateInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Change the name, the description or the controls of an inbound webhook
+ */
+
+export function useUpdateInboundWebhook<
+  TData = Awaited<ReturnType<typeof updateInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  webhookId: string,
+  updateInboundWebhookRequest: UpdateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateInboundWebhookQueryOptions(
+    projectId,
+    webhookId,
+    updateInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type revokeInboundWebhookResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type revokeInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type revokeInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type revokeInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type revokeInboundWebhookResponseSuccess =
+  revokeInboundWebhookResponse200 & {
+    headers: Headers;
+  };
+export type revokeInboundWebhookResponseError = (
+  | revokeInboundWebhookResponse401
+  | revokeInboundWebhookResponse403
+  | revokeInboundWebhookResponse404
+) & {
+  headers: Headers;
+};
+
+export type revokeInboundWebhookResponse =
+  revokeInboundWebhookResponseSuccess | revokeInboundWebhookResponseError;
+
+export const getRevokeInboundWebhookUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). Delete is a revoke: the row stays, the
+ * address stops working at once, and both vault secrets are removed. The
+ * name is free again. The hook route answers a revoked address in the same
+ * way as every unknown address. Revoking a revoked webhook is the same
+ * answer. Only the owner may revoke (403 `webhook_not_owner`).
+ *
+ * Gated on `models.applications.version.update` in the project.
+ * @summary Revoke an inbound webhook
+ */
+export const revokeInboundWebhook = async (
+  projectId: string,
+  webhookId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<revokeInboundWebhookResponse> => {
+  return eliteaFetch<revokeInboundWebhookResponse>(
+    getRevokeInboundWebhookUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getRevokeInboundWebhookQueryKey = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return [
+    "DELETE",
+    `/projects/${projectId}/inbound_webhooks/${webhookId}`,
+  ] as const;
+};
+
+export const getRevokeInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof revokeInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof revokeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRevokeInboundWebhookQueryKey(projectId, webhookId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof revokeInboundWebhook>>
+  > = ({ signal }) =>
+    revokeInboundWebhook(projectId, webhookId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof revokeInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RevokeInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof revokeInboundWebhook>>
+>;
+export type RevokeInboundWebhookQueryError = N401Response | ErrorResponse;
+
+export function useRevokeInboundWebhook<
+  TData = Awaited<ReturnType<typeof revokeInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof revokeInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revokeInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof revokeInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRevokeInboundWebhook<
+  TData = Awaited<ReturnType<typeof revokeInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof revokeInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revokeInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof revokeInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRevokeInboundWebhook<
+  TData = Awaited<ReturnType<typeof revokeInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof revokeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Revoke an inbound webhook
+ */
+
+export function useRevokeInboundWebhook<
+  TData = Awaited<ReturnType<typeof revokeInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof revokeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRevokeInboundWebhookQueryOptions(
+    projectId,
+    webhookId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type pauseInboundWebhookResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type pauseInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type pauseInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type pauseInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type pauseInboundWebhookResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type pauseInboundWebhookResponseSuccess =
+  pauseInboundWebhookResponse200 & {
+    headers: Headers;
+  };
+export type pauseInboundWebhookResponseError = (
+  | pauseInboundWebhookResponse401
+  | pauseInboundWebhookResponse403
+  | pauseInboundWebhookResponse404
+  | pauseInboundWebhookResponse409
+) & {
+  headers: Headers;
+};
+
+export type pauseInboundWebhookResponse =
+  pauseInboundWebhookResponseSuccess | pauseInboundWebhookResponseError;
+
+export const getPauseInboundWebhookUrl = (projectId: string, id: string) => {
+  return `/projects/${projectId}/inbound_webhooks/${id}:pause`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). A paused webhook answers its address
+ * like an unknown one and starts nothing. Pausing a paused webhook is the
+ * same answer. Owner only; gated on `models.applications.version.update`.
+ * @summary Pause an inbound webhook
+ */
+export const pauseInboundWebhook = async (
+  projectId: string,
+  id: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<pauseInboundWebhookResponse> => {
+  return eliteaFetch<pauseInboundWebhookResponse>(
+    getPauseInboundWebhookUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getPauseInboundWebhookQueryKey = (
+  projectId: string,
+  id: string,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${id}:pause`,
+  ] as const;
+};
+
+export const getPauseInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof pauseInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof pauseInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getPauseInboundWebhookQueryKey(projectId, id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof pauseInboundWebhook>>
+  > = ({ signal }) =>
+    pauseInboundWebhook(projectId, id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof pauseInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PauseInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof pauseInboundWebhook>>
+>;
+export type PauseInboundWebhookQueryError = N401Response | ErrorResponse;
+
+export function usePauseInboundWebhook<
+  TData = Awaited<ReturnType<typeof pauseInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  id: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof pauseInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pauseInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof pauseInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePauseInboundWebhook<
+  TData = Awaited<ReturnType<typeof pauseInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof pauseInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof pauseInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof pauseInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePauseInboundWebhook<
+  TData = Awaited<ReturnType<typeof pauseInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof pauseInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Pause an inbound webhook
+ */
+
+export function usePauseInboundWebhook<
+  TData = Awaited<ReturnType<typeof pauseInboundWebhook>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  id: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof pauseInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPauseInboundWebhookQueryOptions(
+    projectId,
+    id,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type resumeInboundWebhookResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type resumeInboundWebhookResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type resumeInboundWebhookResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type resumeInboundWebhookResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type resumeInboundWebhookResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type resumeInboundWebhookResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type resumeInboundWebhookResponseSuccess =
+  resumeInboundWebhookResponse200 & {
+    headers: Headers;
+  };
+export type resumeInboundWebhookResponseError = (
+  | resumeInboundWebhookResponse400
+  | resumeInboundWebhookResponse401
+  | resumeInboundWebhookResponse403
+  | resumeInboundWebhookResponse404
+  | resumeInboundWebhookResponse409
+) & {
+  headers: Headers;
+};
+
+export type resumeInboundWebhookResponse =
+  resumeInboundWebhookResponseSuccess | resumeInboundWebhookResponseError;
+
+export const getResumeInboundWebhookUrl = (projectId: string, id: string) => {
+  return `/projects/${projectId}/inbound_webhooks/${id}:resume`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). A paused webhook becomes active with
+ * the same secret. A SUSPENDED webhook is resumed with a NEW secret, shown
+ * once in the answer, and the secret it held stops working: a webhook is
+ * suspended because its secret may have been exposed. For a GitLab
+ * signing token the body carries the new `secret`. Owner only.
+ * @summary Resume a paused or suspended inbound webhook
+ */
+export const resumeInboundWebhook = async (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<resumeInboundWebhookResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<resumeInboundWebhookResponse>(
+    getResumeInboundWebhookUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(rotateInboundWebhookRequest),
+    },
+  );
+};
+
+export const getResumeInboundWebhookQueryKey = (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${id}:resume`,
+    rotateInboundWebhookRequest,
+  ] as const;
+};
+
+export const getResumeInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof resumeInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resumeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getResumeInboundWebhookQueryKey(projectId, id, rotateInboundWebhookRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof resumeInboundWebhook>>
+  > = ({ signal }) =>
+    resumeInboundWebhook(projectId, id, rotateInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof resumeInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ResumeInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof resumeInboundWebhook>>
+>;
+export type ResumeInboundWebhookQueryError = ErrorResponse | N401Response;
+
+export function useResumeInboundWebhook<
+  TData = Awaited<ReturnType<typeof resumeInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest: undefined | RotateInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resumeInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resumeInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof resumeInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResumeInboundWebhook<
+  TData = Awaited<ReturnType<typeof resumeInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resumeInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resumeInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof resumeInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResumeInboundWebhook<
+  TData = Awaited<ReturnType<typeof resumeInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resumeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Resume a paused or suspended inbound webhook
+ */
+
+export function useResumeInboundWebhook<
+  TData = Awaited<ReturnType<typeof resumeInboundWebhook>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resumeInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getResumeInboundWebhookQueryOptions(
+    projectId,
+    id,
+    rotateInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type moveInboundWebhookToVersionResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type moveInboundWebhookToVersionResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type moveInboundWebhookToVersionResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type moveInboundWebhookToVersionResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type moveInboundWebhookToVersionResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type moveInboundWebhookToVersionResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type moveInboundWebhookToVersionResponse422 = {
+  data: InboundWebhookConnectionsRefusal;
+  status: 422;
+};
+
+export type moveInboundWebhookToVersionResponseSuccess =
+  moveInboundWebhookToVersionResponse200 & {
+    headers: Headers;
+  };
+export type moveInboundWebhookToVersionResponseError = (
+  | moveInboundWebhookToVersionResponse400
+  | moveInboundWebhookToVersionResponse401
+  | moveInboundWebhookToVersionResponse403
+  | moveInboundWebhookToVersionResponse404
+  | moveInboundWebhookToVersionResponse409
+  | moveInboundWebhookToVersionResponse422
+) & {
+  headers: Headers;
+};
+
+export type moveInboundWebhookToVersionResponse =
+  | moveInboundWebhookToVersionResponseSuccess
+  | moveInboundWebhookToVersionResponseError;
+
+export const getMoveInboundWebhookToVersionUrl = (
+  projectId: string,
+  id: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${id}:move_to_version`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). The address and the secret stay. The
+ * target version must belong to the same agent and have the same kind
+ * (422 `webhook_version_other_application`, `webhook_kind_differs`). The
+ * connections of the target version are checked for the owner first
+ * (422 `webhook_connections_refused`). When the target version has a
+ * different set of tools, or different tools selected, the setting
+ * `on_approval_required` goes back to `notify_and_wait`. Owner only.
+ * @summary Bind an inbound webhook to another version of the same agent
+ */
+export const moveInboundWebhookToVersion = async (
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<moveInboundWebhookToVersionResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<moveInboundWebhookToVersionResponse>(
+    getMoveInboundWebhookToVersionUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(moveInboundWebhookRequest),
+    },
+  );
+};
+
+export const getMoveInboundWebhookToVersionQueryKey = (
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest?: MoveInboundWebhookRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${id}:move_to_version`,
+    moveInboundWebhookRequest,
+  ] as const;
+};
+
+export const getMoveInboundWebhookToVersionQueryOptions = <
+  TData = Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getMoveInboundWebhookToVersionQueryKey(
+      projectId,
+      id,
+      moveInboundWebhookRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof moveInboundWebhookToVersion>>
+  > = ({ signal }) =>
+    moveInboundWebhookToVersion(projectId, id, moveInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type MoveInboundWebhookToVersionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof moveInboundWebhookToVersion>>
+>;
+export type MoveInboundWebhookToVersionQueryError =
+  ErrorResponse | N401Response | InboundWebhookConnectionsRefusal;
+
+export function useMoveInboundWebhookToVersion<
+  TData = Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+          TError,
+          Awaited<ReturnType<typeof moveInboundWebhookToVersion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useMoveInboundWebhookToVersion<
+  TData = Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+          TError,
+          Awaited<ReturnType<typeof moveInboundWebhookToVersion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useMoveInboundWebhookToVersion<
+  TData = Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Bind an inbound webhook to another version of the same agent
+ */
+
+export function useMoveInboundWebhookToVersion<
+  TData = Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+  TError = ErrorResponse | N401Response | InboundWebhookConnectionsRefusal,
+>(
+  projectId: string,
+  id: string,
+  moveInboundWebhookRequest: MoveInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof moveInboundWebhookToVersion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getMoveInboundWebhookToVersionQueryOptions(
+    projectId,
+    id,
+    moveInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type rotateInboundWebhookSecretResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type rotateInboundWebhookSecretResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type rotateInboundWebhookSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type rotateInboundWebhookSecretResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type rotateInboundWebhookSecretResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type rotateInboundWebhookSecretResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type rotateInboundWebhookSecretResponseSuccess =
+  rotateInboundWebhookSecretResponse200 & {
+    headers: Headers;
+  };
+export type rotateInboundWebhookSecretResponseError = (
+  | rotateInboundWebhookSecretResponse400
+  | rotateInboundWebhookSecretResponse401
+  | rotateInboundWebhookSecretResponse403
+  | rotateInboundWebhookSecretResponse404
+  | rotateInboundWebhookSecretResponse409
+) & {
+  headers: Headers;
+};
+
+export type rotateInboundWebhookSecretResponse =
+  | rotateInboundWebhookSecretResponseSuccess
+  | rotateInboundWebhookSecretResponseError;
+
+export const getRotateInboundWebhookSecretUrl = (
+  projectId: string,
+  id: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${id}:rotate`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069 decision 10). Makes a new secret, shown
+ * once in the answer. The previous secret keeps working for
+ * `overlap_hours` (24 by default, 7 days at most) so the sender can be
+ * updated without a gap. One rotation runs at a time (409
+ * `webhook_rotation_in_progress`). A job ends the overlap and removes the
+ * old secret; the read shows the end of the window in
+ * `previous_secret_valid_until`.
+ *
+ * The platform cannot make a GitLab signing token: for that webhook the
+ * body carries the new `secret`, and a call with none is refused (400
+ * `webhook_secret_required`). Owner only.
+ * @summary Rotate the secret of an inbound webhook, with an overlap
+ */
+export const rotateInboundWebhookSecret = async (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<rotateInboundWebhookSecretResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<rotateInboundWebhookSecretResponse>(
+    getRotateInboundWebhookSecretUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(rotateInboundWebhookRequest),
+    },
+  );
+};
+
+export const getRotateInboundWebhookSecretQueryKey = (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${id}:rotate`,
+    rotateInboundWebhookRequest,
+  ] as const;
+};
+
+export const getRotateInboundWebhookSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRotateInboundWebhookSecretQueryKey(
+      projectId,
+      id,
+      rotateInboundWebhookRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof rotateInboundWebhookSecret>>
+  > = ({ signal }) =>
+    rotateInboundWebhookSecret(projectId, id, rotateInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RotateInboundWebhookSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof rotateInboundWebhookSecret>>
+>;
+export type RotateInboundWebhookSecretQueryError = ErrorResponse | N401Response;
+
+export function useRotateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest: undefined | RotateInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+          TError,
+          Awaited<ReturnType<typeof rotateInboundWebhookSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRotateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+          TError,
+          Awaited<ReturnType<typeof rotateInboundWebhookSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRotateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Rotate the secret of an inbound webhook, with an overlap
+ */
+
+export function useRotateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof rotateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRotateInboundWebhookSecretQueryOptions(
+    projectId,
+    id,
+    rotateInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type regenerateInboundWebhookSecretResponse200 = {
+  data: InboundWebhook;
+  status: 200;
+};
+
+export type regenerateInboundWebhookSecretResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type regenerateInboundWebhookSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type regenerateInboundWebhookSecretResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type regenerateInboundWebhookSecretResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type regenerateInboundWebhookSecretResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type regenerateInboundWebhookSecretResponseSuccess =
+  regenerateInboundWebhookSecretResponse200 & {
+    headers: Headers;
+  };
+export type regenerateInboundWebhookSecretResponseError = (
+  | regenerateInboundWebhookSecretResponse400
+  | regenerateInboundWebhookSecretResponse401
+  | regenerateInboundWebhookSecretResponse403
+  | regenerateInboundWebhookSecretResponse404
+  | regenerateInboundWebhookSecretResponse409
+) & {
+  headers: Headers;
+};
+
+export type regenerateInboundWebhookSecretResponse =
+  | regenerateInboundWebhookSecretResponseSuccess
+  | regenerateInboundWebhookSecretResponseError;
+
+export const getRegenerateInboundWebhookSecretUrl = (
+  projectId: string,
+  id: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${id}:regenerate`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069 decision 10). Like Rotate, with no
+ * overlap: the old secret, and a previous one still in its window, stop
+ * working when this returns. Use it when a secret may have been exposed.
+ * For a GitLab signing token the body carries the new `secret`. Owner
+ * only.
+ * @summary Replace the secret of an inbound webhook and cut the old one at once
+ */
+export const regenerateInboundWebhookSecret = async (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<regenerateInboundWebhookSecretResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<regenerateInboundWebhookSecretResponse>(
+    getRegenerateInboundWebhookSecretUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(rotateInboundWebhookRequest),
+    },
+  );
+};
+
+export const getRegenerateInboundWebhookSecretQueryKey = (
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${id}:regenerate`,
+    rotateInboundWebhookRequest,
+  ] as const;
+};
+
+export const getRegenerateInboundWebhookSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRegenerateInboundWebhookSecretQueryKey(
+      projectId,
+      id,
+      rotateInboundWebhookRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>
+  > = ({ signal }) =>
+    regenerateInboundWebhookSecret(projectId, id, rotateInboundWebhookRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      id !== null &&
+      id !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RegenerateInboundWebhookSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>
+>;
+export type RegenerateInboundWebhookSecretQueryError =
+  ErrorResponse | N401Response;
+
+export function useRegenerateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest: undefined | RotateInboundWebhookRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+          TError,
+          Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRegenerateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+          TError,
+          Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRegenerateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Replace the secret of an inbound webhook and cut the old one at once
+ */
+
+export function useRegenerateInboundWebhookSecret<
+  TData = Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  id: string,
+  rotateInboundWebhookRequest?: RotateInboundWebhookRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof regenerateInboundWebhookSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRegenerateInboundWebhookSecretQueryOptions(
+    projectId,
+    id,
+    rotateInboundWebhookRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type receiveInboundWebhookResponse202 = {
+  data: PipelineInboundTriggerRunAccepted;
+  status: 202;
+};
+
+export type receiveInboundWebhookResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type receiveInboundWebhookResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type receiveInboundWebhookResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type receiveInboundWebhookResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type receiveInboundWebhookResponse501 = {
+  data: ErrorResponse;
+  status: 501;
+};
+
+export type receiveInboundWebhookResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type receiveInboundWebhookResponseSuccess = (
+  receiveInboundWebhookResponse202 | receiveInboundWebhookResponse204
+) & {
+  headers: Headers;
+};
+export type receiveInboundWebhookResponseError = (
+  | receiveInboundWebhookResponse401
+  | receiveInboundWebhookResponse413
+  | receiveInboundWebhookResponse429
+  | receiveInboundWebhookResponse501
+  | receiveInboundWebhookResponse503
+) & {
+  headers: Headers;
+};
+
+export type receiveInboundWebhookResponse =
+  receiveInboundWebhookResponseSuccess | receiveInboundWebhookResponseError;
+
+export const getReceiveInboundWebhookUrl = (webhookId: string) => {
+  return `/hooks/${webhookId}`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). The address a sender calls. It has no
+ * session: the only credential is the webhook's secret, as a bearer
+ * token (`Authorization: Bearer <secret>`, or the `token` query value of
+ * `secret_url`) for a bearer webhook, or a signature of the raw body for a
+ * signing one (see the provider route below).
+ *
+ * The hook route answers every unknown address in the same way: one
+ * status and one body, whatever the reason the address cannot be used. An
+ * unusable address is never told apart from another by its answer.
+ *
+ * The body, the run and the answers are those of the legacy inbound
+ * trigger (`runPipelineInboundTrigger`): 202 with the run, 204 when the
+ * delivery starts no run, and the same limits. The run uses the owner's
+ * authority, and the owner's right to run the agent is checked on every
+ * delivery.
+ * @summary Deliver an event to an inbound webhook
+ */
+export const receiveInboundWebhook = async (
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<receiveInboundWebhookResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<receiveInboundWebhookResponse>(
+    getReceiveInboundWebhookUrl(webhookId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(pipelineInboundTriggerRunRequest),
+    },
+  );
+};
+
+export const getReceiveInboundWebhookQueryKey = (
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+) => {
+  return [
+    "POST",
+    `/hooks/${webhookId}`,
+    pipelineInboundTriggerRunRequest,
+  ] as const;
+};
+
+export const getReceiveInboundWebhookQueryOptions = <
+  TData = Awaited<ReturnType<typeof receiveInboundWebhook>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReceiveInboundWebhookQueryKey(
+      webhookId,
+      pipelineInboundTriggerRunRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof receiveInboundWebhook>>
+  > = ({ signal }) =>
+    receiveInboundWebhook(webhookId, pipelineInboundTriggerRunRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: webhookId !== null && webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof receiveInboundWebhook>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReceiveInboundWebhookQueryResult = NonNullable<
+  Awaited<ReturnType<typeof receiveInboundWebhook>>
+>;
+export type ReceiveInboundWebhookQueryError = ErrorResponse;
+
+export function useReceiveInboundWebhook<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhook>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  pipelineInboundTriggerRunRequest:
+    undefined | PipelineInboundTriggerRunRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receiveInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof receiveInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReceiveInboundWebhook<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhook>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhook>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receiveInboundWebhook>>,
+          TError,
+          Awaited<ReturnType<typeof receiveInboundWebhook>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReceiveInboundWebhook<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhook>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Deliver an event to an inbound webhook
+ */
+
+export function useReceiveInboundWebhook<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhook>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhook>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReceiveInboundWebhookQueryOptions(
+    webhookId,
+    pipelineInboundTriggerRunRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type receiveInboundWebhookForProviderResponse202 = {
+  data: PipelineInboundTriggerRunAccepted;
+  status: 202;
+};
+
+export type receiveInboundWebhookForProviderResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type receiveInboundWebhookForProviderResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type receiveInboundWebhookForProviderResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type receiveInboundWebhookForProviderResponse429 = {
+  data: ErrorResponse;
+  status: 429;
+};
+
+export type receiveInboundWebhookForProviderResponse501 = {
+  data: ErrorResponse;
+  status: 501;
+};
+
+export type receiveInboundWebhookForProviderResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type receiveInboundWebhookForProviderResponseSuccess = (
+  | receiveInboundWebhookForProviderResponse202
+  | receiveInboundWebhookForProviderResponse204
+) & {
+  headers: Headers;
+};
+export type receiveInboundWebhookForProviderResponseError = (
+  | receiveInboundWebhookForProviderResponse401
+  | receiveInboundWebhookForProviderResponse413
+  | receiveInboundWebhookForProviderResponse429
+  | receiveInboundWebhookForProviderResponse501
+  | receiveInboundWebhookForProviderResponse503
+) & {
+  headers: Headers;
+};
+
+export type receiveInboundWebhookForProviderResponse =
+  | receiveInboundWebhookForProviderResponseSuccess
+  | receiveInboundWebhookForProviderResponseError;
+
+export const getReceiveInboundWebhookForProviderUrl = (
+  webhookId: string,
+  provider: "github" | "gitlab",
+) => {
+  return `/hooks/${webhookId}/${provider}`;
+};
+
+/**
+ * Client contract 1.153 (ADR-0069). The same webhook as above, at the
+ * address a provider preset hands out (`/github`, `/gitlab`). The suffix
+ * selects nothing; it is compared with the webhook's stored provider, and
+ * a mismatch is refused like every other unusable address. Signed
+ * deliveries are authenticated as described for
+ * `runPipelineInboundTriggerForProvider`. During a rotation, a signature
+ * made with the previous secret is accepted until the end of the overlap.
+ *
+ * The hook route answers every unknown address in the same way.
+ * @summary Deliver a provider-shaped event to an inbound webhook
+ */
+export const receiveInboundWebhookForProvider = async (
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<receiveInboundWebhookForProviderResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<receiveInboundWebhookForProviderResponse>(
+    getReceiveInboundWebhookForProviderUrl(webhookId, provider),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(pipelineInboundTriggerRunRequest),
+    },
+  );
+};
+
+export const getReceiveInboundWebhookForProviderQueryKey = (
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+) => {
+  return [
+    "POST",
+    `/hooks/${webhookId}/${provider}`,
+    pipelineInboundTriggerRunRequest,
+  ] as const;
+};
+
+export const getReceiveInboundWebhookForProviderQueryOptions = <
+  TData = Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReceiveInboundWebhookForProviderQueryKey(
+      webhookId,
+      provider,
+      pipelineInboundTriggerRunRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>
+  > = ({ signal }) =>
+    receiveInboundWebhookForProvider(
+      webhookId,
+      provider,
+      pipelineInboundTriggerRunRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      webhookId !== null &&
+      webhookId !== undefined &&
+      provider !== null &&
+      provider !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReceiveInboundWebhookForProviderQueryResult = NonNullable<
+  Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>
+>;
+export type ReceiveInboundWebhookForProviderQueryError = ErrorResponse;
+
+export function useReceiveInboundWebhookForProvider<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest:
+    undefined | PipelineInboundTriggerRunRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+          TError,
+          Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReceiveInboundWebhookForProvider<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+          TError,
+          Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReceiveInboundWebhookForProvider<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Deliver a provider-shaped event to an inbound webhook
+ */
+
+export function useReceiveInboundWebhookForProvider<
+  TData = Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+  TError = ErrorResponse,
+>(
+  webhookId: string,
+  provider: "github" | "gitlab",
+  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof receiveInboundWebhookForProvider>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReceiveInboundWebhookForProviderQueryOptions(
+    webhookId,
+    provider,
+    pipelineInboundTriggerRunRequest,
     options,
   );
 
