@@ -86,7 +86,7 @@ The names are the ones in the table of the window at the end of the log.
 | B5 copy of the databases | `CREATE DATABASE ... TEMPLATE ... STRATEGY FILE_COPY` of the main database and every other database in scope (agent state). | Returns. |
 | B6 migrations | Runs every migration of this release on the **copy**. | Returns. |
 | B6 preflight and runs | Checks every secret opens, digests, orphans, column types, the public project. Ends open runs (reason `platform_upgrade`). | Returns. A refusal here also ends with exit `6` and is marked `refused` in the record. |
-| B6 stored files and vectors | Copies every stored file to its GUID name on the storage side, and moves every vector point to the GUID keys with its vector (a toolkit index gets its project GUID, every other source is copied under its new namespace), side by side. The counts of old and copied points must be equal. The last pass starts only 15 minutes and a margin after the last writer stopped, because an upload address that an old server gave out is valid for 15 minutes. | Returns. |
+| B6 stored files and vectors | Copies every stored file to its GUID name on the storage side, and moves every vector point to the GUID keys with its vector (a toolkit index gets its project GUID, every other source is copied under its new namespace), side by side. The wiki ids come from the copy of the DeepWiki database when the service has its own. The counts of old and copied points must be equal. The last pass starts only 15 minutes and a margin after the last writer stopped, because an upload address that an old server gave out is valid for 15 minutes. | Returns. |
 | B6 conversion | Converts every column, JSON path and name that held a number. | Returns. |
 | B6 settings | Translates an old number in a setting (`ELITEA_AI_PROJECT_ID` and its aliases, `SUPPORT_PROJECT_ID`) and stores the GUID in the database. | Returns. |
 | B6 verify and compare | No number is left at any listed path. Row counts. The catalog equals a fresh install. | Returns. |
@@ -168,6 +168,7 @@ A stop is a clear log line, never a question. Only data that no rule can settle 
 | An audit export stays behind | Delivery of audit events is a security property. A dead receiver is not skipped. | Repair or remove the receiver, wait until the export catches up, upgrade again. |
 | A valid digest (a governed agent, a release or an identity binding) | The digest after the switch is computed by the new server's own query, which is not part of every build yet. | Upgrade to the build that ships it. Until then such a database exits `3`. |
 | A table of DeepWiki or Inventory has a column of another type than the list says | The tables of the two services are converted with the main database, or with their own database when they have one. A column that is neither a number nor a GUID cannot be mapped. | Fix the column the log names, and upgrade again. |
+| A project column of the agent-state database is neither a number nor a GUID | The tables of the agent worker are converted with the main database: the session tables are cleared, the sandbox receipts are converted in place. A column of another type cannot be mapped, and the job does not guess. | Fix the column the log names, and upgrade again. |
 | `ELITEA_AI_PROJECT_ID` or `SUPPORT_PROJECT_ID` is set | This build of the server reads these two settings as a number, so a converted platform could not start with a GUID in them. The job refuses in step A1 and changes nothing. | Remove the setting: the platform then uses the default public project. Or wait for the build that serves them as GUIDs. |
 
 ## Decided without a question
@@ -230,8 +231,27 @@ No value turns a check off.
 
 The job proves its own steps on every change in CI, on seeded data, from 8.0.0 and from 8.1.0, with a failing check and with a killed job. That does not give you **your** time. To get it, restore a backup of your database into a scratch cluster of the same size, with a copy of your bucket, and run the upgrade there. Write down the table at the end of the log.
 
-## What the upgrade does not do
+## What the upgrade keeps, and what it does not
+
+The upgrade changes names. It does not make content again, and no model is called.
+
+Kept, with the GUID of its project, toolkit or agent in place of the number:
+
+- Wikis of DeepWiki, with their pages, search index and sections, and knowledge graphs of Inventory, with entities, relations, sources, vectors and the saved answers of the models. This is also true when DeepWiki or Inventory keep a database of their own.
+- The vector points of wikis, graphs, agent memory, memory toolkits and toolkit indexes, with their vectors. Each point is copied under its new key (a toolkit index only gets its project GUID). The old points stay for the keep time.
+- The refresh settings of Inventory sources and the confirmations of the people who switched them on. A confirmation keeps its digests, so it stays valid.
+- The icon and the context text of every project.
+- The sandbox receipts of the code runner, and the budget counters of the gateway.
+- Stored files, under a second name that holds the project GUID.
+
+Not kept:
+
+- Agent sessions of the agent worker. They are cleared and start again from the chat history on the next turn.
+- Rows of a project, toolkit or agent that no longer exists, and the tombstones of deleted toolkits. A tombstone names a toolkit that has no GUID.
+- The position of the Inventory refresh scan. The next scan starts again.
+- Vector points of an object that no longer exists, and memory points of a toolkit whose memory label was changed after they were written. The old platform could not find them either. They are not copied, the job counts them and logs each group, and the clean-up removes them with the other old points of the project.
+
+Not done by the upgrade:
 
 - It does not tell outside systems. The [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-23-4486-guid-upgrade-one-automatic-step.md) lists each of them. Old webhook addresses answer `401` after the swap, and their events are lost.
-- It does not delete wikis, graphs or the answers of the models. The tables of DeepWiki and Inventory, and the refresh state of Inventory (`elitea_runtime.inventory_refresh_*`), are converted with the rest, in the main database or in the database of the service. A row of a project or toolkit that no longer exists is removed. The auto-refresh confirmations stay valid.
 - It does not make a backup of the object store or of the vector store: it adds GUID names, and copies of the vector points, beside the old ones and keeps both for the keep time.
