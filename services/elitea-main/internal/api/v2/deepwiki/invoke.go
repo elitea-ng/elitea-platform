@@ -153,10 +153,10 @@ func (rw *InvokeRewriter) Rewrite(
 // named, resolved under the caller's own project membership, with the
 // repository and branch the body carries.
 func (rw *InvokeRewriter) expandCodeToolkit(
-	ctx context.Context, project, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference int32,
 	_ map[string]any, parameters map[string]json.RawMessage,
 ) (any, error) {
-	resolved, err := rw.credentials.Resolve(ctx, objectids.ProjectIDFromInt64(int64(project)), objectids.ToolkitIDFromInt64(int64(reference)),
+	resolved, err := rw.credentials.Resolve(ctx, project, reference,
 		material.String(parameters, "repository"),
 		material.FirstString(parameters, "active_branch", "branch", "base_branch"))
 	if err != nil {
