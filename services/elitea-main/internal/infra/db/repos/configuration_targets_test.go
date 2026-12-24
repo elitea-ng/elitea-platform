@@ -29,7 +29,7 @@ func TestConfigurationTargetUsesAuthorizedResourceProjectTenantContext(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 42 {
+	if projects.projectID != g7Project(42) {
 		t.Fatalf("projection project selected tenant schema: got %d", projects.projectID)
 	}
 	if target.CatalogDigest != catalog || target.SchemaDigest != schema || target.ExpectedSettingsDigest != settings || target.SettingsVersion != "revision-1" {

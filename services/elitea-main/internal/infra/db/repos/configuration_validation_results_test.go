@@ -132,7 +132,7 @@ func TestConfigurationValidationProjectionUsesOneTenantTransaction(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if projects.projectID != 42 || !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 {
+	if projects.projectID != g7Project(42) || !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 {
 		t.Fatalf("unexpected projection outcome: project=%d outcome=%+v", projects.projectID, outcome)
 	}
 	if len(executor.rowCalls) != 7 || len(executor.execCalls) != 2 {
