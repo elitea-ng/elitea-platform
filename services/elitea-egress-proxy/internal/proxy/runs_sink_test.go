@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Every logged summary also reaches the sink (elitea-main's audit reporter):
@@ -16,7 +17,7 @@ func TestRunSummariesReachTheSink(t *testing.T) {
 	var got []Summary
 	rs.SetSink(func(s Summary) { got = append(got, s) })
 	now := time.Unix(1_800_000_000, 0)
-	claims := runtoken.Claims{ExecutionID: "exec-1", ProjectID: 7, ExpiresAt: now.Add(time.Minute)}
+	claims := runtoken.Claims{ExecutionID: "exec-1", ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: now.Add(time.Minute)}
 	rs.refused(claims, hostPort{host: "evil.example", port: 443}, ReasonSNIMismatch)
 
 	rs.Sweep(now, time.Second, false)

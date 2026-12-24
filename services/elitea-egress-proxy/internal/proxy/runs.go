@@ -294,7 +294,7 @@ func (r *run) summary(final, shutdown bool) Summary {
 func (s Summary) attrs() []slog.Attr {
 	return []slog.Attr{
 		slog.String("execution_id", s.ExecutionID),
-		slog.Int64("project_id", s.ProjectID.Int64()),
+		slog.String("project_id", s.ProjectID.String()),
 		slog.Bool("final", s.Final),
 		slog.Bool("replica_shutdown", s.ReplicaShutdown),
 		slog.Time("token_expires_at", s.TokenExpiresAt),
