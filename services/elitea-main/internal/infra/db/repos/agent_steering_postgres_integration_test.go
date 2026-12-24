@@ -242,12 +242,12 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 
 	// A stop before any output deletes the turn: its steering goes with it.
 	err = repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
-		var conversationID int64
+		var conversationID objectids.ConversationID
 		if err := tx.QueryRow(t.Context(), `SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid`,
 			response).Scan(&conversationID); err != nil {
 			return err
 		}
-		return DiscardTurnSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), objectids.ConversationIDFromTestNumber(uint64(conversationID)), response)
+		return DiscardTurnSteering(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), conversationID, response)
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -51,8 +51,8 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	}
 	var versionDetails struct {
 		Skills []struct {
-			SkillID        int32          `json:"skill_id"`
-			SkillVersionID int32          `json:"skill_version_id"`
+			SkillID        string         `json:"skill_id"`
+			SkillVersionID string         `json:"skill_version_id"`
 			Name           string         `json:"name"`
 			VersionName    string         `json:"version_name"`
 			Description    string         `json:"description"`
@@ -67,8 +67,8 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 		t.Fatalf("decode application version details: %v", err)
 	}
 	if len(versionDetails.Skills) != 1 ||
-		versionDetails.Skills[0].SkillID != 61 ||
-		versionDetails.Skills[0].SkillVersionID != 71 ||
+		versionDetails.Skills[0].SkillID != objectids.SkillIDFromTestNumber(61).String() ||
+		versionDetails.Skills[0].SkillVersionID != objectids.SkillVersionIDFromTestNumber(71).String() ||
 		versionDetails.Skills[0].Name != "release-proof" ||
 		versionDetails.Skills[0].VersionName != "base" ||
 		versionDetails.Skills[0].Description != "Release proof skill" ||
@@ -295,7 +295,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
     id, uuid, project_id, elitea_title, type, section, data, meta,
     shared, status_ok, source, author_id
 , created_at) VALUES (
-    2, '60000000-0000-4000-8000-000000000039', 1, 'project_context_gate',
+    2, '60000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
     'project_context', 'project',
     '{"content":"Project instructions","enabled":true}'::jsonb,
     '{}'::jsonb, false, true, 'user', 11
@@ -599,11 +599,11 @@ INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, autho
     ('00000000-0000-0000-0000-000000000054', 'application', 'attached-leaf', NULL,
      '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
-    tool_id, entity_id, entity_version_id, entity_type, selected_tools
+    tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
 ) VALUES
-    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL),
-    ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', NULL),
-    ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000034', '00000000-0000-0000-0000-000000000044', 'agent', NULL);
+    ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', NULL, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', NULL, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000000054', '00000000-0000-0000-0000-000000000034', '00000000-0000-0000-0000-000000000044', 'agent', NULL, now() AT TIME ZONE 'UTC');
 UPDATE chat_participants
 SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000034","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
     meta = '{"name":"attached-orchestrator","description":"Nested child","agent_type":"agent"}'::json
@@ -640,7 +640,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	if err := json.Unmarshal([]byte(direct.ApplicationVersionDetailsJson), &versionDetails); err != nil ||
 		len(versionDetails.Tools) != 1 || versionDetails.Tools[0].Type != "application" ||
 		versionDetails.Tools[0].AgentType != "agent" ||
-		versionDetails.Tools[0].Settings["application_version_id"] != float64(42) {
+		versionDetails.Tools[0].Settings["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(42).String() {
 		t.Fatalf("direct nested version=%s error=%v", direct.ApplicationVersionDetailsJson, err)
 	}
 
@@ -717,13 +717,13 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	}
 	var tools []map[string]any
 	if err := json.Unmarshal([]byte(first.ToolsJson), &tools); err != nil || len(tools) != 2 ||
-		tools[0]["id"] != float64(51) || tools[0]["project_id"] != float64(1) ||
+		tools[0]["id"] != objectids.ToolkitIDFromTestNumber(51).String() || tools[0]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		tools[0]["type"] != "aha" || tools[1]["type"] != "application" ||
 		tools[1]["id"] != nil || tools[1]["name"] != "leaf-agent" ||
 		tools[1]["toolkit_name"] != "leaf-agent" || tools[1]["participant_id"] != float64(30) ||
-		tools[1]["project_id"] != float64(1) ||
-		tools[1]["settings"].(map[string]any)["application_id"] != float64(31) ||
-		tools[1]["settings"].(map[string]any)["application_version_id"] != float64(41) {
+		tools[1]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
+		tools[1]["settings"].(map[string]any)["application_id"] != objectids.ApplicationIDFromTestNumber(31).String() ||
+		tools[1]["settings"].(map[string]any)["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
 		t.Fatalf("tools=%s error=%v", first.ToolsJson, err)
 	}
 
@@ -824,7 +824,7 @@ func TestPostgresCurrentAdhocTurnAdmitsSameProjectMCPToolkit(t *testing.T) {
 	}
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
-    52, 'mcp', 'documentation-mcp', 'Saved external MCP server',
+    '00000000-0000-0000-0000-000000000052', 'mcp', 'documentation-mcp', 'Saved external MCP server',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
     11, '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
@@ -857,14 +857,14 @@ VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 	}
 	var mcpTool map[string]any
 	for _, tool := range tools {
-		if tool["id"] == float64(52) {
+		if tool["id"] == objectids.ToolkitIDFromTestNumber(52).String() {
 			mcpTool = tool
 			break
 		}
 	}
 	meta, validMeta := mcpTool["meta"].(map[string]any)
 	if len(tools) != 3 || mcpTool["type"] != "mcp" ||
-		mcpTool["toolkit_name"] != "documentation-mcp" || mcpTool["project_id"] != float64(1) ||
+		mcpTool["toolkit_name"] != "documentation-mcp" || mcpTool["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		!validMeta || meta["mcp"] != true {
 		t.Fatalf("direct MCP tools=%s", resolved.ToolsJson)
 	}
@@ -876,7 +876,7 @@ VALUES (2, 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
-SET entity_meta = jsonb_set(entity_meta, '{project_id}', '2'::jsonb)
+SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
 WHERE id = 25`); err != nil {
 		t.Fatal(err)
 	}
@@ -893,7 +893,7 @@ WHERE id = 25`); err != nil {
 	}
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
-SET entity_meta = jsonb_set(entity_meta, '{project_id}', '1'::jsonb)
+SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
 WHERE id = 25`); err != nil {
 		t.Fatal(err)
 	}
@@ -929,13 +929,13 @@ func TestPostgresCurrentAdhocTurnAdmitsApplicationWithMCPChild(t *testing.T) {
 	}
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
-    52, 'mcp', 'child-mcp', 'MCP child owned by the attached application',
+    '00000000-0000-0000-0000-000000000052', 'mcp', 'child-mcp', 'MCP child owned by the attached application',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
     11, '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
-    tool_id, entity_id, entity_version_id, entity_type, selected_tools
-) VALUES (52, 31, 41, 'agent', '["search_docs"]'::jsonb);`); err != nil {
+    tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
+) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["search_docs"]'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -965,7 +965,7 @@ INSERT INTO entity_tool_mapping (
 	}
 	settings, validSettings := application["settings"].(map[string]any)
 	if len(tools) != 2 || application["toolkit_name"] != "leaf-agent" ||
-		!validSettings || settings["application_version_id"] != float64(41) {
+		!validSettings || settings["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
 		t.Fatalf("application with MCP child tools=%s", resolved.ToolsJson)
 	}
 
@@ -1012,10 +1012,10 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 		{
 			name: "cross project child",
 			apply: `UPDATE chat_participants
-SET entity_meta = jsonb_set(entity_meta, '{project_id}', '2'::jsonb)
+SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
 WHERE id = 30`,
 			restore: `UPDATE chat_participants
-SET entity_meta = jsonb_set(entity_meta, '{project_id}', '1'::jsonb)
+SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
 WHERE id = 30`,
 		},
 		{

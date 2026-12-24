@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
@@ -17,10 +18,10 @@ import (
 func TestARestoredTwinAlwaysHasAGUID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
+	// The public project of this installation is the default project of the
+	// catalogue, whose tenant schema holds the table a twin goes back to.
+	t.Setenv("ELITEA_AI_PROJECT_ID", dbtest.DefaultProject.String())
 	schema, err := tenantschema.Quote(publicproject.ID().String())
-	require.NoError(t, err)
-	// This corpus has no legacy tables: the one a twin goes back to.
-	_, err = pool.Exec(ctx, fmt.Sprintf(`CREATE TABLE %s.applications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, owner_id integer NOT NULL)`, schema))
 	require.NoError(t, err)
 	const kept = "44444444-4444-4444-8444-444444444444"
 	row := func(change string) json.RawMessage {
@@ -29,9 +30,9 @@ func TestARestoredTwinAlwaysHasAGUID(t *testing.T) {
 		return data
 	}
 	twins := snapshotTwins{Applications: []json.RawMessage{
-		row(`'{"id": "` + kept + `", "name": "twin", "owner_id": 1}'::jsonb`),
-		row(`'{"id": null, "name": "twin", "owner_id": 1}'::jsonb`),
-		row(`'{"name": "twin", "owner_id": 1}'::jsonb`),
+		row(`'{"id": "` + kept + `", "name": "twin", "owner_id": "` + dbtest.DefaultProject.String() + `", "created_at": "2026-01-01T00:00:00", "updated_at": "2026-01-01T00:00:00"}'::jsonb`),
+		row(`'{"id": null, "name": "twin", "owner_id": "` + dbtest.DefaultProject.String() + `", "created_at": "2026-01-01T00:00:00", "updated_at": "2026-01-01T00:00:00"}'::jsonb`),
+		row(`'{"name": "twin", "owner_id": "` + dbtest.DefaultProject.String() + `", "created_at": "2026-01-01T00:00:00", "updated_at": "2026-01-01T00:00:00"}'::jsonb`),
 	}}
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)

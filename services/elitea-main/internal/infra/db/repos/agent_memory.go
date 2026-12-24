@@ -1017,34 +1017,34 @@ func (s *AgentMemory) ResolveAgentMemoryRecall(ctx context.Context, request agen
 
 // AgentMemoryEntry is one entry as the Memory routes show it.
 type AgentMemoryEntry struct {
-	ID               int64                          `json:"id"`
-	ApplicationID    objectids.ApplicationID        `json:"application_id"`
-	Kind             string                         `json:"kind"`
-	Content          string                         `json:"content"`
-	SubjectUserID    *int64                         `json:"subject_user_id"`
-	Pinned           bool                           `json:"pinned"`
-	Status           string                         `json:"status"`
-	Version          objectids.ApplicationVersionID `json:"version"`
-	ConversationUUID *string                        `json:"conversation_uuid"`
-	MessageID        *string                        `json:"message_id"`
-	ExecutionID      *string                        `json:"execution_id"`
-	WrittenByKind    string                         `json:"written_by_kind"`
-	WrittenByUserID  *int64                         `json:"written_by_user_id"`
-	CreatedAt        time.Time                      `json:"created_at"`
-	UpdatedAt        time.Time                      `json:"updated_at"`
-	History          []AgentMemoryVersion           `json:"history,omitempty"`
+	ID               int64                   `json:"id"`
+	ApplicationID    objectids.ApplicationID `json:"application_id"`
+	Kind             string                  `json:"kind"`
+	Content          string                  `json:"content"`
+	SubjectUserID    *int64                  `json:"subject_user_id"`
+	Pinned           bool                    `json:"pinned"`
+	Status           string                  `json:"status"`
+	Version          int                     `json:"version"`
+	ConversationUUID *string                 `json:"conversation_uuid"`
+	MessageID        *string                 `json:"message_id"`
+	ExecutionID      *string                 `json:"execution_id"`
+	WrittenByKind    string                  `json:"written_by_kind"`
+	WrittenByUserID  *int64                  `json:"written_by_user_id"`
+	CreatedAt        time.Time               `json:"created_at"`
+	UpdatedAt        time.Time               `json:"updated_at"`
+	History          []AgentMemoryVersion    `json:"history,omitempty"`
 }
 
 // AgentMemoryVersion is one stored version of an entry.
 type AgentMemoryVersion struct {
-	Version         objectids.ApplicationVersionID `json:"version"`
-	Kind            string                         `json:"kind"`
-	Content         string                         `json:"content"`
-	Status          string                         `json:"status"`
-	Pinned          bool                           `json:"pinned"`
-	WrittenByKind   string                         `json:"written_by_kind"`
-	WrittenByUserID *int64                         `json:"written_by_user_id"`
-	CreatedAt       time.Time                      `json:"created_at"`
+	Version         int       `json:"version"`
+	Kind            string    `json:"kind"`
+	Content         string    `json:"content"`
+	Status          string    `json:"status"`
+	Pinned          bool      `json:"pinned"`
+	WrittenByKind   string    `json:"written_by_kind"`
+	WrittenByUserID *int64    `json:"written_by_user_id"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // AgentMemoryViewer is who reads: an entry about another person is visible only

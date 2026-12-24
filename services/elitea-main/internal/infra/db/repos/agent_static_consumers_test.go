@@ -100,7 +100,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 					t.Fatalf("identity argument %d = %v", i, args[i])
 				}
 			}
-			if args[7] != conversation || args[8] != response || args[9] != question {
+			if args[7] != objectids.ConversationID(conversation.Bytes) || args[8] != response || args[9] != question {
 				t.Fatal("original response identity changed")
 			}
 			var proof []byte
