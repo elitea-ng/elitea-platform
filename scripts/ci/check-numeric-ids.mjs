@@ -16,8 +16,8 @@
 //   schema  a tenant schema name (`p_<id>`) built or parsed outside
 //           libs/go/tenantschema.
 //
-// `column`, `schema`, `ts` and `tsparse` fail the pull request. The other kinds
-// only warn until the typed ids are on main: see BLOCKING.
+// `column`, `schema`, `go`, `rust`, `ts` and `tsparse` fail the pull request. The
+// other kinds only warn until the typed ids are on main: see BLOCKING.
 //
 // CLOSED lists the Go packages whose ids are typed (libs/go/objectids). The
 // baseline of a closed package is empty: any integer id in it fails, whether the
@@ -66,7 +66,7 @@ const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 export const BLOCKING = {
   column: true,
   schema: true,
-  go: false, // the last of #4464, #4465, #4466 and #4467
+  go: true, // #4464, #4465, #4466: the closed packages are typed, and the others only shrink
   rust: true, // #4468
   ts: true, // #4469: the web, mobile, Pi, CLI and libs/ts hold no numeric id type
   tsparse: true, // #4469
@@ -81,7 +81,14 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // The Go packages whose ids are all typed (issues #4464, #4465, #4466, #4467).
 // One directory per entry, without its subdirectories. The pull request that
 // converts a package adds it here; nothing leaves the list except by deleting or
-// renaming the package.
+// renaming the package. Every Go package of the repository is either here or
+// holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
+// is not here: application/configurations, application/indexregistry,
+// application/indexing, application/toolkitcalltool, providerhost/material,
+// marketplace, auditexport and domain/executionchildscope, which still take the
+// plain int32 ids of the configuration family or have not been converted, and the
+// packages that implement or call those ports (infra/db/repos, infra/storage,
+// api/v2/deepwiki, api/adminsurface). They join when their ports are typed.
 export const CLOSED = [
   'services/elitea-main/internal/transport/credentialgrpc',
   'services/elitea-main/internal/transport/internaltoolgrpc',
@@ -151,7 +158,6 @@ export const CLOSED = [
   'services/elitea-main/internal/api/v2/credentialreferences',
   'services/elitea-main/internal/api/v2/credentialreview',
   'services/elitea-main/internal/api/v2/dbactions',
-  'services/elitea-main/internal/api/v2/deepwiki',
   'services/elitea-main/internal/api/v2/delegationgrants',
   'services/elitea-main/internal/api/v2/desktopops',
   'services/elitea-main/internal/api/v2/desktopwire',
@@ -371,6 +377,237 @@ export const CLOSED = [
   'services/elitea-llm-gateway/internal/policy',
   'services/elitea-llm-gateway/internal/preflight',
   'services/elitea-llm-gateway/internal/signalpub',
+  'libs/go/authlib',
+  'libs/go/egresslib',
+  'libs/go/egresslib/addrcheck',
+  'libs/go/egresslib/cmd/egress-test-token',
+  'libs/go/egresslib/refusalsignal',
+  'libs/go/eventslib',
+  'libs/go/faults',
+  'libs/go/faults/cmd/faultsgen',
+  'libs/go/faults/grpcrecover',
+  'libs/go/faults/httperr',
+  'libs/go/faults/logx',
+  'libs/go/guardrailoutcome',
+  'libs/go/observability',
+  'libs/go/observability/grpctrace',
+  'libs/go/observability/pgxstats',
+  'libs/go/observability/servermetrics',
+  'libs/go/routines',
+  'libs/go/rpclib',
+  'libs/go/secretstrength',
+  'libs/go/tenantschema',
+  'libs/go/vaultkey',
+  'services/elitea-egress-proxy/cmd/elitea-egress-proxy',
+  'services/elitea-egress-proxy/internal/audit',
+  'services/elitea-egress-proxy/internal/config',
+  'services/elitea-llm-gateway/internal/api',
+  'services/elitea-llm-gateway/internal/bifrostlog',
+  'services/elitea-llm-gateway/internal/cost',
+  'services/elitea-llm-gateway/internal/credentialgrant',
+  'services/elitea-llm-gateway/internal/gatewaycodes',
+  'services/elitea-llm-gateway/internal/grpcapi',
+  'services/elitea-llm-gateway/internal/guardrail',
+  'services/elitea-llm-gateway/internal/hopmarker',
+  'services/elitea-llm-gateway/internal/infra/nats',
+  'services/elitea-llm-gateway/internal/metrics',
+  'services/elitea-llm-gateway/internal/overhead',
+  'services/elitea-llm-gateway/internal/pgtest',
+  'services/elitea-llm-gateway/internal/requestlog',
+  'services/elitea-llm-gateway/internal/server',
+  'services/elitea-llm-gateway/internal/signalkeys',
+  'services/elitea-llm-gateway/internal/workloadidentity',
+  'services/elitea-llm-gateway/pkg/ssewriter',
+  'services/elitea-main/cmd/cutover-ctl',
+  'services/elitea-main/cmd/elitea-admission-ctl',
+  'services/elitea-main/cmd/elitea-auth-material',
+  'services/elitea-main/cmd/elitea-auth-validate',
+  'services/elitea-main/cmd/elitea-grpc-health',
+  'services/elitea-main/cmd/elitea-keda-cleanup',
+  'services/elitea-main/cmd/elitea-key-bootstrap',
+  'services/elitea-main/cmd/elitea-runtime-material',
+  'services/elitea-main/cmd/index-v2-preflight',
+  'services/elitea-main/internal/accesssignal/accesssignaltest',
+  'services/elitea-main/internal/adminaccess/formsignin',
+  'services/elitea-main/internal/adminaccess/rolegrants',
+  'services/elitea-main/internal/agenticadmin',
+  'services/elitea-main/internal/agenticadmin/elicitation',
+  'services/elitea-main/internal/agenticadmin/reads',
+  'services/elitea-main/internal/agenticadmin/slots',
+  'services/elitea-main/internal/agentidentity/fakeprovider',
+  'services/elitea-main/internal/api/middleware/authtest',
+  'services/elitea-main/internal/application/brandpackage',
+  'services/elitea-main/internal/application/browserauth',
+  'services/elitea-main/internal/application/changesync',
+  'services/elitea-main/internal/application/clienttelemetry',
+  'services/elitea-main/internal/application/edgeauth',
+  'services/elitea-main/internal/application/egressaudit/storetest',
+  'services/elitea-main/internal/application/entitydiscovery',
+  'services/elitea-main/internal/application/execution',
+  'services/elitea-main/internal/application/foldervisibility',
+  'services/elitea-main/internal/application/nativepolicy',
+  'services/elitea-main/internal/application/output',
+  'services/elitea-main/internal/application/patexpiry',
+  'services/elitea-main/internal/application/scheduling',
+  'services/elitea-main/internal/application/workercodepackages',
+  'services/elitea-main/internal/application/workeroutputcontract',
+  'services/elitea-main/internal/application/workspacestore/workspacestoretest',
+  'services/elitea-main/internal/auditexport/exporttest',
+  'services/elitea-main/internal/auditexport/sinkmarker',
+  'services/elitea-main/internal/auth/browserflow',
+  'services/elitea-main/internal/auth/browsersession',
+  'services/elitea-main/internal/auth/session',
+  'services/elitea-main/internal/auth/workloadidentity',
+  'services/elitea-main/internal/buildinfo',
+  'services/elitea-main/internal/chainlink',
+  'services/elitea-main/internal/chainlink/chainlinktest',
+  'services/elitea-main/internal/clientversion',
+  'services/elitea-main/internal/codingclients',
+  'services/elitea-main/internal/credentialadapters/mcp',
+  'services/elitea-main/internal/credentialadapters/synthetic',
+  'services/elitea-main/internal/credentialbroker/epoch',
+  'services/elitea-main/internal/credentialbroker/refresh',
+  'services/elitea-main/internal/credentialgovernance/modechange',
+  'services/elitea-main/internal/credentialgovernance/profile',
+  'services/elitea-main/internal/credentialshape',
+  'services/elitea-main/internal/cutover',
+  'services/elitea-main/internal/db/schema',
+  'services/elitea-main/internal/domain/admin',
+  'services/elitea-main/internal/domain/agentidentity/governance',
+  'services/elitea-main/internal/domain/agentmedia',
+  'services/elitea-main/internal/domain/agentproposal',
+  'services/elitea-main/internal/domain/agentsoul',
+  'services/elitea-main/internal/domain/agenttype',
+  'services/elitea-main/internal/domain/approvalpolicy',
+  'services/elitea-main/internal/domain/citations',
+  'services/elitea-main/internal/domain/configurations',
+  'services/elitea-main/internal/domain/contextview',
+  'services/elitea-main/internal/domain/conversations',
+  'services/elitea-main/internal/domain/externalwait',
+  'services/elitea-main/internal/domain/guardrails',
+  'services/elitea-main/internal/domain/idlecompaction',
+  'services/elitea-main/internal/domain/indexcatalog',
+  'services/elitea-main/internal/domain/indexer',
+  'services/elitea-main/internal/domain/internaltools',
+  'services/elitea-main/internal/domain/noderecovery',
+  'services/elitea-main/internal/domain/outputcontract',
+  'services/elitea-main/internal/domain/ownership',
+  'services/elitea-main/internal/domain/pipelinelimits',
+  'services/elitea-main/internal/domain/predict',
+  'services/elitea-main/internal/domain/proactivity',
+  'services/elitea-main/internal/domain/projectskills',
+  'services/elitea-main/internal/domain/publishcontent',
+  'services/elitea-main/internal/domain/publishing',
+  'services/elitea-main/internal/domain/responsepause',
+  'services/elitea-main/internal/domain/runcaps',
+  'services/elitea-main/internal/domain/skilllimit',
+  'services/elitea-main/internal/domain/svgcheck',
+  'services/elitea-main/internal/domain/toolcategory',
+  'services/elitea-main/internal/domain/toolenvelope',
+  'services/elitea-main/internal/domain/toolkits',
+  'services/elitea-main/internal/domain/toolkittargets',
+  'services/elitea-main/internal/domain/turntaking',
+  'services/elitea-main/internal/emailsettings',
+  'services/elitea-main/internal/events',
+  'services/elitea-main/internal/identityproviders',
+  'services/elitea-main/internal/infra/authattempt',
+  'services/elitea-main/internal/infra/authflow',
+  'services/elitea-main/internal/infra/authsession',
+  'services/elitea-main/internal/infra/authstatetest',
+  'services/elitea-main/internal/infra/db/chatactivity',
+  'services/elitea-main/internal/infra/db/chatactivity/chatactivitytest',
+  'services/elitea-main/internal/infra/db/chatauthority',
+  'services/elitea-main/internal/infra/db/projectaccess',
+  'services/elitea-main/internal/infra/db/provisionalgrants',
+  'services/elitea-main/internal/infra/db/tenant',
+  'services/elitea-main/internal/infra/db/tenantschema',
+  'services/elitea-main/internal/infra/db/toolrelation',
+  'services/elitea-main/internal/infra/depfailure',
+  'services/elitea-main/internal/infra/extract',
+  'services/elitea-main/internal/infra/failurelimit',
+  'services/elitea-main/internal/infra/githubapp',
+  'services/elitea-main/internal/infra/identity/entra/entraoauth',
+  'services/elitea-main/internal/infra/identity/entra/entratest',
+  'services/elitea-main/internal/infra/identity/entra/obo',
+  'services/elitea-main/internal/infra/identity/oidc',
+  'services/elitea-main/internal/infra/mailer',
+  'services/elitea-main/internal/infra/mtlsclient',
+  'services/elitea-main/internal/infra/natsbus',
+  'services/elitea-main/internal/infra/scheduler',
+  'services/elitea-main/internal/infra/storage/azure',
+  'services/elitea-main/internal/infra/storage/gcs',
+  'services/elitea-main/internal/infra/storage/s3',
+  'services/elitea-main/internal/keys',
+  'services/elitea-main/internal/llmproxy/gatewaytest',
+  'services/elitea-main/internal/llmproxy/llmproxytest',
+  'services/elitea-main/internal/microsoftauth',
+  'services/elitea-main/internal/microsoftauth/scopes',
+  'services/elitea-main/internal/providerhost/facade',
+  'services/elitea-main/internal/providerhost/hop',
+  'services/elitea-main/internal/providerhost/proxy',
+  'services/elitea-main/internal/providerhost/proxy/providertest',
+  'services/elitea-main/internal/providerhost/routes',
+  'services/elitea-main/internal/providerhost/run',
+  'services/elitea-main/internal/providerhost/spi',
+  'services/elitea-main/internal/providerhost/tokenstream',
+  'services/elitea-main/internal/publicorigin',
+  'services/elitea-main/internal/publicproject',
+  'services/elitea-main/internal/runtimecontracts',
+  'services/elitea-main/internal/runtimesignal',
+  'services/elitea-main/internal/rustonly',
+  'services/elitea-main/internal/savedvalue',
+  'services/elitea-main/internal/scimclient',
+  'services/elitea-main/internal/sdkfixture',
+  'services/elitea-main/internal/secretstore/backends',
+  'services/elitea-main/internal/secretstore/vault',
+  'services/elitea-main/internal/security/materialinstall',
+  'services/elitea-main/internal/security/securefile',
+  'services/elitea-main/internal/securitysignal/cspreport',
+  'services/elitea-main/internal/securitysignal/egresssink',
+  'services/elitea-main/internal/securitysignal/excerpt',
+  'services/elitea-main/internal/securitysignal/excerpt/mask',
+  'services/elitea-main/internal/securitysignal/keys',
+  'services/elitea-main/internal/securitysignal/ocsf',
+  'services/elitea-main/internal/securitysignal/ocsf/ocsftest',
+  'services/elitea-main/internal/securitysignal/posture',
+  'services/elitea-main/internal/testpg',
+  'services/elitea-main/internal/toolkitexport',
+  'services/elitea-main/internal/toolkitnaming',
+  'services/elitea-main/internal/transport/grpcauth/grpcauthtest',
+  'services/elitea-main/internal/vaultring',
+  'services/elitea-main/internal/vaultrotation',
+  'services/elitea-main/internal/vaultseal',
+  'services/elitea-main/internal/vaultseal/vaultsealtest',
+  'services/elitea-main/pkg/apierr',
+  'services/elitea-main/pkg/arbiter',
+  'services/elitea-main/pkg/entitylimits',
+  'services/elitea-main/pkg/pagination',
+  'services/elitea-main/pkg/ssewriter',
+  'services/elitea-scheduler/cmd/elitea-scheduler',
+  'services/elitea-scheduler/internal/auditretention',
+  'services/elitea-scheduler/internal/authstateretention',
+  'services/elitea-scheduler/internal/config',
+  'services/elitea-scheduler/internal/deadletterretention',
+  'services/elitea-scheduler/internal/health',
+  'services/elitea-scheduler/internal/maintenance',
+  'services/elitea-scheduler/internal/nativeauthretention',
+  'services/elitea-scheduler/internal/pricesync',
+  'services/elitea-scheduler/internal/retentionpolicy',
+  'services/elitea-scheduler/internal/securityauditretention',
+  'services/elitea-scheduler/internal/securitysignalretention',
+  'services/elitea-scheduler/internal/syncretention',
+  'services/elitea-scheduler/internal/testpg',
+  'services/elitea-subapp-host/cmd/elitea-subapp-host',
+  'services/elitea-subapp-host/internal/apps',
+  'services/elitea-subapp-host/internal/apps/deepwiki',
+  'services/elitea-subapp-host/internal/apps/echo',
+  'services/elitea-subapp-host/internal/apps/inventory',
+  'services/elitea-subapp-host/internal/artifacts',
+  'services/elitea-subapp-host/internal/cancelbus',
+  'services/elitea-subapp-host/internal/engine',
+  'services/elitea-subapp-host/internal/engine/enginetest',
+  'services/elitea-subapp-host/internal/spi/spitest',
+  'services/elitea-subapp-host/internal/testpg',
 ];
 
 // The Rust crates whose ids are typed (libs/rust/object-ids, #4468). A crate is a
@@ -417,25 +654,26 @@ export const CLOSED_RUST = [
 
 // A plain id inside a closed package that is allowed on purpose. An entry names
 // the file and the name of the variable, parameter or field, so another plain id
-// in the same file still fails, and it carries the reason and the issue whose
-// change removes it. The ids here belong to an entity that is named by a kind
-// column, so no single type fits until the repositories resolve them (#4466).
-const BY_KIND = 'the id names an application, a toolkit or a skill by a kind column, and no one type fits';
+// in the same file still fails, and it carries the reason. Only an id that names
+// an object by the type or kind next to it belongs here: no single id type fits
+// it, and a typed id would be the wrong one for most of its values. An id that
+// has a type is typed, not listed.
+const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
 const MCP = 'services/elitea-main/internal/api/v2/mcp';
+const API = 'services/elitea-main/internal/api/v2';
 export const EXCEPTIONS = [
-  { file: 'services/elitea-main/internal/api/v2/conversations/changes.go', name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID', issue: '#4466' },
-  { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_changesets.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'EntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/builder_execute.go`, name: 'targetEntityID', reason: BY_KIND, issue: '#4466' },
-  { file: `${MCP}/pipeline_draft_execute.go`, name: 'snapEntityID', reason: BY_KIND, issue: '#4466' },
-  { file: 'services/elitea-main/internal/api/v2/admin/identity_trust.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: 'services/elitea-main/internal/api/v2/adminaccess/reviews.go', name: 'EntityID', reason: BY_KIND, issue: '#4466' },
-  { file: 'services/elitea-main/internal/api/v2/eliteacore/handler.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: 'services/elitea-main/internal/api/v2/entityfolders/handler.go', name: 'entityID', reason: BY_KIND, issue: '#4466' },
-  { file: 'services/elitea-main/internal/api/v2/supportassistant/predict.go', name: 'CurrentEntityID', reason: BY_KIND, issue: '#4466' },
+  { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
+  { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
+  { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND },
+  { file: `${MCP}/builder_changesets.go`, name: 'entityID', reason: BY_KIND },
+  { file: `${MCP}/builder_execute.go`, name: 'EntityID', reason: BY_KIND },
+  { file: `${MCP}/builder_execute.go`, name: 'entityID', reason: BY_KIND },
+  { file: `${MCP}/builder_execute.go`, name: 'targetEntityID', reason: BY_KIND },
+  { file: `${MCP}/pipeline_draft_execute.go`, name: 'snapEntityID', reason: BY_KIND },
+  { file: `${API}/admin/identity_trust.go`, name: 'entityID', reason: 'the id is the one of the audit row, which names an identity provider or a SCIM client by its EntityType' },
+  { file: `${API}/adminaccess/reviews.go`, name: 'EntityID', reason: 'the id is the one of an audit row, which names its object by the EntityType beside it' },
+  { file: `${API}/entityfolders/handler.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
+  { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
 ];
 
 const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team)';
@@ -915,36 +1153,6 @@ export function changedFiles(root, base, head) {
   return names.map((file) => ({ file, base: blobs.get(`${base}:${file}`), head: blobs.get(`${head}:${file}`) }));
 }
 
-/**
- * THE PORT EXEMPTION, AND ITS END. portLines is a temporary exemption. The
- * methods of an interface in a closed package keep plain numbers because the
- * application and repository code (and the test doubles) that implement them
- * still take plain numbers, and a handler calls them with Int64(). #4465
- * changes the application ports and #4466 the repository ones; when #4465
- * closes, a port whose implementers are typed is typed too, and this function
- * and its use in closedUses are deleted, so that the closed packages are read
- * in full. Do not add a new port with a plain id in the meantime.
- *
- * portLines returns the line numbers inside `type X interface { ... }`. A port
- * is the contract of the application or repository code that implements it. Its
- * ids change together with that code (#4465, #4466), and a handler calls it
- * through Int64() until then. The check of a closed package does not read it.
- */
-export function portLines(text) {
-  const inside = new Set();
-  let depth = 0;
-  let number = 0;
-  for (const line of blankComments(text, 'go').split('\n')) {
-    number += 1;
-    if (depth === 0 && /^\s*type\s+\w+(?:\[[^\]]*\])?\s+interface\s*\{/.test(line)) depth = 1;
-    else if (depth > 0) {
-      inside.add(number);
-      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
-    }
-  }
-  return inside;
-}
-
 function excepted(file, use, exceptions) {
   return exceptions.some((entry) => entry.file === file && entry.name === use.name);
 }
@@ -968,8 +1176,7 @@ export function closedUses(root, head, closed = CLOSED, exceptions = EXCEPTIONS,
     const blobs = readBlobs(root, names.map((file) => `${head}:${file}`));
     const added = names.flatMap((file) => {
       const text = blobs.get(`${head}:${file}`);
-      const ports = language === 'go' ? portLines(text) : new Set();
-      return scan(file, text).filter((use) => use.kind === language && !ports.has(use.line) && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
+      return scan(file, text).filter((use) => use.kind === language && !excepted(file, use, exceptions)).map((use) => ({ ...use, file }));
     });
     if (added.length > 0) groups.push({ kind: language, area: dir, base: 0, head: added.length, added, closed: true });
   };
