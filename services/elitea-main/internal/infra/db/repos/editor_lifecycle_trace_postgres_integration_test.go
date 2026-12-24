@@ -39,8 +39,8 @@ func (f editorLifecycleFixture) projectTrace(t *testing.T, request agentapp.Subm
 	}
 	projector := &postgresCurrentAgentTraceProjector{}
 	frame := outputapp.NodeEventFrame{Fence: runtimedomain.Fence{ExecutionID: outcome.ExecutionID, Generation: 1}, BrowserData: raw, OccurredAt: time.Now()}
-	if err := projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), pgx.TxOptions{}, func(tx sqlExecutor) error {
-		return projector.projectAgentTraceDelta(t.Context(), tx, objectids.ProjectIDFromTestNumber(1), frame)
+	if err := projects.WithinProjectTx(t.Context(), editorProjectID, pgx.TxOptions{}, func(tx sqlExecutor) error {
+		return projector.projectAgentTraceDelta(t.Context(), tx, editorProjectID, frame)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 			t.Fatal(err)
 		}
 		var group int64
-		if err := pool.QueryRow(t.Context(), "SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
 		receipts[outcome.ExecutionID] = receipt{request, outcome, group}

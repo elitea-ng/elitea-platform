@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -21,9 +23,18 @@ import (
 const editorLifecycleFixtureDatabase = "elitea_it_editor_lifecycle_20261002"
 const editorLifecycleFixtureURL = "ELITEA_EDITOR_TEST_DATABASE_URL"
 
-// editorProject is the project of the fixture: the default project of the
-// converted catalog, in the canonical text the repositories take.
-var editorProject = dbtest.DefaultProject.String()
+// editorProjectID is the project of the fixture. It is a version 4 GUID, as a
+// project of a deployment is: the security audit refuses an event of any other
+// project, and an approval writes one. The default project of the converted
+// catalog is not one, so the fixture makes this project beside it.
+var editorProjectID = objectids.V4FromTestNumber[objectids.ProjectID](1)
+
+// editorProject is the project in the canonical text the repositories take, and
+// editorSchema is its tenant schema.
+var (
+	editorProject = editorProjectID.String()
+	editorSchema  = "p_" + strings.ReplaceAll(editorProject, "-", "")
+)
 
 const editorLifecycleFixtureRequired = "ELITEA_REQUIRE_EDITOR_POSTGRES_TEST"
 
@@ -138,11 +149,12 @@ func editorLifecyclePostgresPool(t *testing.T) *pgxpool.Pool {
 			t.Fatal("refuse a different fixture migration/source fingerprint")
 		}
 	}
+	dbtest.On(pool).CreateProject(t, editorProjectID, "editor lifecycle")
 	runner := migrate.New(pool, platformmigrations.Files)
 	if err := runner.CheckHead(ctx, migrate.ScopeShared, "platform"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.CheckHead(ctx, migrate.ScopeTenant, dbtest.DefaultProject.String()); err != nil {
+	if err := runner.CheckHead(ctx, migrate.ScopeTenant, editorProject); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("verified disposable fixture %s PostgreSQL %d; normal migration heads checked", name, version)
