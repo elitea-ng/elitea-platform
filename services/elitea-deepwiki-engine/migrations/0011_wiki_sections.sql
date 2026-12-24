@@ -1,3 +1,13 @@
+-- REWRITTEN (ADR-0068, GUIDs). The released text of this file has the
+-- checksum da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb;
+-- the engine's migration runner accepts it for a database that applied it
+-- (`storage::migrate::REWRITTEN`). The released text gave `project_id` the
+-- number type. A database that comes from a release without this table gets
+-- its GUIDs in the upgrade BEFORE this file runs, so `wikis.project_id` is a
+-- uuid by then, and a number cannot reference it. The column now takes the
+-- type that `wikis.project_id` has. Where that is still a number, the table
+-- is the same as before, and 0013 changes both.
+--
 -- Wiki page sections: the index the grounded ask searches (#3991).
 --
 -- Before this table the index held the code graph only, and "ask about
@@ -27,8 +37,11 @@
 --
 -- 0001 to 0010 are applied and checksummed; they are not edited.
 
+DO $$
+BEGIN
+    EXECUTE format($ddl$
 CREATE TABLE IF NOT EXISTS wiki_sections (
-    project_id      INTEGER  NOT NULL,
+    project_id      %s  NOT NULL,
     wiki_id         TEXT     NOT NULL,
     section_id      TEXT     NOT NULL,
     wiki_version_id TEXT     NOT NULL DEFAULT '',
@@ -52,7 +65,14 @@ CREATE TABLE IF NOT EXISTS wiki_sections (
     PRIMARY KEY (project_id, wiki_id, section_id),
     FOREIGN KEY (project_id, wiki_id)
         REFERENCES wikis (project_id, wiki_id) ON DELETE CASCADE
-);
+)
+$ddl$, (
+        SELECT format_type(atttypid, atttypmod)
+        FROM pg_attribute
+        WHERE attrelid = 'wikis'::regclass AND attname = 'project_id'
+    ));
+END
+$$;
 
 CREATE INDEX IF NOT EXISTS idx_wiki_sections_fts ON wiki_sections USING GIN (fts);
 CREATE INDEX IF NOT EXISTS idx_wiki_sections_page

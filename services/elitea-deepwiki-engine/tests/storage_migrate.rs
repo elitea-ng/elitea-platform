@@ -3,6 +3,8 @@
 //! install on plain PostgreSQL, an upgrade of a database that applied the
 //! released texts (`tests/fixtures/migrations_released/`), and a ledger
 //! checksum that is neither the released nor the current one, refused.
+//! Also the ADR-0068 rewrite of 0011 and 0012: a database that got its GUIDs
+//! before it had these tables.
 
 mod storage_common;
 
@@ -50,7 +52,8 @@ fn the_embedded_set_is_the_directory() {
 /// the retired Python runner hold these values in `schema_migrations`; a
 /// change to a file's bytes makes every such database refuse to start.
 ///
-/// 0001, 0003 and 0005 were rewritten by #1359; a database that applied
+/// 0001, 0003 and 0005 were rewritten by #1359, and 0011 and 0012 for
+/// ADR-0068; a database that applied
 /// their released texts holds [`RELEASED`]'s checksums, which
 /// `migrate::REWRITTEN` accepts.
 #[test]
@@ -103,11 +106,11 @@ fn the_checksums_are_the_ledger_values() {
         ),
         (
             "0011_wiki_sections",
-            "da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb",
+            "6743cd880906842f3f2e7f24cf9d554574b7b1a040fab59192f1de65042f11af",
         ),
         (
             "0012_wiki_section_pages",
-            "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
+            "ee7c1e1b60f14f1f58e4449b3fe16b6547fbeaf0e88456afb4847bd1503e5201",
         ),
         (
             "0013_guid_ids",
@@ -121,7 +124,7 @@ fn the_checksums_are_the_ledger_values() {
 }
 
 /// The released texts of the rewritten migrations and their checksums.
-const RELEASED: [(&str, &str, &str); 3] = [
+const RELEASED: [(&str, &str, &str); 5] = [
     (
         "0001_wiki_index_storage.sql",
         include_str!("fixtures/migrations_released/0001_wiki_index_storage.sql"),
@@ -136,6 +139,16 @@ const RELEASED: [(&str, &str, &str); 3] = [
         "0005_project_scope.sql",
         include_str!("fixtures/migrations_released/0005_project_scope.sql"),
         "fe71faa1fc925a050ad73b5d3b7313e1cc8ca926d1218fe476ae950bd3a7cac7",
+    ),
+    (
+        "0011_wiki_sections.sql",
+        include_str!("fixtures/migrations_released/0011_wiki_sections.sql"),
+        "da81f71a41622d48af32cfdf99e1a01e055ba6d070bf3863d0133358589a66eb",
+    ),
+    (
+        "0012_wiki_section_pages.sql",
+        include_str!("fixtures/migrations_released/0012_wiki_section_pages.sql"),
+        "31388b25309c56d2b0b102f35735e4154b37f498fd4fc75917859713681a6801",
     ),
 ];
 
@@ -562,6 +575,68 @@ async fn the_ledger_is_written_once_and_guarded() {
         .await
         .expect("catalog");
     assert_eq!((recorded, created), (0, None));
+}
+
+/// The upgrade to GUIDs runs before this engine's own migrations. A database
+/// of a release that ended at 0010 has GUIDs in `wikis` when 0011 and 0012
+/// make their tables: the new tables take the uuid type, and every row stays.
+/// A database that applied the released 0011 and 0012 stays accepted.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_section_tables_follow_a_wiki_that_has_guids_already() {
+    let Some(pool) = common::empty_database("migrate_guid_first").await else {
+        return;
+    };
+    let all = migrate::embedded().expect("valid");
+    migrate::apply(&pool, &all[..10]).await.expect("0001-0010");
+    sqlx::query(
+        "INSERT INTO wikis (project_id, wiki_id, repo, branch) VALUES (1, 'w', 'r', 'main')",
+    )
+    .execute(&pool)
+    .await
+    .expect("a wiki of the older release");
+    common::convert_numbers_to_guids(&pool).await;
+    assert_eq!(
+        migrate::apply_all(&pool).await.expect("0011-0013"),
+        ["0011".to_owned(), "0012".to_owned(), "0013".to_owned()]
+    );
+    for table in ["wikis", "wiki_sections", "wiki_section_pages"] {
+        let kind: String = sqlx::query_scalar(
+            "SELECT data_type::text FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = $1 AND column_name = 'project_id'",
+        )
+        .bind(table)
+        .fetch_one(&pool)
+        .await
+        .expect("catalog");
+        assert_eq!(kind, "uuid", "{table}");
+    }
+    sqlx::query(
+        "INSERT INTO wiki_section_pages (project_id, wiki_id, page_key, fingerprint) \
+         SELECT project_id, wiki_id, 'p', 'f' FROM wikis",
+    )
+    .execute(&pool)
+    .await
+    .expect("the kept wiki takes a section page");
+
+    let Some(released) = common::empty_database("migrate_released_sections").await else {
+        return;
+    };
+    migrate::apply(&released, &all[..10])
+        .await
+        .expect("0001-0010");
+    let texts: Vec<(&str, &str)> = RELEASED
+        .iter()
+        .filter(|(name, _, _)| *name > "0010")
+        .map(|(name, text, _)| (*name, *text))
+        .collect();
+    let texts = migrate::discover_from(texts).expect("valid");
+    migrate::apply(&released, &texts)
+        .await
+        .expect("released 0011 and 0012");
+    assert_eq!(
+        migrate::apply_all(&released).await.expect("0013"),
+        ["0013".to_owned()]
+    );
 }
 
 /// 0006: the model a wiki was embedded with, nullable, unrecorded for a wiki

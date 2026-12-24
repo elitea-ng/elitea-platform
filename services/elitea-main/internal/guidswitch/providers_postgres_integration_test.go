@@ -304,6 +304,34 @@ func TestSwitchKeepsTheContentOfWikisAndGraphs(t *testing.T) {
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, switchOptions(t, pool)))
 }
 
+// The release before the first GUIDs can be older than the newest tables of a
+// service: 7.11.0 ends at the 0010 file of both. The switch then runs on the tables
+// that are there, and the later files of the service run on tables that hold GUIDs.
+func TestTheLaterMigrationsOfTheServicesRunAfterTheSwitch(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	const released = 10
+	wikiFiles, graphFiles := providerHistory(t, deepWikiMigrations, true), providerHistory(t, inventoryMigrations, true)
+	applyAll(t, pool, wikiFiles[:released])
+	applyAll(t, pool, graphFiles[:released])
+	exec(t, pool, toolkitRows)
+	exec(t, pool, `INSERT INTO public.wikis (project_id, wiki_id, repo, branch) VALUES (1, 'wiki-a', 'org/a', 'main')`)
+	exec(t, pool, `INSERT INTO inventory_graph.graphs (project_id, application_id) VALUES (1, 1)`)
+	g := readGUIDs(t, pool)
+
+	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, switchOptions(t, pool)))
+	applyAll(t, pool, wikiFiles[released:])
+	applyAll(t, pool, graphFiles[released:])
+
+	require.Equal(t, g.project1, scalar[string](t, pool, `SELECT project_id::text FROM public.wikis`))
+	require.Equal(t, g.tool1p1, scalar[string](t, pool, `SELECT application_id::text FROM inventory_graph.graphs`))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM information_schema.columns
+WHERE table_schema IN ('public', 'inventory_graph') AND column_name IN ('project_id', 'application_id')
+  AND (table_name LIKE 'wiki%' OR table_schema = 'inventory_graph') AND data_type <> 'uuid'`), "a table of a service still holds numbers")
+	exec(t, pool, `INSERT INTO public.wiki_sections (project_id, wiki_id, section_id, page_key, ordinal) VALUES ($1, 'wiki-a', 's1', 'overview', 0)`, g.project1)
+	exec(t, pool, `INSERT INTO public.wiki_section_pages (project_id, wiki_id, page_key, fingerprint) VALUES ($1, 'wiki-a', 'overview', 'fp')`, g.project1)
+}
+
 // A service that is not installed has no table, and its lines do nothing.
 func TestSwitchWithoutTheTablesOfTheServices(t *testing.T) {
 	pool := realDatabase(t)
