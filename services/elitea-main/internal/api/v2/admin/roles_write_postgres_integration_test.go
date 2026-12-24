@@ -213,13 +213,13 @@ func collectStrings(t *testing.T, rows pgx.Rows) []string {
 // Fixture project ids, GUIDs from test numbers. `publicProjectID` is what
 // AI_PROJECT_ID is pointed at.
 var (
-	publicProjectID   = objectids.ProjectIDFromTestNumber(1)
-	sharedProjectID   = objectids.ProjectIDFromTestNumber(2)
-	personalProjectID = objectids.ProjectIDFromTestNumber(3)
-	supportProjectID  = objectids.ProjectIDFromTestNumber(4)
+	publicProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](1)
+	sharedProjectID   = objectids.V4FromTestNumber[objectids.ProjectID](2)
+	personalProjectID = objectids.V4FromTestNumber[objectids.ProjectID](3)
+	supportProjectID  = objectids.V4FromTestNumber[objectids.ProjectID](4)
 	// wildcardNameProjectID is a SHARED project whose name matches the personal
 	// project pattern only when `_` is read as a wildcard.
-	wildcardNameProjectID = objectids.ProjectIDFromTestNumber(5)
+	wildcardNameProjectID = objectids.V4FromTestNumber[objectids.ProjectID](5)
 )
 
 func newRolesPool(t *testing.T) *pgxpool.Pool {
@@ -339,10 +339,13 @@ func prepareRolesFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-// projectOf is the fixture project with that number: the roles fixture names
+// projectOf is the fixture project with that number, a version 4 GUID as a
+// project of a deployment is (the security audit refuses an event of any other): the roles fixture names
 // its projects 1 to 5 (and the user-permission tests a sixth), and a project
 // that does not exist is any other number.
-func projectOf(number uint64) objectids.ProjectID { return objectids.ProjectIDFromTestNumber(number) }
+func projectOf(number uint64) objectids.ProjectID {
+	return objectids.V4FromTestNumber[objectids.ProjectID](number)
+}
 
 // projectsOf is projectOf for a request body's list of projects.
 func projectsOf(numbers ...uint64) []objectids.ProjectID {
