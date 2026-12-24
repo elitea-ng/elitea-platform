@@ -1444,19 +1444,12 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 			add(business)
 			add(technical)
 		}
-		if len(out) == 0 {
-			schema, err := tenantSchema(projectID.String())
-			if err != nil {
-				return nil, err
-			}
-			var owner int64
-			err = pool.QueryRow(ctx, fmt.Sprintf(`SELECT owner_id FROM %s.applications WHERE id = $1`, schema), applicationID).Scan(&owner)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return nil, err
-			}
-			add(&owner)
+		// An agent with no registry owner is the project owner's concern:
+		// applications.owner_id holds the owning project, not a user.
+		if len(out) > 0 {
+			sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+			return out, nil
 		}
-		return out, nil
 	}
 	var owner int64
 	if err := pool.QueryRow(ctx, `SELECT owner_id FROM centry.project WHERE id = $1`, projectID).Scan(&owner); err != nil && !errors.Is(err, pgx.ErrNoRows) {

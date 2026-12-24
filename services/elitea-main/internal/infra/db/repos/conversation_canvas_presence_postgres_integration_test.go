@@ -145,7 +145,7 @@ func TestResolveCanvasIsScopedToTheProjectSchema(t *testing.T) {
 		t.Fatal("no message group uuid came back; the reference event carries one and the SPA matches on it")
 	}
 
-	gotSecond, _, err := repo.ResolveCanvas(ctx, "2", strconv.Itoa(secondID))
+	gotSecond, _, err := repo.ResolveCanvas(ctx, "00000000-0000-0000-0000-000000000002", strconv.Itoa(secondID))
 	if err != nil {
 		t.Fatalf("resolve project 2's canvas: %v", err)
 	}

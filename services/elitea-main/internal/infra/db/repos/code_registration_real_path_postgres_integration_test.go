@@ -342,7 +342,6 @@ func TestATransientDatabaseFailureIsRetryableNeverARefusalPostgres(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
 		if _, err := tx.Exec(t.Context(), `LOCK TABLE elitea_runtime.original_code_visits IN ACCESS EXCLUSIVE MODE`); err != nil {
 			t.Fatal(err)
 		}
