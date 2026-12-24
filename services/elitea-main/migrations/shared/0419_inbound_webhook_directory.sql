@@ -1,4 +1,4 @@
--- 0418_inbound_webhook_directory.sql: which project owns an inbound webhook
+-- 0419_inbound_webhook_directory.sql: which project owns an inbound webhook
 -- (ADR-0069 decision 3; story 1 of epic 4546).
 --
 -- The address of a webhook is /api/v2/hooks/{webhookID}. It names no project,

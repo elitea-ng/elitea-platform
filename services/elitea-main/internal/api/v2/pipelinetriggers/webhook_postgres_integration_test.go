@@ -63,7 +63,7 @@ func newWebhookHarness(t *testing.T) *harness {
 
 func installWebhookDirectory(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	migration, err := platformmigrations.Files.ReadFile("shared/0418_inbound_webhook_directory.sql")
+	migration, err := platformmigrations.Files.ReadFile("shared/0419_inbound_webhook_directory.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
