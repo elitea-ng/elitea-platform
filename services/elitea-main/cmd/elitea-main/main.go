@@ -255,6 +255,13 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The check of the upgrade to GUIDs (selfcheck.go): the real composition
+	// root against the database in DATABASE_URL, a fixed list of routes called
+	// in process, and exit. It never listens on a port.
+	if len(os.Args) > 1 && os.Args[1] == selfCheckCommand {
+		runSelfCheckMain()
+	}
+
 	// The credential policy operator command (credential_governance.go).
 	if len(os.Args) > 1 && os.Args[1] == credentialPolicyCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -4106,6 +4113,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The check of the upgrade to GUIDs stops here: the composition root stands
+	// and the router exists, and nothing has started to serve or to poll.
+	if selfCheckHook != nil {
+		return selfCheckHook(ctx, selfCheckTarget{Handler: r, Pool: pool, Log: logger, PublicProjectID: publicProjectID})
+	}
 	desktopProviders.Bind(newDesktopProviderTools(r, logger))
 	// The Inventory auto-refresh poller (issue 4213, default off per source):
 	// started once the router exists, because it calls the facade through it.
