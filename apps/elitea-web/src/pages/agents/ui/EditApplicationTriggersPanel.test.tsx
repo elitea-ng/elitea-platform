@@ -60,7 +60,7 @@ describe('EditApplicationTriggersPanel', () => {
       projectId: '9',
     });
     expect(await screen.findByText('Webhooks')).toBeInTheDocument();
-    expect(await screen.findByText('This version has no webhooks yet.')).toBeInTheDocument();
+    expect(await screen.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(served.listReads).toBeGreaterThan(0);
     expect(served.legacyCreates).toBe(0);
   });

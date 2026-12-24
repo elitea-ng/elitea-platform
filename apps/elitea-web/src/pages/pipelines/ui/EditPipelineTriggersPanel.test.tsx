@@ -298,7 +298,7 @@ describe('EditPipelineTriggersPanel', () => {
     );
     renderPanel();
 
-    expect(await screen.findByText('This version has no webhooks yet.')).toBeInTheDocument();
+    expect(await screen.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(screen.getByTestId('inbound-webhook-create')).toBeEnabled();
     expect(listReads).toBeGreaterThan(0);
     expect(recorded.rotated).toBe(0);

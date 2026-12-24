@@ -59,7 +59,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
                 {settings.refusal ?? t('pages.pipelines.editPipeline.triggers.error', 'That change could not be saved. Try again.')}
               </Typography>
             )}
-            <Webhooks projectId={projectId} versionId={versionId} kind="pipeline" isReadOnly={isReadOnly} />
+            <Webhooks key={versionId} projectId={projectId} versionId={versionId} kind="pipeline" isReadOnly={isReadOnly} />
             <EditPipelineScheduleCard
               projectId={projectId}
               schedule={settings.schedule}

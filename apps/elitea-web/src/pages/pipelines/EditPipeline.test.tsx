@@ -252,7 +252,7 @@ describe('EditPipeline', () => {
     expect(await panel.findByTestId('edit-pipeline-triggers-panel')).toBeInTheDocument();
     // And it is really wired to the version this page loaded, not rendered
     // empty: the webhook list read resolved and the component rendered its answer.
-    expect(await panel.findByText('This version has no webhooks yet.')).toBeInTheDocument();
+    expect(await panel.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(await panel.findByTestId('pipeline-schedule-card')).toBeInTheDocument();
   });
 

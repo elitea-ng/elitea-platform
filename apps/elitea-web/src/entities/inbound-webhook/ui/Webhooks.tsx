@@ -30,7 +30,8 @@ export interface WebhooksProps {
  * The inbound webhooks of one agent or pipeline version (ADR-0069), the one
  * component the agent editor and the pipeline editor both show.
  *
- * It lists the webhooks of the version, whoever owns them; it makes one,
+ * It lists the webhooks of the version that the person owns (the server
+ * lists only the caller's own); it makes one,
  * shows its address and secret once, and pauses, resumes, rotates,
  * regenerates, moves and revokes it. The old trigger of the version, made
  * before webhooks existed, is shown beneath, read only except revoke.

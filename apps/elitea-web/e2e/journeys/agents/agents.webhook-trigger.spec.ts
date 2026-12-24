@@ -74,7 +74,7 @@ test('the agent editor makes a webhook a sender can call, and revoking it stops 
   const scope = { projectId: DEFAULT_PROJECT_ID, versionId: agent.versionId };
 
   // A new agent has no webhook, and says so rather than showing an empty address.
-  await expect(page.getByText('This version has no webhooks yet.')).toBeVisible();
+  await expect(page.getByText('You have no webhooks on this version yet.')).toBeVisible();
   const made = await createFromEditor(page, `${AUTOTEST_PREFIX}agent-hook`);
   expect(made.secret.length, 'the create shows the made secret').toBeGreaterThan(20);
   expect(made.address).toContain('/api/v2/hooks/');

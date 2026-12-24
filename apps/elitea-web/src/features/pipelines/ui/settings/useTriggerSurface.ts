@@ -65,9 +65,10 @@ export interface TriggerSurface {
 }
 
 /** The dropdown offers only Chat Message for a graph that needs a person mid-run, and for a build that does not serve the two facilities at all. */
-function triggerOptions(hasInteractiveElements: boolean): SingleSelectOption[] {
+function triggerOptions(hasInteractiveElements: boolean, current: string): SingleSelectOption[] {
   const chatMessageOnly = hasInteractiveElements || !hasBackendCapability('pipelineTriggers');
-  return chatMessageOnly ? TRIGGER_OPTIONS.filter(option => option.value === TRIGGER_TYPES.chat_message) : TRIGGER_OPTIONS;
+  // The kind already in force stays listed, so the control never shows an empty value for a webhook that still runs.
+  return chatMessageOnly ? TRIGGER_OPTIONS.filter(option => option.value === TRIGGER_TYPES.chat_message || option.value === current) : TRIGGER_OPTIONS;
 }
 
 /** An explicit prop wins over the editor's ambient scope; either may be absent. */
@@ -115,7 +116,7 @@ export function useTriggerSurface(input: TriggerSurfaceInput): TriggerSurface {
   useAutoResetTriggerOnInteractive({ hasInteractiveElements, kinds, removeAll: actions.removeAll, onNotifySuccess, onNotifyError });
 
   return {
-    options: triggerOptions(hasInteractiveElements),
+    options: triggerOptions(hasInteractiveElements, currentTriggerKind(kinds)),
     currentTriggerType: currentTriggerKind(kinds),
     entries: buildTriggerList({
       hasSchedule: kinds.hasSchedule,

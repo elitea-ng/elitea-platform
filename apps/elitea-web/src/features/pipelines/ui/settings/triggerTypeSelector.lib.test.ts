@@ -183,6 +183,17 @@ describe('useAutoResetTriggerOnInteractive', () => {
     expect(removeAll).not.toHaveBeenCalled();
   });
 
+  it('tells the person when the graph becomes interactive while a webhook exists', async () => {
+    const { rerender, initialProps, onNotifyError } = setup({ kinds: { ...NONE, hasWebhook: true } });
+
+    await act(async () => {
+      rerender({ ...initialProps, hasInteractiveElements: true });
+      await Promise.resolve();
+    });
+
+    expect(onNotifyError).toHaveBeenCalledWith(expect.stringContaining('still has webhooks'));
+  });
+
   it('reports an error when the removal fails', async () => {
     const removeAll = vi.fn().mockRejectedValue(new Error('boom'));
     const onNotifyError = vi.fn();

@@ -48782,8 +48782,8 @@ export const getListVersionInboundWebhooksUrl = (
 };
 
 /**
- * Client contract 1.153 (ADR-0069). Every webhook bound to this version,
- * whoever owns it, newest first, at most 500; `truncated` is true when
+ * Client contract 1.153 (ADR-0069). The webhooks of this version that the
+ * caller owns, newest first, at most 500; `truncated` is true when
  * there are more. A revoked webhook is listed only with
  * `include_revoked=true`. The list never carries a secret.
  *

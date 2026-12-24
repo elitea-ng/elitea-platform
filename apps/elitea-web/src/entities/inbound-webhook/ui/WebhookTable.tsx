@@ -46,7 +46,7 @@ function stateTone(state: InboundWebhook['state']): StatusTone {
   }
 }
 
-export function stateLabel(state: InboundWebhook['state']): string {
+function stateLabel(state: InboundWebhook['state']): string {
   switch (state) {
     case 'active':
       return t('entities.inboundWebhook.state.active', 'Active');
@@ -169,7 +169,7 @@ function AddressCell({ webhook }: { readonly webhook: InboundWebhook }): ReactNo
           variant="text"
           size="small"
           onClick={() => void handleCopy(address)}
-          aria-label={t('entities.inboundWebhook.table.copyAddress', 'Copy the address of {{name}}', { name: webhook.name })}
+          aria-label={t('entities.inboundWebhook.table.copyAddress', 'Copy address of {{name}}', { name: webhook.name })}
         >
           {t('entities.inboundWebhook.table.copy', 'Copy address')}
         </BaseBtn>
@@ -210,7 +210,7 @@ export function WebhookTable({ webhooks, isReadOnly, busy, onAction }: WebhookTa
   );
   const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({ columns });
   return (
-    <GridTable isEmpty={webhooks.length === 0} emptyMessage={t('entities.inboundWebhook.table.empty', 'This version has no webhooks yet.')} data-testid="inbound-webhook-table">
+    <GridTable isEmpty={webhooks.length === 0} emptyMessage={t('entities.inboundWebhook.table.empty', 'You have no webhooks on this version yet.')} data-testid="inbound-webhook-table">
       <GridTableHeader columns={visibleColumns} gridTemplateColumns={gridTemplateColumns} />
       <GridTableBody>
         {webhooks.map((webhook) => (

@@ -42,7 +42,13 @@ function CopyRow({ label, value, testId }: CopyRowProps): ReactNode {
         {value}
       </Typography>
       <Box>
-        <BaseBtn variant="secondary" size="small" onClick={() => void handleCopy(value)} data-testid={`${testId}-copy`}>
+        <BaseBtn
+          variant="secondary"
+          size="small"
+          onClick={() => void handleCopy(value)}
+          aria-label={t('entities.inboundWebhook.secret.copyLabel', 'Copy {{what}}', { what: label.toLowerCase() })}
+          data-testid={`${testId}-copy`}
+        >
           {t('entities.inboundWebhook.secret.copy', 'Copy')}
         </BaseBtn>
       </Box>

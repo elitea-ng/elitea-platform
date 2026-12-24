@@ -97,6 +97,7 @@ describe('TriggerTypeSelector', () => {
 
   /** The capability now gates only whether this BUILD serves the two facilities (#899). */
   it('offers Chat Message only while the capability is off', async () => {
+    serveNothingConfigured();
     setBackendCapabilityForTests('pipelineTriggers', false);
     const { findByRole } = renderWithRouterAndProject(
       <TriggerTypeSelector
@@ -169,7 +170,7 @@ describe('TriggerTypeSelector', () => {
     await user.click(getByRole('option', { name: 'Webhook' }));
 
     const window = await findByTestId('pipeline-webhooks-modal');
-    expect(await within(window).findByText('This version has no webhooks yet.')).toBeInTheDocument();
+    expect(await within(window).findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(within(window).getByTestId('inbound-webhook-create')).toBeEnabled();
     expect(posted).toBe(false);
   });

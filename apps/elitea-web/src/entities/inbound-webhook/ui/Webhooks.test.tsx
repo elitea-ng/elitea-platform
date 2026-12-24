@@ -47,6 +47,9 @@ interface Served {
 interface Fixtures {
   readonly list?: Record<string, unknown>[];
   readonly legacy?: Record<string, unknown>;
+  readonly truncated?: boolean;
+  /** The list read fails with this status. */
+  readonly listStatus?: number;
   /** The answer of a write: a status and a body, by the last path segment. */
   readonly answers?: Record<string, { status: number; body: unknown }>;
 }
@@ -61,7 +64,9 @@ function serve(fixtures: Fixtures = {}): Served {
   };
   server.use(
     http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () =>
-      HttpResponse.json({ items: fixtures.list ?? [], truncated: false }),
+      fixtures.listStatus === undefined
+        ? HttpResponse.json({ items: fixtures.list ?? [], truncated: fixtures.truncated ?? false })
+        : HttpResponse.json({ error: 'down' }, { status: fixtures.listStatus }),
     ),
     http.post('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', ({ request }) =>
       answer('create', request, hook({ secret: 'whsec_once' }), 201),
@@ -133,10 +138,35 @@ describe('Webhooks list', () => {
     expect(note).toHaveTextContent('choose Resume');
   });
 
+  it('says so when the list stopped at 500', async () => {
+    serve({ list: [hook()], truncated: true });
+    renderSection();
+    expect(await screen.findByTestId('inbound-webhooks-truncated')).toHaveTextContent('Only the newest 500');
+  });
+
+  it('does not say the list stopped when it did not', async () => {
+    serve({ list: [hook()] });
+    renderSection();
+    await screen.findByTestId('inbound-webhook-row-4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10');
+    expect(screen.queryByTestId('inbound-webhooks-truncated')).not.toBeInTheDocument();
+  });
+
+  it('shows the load error when the list cannot be read', async () => {
+    serve({ listStatus: 500 });
+    renderSection();
+    expect(await screen.findByTestId('inbound-webhooks-load-error')).toHaveTextContent('could not be loaded');
+  });
+
   it('draws nothing until the version is known', () => {
     serve();
     renderWithQueryAndTheme(<Webhooks projectId="9" versionId={undefined} kind="agent" isReadOnly={false} />);
     expect(screen.queryByTestId('inbound-webhooks')).not.toBeInTheDocument();
+  });
+
+  it('names the address a copy button copies, starting with its visible text', async () => {
+    serve({ list: [hook()] });
+    renderSection();
+    expect(await screen.findByRole('button', { name: 'Copy address of Alerts' })).toHaveTextContent('Copy address');
   });
 
   it('turns every control off for a person who may only read', async () => {
@@ -159,6 +189,9 @@ describe('create', () => {
     const secretDialog = await screen.findByTestId('inbound-webhook-secret-dialog');
     expect(within(secretDialog).getByTestId('inbound-webhook-secret-value')).toHaveTextContent('whsec_once');
     expect(within(secretDialog).getByTestId('inbound-webhook-secret-once')).toBeInTheDocument();
+    // Each copy button names what it copies, and starts with its visible word.
+    expect(within(secretDialog).getByRole('button', { name: 'Copy secret' })).toBeInTheDocument();
+    expect(within(secretDialog).getByRole('button', { name: 'Copy address' })).toBeInTheDocument();
     expect(served.calls.find((call) => call.path === 'create')?.body).toMatchObject({
       name: 'Alerts',
       target_kind: 'agent',

@@ -150,6 +150,16 @@ export function useAutoResetTriggerOnInteractive(args: {
     const becameInteractive = !prevHasInteractiveRef.current && hasInteractiveElements;
     const hasIncompatibleTrigger = kinds.hasSchedule || kinds.hasLegacyWebhook;
 
+    if (becameInteractive && kinds.hasWebhook) {
+      // A webhook is the owner's to revoke, so it is never removed here; the person is told it still starts the pipeline.
+      onNotifyError?.(
+        t(
+          'pipelines.triggerTypeSelector.interactiveWithWebhooks',
+          'This pipeline now needs a person mid-run, but it still has webhooks. Revoke them in the Webhooks window.',
+        ),
+      );
+    }
+
     if (becameInteractive && hasIncompatibleTrigger) {
       removeAll()
         .then(() => onNotifySuccess?.(t('pipelines.triggerTypeSelector.resetToChatMessage', 'Trigger reset to Chat Message (pipeline now contains interactive elements)')))
@@ -159,7 +169,7 @@ export function useAutoResetTriggerOnInteractive(args: {
     prevHasInteractiveRef.current = hasInteractiveElements;
     // baseline's own deps array (`TriggerTypeSelector.jsx:135-143`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasLegacyWebhook]);
+  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasLegacyWebhook, kinds.hasWebhook]);
 }
 
 /**
