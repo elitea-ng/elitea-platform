@@ -152,6 +152,15 @@ const greeting = (
   </Box>
 );
 
+// A component, because the brand pack is served when the story renders, not when this file loads.
+function LocalWorkAlert(): ReactNode {
+  return (
+    <Alert severity="info">
+      This thread works on files on your computer. To continue it, open the thread in the {productName()} desktop app on that computer.
+    </Alert>
+  );
+}
+
 /** Why a chat cannot be opened (`processes/chat/ui/ChatAddressGate.tsx`). */
 function ChatNotice({ title, description, action }: { readonly title: string; readonly description: string; readonly action: ReactNode }): ReactNode {
   return (
@@ -267,11 +276,7 @@ const STATES = {
           Forked from Quarterly report, first draft
         </Typography>
       ),
-      composer: (
-        <Alert severity="info">
-          This thread works on files on your computer. To continue it, open the thread in the {productName()} desktop app on that computer.
-        </Alert>
-      ),
+      composer: <LocalWorkAlert />,
       children: <Conversation><Messages items={MESSAGES} /></Conversation>,
     },
   },
