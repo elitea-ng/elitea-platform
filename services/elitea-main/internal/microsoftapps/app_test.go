@@ -116,7 +116,7 @@ func TestSelectedProjectsAreSortedAndDeduplicated(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(out.ProjectIDs, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(9)}) {
 		t.Fatalf("%v %v", out.ProjectIDs, err)
 	}
-	in.ProjectIDs = []objectids.ProjectID{objectids.ProjectID{}}
+	in.ProjectIDs = []objectids.ProjectID{{}}
 	if _, err := in.Normalize(); err == nil {
 		t.Error("a non-positive project id was accepted")
 	}

@@ -63,8 +63,6 @@ func indexRBACProject(number string) string {
 	return objectids.ProjectIDFromTestNumber(n).String()
 }
 
-const ()
-
 type indexRBACStartSpy struct {
 	calls int
 }

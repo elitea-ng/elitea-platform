@@ -168,7 +168,7 @@ func TestCheckFilterRefusesBadValues(t *testing.T) {
 		"source":        {Sources: []string{"approval"}},
 		"category":      {Categories: []string{"Content!"}},
 		"type":          {Types: []string{"content prompt"}},
-		"project":       {Projects: []objectids.ProjectID{objectids.ProjectID{}}},
+		"project":       {Projects: []objectids.ProjectID{{}}},
 		"content level": {ContentLevel: "verbatim"},
 	} {
 		if err := auditexport.CheckFilter(&f); err == nil {

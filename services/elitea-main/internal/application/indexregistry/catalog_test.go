@@ -129,7 +129,7 @@ func TestCatalogResolverAsksOnceForEveryToolkitAndRefusesBadIdentities(t *testin
 	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectID{}, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41)}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("project 0 must be refused, got %v", err)
 	}
-	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41), objectids.ToolkitID{}}); !errors.Is(err, ErrInvalid) {
+	if _, err := resolver.ToolkitIndexCatalogs(context.Background(), objectids.ProjectIDFromTestNumber(7), []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(41), {}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("toolkit 0 must be refused, got %v", err)
 	}
 	// A row for a toolkit that was not asked is a store defect, not a catalog.
