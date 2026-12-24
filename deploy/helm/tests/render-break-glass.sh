@@ -256,6 +256,13 @@ failures = []
 on, env_on, off = holders(sys.argv[1]), holders(sys.argv[2]), holders(sys.argv[3])
 for label, got, want in (('global.trustedProxyCidrs', on, '10.40.0.0/24,2001:db8::/48'),
                          ('main.env.ELITEA_TRUSTED_PROXY_CIDRS', env_on, '10.40.0.0/24')):
+    # The upgrade Job runs the self-check on the pod of the Main Deployment, so it carries the
+    # same value (render-upgrade-parity.sh keeps the two equal); it is not a second source.
+    mirror = [h for h in got if h[0].startswith('Job/') and h[0].split('/')[1].endswith('-upgrade')]
+    got = [h for h in got if h not in mirror]
+    for where, entry in mirror:
+        if (entry or {}).get('value') != want:
+            failures.append(f'with {label}: the upgrade Job has {entry} on {where}, want {want!r}')
     if len(got) != 1:
         failures.append(f'with {label}: want the variable in exactly one place, got {[w for w, _ in got]}')
         continue
