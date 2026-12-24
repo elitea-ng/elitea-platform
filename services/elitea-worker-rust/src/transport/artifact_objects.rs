@@ -129,7 +129,7 @@ mod tests {
         let objects = ProjectObjects::new(
             ArtifactClient::new(serve(Some(store.clone()), None)),
             "pat",
-            "7",
+            "00000000-0000-0000-0000-000000000007",
         )
         .expect("caller");
         let first = objects.list_page("docs", "", "").await.expect("page");
@@ -183,7 +183,7 @@ mod tests {
                 tonic::transport::Endpoint::from_static("http://127.0.0.1:9").connect_lazy(),
             ),
             "pat",
-            "7",
+            "00000000-0000-0000-0000-000000000007",
         )
         .expect("caller");
         assert!(matches!(
@@ -198,6 +198,8 @@ mod tests {
             )
             .is_none()
         );
+        // A project's old number is not a project id any more.
+        assert!(ProjectObjects::new(ArtifactClient::new(serve(None, None)), "pat", "7").is_none());
         assert!(ProjectObjects::new(ArtifactClient::new(serve(None, None)), "pat", "x").is_none());
     }
 }

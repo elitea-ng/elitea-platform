@@ -168,6 +168,11 @@ async fn a_malformed_call_is_answered_locally() {
             json!({"listing_id": 4, "mode": "install", "rationale": "fits", "bindings_hint": [{"requirement_key": "k", "toolkit_id": "00000000-0000-0000-0000-000000000000"}]}),
         ),
         (
+            // A toolkit's old number is not a toolkit id any more.
+            PROPOSE_HIRE,
+            json!({"listing_id": 4, "mode": "install", "rationale": "fits", "bindings_hint": [{"requirement_key": "k", "toolkit_id": 8}]}),
+        ),
+        (
             PROPOSE_HIRE,
             json!({"listing_id": 4, "mode": "install", "rationale": "fits", "approve": true}),
         ),

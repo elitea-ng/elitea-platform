@@ -27,6 +27,7 @@ use adk_rust::tool::BasicToolset;
 use adk_rust::{Tool, ToolContext, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::host::HostErrorCode;
+use elitea_object_ids::ToolkitId;
 use serde_json::{Map, Value, json};
 
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
@@ -135,7 +136,7 @@ impl Kind {
                             "type": "object",
                             "properties": {
                                 "requirement_key": {"type": "string", "maxLength": MAX_TEXT_BYTES},
-                                "toolkit_id": {"type": "integer", "minimum": 1}
+                                "toolkit_id": {"type": "string", "description": "The project toolkit's GUID, as the toolkit list gives it."}
                             },
                             "required": ["requirement_key", "toolkit_id"],
                             "additionalProperties": false
@@ -347,10 +348,11 @@ fn validate_hints(value: Option<&Value>) -> Result<Vec<Value>, ()> {
                 let key = short_text(object.get("requirement_key"), MAX_TEXT_BYTES)?.ok_or(())?;
                 let toolkit = object
                     .get("toolkit_id")
-                    .and_then(Value::as_i64)
-                    .filter(|id| *id > 0)
+                    .and_then(Value::as_str)
+                    .and_then(|text| text.parse::<ToolkitId>().ok())
+                    .filter(|id| id.is_valid())
                     .ok_or(())?;
-                Ok(json!({"requirement_key": key, "toolkit_id": toolkit}))
+                Ok(json!({"requirement_key": key, "toolkit_id": toolkit.to_string()}))
             })
             .collect(),
         Some(_) => Err(()),

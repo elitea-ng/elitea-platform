@@ -1701,7 +1701,7 @@ fn agent_node_scope_requires_one_exact_allowed_saved_application_or_pipeline() {
         .and_then(Value::as_array_mut)
         .expect("saved participant list");
     let mut duplicate = tools[0].clone();
-    duplicate["id"] = json!(45);
+    duplicate["id"] = json!("00000000-0000-0000-0000-000000000045");
     duplicate["name"] = json!("release-agent-copy");
     duplicate["toolkit_name"] = json!("release-agent-copy");
     tools.push(duplicate);

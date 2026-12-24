@@ -129,6 +129,9 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// A GUID with letters in it, which `from_test_number` cannot write.
+    const LOWER: &str = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
     fn args(value: &Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap_or_default()
     }
@@ -155,6 +158,13 @@ mod tests {
         };
         let text = project(42).to_string();
         assert_eq!(read(json!({ PROJECT_ARG: text })), Some(project(42)));
+        // A GUID with letters in it: the lower-case text is the id, and the
+        // same text in upper case is refused (the host sends lower case only).
+        assert_eq!(
+            read(json!({ PROJECT_ARG: LOWER })),
+            LOWER.parse::<ProjectId>().ok()
+        );
+        assert!(LOWER.parse::<ProjectId>().is_ok());
         for refused in [
             json!({}),
             json!({ PROJECT_ARG: "" }),
@@ -162,7 +172,7 @@ mod tests {
             json!({ PROJECT_ARG: "42" }),
             json!({ PROJECT_ARG: 42 }),
             json!({ PROJECT_ARG: "00000000-0000-0000-0000-000000000000" }),
-            json!({ PROJECT_ARG: project(0xabc).to_string().to_uppercase() }),
+            json!({ PROJECT_ARG: LOWER.to_uppercase() }),
             json!({ PROJECT_ARG: "1 OR 1=1" }),
             json!({ PROJECT_ARG: null }),
             json!({ "project_id": project(42).to_string() }),

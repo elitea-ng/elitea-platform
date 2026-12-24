@@ -1726,7 +1726,7 @@ fn mixed_request(on_error: &str) -> super::super::request::AgentExecutionRequest
     let version = &mut request.payload.application["version_details"];
     version["instructions"] = json!(yaml);
     let mut second = version["tools"][0].clone();
-    second["id"] = json!(45);
+    second["id"] = json!("00000000-0000-0000-0000-000000000045");
     second["name"] = json!("direct-flow");
     second["toolkit_name"] = json!("direct-flow");
     second["settings"] = json!({"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": "00000000-0000-0000-0000-000000000006"});
