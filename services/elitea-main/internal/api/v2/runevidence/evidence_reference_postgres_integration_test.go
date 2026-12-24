@@ -55,13 +55,13 @@ func seedReferenceStep(t *testing.T, pool *pgxpool.Pool, content fakeContent, pr
 	key := "runs/" + run + "/" + step.String() + "/inputs"
 	digest := sha256.Sum256([]byte(body))
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
+INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered,
                                       inputs_media_type, inputs_object_key, prev_hash, hash)
 VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
         $5, $6, $6, false, false, 'application/json', $7,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
-		run, seq, step, project, digest[:], len(body), key); err != nil {
+		run, seq, step, objectids.ProjectIDFromTestNumber(uint64(project)), digest[:], len(body), key); err != nil {
 		t.Fatalf("seed a step: %v", err)
 	}
 	content[key] = []byte(body)
