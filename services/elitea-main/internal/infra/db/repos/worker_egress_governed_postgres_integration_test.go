@@ -55,26 +55,26 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-00
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		egressGovBinding, bytes.Repeat([]byte{9}, 32), egressGovExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
-VALUES ($1::uuid, 7, 'jira', 'https://jira.corp.example', ''),
-       ($2::uuid, 7, 'sharepoint', 'https://contoso.sharepoint.com/sites/eng', 'https://graph.microsoft.com'),
-       ($3::uuid, 8, 'jira', 'https://foreign.example', '')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://jira.corp.example', ''),
+       ($2::uuid, '00000000-0000-0000-0000-000000000007', 'sharepoint', 'https://contoso.sharepoint.com/sites/eng', 'https://graph.microsoft.com'),
+       ($3::uuid, '00000000-0000-0000-0000-000000000008', 'jira', 'https://foreign.example', '')`,
 		egressGovJira, egressGovSharePoint, egressGovForeign)
 	exec(`
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'static_secret', 'pgvault', 'p7/sharepoint', 'sharepoint', $2::uuid, 1, 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7/sharepoint', 'sharepoint', $2::uuid, 1, 'active')`,
 		egressGovReference, egressGovSharePoint)
 	exec(`INSERT INTO elitea_identity.agent_toolkit_bindings (agent_binding_id, toolkit_id, tenant_project_id, toolkit_digest)
-VALUES ($1::uuid, 23, 7, $2)`, egressGovBinding, bytes.Repeat([]byte{5}, 32))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000007', $2)`, egressGovBinding, bytes.Repeat([]byte{5}, 32))
 	exec(`
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by)
-VALUES ($1::uuid, 7, $2::uuid, 23, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000023', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '100', '200', '200')`,
 		egressGovGrant, egressGovBinding, egressGovReference, egressGovSharePoint)
 
 	stored := &runtimev1.ExecutionSecurityContextV1{

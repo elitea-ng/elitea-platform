@@ -194,7 +194,9 @@ func scanRecord(row pgx.CollectableRow) (Record, error) {
 // reference row, its window, and the ledger row it resolves to (its own
 // signal, or the window's summary), filtered by the caller's partition in
 // SQL. An unknown reference, an expired one and one of another partition
-// all return no row from this one statement.
+// all return no row from this one statement. A window with no summary yet has
+// no ledger row: its own project decides (RowProjectSQL answers the nil GUID
+// for an absent row, which is not a project).
 var resolveReferenceSQL = `
 SELECT t.id, t.event_id::text, ` + securitysignal.RowProjectSQL("t") + `, t.occurred_at, t.recorded_at, t.canonical,
        w.id, w.project_id, w.signal_type, w.window_start, w.window_end, w.first_seen,
@@ -205,7 +207,7 @@ SELECT t.id, t.event_id::text, ` + securitysignal.RowProjectSQL("t") + `, t.occu
          ON t.id = coalesce(r.signal_id, w.summary_signal_id)
         AND t.signal_type <> 'chain.epoch_link'
  WHERE r.reference = $1::uuid
-   AND ($2::uuid IS NULL OR coalesce(` + securitysignal.RowProjectSQL("t") + `, w.project_id) = $2)`
+   AND ($2::uuid IS NULL OR CASE WHEN t.id IS NULL THEN w.project_id ELSE ` + securitysignal.RowProjectSQL("t") + ` END = $2)`
 
 // ResolveReference looks a notice reference up in the caller's partition.
 func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *objectids.ProjectID) (ResolvedReference, error) {

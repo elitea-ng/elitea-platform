@@ -31,7 +31,7 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 		t.Fatalf("seed variable: %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.delete_blocker (application_id bigint REFERENCES p_00000000000000000000000000000001.applications(id))`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.delete_blocker (application_id uuid REFERENCES p_00000000000000000000000000000001.applications(id))`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.delete_blocker VALUES ($1)`, app.ID); err != nil {

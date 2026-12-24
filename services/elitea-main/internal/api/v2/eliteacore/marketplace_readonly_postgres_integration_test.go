@@ -48,7 +48,7 @@ func TestEveryMutationOfAnInstalledDefinitionIsRefused(t *testing.T) {
 	router.Patch("/application_relation/prompt_lib/{projectID}/{appID}/{versionID}", h.handler.UpdateApplicationRelation)
 	for _, attach := range []bool{true, false} {
 		status, body := h.do(router, http.MethodPatch,
-			fmt.Sprintf("/application_relation/prompt_lib/00000000-0000-0000-0000-000000000002/%d/%d", other.appID, other.versionID),
+			fmt.Sprintf("/application_relation/prompt_lib/00000000-0000-0000-0000-000000000002/%s/%s", other.appID, other.versionID),
 			map[string]any{"application_id": appID, "version_id": versionRow, "has_relation": attach})
 		if status != http.StatusConflict || body["error"] != marketplace.ReadOnlyCode {
 			t.Errorf("sub-agent relation (attach=%v) = %d %v, want 409 %s", attach, status, body, marketplace.ReadOnlyCode)

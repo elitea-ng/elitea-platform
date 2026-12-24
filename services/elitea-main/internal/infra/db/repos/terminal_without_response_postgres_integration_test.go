@@ -450,8 +450,8 @@ func TestTerminalForAnAnswerOfAnotherConversationIsRefused(t *testing.T) {
 
 func (h *terminalHarness) answer() (snapshot string) {
 	h.t.Helper()
-	if err := h.pool.QueryRow(h.t.Context(), `SELECT meta::text || is_streaming::text || task_id
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, h.response).Scan(&snapshot); err != nil {
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta::text || is_streaming::text || task_id
+FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot

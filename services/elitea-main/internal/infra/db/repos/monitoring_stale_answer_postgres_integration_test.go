@@ -20,14 +20,14 @@ import (
 
 // digestsNow reads the digest of the masked question and answer as stored now,
 // the way the reader reads them when it samples a turn.
-func digestsNow(t *testing.T, pool *pgxpool.Pool, question, response string) [32]byte {
+func digestsNow(t *testing.T, pool *pgxpool.Pool, schema, question, response string) [32]byte {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(t.Context(), `SET LOCAL search_path TO p_00000000000000000000000000000001, public`); err != nil {
+	if _, err := tx.Exec(t.Context(), "SET LOCAL search_path TO "+schema+", public"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := agentmonitoring.CurrentDigests(t.Context(), tx, []agentmonitoring.TurnRef{{QuestionUUID: question, ResponseUUID: response}})
@@ -84,7 +84,7 @@ VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	// The judge read the turn as it is now.
-	f.judged = digestsNow(t, pool, regenCanvasQuestion, regenCanvasResponse)
+	f.judged = digestsNow(t, pool, "p_00000000000000000000000000000001", regenCanvasQuestion, regenCanvasResponse)
 	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 		score := 80.0
 		tn.result = agentmonitoring.TurnResult{
 			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
-			Digest: digestsNow(t, f.pool, qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK,
+			Digest: digestsNow(t, f.pool, "p_00000000000040008000000000000001", qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK,
 			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "masked reading",
 		}
 		results = append(results, tn.result)

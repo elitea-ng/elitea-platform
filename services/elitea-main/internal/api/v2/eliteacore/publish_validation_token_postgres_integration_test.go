@@ -151,7 +151,7 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 		"another sub-agent attached": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
 			child := seedCatalogMirrorFixture(t, pool, 1, "late sub-agent")
 			attachTestTool(ctx, t, pool, f, "application",
-				fmt.Sprintf(`{"application_id": %d, "application_version_id": %d}`, child.appID, child.versionID))
+				fmt.Sprintf(`{"application_id": %q, "application_version_id": %q}`, child.appID, child.versionID))
 		},
 		"the application renamed": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
 			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.applications SET name = 'TODO agent' WHERE id = $1`, f.appID); err != nil {
@@ -203,7 +203,7 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 			attachTestSkill(ctx, t, pool, fixture.versionID, "clean skill")
 			child := seedCatalogMirrorFixture(t, pool, 1, "clean sub-agent")
 			attachTestTool(ctx, t, pool, fixture, "application",
-				fmt.Sprintf(`{"application_id": %d, "application_version_id": %d}`, child.appID, child.versionID))
+				fmt.Sprintf(`{"application_id": %q, "application_version_id": %q}`, child.appID, child.versionID))
 			token := catalogMirrorToken(t, pool, fixture)
 
 			change(ctx, t, pool, fixture)

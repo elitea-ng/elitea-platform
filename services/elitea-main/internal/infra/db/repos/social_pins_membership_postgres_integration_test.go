@@ -395,7 +395,7 @@ func TestSocialPinRefusesEveryoneOnASuspendedProject(t *testing.T) {
 	grantPinMembership(t, pool, 1, 7)
 	ensurePinUser(t, pool, 11)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (11, 1)`); err != nil {
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) SELECT 11, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
 	}
 	pins := NewCurrentSocialPinsRepository(pool)
@@ -428,7 +428,7 @@ func TestSocialPinWriteStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	grantPinMembership(t, pool, 1, 7)
 	ensurePinUser(t, pool, 11)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (11, 1)`); err != nil {
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) SELECT 11, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()

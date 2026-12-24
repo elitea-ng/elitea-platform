@@ -439,8 +439,8 @@ func TestNodeRecoveryConcurrentSiblingCodeVerifyResultAndDeterministicOrdering(t
 		lockSQL := e.rowCalls[2].sql
 		if !strings.Contains(lockSQL, "JOIN LATERAL") ||
 			!strings.Contains(lockSQL, "graph_thread=target.graph_thread") ||
-			!strings.Contains(lockSQL, "(action.action_json->'owner_proof'->'result_ref'->>'content_id'=$3 AND action.action_json->'owner_proof'->'result_ref'->>'immutable_version'=$4)") ||
-			!strings.Contains(lockSQL, "(action.action_json->'owner_proof'->'owner_receipt_ref'->>'content_id'=$3 AND action.action_json->'owner_proof'->'owner_receipt_ref'->>'immutable_version'=$4)") ||
+			!strings.Contains(lockSQL, "(convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'result_ref'->>'content_id'=$3 AND convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'result_ref'->>'immutable_version'=$4)") ||
+			!strings.Contains(lockSQL, "(convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'owner_receipt_ref'->>'content_id'=$3 AND convert_from(action.action_json,'UTF8')::jsonb->'owner_proof'->'owner_receipt_ref'->>'immutable_version'=$4)") ||
 			!strings.Contains(lockSQL, "ORDER BY created_at DESC,journal_revision DESC,activation_id DESC LIMIT 1 FOR UPDATE") {
 			t.Fatalf("ReadNodeRecoveryResult did not lock per-thread by paired result proof: %s", lockSQL)
 		}

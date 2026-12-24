@@ -30,6 +30,11 @@ INSERT INTO elitea_runtime.run_steps
 VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:7', $4, $4, $5::jsonb,
         decode(repeat('00', 32), 'hex'), decode(repeat('01', 32), 'hex'))`, executionID, seq, kind, at, summary)
 	require.NoError(t, err, "plant run step")
+	// The read counts the steps of the runs whose head names the project.
+	_, err = pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id)
+VALUES ($1, '00000000-0000-0000-0000-000000000001') ON CONFLICT (run_id) DO NOTHING`, executionID)
+	require.NoError(t, err, "plant run step head")
 }
 
 // The settled cost comes from the ledger, a late row settles the run on the

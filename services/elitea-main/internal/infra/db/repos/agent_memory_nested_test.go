@@ -364,7 +364,7 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 		t.Fatalf("nested reasons = %v, want [pending delegated_from:<GUID>]", got)
 	}
 	if got := delegatedReasons("", objectids.ApplicationIDFromTestNumber(11)); !slices.Equal(got, []string{"delegated_from:" + objectids.ApplicationIDFromTestNumber(11).String()}) {
-		t.Fatalf("empty base nested reasons = %v, want [delegated_from:11]", got)
+		t.Fatalf("empty base nested reasons = %v, want [delegated_from:<GUID>]", got)
 	}
 	if got := delegatedReasons("", objectids.ApplicationIDFromTestNumber(0)); len(got) != 0 {
 		t.Fatalf("empty root reasons = %v, want []", got)
@@ -376,11 +376,11 @@ func TestDelegatedReasonPreservesProvenance(t *testing.T) {
 	if err := delegated.Validate(); err != nil {
 		t.Fatalf("delegated audit event invalid: %v", err)
 	}
-	if !slices.Equal(delegated.Reasons, []string{"active", "delegated_from:990188"}) {
+	if !slices.Equal(delegated.Reasons, []string{"active", "delegated_from:" + objectids.ApplicationIDFromTestNumber(990188).String()}) {
 		t.Fatalf("delegated reasons = %v", delegated.Reasons)
 	}
-	if !slices.Equal(delegated.ActorChain, []string{"agent:990188"}) {
-		t.Fatalf("delegated actor chain = %v, want [agent:990188]", delegated.ActorChain)
+	if !slices.Equal(delegated.ActorChain, []string{"agent:" + objectids.ApplicationIDFromTestNumber(990188).String()}) {
+		t.Fatalf("delegated actor chain = %v, want [agent:<GUID>]", delegated.ActorChain)
 	}
 
 	rootEvent := buildAgentMemoryAuditEvent(objectids.ProjectIDFromTestNumber(1), "agent.memory.remembered", 0, objectids.ApplicationIDFromTestNumber(990188), 43, objectids.ApplicationIDFromTestNumber(0), "active", "exec-2")

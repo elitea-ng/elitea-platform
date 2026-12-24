@@ -53,7 +53,7 @@ type emittedSpan struct {
 	Timestamp  *string  `json:"timestamp"`
 	UserID     *int64   `json:"user_id"`
 	UserEmail  *string  `json:"user_email"`
-	ProjectID  *int64   `json:"project_id"`
+	ProjectID  *string  `json:"project_id"`
 	EventType  string   `json:"event_type"`
 	Action     string   `json:"action"`
 	HTTPMethod *string  `json:"http_method"`
@@ -382,6 +382,15 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	// trail, as a fresh chain is.
 	if _, err := pool.Exec(context.Background(), `DELETE FROM centry.audit_events`); err != nil {
 		t.Fatalf("empty the audit trail: %v", err)
+	}
+	// Migration 0111 takes the bootstrap roles off user 1, so a fresh template
+	// holds no administrator. These tests are the administrator's requests, so
+	// the test says who that is, as a deployment's own setup does.
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT 1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
+ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatalf("make user 1 an administrator: %v", err)
 	}
 	return pool
 }

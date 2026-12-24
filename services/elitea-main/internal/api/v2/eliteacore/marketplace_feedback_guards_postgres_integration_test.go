@@ -29,7 +29,7 @@ func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	id := body["id"].(string)
 	act := func(user, project int, action string) int {
 		s, _ := f.do(f.router(user), http.MethodPost,
-			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%d/%s/%s", project, f.listing, id), map[string]any{"action": action})
+			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%s/%s/%s", projectOf(project), f.listing, id), map[string]any{"action": action})
 		return s
 	}
 	// An administrator flags; the publisher cannot clear that flag.

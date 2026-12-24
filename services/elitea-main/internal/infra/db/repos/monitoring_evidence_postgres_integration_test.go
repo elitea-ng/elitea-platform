@@ -350,7 +350,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 		f.scan(&s.conversationUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, c)
 		f.scan(&s.q, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
 		f.scan(&s.resp, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
-		s.digest = digestsNow(t, f.pool, s.q, s.resp)
+		s.digest = digestsNow(t, f.pool, "p_00000000000040008000000000000001", s.q, s.resp)
 		sources = append(sources, s)
 	}
 	runs := NewMonitoringRuns(f.pool)

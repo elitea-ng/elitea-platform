@@ -129,12 +129,12 @@ func TestConsentRowsAreDeletedOnlyWithTheProjectTheTransactionNames(t *testing.T
 		}
 		return tx.Commit(t.Context())
 	}
-	for _, setting := range []string{"", "project:2", "project:", "run:1"} {
+	for _, setting := range []string{"", "project:" + objectids.V4FromTestNumber[objectids.ProjectID](2).String(), "project:", "run:1"} {
 		if err := try(setting); err == nil {
 			t.Fatalf("a delete under the setting %q was admitted", setting)
 		}
 	}
-	if err := try("project:1"); err != nil {
+	if err := try("project:" + objectids.V4FromTestNumber[objectids.ProjectID](1).String()); err != nil {
 		t.Fatalf("the delete of project 1 naming project 1: %v", err)
 	}
 	var left int

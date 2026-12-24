@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -517,22 +516,22 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 	h.publish(agent, "v1", "")
 	id := h.listingID("Release Writer")
 	// A fork made before forks recorded their origin: meta names only the parent.
-	var catalogueAgent int64
+	var catalogueAgent objectids.ApplicationID
 	if err := h.pool.QueryRow(ctx, `SELECT entity_id FROM elitea_marketplace.listings WHERE id = $1`, id).Scan(&catalogueAgent); err != nil {
 		t.Fatal(err)
 	}
-	var forkApp int64
-	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id, created_at, updated_at) VALUES ('Old fork', 'd', 2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&forkApp); err != nil {
+	var forkApp objectids.ApplicationID
+	if err := h.pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000002.applications (name, description, owner_id, created_at, updated_at) VALUES ('Old fork', 'd', $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, projectOf(2)).Scan(&forkApp); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
 VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
         jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text), now() AT TIME ZONE 'UTC')`,
-		forkApp, strconv.FormatInt(catalogueAgent, 10), "1"); err != nil {
+		forkApp, catalogueAgent.String(), projectOf(1).String()); err != nil {
 		t.Fatal(err)
 	}
-	app := strconv.FormatInt(forkApp, 10)
+	app := forkApp.String()
 	status, review := h.do(h.router, http.MethodGet, "/elitea_core/marketplace_upstream/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
 	if status != http.StatusOK || review["mode"] != "two_way" || review["base"] != nil {
 		t.Fatalf("review = %d %v, want a two-way view with no base", status, review)

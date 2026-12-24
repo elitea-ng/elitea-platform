@@ -183,6 +183,14 @@ func TestNewSinkStartsAtTheHeadAndBackfillIsAudited(t *testing.T) {
 	signaltest.Install(t)
 	h := newRegistryHarness(t)
 	ctx := context.Background()
+	// The catalogue starts with the events of the switch, written first and
+	// so first in export order. A backfill rewinds to the first row in export
+	// order at or after its start, so a history that is older than the start
+	// has to sit before every row that is not: the switch events are made as
+	// old as the history of this test.
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.audit_events SET timestamp = timestamp - interval '31 days'`); err != nil {
+		t.Fatal(err)
+	}
 	old := insertAudit(t, h.pool, 3, 30*24*time.Hour)
 	recent := insertAudit(t, h.pool, 2, 2*time.Hour)
 	oldSignal := appendTyped(t, h.pool, 9, "access.authz_denied", "access", securitysignal.SeverityMedium, securitysignal.DispositionRejected, time.Now().Add(-29*24*time.Hour))

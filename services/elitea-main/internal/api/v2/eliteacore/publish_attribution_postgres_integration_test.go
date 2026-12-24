@@ -73,7 +73,7 @@ func TestPublishResponseNamesTheSourceDraft(t *testing.T) {
 		t.Fatalf("decode publish response %q: %v", recorder.Body.String(), err)
 	}
 
-	want := fmt.Sprintf("%d", fixture.versionID)
+	want := fixture.versionID.String()
 	if response.SourceVersionID != want {
 		t.Errorf("source_version_id = %q, want the draft %q", response.SourceVersionID, want)
 	}
@@ -236,7 +236,7 @@ func publishAttributionPublish(
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%d/%d", fixture.projectID, fixture.versionID)
+	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(fixture.projectID), fixture.versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	principal := auth.User{ID: fmt.Sprintf("%d", userID), UserID: fmt.Sprintf("%d", userID)}

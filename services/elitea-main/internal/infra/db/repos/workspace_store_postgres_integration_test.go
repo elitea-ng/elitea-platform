@@ -103,7 +103,7 @@ WHERE b.bucket_type = 'workspace' AND b.name = $1 AND g.key = $2 AND g.max_bytes
 			t.Fatal(err)
 		}
 		if grant.Multipart == nil || len(grant.Multipart.PartURLs) != 3 || grant.PutURL != "" ||
-			!strings.HasPrefix(grant.Multipart.CompleteURL, workspacestore.UploadCompleteRoutePrefix+"1/") {
+			!strings.HasPrefix(grant.Multipart.CompleteURL, workspacestore.UploadCompleteRoutePrefix+fixture.thread.ProjectID.String()+"/") {
 			t.Fatalf("grant = %+v, want 3 parts and a completion URL", grant)
 		}
 	})

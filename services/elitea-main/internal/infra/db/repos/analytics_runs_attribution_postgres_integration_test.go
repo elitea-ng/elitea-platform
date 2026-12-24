@@ -174,7 +174,7 @@ func TestEvaluationRunByCaseIsCapped(t *testing.T) {
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
-SELECT $1, 1, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
+SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
        'eval:51:case:' || lpad(n::text, 6, '0'), ''
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")
@@ -245,12 +245,12 @@ func TestExecutionAttributionVerifierAcceptsOnlyTheCallersLiveRun(t *testing.T) 
 		name, project, user, execution string
 		want                           bool
 	}{
-		{"the actor's live run", "1", "8", "exec-live", true},
-		{"the actor's run that settled moments ago", "1", "8", "exec-just-settled", true},
-		{"another person names the run", "1", "7", "exec-live", false},
-		{"the run from another project", "2", "8", "exec-live", false},
-		{"a run that settled long ago", "1", "8", "exec-settled", false},
-		{"an id nobody minted", "1", "8", "exec-missing", false},
+		{"the actor's live run", pn(1).String(), "8", "exec-live", true},
+		{"the actor's run that settled moments ago", pn(1).String(), "8", "exec-just-settled", true},
+		{"another person names the run", pn(1).String(), "7", "exec-live", false},
+		{"the run from another project", pn(2).String(), "8", "exec-live", false},
+		{"a run that settled long ago", pn(1).String(), "8", "exec-settled", false},
+		{"an id nobody minted", pn(1).String(), "8", "exec-missing", false},
 		{"an unparseable project", "x", "8", "exec-live", false},
 	}
 	for _, tc := range cases {
@@ -283,12 +283,12 @@ UPDATE elitea_runtime.execution_jobs
 		verifier                *ExecutionAttributionVerifier
 		want                    bool
 	}{
-		{"recorded on a live call", "1", "8", "turn-live", allowed, true},
-		{"another actor", "1", "9", "turn-live", allowed, false},
-		{"another project", "2", "8", "turn-live", allowed, false},
-		{"recorded on a settled call", "1", "8", "turn-old", allowed, false},
-		{"never recorded", "1", "8", "turn-other", allowed, false},
-		{"local work off", "1", "8", "turn-live", NewExecutionAttributionVerifier(pool), false},
+		{"recorded on a live call", pn(1).String(), "8", "turn-live", allowed, true},
+		{"another actor", pn(1).String(), "9", "turn-live", allowed, false},
+		{"another project", pn(2).String(), "8", "turn-live", allowed, false},
+		{"recorded on a settled call", pn(1).String(), "8", "turn-old", allowed, false},
+		{"never recorded", pn(1).String(), "8", "turn-other", allowed, false},
+		{"local work off", pn(1).String(), "8", "turn-live", NewExecutionAttributionVerifier(pool), false},
 	} {
 		got, err := tc.verifier.VerifyExecution(ctx, tc.project, tc.user, "", "", tc.id)
 		require.NoError(t, err, tc.name)

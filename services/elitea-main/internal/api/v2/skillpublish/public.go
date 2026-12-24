@@ -288,7 +288,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 	// a GUID nobody has does: nothing is published under it.
 	if !valid || h.pool == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
+			"error": "No skill found with this id or no published version",
 		})
 		return
 	}
@@ -312,7 +312,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 		&detail.ID, &detail.Name, &detail.Instructions, &detail.Status,
 		&detail.AuthorID, &detail.CreatedAt, &metaText); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
+			"error": "No skill found with this id or no published version",
 		})
 		return
 	}
@@ -339,7 +339,7 @@ func (h *Handler) PublicSkill(w http.ResponseWriter, r *http.Request) {
 		FROM %s.skills WHERE id = $1`, schema), skill).
 		Scan(&skillName, &skillDescription, &ownerID, &createdAt, &skillMetaText); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"error": fmt.Sprintf("No skill found with id '%s' or no published version", skillID),
+			"error": "No skill found with this id or no published version",
 		})
 		return
 	}

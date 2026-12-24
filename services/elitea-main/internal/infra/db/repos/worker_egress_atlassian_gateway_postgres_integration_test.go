@@ -60,23 +60,23 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-00
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, 7, 3, 4, $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
 		gatewayBinding, bytes.Repeat([]byte{9}, 32), gatewayExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
-VALUES ($1::uuid, 7, 'jira', 'https://acme.atlassian.net', ''),
-       ($2::uuid, 7, 'jira', 'https://pat.atlassian.net', ''),
-       ($3::uuid, 7, 'jira', 'https://shared.atlassian.net', ''),
-       ($4::uuid, 7, 'jira', 'https://expired.atlassian.net', '')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://acme.atlassian.net', ''),
+       ($2::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://pat.atlassian.net', ''),
+       ($3::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://shared.atlassian.net', ''),
+       ($4::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://expired.atlassian.net', '')`,
 		gatewayJira, gatewayStatic, gatewayShared, gatewayExpired)
 	exec(`
 INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation, state)
-VALUES ($1::uuid, 7, 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $2::uuid, 0, 'active'),
-       ($3::uuid, 7, 'static_secret', 'pgvault', 'p7_jira', 'jira', $4::uuid, 1, 'active'),
-       ($5::uuid, 7, 'static_secret', 'pgvault', 'p7_shared', 'jira', $6::uuid, 1, 'active'),
-       ($7::uuid, 7, 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $6::uuid, 0, 'retired'),
-       ($8::uuid, 7, 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $9::uuid, 0, 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $2::uuid, 0, 'active'),
+       ($3::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7_jira', 'jira', $4::uuid, 1, 'active'),
+       ($5::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'p7_shared', 'jira', $6::uuid, 1, 'active'),
+       ($7::uuid, '00000000-0000-0000-0000-000000000007', 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $6::uuid, 0, 'retired'),
+       ($8::uuid, '00000000-0000-0000-0000-000000000007', 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $9::uuid, 0, 'active')`,
 		gatewayOAuth, gatewayJira, gatewayStaticRef, gatewayStatic,
 		gatewaySharedStatic, gatewayShared, gatewaySharedRetired, gatewayExpiredRef, gatewayExpired)
 	// Active use grants of the agent binding: one per frozen reference, one
@@ -88,9 +88,9 @@ VALUES ($1::uuid, 7, 'oauth_delegated', 'pgvault', 'oauth_grant', 'jira', $2::uu
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
-VALUES (gen_random_uuid(), 7, $1::uuid, $2, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1::uuid, $2::uuid, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
         'active', 1, NULLIF($5, '')::timestamptz, '100', '200', '200')`,
-			gatewayBinding, toolkitID, reference, target, expires)
+			gatewayBinding, objectids.ToolkitIDFromTestNumber(uint64(toolkitID)).String(), reference, target, expires)
 	}
 	grant(21, gatewayOAuth, gatewayJira, "")
 	grant(22, gatewayStaticRef, gatewayStatic, "")

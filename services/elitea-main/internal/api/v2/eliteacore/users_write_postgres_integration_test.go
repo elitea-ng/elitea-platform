@@ -18,14 +18,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,10 +30,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 	infradb "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 var usersWriteProjectID = projectOf(1)
@@ -352,12 +352,14 @@ func TestUsersWriteVerbsPersistProjectMembership(t *testing.T) {
 	// administration branch was closed off. The project id is still required to
 	// be a project GUID.
 	t.Run("administration mode still requires a real project id", func(t *testing.T) {
-		for _, badID := range []string{"0", "-1", "abc"} {
+		for _, badID := range []string{"0", "-1", "abc", "1", objectids.ProjectID{}.String()} {
 			recorder := usersWriteDo(t, router, http.MethodPost,
 				"/admin/users/administration/"+badID,
 				map[string]any{"emails": []string{"e2e-nowhere@autotest.local"}, "roles": []string{"admin"}})
-			if recorder.Code != http.StatusBadRequest {
-				t.Errorf("administration-mode POST to project %q status = %d, want 400", badID, recorder.Code)
+			// An id that is no project GUID (the nil GUID too) names no project: 404
+			// and nothing written (guide 14.4).
+			if recorder.Code != http.StatusNotFound {
+				t.Errorf("administration-mode POST to project %q status = %d, want 404", badID, recorder.Code)
 			}
 		}
 	})
@@ -787,6 +789,22 @@ func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 	}
 	if _, err := pool.Exec(ctx, string(outboxSQL)); err != nil {
 		t.Fatalf("apply the security audit outbox migration: %v", err)
+	}
+	// Shared 0432 lets the chains of the security audit run in the partition of
+	// a project GUID, and gives the heads their closed_to column. Only its first
+	// block is applied: the rest of the file reaches tables this harness lacks.
+	guidChainsSQL, err := fs.ReadFile(migrations.Files, "shared/0432_audit_guid_chains.sql")
+	if err != nil {
+		t.Fatalf("read the audit GUID chains migration: %v", err)
+	}
+	guidChains := string(guidChainsSQL)
+	first := strings.Index(guidChains, "DO $$")
+	last := strings.Index(guidChains[first:], "\n$$;")
+	if first < 0 || last < 0 {
+		t.Fatal("the audit GUID chains migration no longer opens with its partition block")
+	}
+	if _, err := pool.Exec(ctx, guidChains[first:first+last+len("\n$$;")]); err != nil {
+		t.Fatalf("apply the partition block of the audit GUID chains migration: %v", err)
 	}
 	return pool
 }

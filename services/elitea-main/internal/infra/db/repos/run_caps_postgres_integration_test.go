@@ -416,7 +416,7 @@ func TestRunCaps_SpendRoutineReadsTheRunsLogRowsByIndex(t *testing.T) {
 UPDATE elitea_runtime.execution_jobs SET run_caps = '{"max_spend": 5}'::jsonb
 WHERE execution_id = 'spend-indexed';
 INSERT INTO gateway.llm_request_logs (project_id, provider, model, prompt_tokens, completion_tokens, execution_id)
-SELECT 1, 'p-test', 'm-test', 10, 10, 'other-run-' || (n % 500)
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, 'p-test', 'm-test', 10, 10, 'other-run-' || (n % 500)
 FROM generate_series(1, 20000) AS n;
 ANALYZE gateway.llm_request_logs;
 ANALYZE elitea_runtime.execution_jobs`); err != nil {

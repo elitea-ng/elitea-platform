@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/go-chi/chi/v5"
@@ -36,8 +37,8 @@ const pubValRulesInstructions = "You are a meeting preparation assistant. Turn t
 	"agendas the user gives you into a short briefing that names the people involved and the decisions still open."
 
 type pubValFixture struct {
-	appID     int64
-	versionID int64
+	appID     objectids.ApplicationID
+	versionID objectids.ApplicationVersionID
 }
 
 // seedPubValAgent creates one agent + draft version with the given name and
@@ -63,12 +64,12 @@ VALUES ($1, 'base', 'draft', 1, $2, 'openai', now() AT TIME ZONE 'UTC') RETURNIN
 	return fixture
 }
 
-func attachPubValSubAgent(t *testing.T, pool *pgxpool.Pool, parentAppID, parentVersionID, childAppID, childVersionID int64, toolName string) {
+func attachPubValSubAgent(t *testing.T, pool *pgxpool.Pool, parentAppID objectids.ApplicationID, parentVersionID objectids.ApplicationVersionID, childAppID objectids.ApplicationID, childVersionID objectids.ApplicationVersionID, toolName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	settings := fmt.Sprintf(`{"application_id":%d,"application_version_id":%d}`, childAppID, childVersionID)
-	var toolID int64
+	settings := fmt.Sprintf(`{"application_id":%q,"application_version_id":%q}`, childAppID, childVersionID)
+	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 VALUES ($1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`,
@@ -104,13 +105,13 @@ type pubValResult struct {
 	} `json:"recommendations"`
 }
 
-func doPubValValidate(t *testing.T, router chi.Router, versionID int64, versionName string) (*httptest.ResponseRecorder, pubValResult) {
+func doPubValValidate(t *testing.T, router chi.Router, versionID objectids.ApplicationVersionID, versionName string) (*httptest.ResponseRecorder, pubValResult) {
 	t.Helper()
 	encoded, err := json.Marshal(map[string]any{"version_name": versionName, "category": "Development"})
 	if err != nil {
 		t.Fatalf("marshal body: %v", err)
 	}
-	target := fmt.Sprintf("/elitea_core/publish_validate/prompt_lib/00000000-0000-0000-0000-000000000001/%d", versionID)
+	target := fmt.Sprintf("/elitea_core/publish_validate/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()
@@ -293,7 +294,7 @@ func containsFold(haystack, needle string) bool {
 // ELITEA_TEST_DATABASE_URL and applies the production migration chain to it.
 // seedPubValTags associates the named tags with a version, creating the tag
 // rows on demand — the same two-table shape `replaceVersionTags` writes.
-func seedPubValTags(t *testing.T, pool *pgxpool.Pool, versionID int64, names ...string) {
+func seedPubValTags(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, names ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -312,7 +313,7 @@ INSERT INTO p_00000000000000000000000000000001.application_version_tag_associati
 }
 
 // setPubValLLMSettings writes a raw llm_settings document onto a version.
-func setPubValLLMSettings(t *testing.T, pool *pgxpool.Pool, versionID int64, document string) {
+func setPubValLLMSettings(t *testing.T, pool *pgxpool.Pool, versionID objectids.ApplicationVersionID, document string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

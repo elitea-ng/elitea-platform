@@ -296,7 +296,15 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&events);
 	if events != 1 {
 		t.Fatalf("admin.access.changed events = %d, want 1", events)
 	}
-	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	// The event is chained under the key of its own partition: a platform event
+	// since the switch is the nil GUID's chain, not the number 0.
+	var partition string
+	if err := pool.QueryRow(ctx, `
+SELECT partition_key FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&partition); err != nil {
+		t.Fatal(err)
+	}
+	report, err := securityaudit.VerifyPartitionAcknowledging(ctx, pool, securityaudit.SourceOutbox, partition, 1, nil)
 	if err != nil || report.Break != nil || report.Checked != 1 {
 		t.Fatalf("security audit verify = %+v, %v", report, err)
 	}
