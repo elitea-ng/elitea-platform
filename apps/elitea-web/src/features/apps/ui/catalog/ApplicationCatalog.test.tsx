@@ -13,6 +13,7 @@ import { getListApplicationsMockHandler } from '@/shared/api/generated/applicati
 import { getListToolkitsMockHandler } from '@/shared/api/generated/toolkits/toolkits.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { REQUEST_STATUS } from '../../lib/constants';
@@ -126,5 +127,21 @@ describe('ApplicationCatalog', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getAllByRole('button', { name: 'Request Access' })).toHaveLength(2);
+  });
+
+  it('pads the catalogue on the spacing scale', async () => {
+    renderCatalog();
+    const card = (await screen.findByText('Wikis')).closest('article');
+    const grid = card?.parentElement as HTMLElement;
+    const page = getComputedStyle(grid.parentElement as HTMLElement);
+    // jsdom keeps the theme's calc(): steps 2, 3 and 4 (16, 24 and 32 px in
+    // comfortable density, 12, 18 and 24 in compact).
+    expect([page.paddingTop, page.paddingRight, page.paddingBottom, page.paddingLeft]).toEqual([
+      spacingStep(2),
+      spacingStep(3),
+      spacingStep(4),
+      spacingStep(3),
+    ]);
+    expect(getComputedStyle(grid).gap).toBe(spacingStep(2));
   });
 });
