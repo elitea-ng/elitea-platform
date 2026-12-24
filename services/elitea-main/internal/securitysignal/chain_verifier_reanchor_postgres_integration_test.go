@@ -166,7 +166,7 @@ func TestAReanchoredLedgerBreakStopsAlerting(t *testing.T) {
 		t.Fatalf("before the re-anchor: %v", got)
 	}
 	brk := chainlink.Position{Epoch: rows[2].Epoch, Sequence: rows[2].PartitionSeq}
-	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamSecuritySignals, Partition: "9",
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamSecuritySignals, Partition: "00000000-0000-0000-0000-000000000009",
 		Break: brk, Ack: chainlink.Position{Epoch: brk.Epoch, Sequence: brk.Sequence + 1}})
 	if got := passesWith(t, pool, keys); !allEqual(got, 0) {
 		t.Fatalf("after the re-anchor: %v", got)
@@ -205,7 +205,7 @@ func TestALedgerReanchorAcrossAnEpochStopsAlerting(t *testing.T) {
 		t.Fatalf("before the re-anchor: %v, want a break in the full checks", got)
 	}
 	ack := chainlink.Position{Epoch: 2, Sequence: next[1].PartitionSeq}
-	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamSecuritySignals, Partition: "21",
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamSecuritySignals, Partition: "00000000-0000-0000-0000-000000000021",
 		Break: chainlink.Position{Epoch: 1, Sequence: rows[1].PartitionSeq}, Ack: ack})
 	if got := passesWith(t, pool, keys); !allEqual(got, 0) {
 		t.Fatalf("after the re-anchor: %v", got)
@@ -214,7 +214,7 @@ func TestALedgerReanchorAcrossAnEpochStopsAlerting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err := VerifyPartition(ctx, tx, "21", keys)
+	report, err := VerifyPartition(ctx, tx, "00000000-0000-0000-0000-000000000021", keys)
 	_ = tx.Rollback(ctx)
 	if err != nil || report.Break != nil || len(report.Acknowledged) != 1 || report.Acknowledged[0].Acknowledged != ack {
 		t.Fatalf("VerifyPartition: %+v %+v %v", report, report.Break, err)

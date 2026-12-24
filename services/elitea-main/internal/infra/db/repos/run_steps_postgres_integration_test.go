@@ -135,11 +135,11 @@ func asReplica(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) 
 func verifyRun(t *testing.T, store *RunSteps, projectID int64, runID string) *runevidence.Break {
 	t.Helper()
 	ctx := context.Background()
-	head, err := store.Head(ctx, projectID, runID)
+	head, err := store.Head(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), runID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := store.Steps(ctx, projectID, runID)
+	records, err := store.Steps(ctx, objectids.ProjectIDFromTestNumber(uint64(projectID)), runID)
 	if err != nil {
 		t.Fatal(err)
 	}

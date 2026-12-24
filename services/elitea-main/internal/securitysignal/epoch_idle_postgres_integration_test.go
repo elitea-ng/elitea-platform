@@ -253,7 +253,7 @@ func TestIdleRotatedEpochIsSweptOnceExpired(t *testing.T) {
 func TestIdleRotationMonthEnd(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	linkedAppend(t, pool, linkKey, 91, 0, time.Now())
-	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET recorded_at = '2027-01-31T12:00:00Z' WHERE partition = '91'`)
+	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET recorded_at = '2027-01-31T12:00:00Z' WHERE partition = '00000000-0000-0000-0000-000000000091'`)
 	start := time.Date(2027, 1, 31, 12, 0, 0, 0, time.UTC)
 	if want := time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC); !EpochBoundary("91", start).Equal(want) {
 		t.Fatalf("boundary %v, want %v", EpochBoundary("91", start), want)
@@ -283,7 +283,7 @@ func TestIdleRotationPagesPastASkippedHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = '101' FOR UPDATE`); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000101' FOR UPDATE`); err != nil {
 		t.Fatal(err)
 	}
 	at := EpochBoundary("101", latest).Add(time.Hour)

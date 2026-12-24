@@ -190,7 +190,7 @@ func TestAddressSweepTouchesOnlyTheSideColumn(t *testing.T) {
 	if _, err := pool.Exec(ctx, updateAddressBatchSQL, []int64{row.ID}, []*string{ptr("203.0.113.0/24")}); err != nil {
 		t.Fatalf("the sweep's own statement was refused: %v", err)
 	}
-	if report := verifyEpoch(t, pool, "3", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000003", 1); report.Break != nil {
 		t.Fatalf("the chain broke: %v", report.Break)
 	}
 }

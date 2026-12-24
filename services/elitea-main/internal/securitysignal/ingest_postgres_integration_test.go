@@ -330,7 +330,7 @@ func TestIngestInARolledBackTransactionLeavesNothing(t *testing.T) {
 			seq  int64
 			hash []byte
 		)
-		if err := pool.QueryRow(ctx, `SELECT last_seq, last_hash FROM elitea_runtime.security_signal_heads WHERE partition = '7'`).Scan(&seq, &hash); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT last_seq, last_hash FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000007'`).Scan(&seq, &hash); err != nil {
 			t.Fatal(err)
 		}
 		return seq, hash

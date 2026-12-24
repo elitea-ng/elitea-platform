@@ -226,7 +226,7 @@ func TestUpdateOfAChainedColumnIsRefused(t *testing.T) {
 	row := appendMany(t, pool, 3, 1, 1)[0]
 	cases := map[string]string{
 		"id":              `id = id + 1000`,
-		"partition":       `partition = '4'`,
+		"partition":       `partition = '00000000-0000-0000-0000-000000000004'`,
 		"epoch":           `epoch = epoch + 1`,
 		"partition_seq":   `partition_seq = partition_seq + 1`,
 		"event_id":        `event_id = gen_random_uuid()`,
@@ -255,7 +255,7 @@ func TestUpdateOfAChainedColumnIsRefused(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signals SET client_key = '203.0.113.0/24' WHERE id = $1`, row.ID); err != nil {
 		t.Fatalf("an UPDATE of the client key was refused: %v", err)
 	}
-	if report := verifyEpoch(t, pool, "3", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000003", 1); report.Break != nil {
 		t.Fatalf("the chain broke after a client key update: %v", report.Break)
 	}
 }
@@ -264,7 +264,7 @@ func TestDeleteIsRefused(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	appendMany(t, pool, 5, 3, 3)
-	rotateEpoch(t, pool, "5")
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000005")
 	appendMany(t, pool, 5, 3, 3)
 	// A test fixture marks epoch 1 as held. Epoch 1 is closed but younger
 	// than the security_signal maximum (0304), so it is refused like the
@@ -275,7 +275,7 @@ INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	for name, where := range map[string]string{
-		"current epoch": `partition = '5' AND epoch = 2`,
+		"current epoch": `partition = '00000000-0000-0000-0000-000000000005' AND epoch = 2`,
 		"held epoch":    `(partition, epoch) IN (SELECT partition, epoch FROM test_held_epochs)`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -303,19 +303,19 @@ func TestVerifierNamesTheBrokenRow(t *testing.T) {
 	ctx := context.Background()
 	const total, target = 10_000, 5_000
 	rows := appendMany(t, pool, 9, total, 1000)
-	if report := verifyEpoch(t, pool, "9", 1); report.Break != nil || report.Checked != total || !report.Current || report.Length != total {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000009", 1); report.Break != nil || report.Checked != total || !report.Current || report.Length != total {
 		t.Fatalf("an intact chain: %+v", report)
 	}
 	victim := rows[target-1]
 
 	expectBreak := func(t *testing.T, reason string) {
 		t.Helper()
-		report := verifyEpoch(t, pool, "9", 1)
+		report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000009", 1)
 		if report.Break == nil {
 			t.Fatal("the verifier did not find the change")
 		}
 		b := report.Break
-		if b.Partition != "9" || b.Epoch != 1 || b.PartitionSeq != target || !strings.Contains(b.Reason, reason) {
+		if b.Partition != "00000000-0000-0000-0000-000000000009" || b.Epoch != 1 || b.PartitionSeq != target || !strings.Contains(b.Reason, reason) {
 			t.Fatalf("break %+v, want partition 9 epoch 1 partition_seq %d (%s)", b, target, reason)
 		}
 		if report.Checked != target-1 {
@@ -356,13 +356,13 @@ func TestVerifierNamesTheBrokenRow(t *testing.T) {
 		expectBreak(t, "row missing")
 		asSuperuser(t, pool, `INSERT INTO elitea_runtime.security_signals VALUES (`+placeholders(len(saved))+`)`, saved...)
 	})
-	if report := verifyEpoch(t, pool, "9", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000009", 1); report.Break != nil {
 		t.Fatalf("the restored chain does not verify: %v", report.Break)
 	}
 	t.Run("the newest row removed", func(t *testing.T) {
 		last := rows[total-1]
 		asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE id = $1`, last.ID)
-		report := verifyEpoch(t, pool, "9", 1)
+		report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000009", 1)
 		if report.Break == nil || report.Break.PartitionSeq != total || !strings.Contains(report.Break.Reason, "row missing") {
 			t.Fatalf("removing the newest row: %+v", report.Break)
 		}
@@ -380,7 +380,7 @@ func placeholders(n int) string {
 func TestPartitionsAndEpochsVerifyIndependently(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	first := appendMany(t, pool, 1, 20, 20)
-	rotateEpoch(t, pool, "1")
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000001")
 	second := appendMany(t, pool, 1, 20, 20)
 	appendMany(t, pool, 2, 20, 20)
 	appendMany(t, pool, 0, 5, 5)
@@ -401,7 +401,7 @@ func TestPartitionsAndEpochsVerifyIndependently(t *testing.T) {
 	// Breaking epoch 1 of partition 1 leaves its epoch 2 and partition 2
 	// intact.
 	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET hash = decode(repeat('cd', 32), 'hex') WHERE id = $1`, first[9].ID)
-	if report := verifyEpoch(t, pool, "1", 1); report.Break == nil || report.Break.PartitionSeq != 10 {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000001", 1); report.Break == nil || report.Break.PartitionSeq != 10 {
 		t.Fatalf("partition 1 epoch 1: %+v", report.Break)
 	}
 	for _, c := range []struct {
@@ -463,14 +463,14 @@ func TestConcurrentAppendsGiveAGapFreeChain(t *testing.T) {
 	var rows, distinct, lowest, highest int64
 	if err := pool.QueryRow(ctx, `
 SELECT count(*), count(DISTINCT partition_seq), min(partition_seq), max(partition_seq)
-  FROM elitea_runtime.security_signals WHERE partition = '6' AND epoch = 1`).Scan(&rows, &distinct, &lowest, &highest); err != nil {
+  FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000006' AND epoch = 1`).Scan(&rows, &distinct, &lowest, &highest); err != nil {
 		t.Fatal(err)
 	}
 	const want = writers * each
 	if rows != want || distinct != want || lowest != 1 || highest != want {
 		t.Fatalf("chain positions: %d rows, %d distinct, %d..%d; want %d gap-free from 1", rows, distinct, lowest, highest, want)
 	}
-	if report := verifyEpoch(t, pool, "6", 1); report.Break != nil || report.Checked != want {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000006", 1); report.Break != nil || report.Checked != want {
 		t.Fatalf("the concurrent chain: %+v", report)
 	}
 }
@@ -505,14 +505,14 @@ func TestDuplicateEventIDAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows, lastSeq int64
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = '8'),
-	                                     (SELECT last_seq FROM elitea_runtime.security_signal_heads WHERE partition = '8')`).Scan(&rows, &lastSeq); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = '00000000-0000-0000-0000-000000000008'),
+	                                     (SELECT last_seq FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000008')`).Scan(&rows, &lastSeq); err != nil {
 		t.Fatal(err)
 	}
 	if rows != 1 || lastSeq != 1 {
 		t.Fatalf("after a rollback: %d rows, head at %d; want 1 and 1", rows, lastSeq)
 	}
-	if report := verifyEpoch(t, pool, "8", 1); report.Break != nil {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000008", 1); report.Break != nil {
 		t.Fatal(report.Break)
 	}
 }
@@ -524,18 +524,18 @@ func TestVerifierFindsAMissingOrSkippedHead(t *testing.T) {
 	appendMany(t, pool, 11, 5, 5)
 
 	// Rows in an epoch after the head's.
-	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET epoch = 2 WHERE partition = '11' AND partition_seq = 5`)
-	if report := verifyEpoch(t, pool, "11", 2); report.Break == nil || !strings.Contains(report.Break.Reason, "after the head") {
+	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET epoch = 2 WHERE partition = '00000000-0000-0000-0000-000000000011' AND partition_seq = 5`)
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000011", 2); report.Break == nil || !strings.Contains(report.Break.Reason, "after the head") {
 		t.Fatalf("rows beyond the head's epoch: %+v", report.Break)
 	}
 
 	// The head removed behind the trigger.
-	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '7'`)
-	if report := verifyEpoch(t, pool, "7", 1); report.Break == nil || !strings.Contains(report.Break.Reason, "head is missing") {
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000007'`)
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000007", 1); report.Break == nil || !strings.Contains(report.Break.Reason, "head is missing") {
 		t.Fatalf("a partition with rows and no head: %+v", report.Break)
 	}
 	// A partition that never had a row verifies empty.
-	if report := verifyEpoch(t, pool, "8", 1); report.Break != nil || report.Checked != 0 {
+	if report := verifyEpoch(t, pool, "00000000-0000-0000-0000-000000000008", 1); report.Break != nil || report.Checked != 0 {
 		t.Fatalf("an empty partition: %+v", report)
 	}
 	// Only the stored partition form is accepted.
@@ -556,12 +556,12 @@ func TestHeadOnlyAdvancesOrRotates(t *testing.T) {
 	ctx := context.Background()
 	appendMany(t, pool, 12, 3, 3)
 	for name, statement := range map[string]string{
-		"move back":        `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq - 1 WHERE partition = '12'`,
-		"skip ahead":       `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq + 2 WHERE partition = '12'`,
-		"change the hash":  `UPDATE elitea_runtime.security_signal_heads SET last_hash = decode(repeat('11', 32), 'hex') WHERE partition = '12'`,
-		"rotate with rows": `UPDATE elitea_runtime.security_signal_heads SET epoch = epoch + 1 WHERE partition = '12'`,
-		"rename":           `UPDATE elitea_runtime.security_signal_heads SET partition = '13' WHERE partition = '12'`,
-		"delete":           `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '12'`,
+		"move back":        `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq - 1 WHERE partition = '00000000-0000-0000-0000-000000000012'`,
+		"skip ahead":       `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq + 2 WHERE partition = '00000000-0000-0000-0000-000000000012'`,
+		"change the hash":  `UPDATE elitea_runtime.security_signal_heads SET last_hash = decode(repeat('11', 32), 'hex') WHERE partition = '00000000-0000-0000-0000-000000000012'`,
+		"rotate with rows": `UPDATE elitea_runtime.security_signal_heads SET epoch = epoch + 1 WHERE partition = '00000000-0000-0000-0000-000000000012'`,
+		"rename":           `UPDATE elitea_runtime.security_signal_heads SET partition = '00000000-0000-0000-0000-000000000013' WHERE partition = '00000000-0000-0000-0000-000000000012'`,
+		"delete":           `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '00000000-0000-0000-0000-000000000012'`,
 		"truncate":         `TRUNCATE elitea_runtime.security_signal_heads`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -571,7 +571,7 @@ func TestHeadOnlyAdvancesOrRotates(t *testing.T) {
 		})
 	}
 	// Rotation to an empty next epoch is allowed, and appends continue.
-	rotateEpoch(t, pool, "12")
+	rotateEpoch(t, pool, "00000000-0000-0000-0000-000000000012")
 	rows := appendMany(t, pool, 12, 2, 2)
 	if rows[1].Epoch != 2 || rows[1].PartitionSeq != 2 {
 		t.Fatalf("after rotation: epoch %d seq %d", rows[1].Epoch, rows[1].PartitionSeq)
