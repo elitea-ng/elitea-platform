@@ -1,0 +1,101 @@
+// Package upgradesettings carries the settings of a platform across the switch
+// to GUIDs (ADR-0068, Amendment 2, A2.4).
+//
+// A setting such as ELITEA_AI_PROJECT_ID names a project by its number. After
+// the switch a number names nothing. An operator does not have to edit a
+// setting for the upgrade to work:
+//
+//   - the upgrade (Translator) reads every setting of the Catalog that its own
+//     environment holds, translates the number with the mapping of the switch,
+//     and stores the GUID in the converted database;
+//   - the new server (Overlay) reads what is stored, uses it in place of the
+//     setting, and logs that the setting can be removed.
+//
+// The stored form is a row of centry.platform_config in the section Section.
+// Settings that are stored in the database already (platform_config rows such
+// as support_project_id) are converted by the switch itself, by the rules of
+// migrations/id_columns.json; this package is for the ones that live in the
+// environment, a Helm value or a compose file.
+//
+// Not covered, on purpose: VITE_PUBLIC_PROJECT_ID is read by the browser only
+// (the server publishes the resolved id and the browser prefers it), so the
+// upgrade job never sees it.
+package upgradesettings
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
+)
+
+// Section is the section of centry.platform_config that holds the translations.
+const Section = "upgrade_settings"
+
+// Kinds of object that a setting can name.
+const KindProject = "project"
+
+// Setting is one setting of the platform that can name an object by its number.
+type Setting struct {
+	// Key is the key of the stored row. It is a stable name and it is not the name
+	// of a variable: a setting can be read from more than one variable.
+	Key string
+	// Kind is the kind of object the number names.
+	Kind string
+	// Names are the environment variables that hold it, the canonical one first.
+	// The variables of one setting must agree: the old servers refused to start
+	// when they did not.
+	Names []string
+}
+
+// Catalog lists every setting that can hold the number of a project or of
+// another object. The names of the public project come from the package that
+// reads them, so the two cannot drift apart (a test holds that).
+func Catalog() []Setting {
+	public := append([]string{publicproject.Canonical}, publicproject.Deprecated...)
+	return []Setting{
+		{Key: "public_project", Kind: KindProject, Names: public},
+		// The support assistant reads this variable when its platform setting was
+		// never saved (internal/api/v2/admin/roles.go).
+		{Key: "support_project", Kind: KindProject, Names: []string{"SUPPORT_PROJECT_ID"}},
+	}
+}
+
+// Entry is what is stored for one setting.
+type Entry struct {
+	// GUID is the translation. It is empty when the number named no object, so
+	// the setting never worked and the server treats it as not set.
+	GUID string `json:"guid"`
+	// Old is the number as the setting held it.
+	Old string `json:"old"`
+	// Names are the variables that held it.
+	Names []string `json:"names,omitempty"`
+	// Reason is "no_such_object" when GUID is empty.
+	Reason string `json:"reason,omitempty"`
+	// Run is the id of the upgrade run that made the entry.
+	Run string `json:"run,omitempty"`
+}
+
+// ReasonNoObject is the reason of an entry whose number named no object.
+const ReasonNoObject = "no_such_object"
+
+var (
+	guidForm   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	numberForm = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
+)
+
+// IsGUID says that s is a GUID in its text form (lower case, as the database
+// writes it).
+func IsGUID(s string) bool { return guidForm.MatchString(strings.TrimSpace(s)) }
+
+// ParseNumber reads an old object number: a positive whole number with no sign,
+// no space and no leading zero.
+func ParseNumber(s string) (int64, bool) {
+	s = strings.TrimSpace(s)
+	if !numberForm.MatchString(s) {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil && n > 0
+}

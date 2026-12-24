@@ -123,6 +123,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgradesettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
 )
 
@@ -458,6 +459,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// The settings that the upgrade to GUIDs translated (ADR-0068, A2.4): the
+	// stored value replaces the old number in the environment of the process, and
+	// the one public project id is settled again from it.
+	if err := upgradesettings.Apply(ctx, logger, pool, os.LookupEnv, setProcessEnv); err != nil {
+		return err
+	}
+	if publicProjectID, err = resolvePublicProject(logger, os.LookupEnv); err != nil {
+		return err
+	}
 	// The owner seam for tenant provisioning (issue 2965). Nil without
 	// DATABASE_OWNER_URL: the DDL then runs on the app pool, with a warning.
 	tenantOwnerPool, err := openTenantOwnerPool(ctx, os.LookupEnv, logger)

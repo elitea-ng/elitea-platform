@@ -1,0 +1,158 @@
+package upgradesettings
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
+)
+
+func lookupOf(m map[string]string) Lookup {
+	return func(k string) (string, bool) { v, ok := m[k]; return v, ok }
+}
+
+const projectGUID = "0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10"
+
+func TestTheCatalogHoldsEveryNameOfThePublicProject(t *testing.T) {
+	var names []string
+	for _, s := range Catalog() {
+		if s.Key == "public_project" {
+			names = s.Names
+		}
+	}
+	// The package that reads the public project owns the names. A name added there
+	// and missing here would be a setting that the upgrade leaves as a number.
+	want := append([]string{publicproject.Canonical}, publicproject.Deprecated...)
+	require.Equal(t, want, names)
+}
+
+func TestTheNumberAndTheGUIDFormsAreStrict(t *testing.T) {
+	for _, s := range []string{"1", "42", " 7 "} {
+		n, ok := ParseNumber(s)
+		require.True(t, ok, s)
+		require.Positive(t, n)
+	}
+	for _, s := range []string{"", "0", "-1", "007", "1.5", "1e3", "abc", projectGUID, "9999999999999999999999"} {
+		_, ok := ParseNumber(s)
+		require.False(t, ok, s)
+	}
+	require.True(t, IsGUID(projectGUID))
+	for _, s := range []string{"", "1", "0B7C6F9E-2A4D-4D38-9A51-6F1D3C2B7E10", projectGUID + "0", "0b7c6f9e2a4d4d389a516f1d3c2b7e10"} {
+		require.False(t, IsGUID(s), s)
+	}
+}
+
+func TestAnOverlayReadsATranslatedNumberAsItsGUIDAndSaysSo(t *testing.T) {
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "7", Names: []string{"ELITEA_AI_PROJECT_ID"}}}
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": "7", "OTHER": "x"}), stored)
+	require.NoError(t, err)
+	got, ok := lookup("ELITEA_AI_PROJECT_ID")
+	require.True(t, ok)
+	require.Equal(t, projectGUID, got)
+	other, _ := lookup("OTHER")
+	require.Equal(t, "x", other, "a variable that is not a setting is not touched")
+	require.Len(t, notes, 1)
+	require.Equal(t, "ELITEA_AI_PROJECT_ID", notes[0].Name)
+	require.Contains(t, notes[0].Message, "can be removed")
+}
+
+func TestAnOverlayUsesTheStoredValueWhenTheVariableWasRemoved(t *testing.T) {
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "7"}}
+	lookup, notes, err := Overlay(lookupOf(nil), stored)
+	require.NoError(t, err)
+	got, ok := lookup(publicproject.Canonical)
+	require.True(t, ok)
+	require.Equal(t, projectGUID, got, "the canonical name reads the stored GUID: the operator removed the setting as the log told")
+	require.Len(t, notes, 1)
+	_, ok = lookup("PUBLIC_PROJECT_ID")
+	require.False(t, ok, "only the canonical name is filled")
+}
+
+func TestAnOverlayTranslatesEveryNameThatHoldsTheOldNumber(t *testing.T) {
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "7"}}
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": "7", "PUBLIC_PROJECT_ID": "7"}), stored)
+	require.NoError(t, err)
+	for _, name := range []string{"ELITEA_AI_PROJECT_ID", "PUBLIC_PROJECT_ID"} {
+		got, _ := lookup(name)
+		require.Equal(t, projectGUID, got, name)
+	}
+	require.Len(t, notes, 2, "each variable that can be removed is named")
+}
+
+func TestAGUIDThatAPersonSetWins(t *testing.T) {
+	other := "11111111-2222-4333-8444-555555555555"
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "7"}}
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": other}), stored)
+	require.NoError(t, err)
+	got, _ := lookup("ELITEA_AI_PROJECT_ID")
+	require.Equal(t, other, got)
+	require.Empty(t, notes)
+}
+
+func TestAnotherNumberAfterTheUpgradeIsAnError(t *testing.T) {
+	stored := map[string]Entry{"public_project": {GUID: projectGUID, Old: "7"}}
+	_, _, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": "8"}), stored)
+	require.Error(t, err, "a number names no object any more, and 8 was not translated")
+	require.Contains(t, err.Error(), "ELITEA_AI_PROJECT_ID")
+	require.Contains(t, err.Error(), "Remove")
+}
+
+func TestANumberThatNamedNoObjectReadsAsNotSet(t *testing.T) {
+	stored := map[string]Entry{"public_project": {Old: "7", Reason: ReasonNoObject}}
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": "7"}), stored)
+	require.NoError(t, err)
+	_, ok := lookup("ELITEA_AI_PROJECT_ID")
+	require.False(t, ok, "the setting never worked, so the server does not read it")
+	require.Len(t, notes, 1)
+	require.Contains(t, notes[0].Message, "named no object")
+	// And with the variable already removed, nothing is invented.
+	lookup, notes, err = Overlay(lookupOf(nil), stored)
+	require.NoError(t, err)
+	_, ok = lookup(publicproject.Canonical)
+	require.False(t, ok)
+	require.Empty(t, notes)
+}
+
+func TestAnUpgradedDatabaseWithNoStoredEntryChangesNothing(t *testing.T) {
+	lookup, notes, err := Overlay(lookupOf(map[string]string{"ELITEA_AI_PROJECT_ID": "7"}), map[string]Entry{})
+	require.NoError(t, err)
+	got, _ := lookup("ELITEA_AI_PROJECT_ID")
+	require.Equal(t, "7", got)
+	require.Empty(t, notes)
+}
+
+// The settings that live in the database are converted by the switch, by the
+// list of id columns. A new key of the admin configuration that holds the number
+// of a project or an object, and has no rule there, would stay a number after the
+// switch. This test finds it.
+func TestEveryStoredSettingThatHoldsAnObjectNumberHasARule(t *testing.T) {
+	schemas, err := os.ReadFile("../api/v2/admin/config_schemas.go")
+	require.NoError(t, err)
+	list, err := os.ReadFile("../../migrations/id_columns.json")
+	require.NoError(t, err)
+	keys := regexp.MustCompile(`"key":\s+"([a-z_]*(?:project|agent|toolkit|skill|conversation|application|chat|team|pipeline)[a-z_]*_ids?)"`)
+	covered := regexp.MustCompile(`centry\.platform_config[^\n]*\(key = ([a-z_]+)\)`)
+	have := map[string]bool{}
+	for _, m := range covered.FindAllStringSubmatch(string(list), -1) {
+		have[m[1]] = true
+	}
+	require.NotEmpty(t, have)
+	found := 0
+	for _, m := range keys.FindAllStringSubmatch(string(schemas), -1) {
+		found++
+		require.True(t, have[m[1]], "the setting %q of the admin configuration holds an object number, and migrations/id_columns.json has no rule for it", m[1])
+	}
+	require.Positive(t, found, "the pattern found no key: the test is blind")
+	// And the other way: a rule for a key that no schema declares is a typo.
+	var declared []string
+	for _, m := range keys.FindAllStringSubmatch(string(schemas), -1) {
+		declared = append(declared, m[1])
+	}
+	for key := range have {
+		require.True(t, slices.Contains(declared, key), "the rule for %q names no setting", key)
+	}
+}
