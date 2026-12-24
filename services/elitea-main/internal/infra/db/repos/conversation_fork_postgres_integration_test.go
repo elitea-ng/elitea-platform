@@ -470,7 +470,8 @@ func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 	// It is listed with the Local work threads, not with the chats.
 	_, listing, _ := f.do(t, http.MethodGet, "7", "/list/1?source=local_work&archived=include", "")
 	found := false
-	for _, raw := range listing["rows"].([]any) {
+	rows, _ := listing["rows"].([]any)
+	for _, raw := range rows {
 		if listed := raw.(map[string]any); listed["uuid"] == row["uuid"] {
 			found = listed["forked_from"] != nil
 		}

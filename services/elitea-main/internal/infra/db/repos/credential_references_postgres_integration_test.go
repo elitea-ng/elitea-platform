@@ -35,12 +35,12 @@ func newRefTestID() string { return uuid.NewString() }
 // toolkits.
 func seedRefTenant(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(7), "Credential references")
+	dbtest.On(pool).CreateProject(t, identityTenant(7), "Credential references")
 }
 
 func refTestToolkit(t *testing.T, pool *pgxpool.Pool, toolkitType, settings string) objectids.ToolkitID {
 	t.Helper()
-	return dbtest.On(pool).SeedToolkit(t, objectids.ProjectIDFromTestNumber(7), dbtest.ToolkitSeed{
+	return dbtest.On(pool).SeedToolkit(t, identityTenant(7), dbtest.ToolkitSeed{
 		Name: "t", Type: toolkitType, Settings: json.RawMessage(settings),
 	})
 }
@@ -48,7 +48,7 @@ func refTestToolkit(t *testing.T, pool *pgxpool.Pool, toolkitType, settings stri
 func stageRefTest(t *testing.T, store *CredentialReferences, source string) StageResult {
 	t.Helper()
 	result, err := store.StageReference(context.Background(), StagedReference{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
+		TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
 		Class: credentialgrant.ClassStaticSecret, Backend: "pgvault", Locator: "0123456789abcdef0123456789abcdef",
 		Generation: 1, MigratedFrom: source, StagedBy: "100",
 	}, newRefTestID)
@@ -71,8 +71,8 @@ func TestCredentialReferenceStagingIsIdempotentAndActivationIsTwoPerson(t *testi
 	other := stageRefTest(t, store, "configuration:22222222-2222-4222-8222-222222222222:pgvault")
 	require.Equal(t, first.Record.TargetBindingID, other.Record.TargetBindingID, "one target per canonical identity")
 	var references, targets int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.credential_references WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&references))
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007'`).Scan(&targets))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.credential_references WHERE tenant_project_id = '00000000-0000-4000-8000-000000000007'`).Scan(&references))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings WHERE tenant_project_id = '00000000-0000-4000-8000-000000000007'`).Scan(&targets))
 	require.Equal(t, 2, references)
 	require.Equal(t, 1, targets)
 
@@ -95,12 +95,12 @@ func TestCredentialReferenceStagingIsIdempotentAndActivationIsTwoPerson(t *testi
 	noStager := uuid.NewString()
 	_, err = pool.Exec(ctx, `INSERT INTO elitea_identity.credential_references
     (id, tenant_project_id, class, backend, locator, provider_type, target_binding_id, generation)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'static_secret', 'pgvault', 'x', 'jira', $2::uuid, 1)`, noStager, first.Record.TargetBindingID)
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'static_secret', 'pgvault', 'x', 'jira', $2::uuid, 1)`, noStager, first.Record.TargetBindingID)
 	require.NoError(t, err)
 	_, err = store.Transition(ctx, noStager, CredentialReferenceActivate, "200")
 	require.ErrorIs(t, err, ErrCredentialReferenceNoStager)
 
-	listed, err := store.List(ctx, CredentialReferenceFilter{TenantProjectID: objectids.ProjectIDFromTestNumber(7), State: credentialgrant.ReferenceActive})
+	listed, err := store.List(ctx, CredentialReferenceFilter{TenantProjectID: identityTenant(7), State: credentialgrant.ReferenceActive})
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	require.Equal(t, "https://acme.atlassian.net", listed[0].TargetIdentity)
@@ -118,7 +118,7 @@ func TestCredentialReferenceStagedFromScratchHasNoSource(t *testing.T) {
 	stage := func(id string) StageResult {
 		t.Helper()
 		result, err := store.StageReference(ctx, StagedReference{
-			ID: id, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
+			ID: id, TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
 			Class: credentialgrant.ClassStaticSecret, Backend: "vault", Locator: "elitea/projects/7/credentials/jira-new",
 			Generation: 2, StagedBy: "100",
 		}, newRefTestID)
@@ -189,7 +189,7 @@ func TestCredentialReferenceRetireRevokesTheNextRedemption(t *testing.T) {
 	require.ErrorIs(t, err, ErrCredentialReferenceTransition)
 	// The governed resolver refuses it too.
 	grants := NewCredentialGrants(pool, nil)
-	ref, err := grants.CredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), staged.Record.ID)
+	ref, err := grants.CredentialReference(ctx, identityTenant(7), staged.Record.ID)
 	require.NoError(t, err)
 	require.False(t, ref.State.Usable())
 }
@@ -206,7 +206,7 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 
 	toolkit := refTestToolkit(t, pool, "jira",
 		`{"jira_configuration": {"elitea_title": "jira-prod", "private": false}, "limit": 5, "project": "ACME"}`)
-	target := ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: toolkit}
+	target := ToolkitAttachment{ProjectID: identityTenant(7), ToolkitID: toolkit}
 
 	before, err := store.PinToolkit(ctx, refTestBinding, target, "100")
 	require.NoError(t, err)
@@ -247,17 +247,17 @@ func TestCredentialReferenceAttachMovesTheDigestAndPinFollowsIt(t *testing.T) {
 	// Refusals: another provider, a private reference, a toolkit with no
 	// configuration reference (MCP), another tenant, a missing toolkit.
 	confluence := refTestToolkit(t, pool, "confluence", `{"c": {"elitea_title": "x", "private": false}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: confluence}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: identityTenant(7), ToolkitID: confluence}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceProvider)
 	private := refTestToolkit(t, pool, "jira", `{"c": {"elitea_title": "x", "private": true}}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: private}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: identityTenant(7), ToolkitID: private}, "100")
 	require.ErrorIs(t, err, ErrToolkitPrivateConfiguration)
 	bare := refTestToolkit(t, pool, "jira", `{"url": "https://mcp.example.com/mcp"}`)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: bare}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: identityTenant(7), ToolkitID: bare}, "100")
 	require.ErrorIs(t, err, ErrToolkitNoConfigurationRef)
 	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(8), ToolkitID: toolkit}, "100")
 	require.ErrorIs(t, err, ErrCredentialReferenceTenant)
-	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: objectids.ProjectIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(999999)}, "100")
+	_, err = store.Attach(ctx, staged.Record.ID, ToolkitAttachment{ProjectID: identityTenant(7), ToolkitID: objectids.ToolkitIDFromTestNumber(999999)}, "100")
 	require.ErrorIs(t, err, ErrToolkitNotFound)
 
 	require.NoError(t, store.UnpinToolkit(ctx, refTestBinding, target, "100"))
@@ -281,7 +281,7 @@ func TestCredentialReferenceWriteRollsBackWhenItsAuditAppendFails(t *testing.T) 
 func readRefTestSettings(t *testing.T, pool *pgxpool.Pool, toolkit objectids.ToolkitID) map[string]any {
 	t.Helper()
 	var raw []byte
-	require.NoError(t, pool.QueryRow(context.Background(), `SELECT settings::text FROM p_00000000000000000000000000000007.elitea_tools WHERE id = $1`, toolkit).Scan(&raw))
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT settings::text FROM p_00000000000040008000000000000007.elitea_tools WHERE id = $1`, toolkit).Scan(&raw))
 	decoded, err := decodeCurrentToolkitJSON(raw, "settings")
 	require.NoError(t, err)
 	return decoded.(map[string]any)
@@ -300,7 +300,7 @@ func TestCredentialReferenceRetiredSourceStagesAReplacement(t *testing.T) {
 	_, err := store.Transition(ctx, first.Record.ID, CredentialReferenceRetire, "200")
 	require.NoError(t, err)
 
-	_, found, err := store.FindMigrated(ctx, objectids.ProjectIDFromTestNumber(7), source)
+	_, found, err := store.FindMigrated(ctx, identityTenant(7), source)
 	require.NoError(t, err)
 	require.False(t, found, "a retired reference is not the source's live reference")
 	replacement := stageRefTest(t, store, source)
@@ -310,7 +310,7 @@ func TestCredentialReferenceRetiredSourceStagesAReplacement(t *testing.T) {
 	again := stageRefTest(t, store, source)
 	require.False(t, again.Created)
 	require.Equal(t, replacement.Record.ID, again.Record.ID)
-	live, found, err := store.FindMigrated(ctx, objectids.ProjectIDFromTestNumber(7), source)
+	live, found, err := store.FindMigrated(ctx, identityTenant(7), source)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, replacement.Record.ID, live.ID)
@@ -328,7 +328,7 @@ func TestCredentialReferenceTwoPersonRuleComparesCanonicalIDs(t *testing.T) {
 	ctx := context.Background()
 	store := NewCredentialReferences(pool, agentIdentityAudit(t))
 	staged, err := store.StageReference(ctx, StagedReference{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
+		TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
 		Class: credentialgrant.ClassStaticSecret, Backend: "pgvault", Locator: "0123456789abcdef0123456789abcdef",
 		Generation: 1, MigratedFrom: "configuration:88888888-8888-4888-8888-888888888888:pgvault", StagedBy: "007",
 	}, newRefTestID)
@@ -343,7 +343,7 @@ func TestCredentialReferenceTwoPersonRuleComparesCanonicalIDs(t *testing.T) {
 		require.ErrorIs(t, err, ErrCredentialReferenceActor, actor)
 	}
 	_, err = store.StageReference(ctx, StagedReference{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
+		TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
 		Class: credentialgrant.ClassStaticSecret, Backend: "pgvault", Locator: "x", Generation: 1,
 		MigratedFrom: "mcp:1", StagedBy: "alice",
 	}, newRefTestID)
@@ -361,7 +361,7 @@ func TestCredentialReferenceVaultCopyGenerationGatesActivation(t *testing.T) {
 	ctx := context.Background()
 	store := NewCredentialReferences(pool, agentIdentityAudit(t))
 	staged, err := store.StageReference(ctx, StagedReference{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
+		TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://acme.atlassian.net",
 		Class: credentialgrant.ClassStaticSecret, Backend: "vault", Locator: "elitea/projects/7/credentials/x",
 		MigratedFrom: "configuration:99999999-9999-4999-8999-999999999999:vault", StagedBy: "100",
 	}, newRefTestID)
@@ -390,7 +390,7 @@ func TestCredentialReferencePGVaultKeyMapTakesVersionOne(t *testing.T) {
 	ctx := context.Background()
 	store := NewCredentialReferences(pool, agentIdentityAudit(t))
 	staged, err := store.StageReference(ctx, StagedReference{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: "https://cloud.atlassian.net",
+		TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: "https://cloud.atlassian.net",
 		Class: credentialgrant.ClassStaticSecret, Backend: "pgvault", Locator: "governed_99999999999949998999999999999999",
 		MigratedFrom: "configuration:99999999-9999-4999-8999-999999999999:pgvault", StagedBy: "100",
 	}, newRefTestID)
@@ -400,8 +400,8 @@ func TestCredentialReferencePGVaultKeyMapTakesVersionOne(t *testing.T) {
 	copied, err := store.SetCopiedGeneration(ctx, staged.Record.ID, 1, "100")
 	require.NoError(t, err)
 	require.EqualValues(t, 1, copied.Generation)
-	require.NoError(t, store.RecordSecretCopy(ctx, objectids.ProjectIDFromTestNumber(7), staged.Record.ID, newRefTestID(), "100", "pgvault"))
-	require.Error(t, store.RecordSecretCopy(ctx, objectids.ProjectIDFromTestNumber(7), staged.Record.ID, newRefTestID(), "100", "s3"))
+	require.NoError(t, store.RecordSecretCopy(ctx, identityTenant(7), staged.Record.ID, newRefTestID(), "100", "pgvault"))
+	require.Error(t, store.RecordSecretCopy(ctx, identityTenant(7), staged.Record.ID, newRefTestID(), "100", "s3"))
 }
 
 // Concurrent stagings of one target identity all succeed and share one
@@ -426,7 +426,7 @@ func TestCredentialReferenceConcurrentStagingSharesOneTarget(t *testing.T) {
 				defer wg.Done()
 				<-start
 				result, err := store.StageReference(ctx, StagedReference{
-					TenantProjectID: objectids.ProjectIDFromTestNumber(7), ProviderType: "jira", TargetIdentity: identity,
+					TenantProjectID: identityTenant(7), ProviderType: "jira", TargetIdentity: identity,
 					Class: credentialgrant.ClassOAuthDelegated, Backend: "pgvault", Locator: "oauth_grant",
 					MigratedFrom: fmt.Sprintf("mcp:%d%02d", round+1, worker), StagedBy: "100",
 				}, newRefTestID)
@@ -441,7 +441,7 @@ func TestCredentialReferenceConcurrentStagingSharesOneTarget(t *testing.T) {
 		}
 		var targets int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_identity.target_bindings
-WHERE tenant_project_id = '00000000-0000-0000-0000-000000000007' AND target_identity = $1`, identity).Scan(&targets))
+WHERE tenant_project_id = '00000000-0000-4000-8000-000000000007' AND target_identity = $1`, identity).Scan(&targets))
 		require.Equal(t, 1, targets)
 	}
 }

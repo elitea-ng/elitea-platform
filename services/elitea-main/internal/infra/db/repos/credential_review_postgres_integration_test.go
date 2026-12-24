@@ -189,7 +189,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if old == nil || !old.Stale {
 		t.Fatalf("pat 502 unused since a pass saw it 100 days ago is not stale: %+v", old)
 	}
-	secret := findCredential(rows, credentialuse.KindToolkitSecret, "1:aha_token")
+	secret := findCredential(rows, credentialuse.KindToolkitSecret, "00000000-0000-0000-0000-000000000001:aha_token")
 	if secret == nil || secret.Revocable || projectOf(secret.ProjectID) != objectids.ProjectIDFromTestNumber(1) || len(secret.Agents) != 1 ||
 		secret.Agents[0].ApplicationID != objectids.ApplicationIDFromTestNumber(31) || secret.Agents[0].Name != "Parent Agent" {
 		t.Fatalf("toolkit secret = %+v", secret)
@@ -281,7 +281,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = 12
 	var secretFlagged, secretRevoked bool
 	if err := pool.QueryRow(t.Context(), `
 SELECT flagged_at IS NOT NULL, revoked_at IS NOT NULL FROM elitea_identity.credential_review_state
-WHERE kind = 'toolkit_secret' AND credential_id = '1:aha_token'`).Scan(&secretFlagged, &secretRevoked); err != nil {
+WHERE kind = 'toolkit_secret' AND credential_id = '00000000-0000-0000-0000-000000000001:aha_token'`).Scan(&secretFlagged, &secretRevoked); err != nil {
 		t.Fatal(err)
 	}
 	if !secretFlagged || secretRevoked {
@@ -303,7 +303,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, CredentialRevo
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("PATs after revoke = %+v (err %v)", rows, err)
 	}
-	if _, err := revoking.Revoke(t.Context(), RevokeRequest{Kind: credentialuse.KindToolkitSecret, CredentialID: "1:aha_token", ActorID: 11}); err != ErrCredentialNotRevocable {
+	if _, err := revoking.Revoke(t.Context(), RevokeRequest{Kind: credentialuse.KindToolkitSecret, CredentialID: "00000000-0000-0000-0000-000000000001:aha_token", ActorID: 11}); err != ErrCredentialNotRevocable {
 		t.Fatalf("revoking a toolkit secret = %v, want ErrCredentialNotRevocable", err)
 	}
 }
@@ -313,7 +313,7 @@ func seedTrimmingSteps(t *testing.T, pool *pgxpool.Pool, at time.Time, tools ...
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, last_seq, updated_at)
-VALUES ('trim-run', 1, 31, $1, $2)
+VALUES ('trim-run', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, $1, $2)
 ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +321,7 @@ ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, application_id, kind, actor,
     name, toolkit_id, started_at, ended_at, prev_hash, hash)
-VALUES ('trim-run', $1, gen_random_uuid(), 1, 1, 31, 'tool_call', 'user:11', $2, '51', $3, $3,
+VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:11', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
     decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, i+1, tool, at); err != nil {
 			t.Fatal(err)
 		}
@@ -365,15 +365,15 @@ WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '
 	if report.WindowDays != 30 {
 		t.Fatalf("window = %d", report.WindowDays)
 	}
-	toolkit := findTrim(report.Items, TrimToolkit, "41/51")
-	used := findTrim(report.Items, TrimTool, "41/51/list_products")
-	unused := findTrim(report.Items, TrimTool, "41/51/list_features")
+	toolkit := findTrim(report.Items, TrimToolkit, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051")
+	used := findTrim(report.Items, TrimTool, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products")
+	unused := findTrim(report.Items, TrimTool, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_features")
 	if toolkit == nil || !toolkit.Used || used == nil || !used.Used || used.Uses != 1 || unused == nil || !unused.Candidate || !unused.Removable {
 		t.Fatalf("report = %+v", report.Items)
 	}
 
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "41/51/list_features", ActorID: 11}); err != nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_features", ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}
 	var selected string
@@ -387,7 +387,7 @@ SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_
 	// list_products ran in the window: not a candidate.
 	var refusal *TrimRefusal
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "41/51/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used tool = %v, want %s", err, TrimRefusalUsed)
 	}
 	// 40 days on it is unused, but the last selected tool is not removable:
@@ -396,7 +396,7 @@ SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
     (tenant_project_id, application_id, item_kind, item_key, first_seen_at, last_seen_at)
-VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'tool', '41/51/list_products', now() - interval '60 days', now())`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'tool', '00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products', now() - interval '60 days', now())`); err != nil {
 		t.Fatal(err)
 	}
 	later, err := NewPermissionTrimming(newCredentialReviewTestStore(t, pool, now.Add(40*24*time.Hour),
@@ -405,7 +405,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "41/51/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalNotRemovable ||
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalNotRemovable ||
 		!strings.Contains(err.Error(), "last selected tool") {
 		t.Fatalf("removing the last tool = %v", err)
 	}
@@ -414,7 +414,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "41/51", ActorID: 11}); err == nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); err == nil {
 		t.Fatal("a published version's toolkit was removed")
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = '00000000-0000-0000-0000-000000000041'`); err != nil {
@@ -423,7 +423,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	// The toolkit's list_products ran two days ago: it is not a candidate,
 	// and Remove re-judges the item rather than trusting the caller.
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "41/51", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used toolkit = %v, want %s", err, TrimRefusalUsed)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
@@ -432,7 +432,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	}
 	// 40 days on the run is outside the window: the toolkit is a candidate.
 	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "41/51", ActorID: 11}); err != nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); err != nil {
 		t.Fatal(err)
 	}
 	var mappings int
@@ -515,7 +515,7 @@ SELECT meta->'items'::text FROM centry.notifications WHERE event_type = $1 ORDER
 		PermissionTrimmingNotificationEventType).Scan(&items); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(items, "toolkit 41/52") || strings.Contains(items, "41/51") {
+	if !strings.Contains(items, "toolkit 00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000052") || strings.Contains(items, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051") {
 		t.Fatalf("the new notice names %s, want only the new candidate", items)
 	}
 }
@@ -546,8 +546,8 @@ VALUES ('70000000-0000-4000-8000-000000001501', 1, 'Egress', 'worker_egress', 'w
 	if err != nil {
 		t.Fatal(err)
 	}
-	toolkit := findTrim(report.Items, TrimToolkit, "41/51")
-	tool := findTrim(report.Items, TrimTool, "41/51/list_products")
+	toolkit := findTrim(report.Items, TrimToolkit, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051")
+	tool := findTrim(report.Items, TrimTool, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products")
 	egress := findTrim(report.Items, TrimEgressHost, "project:api.unused.example")
 	if toolkit == nil || !toolkit.Candidate || toolkit.TooNew || toolkit.GrantedAt == nil {
 		t.Fatalf("toolkit attached 60 days ago = %+v, want a candidate", toolkit)
@@ -586,7 +586,7 @@ UPDATE elitea_lifecycle.permission_trimming_observed SET first_seen_at = now() -
 	if err != nil {
 		t.Fatal(err)
 	}
-	tool = findTrim(report.Items, TrimTool, "41/51/list_products")
+	tool = findTrim(report.Items, TrimTool, "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products")
 	egress = findTrim(report.Items, TrimEgressHost, "project:api.unused.example")
 	if tool == nil || !tool.Candidate || tool.TooNew {
 		t.Fatalf("tool seen 31 days ago = %+v, want a candidate", tool)

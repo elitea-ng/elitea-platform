@@ -22,8 +22,8 @@ func TestConfigurationTargetUsesAuthorizedResourceProjectTenantContext(t *testin
 	}
 	target, err := repository.ResolveValidationTarget(context.Background(), executionapp.AdmissionIdentity{
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "99",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(99).String(),
 		ActorID:             "actor-1",
 	}, "revision-1")
 	if err != nil {
@@ -49,8 +49,8 @@ func TestConfigurationTargetRejectsMalformedStoredSettingsDigest(t *testing.T) {
 	}
 	_, err = repository.ResolveValidationTarget(context.Background(), executionapp.AdmissionIdentity{
 		TenantID:            "tenant-1",
-		ResourceProjectID:   "42",
-		ProjectionProjectID: "99",
+		ResourceProjectID:   g7Project(42).String(),
+		ProjectionProjectID: g7Project(99).String(),
 		ActorID:             "actor-1",
 	}, "revision-1")
 	if err == nil {

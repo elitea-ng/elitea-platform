@@ -8,6 +8,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // The on-ramp to approved_only (shared 0207, #1501): the connectors in use,
@@ -22,6 +23,7 @@ func seedConnectorsInUse(t *testing.T, store *ConnectorRequests) {
 	seedCurrentAgentContinuationSchema(t, store.pool)
 	if _, err := store.pool.Exec(t.Context(), `
 DELETE FROM p_00000000000040008000000000000001.elitea_tools;
+DELETE FROM p_00000000000000000000000000000001.elitea_tools;
 INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000071', 'jira', 'jira', '', '{"selected_tools":["search_issues"],"base_url":"https://jira.example.com"}'::jsonb, '00000000-0000-4000-8000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000072', 'mcp', 'docs', '', '{"url":"https://MCP.example.com:443/mcp/","selected_tools":["search"]}'::jsonb, '00000000-0000-4000-8000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000073', 'memory', 'mem', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
@@ -60,7 +62,7 @@ func TestConnectorInventory_CreatesAuditedRequestsOnceAndKeepsFourEyes(t *testin
 	byKind := map[connectorapproval.TargetKind]connectorapproval.Request{}
 	for _, request := range outcome.Created {
 		if request.State != connectorapproval.StateSubmitted || request.Origin != connectorapproval.OriginInventory ||
-			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{g7Project(1)}) {
+			request.RequestedBy != 0 || request.CreatedBy != admin || !slices.Equal(request.ProjectIDs, []objectids.ProjectID{auditedProject}) {
 			t.Fatalf("inventory request %+v", request)
 		}
 		byKind[request.TargetKind] = request
@@ -137,16 +139,20 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'toolkit_type', 'jira', 'jira', 
 func seedJiraInProjects(t *testing.T, store *ConnectorRequests, projects ...int64) {
 	t.Helper()
 	seedCurrentAgentContinuationSchema(t, store.pool)
-	if _, err := store.pool.Exec(t.Context(), `DELETE FROM p_00000000000040008000000000000001.elitea_tools`); err != nil {
+	if _, err := store.pool.Exec(t.Context(), `DELETE FROM p_00000000000040008000000000000001.elitea_tools; DELETE FROM p_00000000000000000000000000000001.elitea_tools`); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range projects {
-		schema := g7Schema(uint64(id))
+		name, err := tenantschema.Name(auditedProjectOf(uint64(id)).String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		schema := name
 		if id != 1 {
 			if _, err := store.pool.Exec(t.Context(), fmt.Sprintf(`
 INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('%[2]s'::uuid, 'project ' || ('%[2]s'::uuid)::text, 1, TRUE, FALSE) ON CONFLICT DO NOTHING;
 CREATE SCHEMA IF NOT EXISTS %[1]s;
-CREATE TABLE IF NOT EXISTS %[1]s.elitea_tools (LIKE p_00000000000040008000000000000001.elitea_tools INCLUDING DEFAULTS)`, schema, g7Project(uint64(id)))); err != nil {
+CREATE TABLE IF NOT EXISTS %[1]s.elitea_tools (LIKE p_00000000000040008000000000000001.elitea_tools INCLUDING DEFAULTS)`, schema, auditedProjectOf(uint64(id)))); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -179,7 +185,7 @@ func TestConnectorInventory_RequestsTheUncoveredProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{g7Project(2), g7Project(3)}) {
+	if len(outcome.Created) != 1 || !slices.Equal(outcome.Created[0].ProjectIDs, []objectids.ProjectID{auditedProjectOf(2), auditedProjectOf(3)}) {
 		t.Fatalf("outcome %+v, want one request for projects 2 and 3", outcome)
 	}
 	again, err := store.CreateInventoryRequests(t.Context(), 13)

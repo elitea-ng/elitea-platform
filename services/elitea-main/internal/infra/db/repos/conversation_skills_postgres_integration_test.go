@@ -59,8 +59,8 @@ func seedListing(t *testing.T, pool *pgxpool.Pool, name, instructions, listingSt
 	seededListings++
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name, description, state)
-VALUES ('skill', 2, $1, $1, $2, 'listing description', $3) RETURNING id`,
-		500+seededListings, name, listingState).Scan(&listingID); err != nil {
+VALUES ('skill', $4, $1, $1, $2, 'listing description', $3) RETURNING id`,
+		skn(uint64(500+seededListings)), name, listingState, pn(2)).Scan(&listingID); err != nil {
 		t.Fatalf("seed a listing: %v", err)
 	}
 	versionID = objectids.SkillVersionIDFromTestNumber(4242)

@@ -2,7 +2,6 @@ package repos
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -98,7 +97,7 @@ WHERE event::text LIKE '%' || $1 || '%'`, decision).Scan(&stagedEvents))
 	require.Equal(t, 1, stagedEvents, "the stage event carries the write's decision id")
 
 	// The governed resolver reads the new locator.
-	ref, err := NewCredentialGrants(pool, nil).CredentialReference(ctx, objectids.ProjectIDFromTestNumber(7), id)
+	ref, err := NewCredentialGrants(pool, nil).CredentialReference(ctx, identityTenant(7), id)
 	require.NoError(t, err)
 	require.Equal(t, "governed_second", ref.Locator)
 }
