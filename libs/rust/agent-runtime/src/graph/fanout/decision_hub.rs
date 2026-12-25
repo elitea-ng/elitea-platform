@@ -32,7 +32,7 @@
 //!    orphaned key is acknowledged `Stale` at most once (re-opened only when
 //!    the underlying ACK returns [`DecisionError::Unavailable`]).
 //! 7. **Answered-key saturation:** once a runner tracks
-//!    [`MAX_ANSWERED_KEYS_PER_RUNNER`] answered keys, additional answered keys
+//!    `MAX_ANSWERED_KEYS_PER_RUNNER` answered keys, additional answered keys
 //!    are not retained in `key_owners` (active probes/unrouted/handoff entries
 //!    for the key are still cleared once), keeping memory strictly bounded.
 //!    Re-encountering a later key simply re-runs `answered_pause` probing
