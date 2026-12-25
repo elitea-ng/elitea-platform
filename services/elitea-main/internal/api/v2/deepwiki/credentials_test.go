@@ -120,7 +120,7 @@ func (m *recordingMinter) snapshot() (minted, revoked []string) {
 // placeholder — the shape a real row has before the vault is opened.
 func githubToolkit(id int32, projectID objectids.ProjectID, baseURL string) configurationapp.CurrentConfiguration {
 	return configurationapp.CurrentConfiguration{
-		ID:        id,
+		ID:        objectids.ConfigurationIDFromTestNumber(uint64(id)),
 		ProjectID: projectID,
 		Type:      "github",
 		Data: map[string]any{
@@ -167,7 +167,7 @@ func TestARefusedHostIsNeverDecrypted(t *testing.T) {
 	}
 	resolver, unsecreter := testResolver(t, rows, "github.com,api.github.com")
 
-	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "main")
+	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "octocat/hello", "main")
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("a host off the allowlist was accepted: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestAnUnsetAllowlistRefusesEverything(t *testing.T) {
 	}
 	resolver, unsecreter := testResolver(t, rows, "")
 
-	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "main")
+	_, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "octocat/hello", "main")
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("an unset allowlist allowed a clone: %v", err)
 	}
@@ -202,13 +202,13 @@ func TestAnUnsetAllowlistRefusesEverything(t *testing.T) {
 func TestAHostBuiltFromASecretIsRefusedOutright(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
 		42: {
-			ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "github",
+			ID: objectids.ConfigurationIDFromTestNumber(42), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "github",
 			Data: map[string]any{"base_url": "{{secret.GH_HOST}}"},
 		},
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("a secret-derived host was accepted: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestTheExpansionMatchesWhatTheEngineReads(t *testing.T) {
 	}
 	resolver, unsecreter := testResolver(t, rows, "api.github.com")
 
-	resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "octocat/hello", "trunk")
+	resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "octocat/hello", "trunk")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,12 +277,12 @@ func TestEachProviderIsReadThroughItsOwnFields(t *testing.T) {
 	for _, testCase := range cases {
 		rows := map[int32]configurationapp.CurrentConfiguration{
 			42: {
-				ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: testCase.configurationType,
+				ID: objectids.ConfigurationIDFromTestNumber(42), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: testCase.configurationType,
 				Data: map[string]any{testCase.hostField: testCase.host},
 			},
 		}
 		resolver, _ := testResolver(t, rows, "*.example.com")
-		resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main")
+		resolved, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "o/r", "main")
 		if err != nil {
 			t.Fatalf("%s: %v", testCase.configurationType, err)
 		}
@@ -297,11 +297,11 @@ func TestEachProviderIsReadThroughItsOwnFields(t *testing.T) {
 // credential, say — is refused rather than pushed as an unknown provider.
 func TestANonRepositoryConfigurationIsRefused(t *testing.T) {
 	rows := map[int32]configurationapp.CurrentConfiguration{
-		42: {ID: 42, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "jira", Data: map[string]any{"url": "https://jira.example.com"}},
+		42: {ID: objectids.ConfigurationIDFromTestNumber(42), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "jira", Data: map[string]any{"url": "https://jira.example.com"}},
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("a jira configuration was accepted as a code toolkit: %v", err)
 	}
@@ -318,7 +318,7 @@ func TestAConfigurationFromAnotherProjectDoesNotResolve(t *testing.T) {
 	}
 	resolver, unsecreter := testResolver(t, rows, "*")
 
-	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), 42, "o/r", "main"); !errors.Is(
+	if _, err := resolver.Resolve(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ConfigurationIDFromTestNumber(42), "o/r", "main"); !errors.Is(
 		err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("project 7 reached project 9's configuration: %v", err)
 	}

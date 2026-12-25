@@ -11,7 +11,7 @@ package deepwiki
 //     model and an embedding, because what it reads is the project's
 //     artifact bucket — was refused with "The requested code toolkit is not
 //     a repository configuration in this project";
-//   - a `wikis_query` invoke forwarded its bare integer id, which the
+//   - a `wikis_query` invoke forwarded its bare id, which the
 //     provider refuses on sight ("wikis_toolkit must arrive expanded; this
 //     service does not resolve toolkit references, the facade does").
 //
@@ -21,8 +21,8 @@ package deepwiki
 // engine needs is that toolkit's OWN code toolkit, expanded. So the row is
 // read, and the code toolkit id is taken from the ROW rather than from the
 // body. That is what stops a query toolkit being a way to expand any
-// configuration in the project: through toolkit 7, the only reachable code
-// toolkit is the one toolkit 7 itself saved.
+// configuration in the project: through one Wikis toolkit, the only reachable
+// code toolkit is the one that toolkit itself saved.
 //
 // The order CredentialResolver already guarantees is unchanged and is the
 // whole point: the configuration row is read, its host is checked against
@@ -117,7 +117,7 @@ func (rw *InvokeRewriter) For(toolkitName, toolName string) material.Rewriter {
 // referenced toolkit built, and letting the caller re-point it at another
 // repository would answer from an index that was never generated.
 func (rw *InvokeRewriter) expandWikisToolkit(
-	ctx context.Context, project objectids.ProjectID, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference objectids.ConfigurationID,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
 	resolved, err := rw.credentials.Resolve(ctx, project, reference,
@@ -135,7 +135,7 @@ func (rw *InvokeRewriter) expandWikisToolkit(
 // describeWikisToolkit is expandWikisToolkit for an index read (#4015): the
 // same row, repository and branch, with no credential (Describe).
 func (rw *InvokeRewriter) describeWikisToolkit(
-	ctx context.Context, project objectids.ProjectID, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference objectids.ConfigurationID,
 	owner map[string]any, _ map[string]json.RawMessage,
 ) (any, error) {
 	described, err := rw.credentials.Describe(ctx, project, reference,

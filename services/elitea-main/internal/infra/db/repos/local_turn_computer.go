@@ -27,7 +27,7 @@ func (r *LocalTurnsRepo) UploadScreenshots(ctx context.Context, projectID object
 	}
 	var raw []byte
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT data FROM %s.configuration WHERE type = $1::text ORDER BY id LIMIT 1`, schema),
+SELECT data FROM %s.configuration WHERE type = $1::text ORDER BY seq LIMIT 1`, schema),
 		configurationapp.ComputerUseConfigurationType).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return false, nil

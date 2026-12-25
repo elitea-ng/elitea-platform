@@ -94,7 +94,7 @@ func (s *WorkerEgressSources) WorkerEgressProjectEntries(ctx context.Context, pr
 	}
 	var raw []byte
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
+SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema),
 		configurationapp.WorkerEgressConfigurationType).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return nil, nil
@@ -280,7 +280,7 @@ func (s *WorkerEgressSources) AIDisclosureProjectSetting(ctx context.Context, pr
 	}
 	var raw []byte
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
+SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema),
 		configurationapp.AIDisclosureConfigurationType).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return workercontentcontrols.ProjectSetting{}, nil

@@ -160,7 +160,7 @@ func TestReviewedConfigurationReadByIDHidesATracingRow(t *testing.T) {
 		t.Run(map[bool]string{false: "tracing not managed", true: "tracing managed"}[allowed], func(t *testing.T) {
 			reader := &currentConfigurationReaderStub{
 				get: func(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
-					return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: "langfuse", Shared: true}, nil
+					return configurationapp.CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: projectID, Type: "langfuse", Shared: true}, nil
 				},
 			}
 			route, err := handler.NewCurrentConfigurationReadRoute(reader, objectids.ProjectIDFromTestNumber(1), currentReadAuth(t),

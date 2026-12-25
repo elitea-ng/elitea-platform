@@ -132,7 +132,7 @@ const maxPublishAIFindings = 5
 // `internal/application/configurations`'s own tier resolution decides what is
 // low-tier (models.go's populateCurrentLLMTierDefaults). Shared rows first, so
 // a project that carries only the globally shared catalogue still resolves
-// one; then by id, so the answer is stable between calls.
+// one; then by age, so the answer is stable between calls.
 const lowTierModelQuery = `
 SELECT COALESCE(data ->> 'name', '')::text
 FROM %s.configuration
@@ -140,7 +140,7 @@ WHERE section = 'llm'
   AND status_ok = true
   AND COALESCE((data ->> 'low_tier')::boolean, false) = true
   AND COALESCE(data ->> 'name', '') <> ''
-ORDER BY shared DESC, id ASC
+ORDER BY shared DESC, seq
 LIMIT 1`
 
 // resolveLowTierModel answers the project's low-tier model name, or "" when

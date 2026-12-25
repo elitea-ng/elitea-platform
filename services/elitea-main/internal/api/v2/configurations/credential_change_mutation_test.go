@@ -59,7 +59,7 @@ func (sectionReader) List(
 
 func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{
-		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
+		ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
 	}, nil
 }
 
@@ -96,7 +96,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		mutator := &currentConfigurationMutatorStub{
 			update: func(context.Context, configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
 				return configurationapp.CurrentConfiguration{
-					ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+					ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 					EliteaTitle: "openai", Type: "open_ai", Section: tc.section,
 					Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				}, nil

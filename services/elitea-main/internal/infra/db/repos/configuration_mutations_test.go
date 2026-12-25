@@ -105,7 +105,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 	if err != nil || secret.Value != "plaintext-must-not-be-durable" || !secret.Hidden {
 		t.Fatalf("stored secret=%#v err=%v", secret, err)
 	}
-	if _, err := escaped.GetForMutation(context.Background(), 21); !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
+	if _, err := escaped.GetForMutation(context.Background(), objectids.ConfigurationIDFromTestNumber(21)); !errors.Is(err, ErrInvalidCurrentConfigurationTransaction) {
 		t.Fatalf("escaped store remained active: %v", err)
 	}
 }
@@ -188,12 +188,12 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			latest:    4,
 			operation: configurationapp.CurrentConfigurationUpdated,
 			run: func(ctx context.Context, store configurationapp.CurrentConfigurationMutationStore) error {
-				existing, err := store.GetForMutation(ctx, 21)
+				existing, err := store.GetForMutation(ctx, objectids.ConfigurationIDFromTestNumber(21))
 				if err != nil {
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
-					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 21, Label: existing.Label,
+					ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(21), Label: existing.Label,
 					EliteaTitle: existing.EliteaTitle, Data: map[string]any{"updated": true}, Meta: existing.Meta,
 					Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 				})
@@ -215,11 +215,11 @@ func TestCurrentConfigurationMutationRepositoryOrdersUpdateAndDeleteRevisions(t 
 			latest:    7,
 			operation: configurationapp.CurrentConfigurationDeleted,
 			run: func(ctx context.Context, store configurationapp.CurrentConfigurationMutationStore) error {
-				existing, err := store.GetForMutation(ctx, 21)
+				existing, err := store.GetForMutation(ctx, objectids.ConfigurationIDFromTestNumber(21))
 				if err != nil {
 					return err
 				}
-				if err := store.DeleteConfiguration(ctx, 21); err != nil {
+				if err := store.DeleteConfiguration(ctx, objectids.ConfigurationIDFromTestNumber(21)); err != nil {
 					return err
 				}
 				return store.AppendLifecycleIntent(ctx, configurationapp.CurrentConfigurationLifecycleIntent{
@@ -276,12 +276,12 @@ func TestCurrentConfigurationMutationRepositoryKeepsHistoricalRawDataOutOfUpdate
 	}
 	repository := newCurrentConfigurationMutationRepositoryForTest(t, projectStore, queries)
 	err := repository.WithinCurrentConfigurationMutation(context.Background(), g7Project(7), func(store configurationapp.CurrentConfigurationMutationStore) error {
-		existing, err := store.GetForMutation(context.Background(), 21)
+		existing, err := store.GetForMutation(context.Background(), objectids.ConfigurationIDFromTestNumber(21))
 		if err != nil {
 			return err
 		}
 		updated, err := store.ReplaceConfiguration(context.Background(), configurationapp.CurrentConfigurationReplace{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 21, Label: existing.Label,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(21), Label: existing.Label,
 			EliteaTitle: existing.EliteaTitle, Data: existing.Data, Meta: existing.Meta,
 			Shared: existing.Shared, StatusOK: existing.StatusOK, StatusLogs: existing.StatusLogs,
 		})
@@ -348,7 +348,7 @@ func TestCurrentLifecycleSnapshotKeepsAdmittedPromptBounded(t *testing.T) {
 		Operation: configurationapp.CurrentConfigurationUpdated,
 		ActorID:   objectids.UserIDFromTestNumber(42),
 		After: &configurationapp.CurrentConfigurationLifecycleSnapshot{
-			ID: 1, UUID: "00000000-0000-0000-0000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
+			ID: objectids.ConfigurationIDFromTestNumber(1), UUID: "00000000-0000-0000-0000-000000000001", ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "service_prompt", Type: "service_prompt", Section: "settings", Source: "user",
 			Data: map[string]any{"prompt": prompt},
 		},

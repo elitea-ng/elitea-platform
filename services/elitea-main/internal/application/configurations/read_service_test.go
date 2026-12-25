@@ -45,11 +45,11 @@ func TestCurrentConfigurationReadServiceEnrichesProjectAndSharedPages(t *testing
 	base := &currentConfigurationBaseReaderStub{
 		listResult: CurrentConfigurationListResult{
 			CurrentConfigurationPage: CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
 				Total: 1, Limit: 20,
 			},
 			Shared: &CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 8, ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(8), ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "consumer"}},
 				Total: 1, Limit: 20,
 			},
 		},
@@ -95,10 +95,10 @@ func TestCurrentConfigurationReadServiceListDegradesOptionsFailuresPerPage(t *te
 	base := &currentConfigurationBaseReaderStub{
 		listResult: CurrentConfigurationListResult{
 			CurrentConfigurationPage: CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
 			},
 			Shared: &CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 8, ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "plain"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(8), ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "plain"}},
 			},
 		},
 	}
@@ -130,7 +130,7 @@ func TestCurrentConfigurationReadServiceListDegradesOptionsFailuresPerPage(t *te
 
 func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testing.T) {
 	base := &currentConfigurationBaseReaderStub{
-		getResult: CurrentConfiguration{ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"},
+		getResult: CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"},
 	}
 	candidates := &currentConfigurationOptionsCandidatesStub{
 		list: func(_ context.Context, query CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
@@ -144,7 +144,7 @@ func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testi
 	}
 	service := mustCurrentConfigurationReadService(t, base, candidates)
 
-	result, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), 9)
+	result, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(9))
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testi
 	candidates.list = func(context.Context, CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
 		return nil, dependencyErr
 	}
-	if _, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), 9); !errors.Is(err, dependencyErr) {
+	if _, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(9)); !errors.Is(err, dependencyErr) {
 		t.Fatalf("strict detail error=%v", err)
 	}
 }

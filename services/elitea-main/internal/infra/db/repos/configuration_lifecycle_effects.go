@@ -80,8 +80,7 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 	target configurationapp.CurrentConfigurationLifecycleStatusTarget,
 ) (bool, error) {
 	if !validCurrentConfigurationLifecycleEffectsContext(r, ctx) ||
-		!target.ProjectID.Valid() || target.ConfigurationID <= 0 ||
-		!validCurrentPersistenceUUID(target.ConfigurationUUID, false) {
+		!target.ProjectID.Valid() || !target.ConfigurationID.Valid() {
 		return false, configurationapp.ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}
 	if err := ctx.Err(); err != nil {
@@ -100,10 +99,9 @@ func (r *CurrentConfigurationLifecycleEffectsRepository) SetCurrentConfiguration
 		affected, err = queries.SetCurrentConfigurationLifecycleStatus(
 			ctx,
 			sqlcgen.SetCurrentConfigurationLifecycleStatusParams{
-				StatusOk:          target.StatusOK,
-				ProjectID:         target.ProjectID,
-				ConfigurationID:   target.ConfigurationID,
-				ConfigurationUuid: target.ConfigurationUUID,
+				StatusOk:        target.StatusOK,
+				ProjectID:       target.ProjectID,
+				ConfigurationID: target.ConfigurationID,
 			},
 		)
 		return err

@@ -31,7 +31,7 @@ func (repository *CurrentAgentProjectContextRepository) ResolveCurrentAgentProje
 	defer cancel()
 	err := repository.tenants.WithinTx(ctx, tenant.Project{ID: projectID}, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(ctx context.Context, tx pgx.Tx) error {
 		var data []byte
-		err := tx.QueryRow(ctx, `SELECT id, data FROM configuration WHERE project_id=$1 AND type='project_context' ORDER BY id LIMIT 1`, projectID).Scan(&result.ID, &data)
+		err := tx.QueryRow(ctx, `SELECT id, data FROM configuration WHERE project_id=$1 AND type='project_context' ORDER BY seq LIMIT 1`, projectID).Scan(&result.ID, &data)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

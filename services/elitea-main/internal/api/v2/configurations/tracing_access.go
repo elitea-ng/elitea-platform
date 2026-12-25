@@ -225,11 +225,11 @@ func availableProjectID(raw string) objectids.ProjectID {
 func (h *Handler) storedConfigurationType(
 	ctx context.Context,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (string, error) {
 	var typeName string
 	err := h.pool.QueryRow(ctx,
-		"SELECT type FROM "+schema+".configuration WHERE "+configurationIDColumn(configID)+" = $1",
+		"SELECT type FROM "+schema+".configuration WHERE id = $1",
 		configID,
 	).Scan(&typeName)
 	if err != nil {

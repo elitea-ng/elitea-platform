@@ -532,7 +532,7 @@ func (m *referenceMigration) plan(ctx context.Context, project objectids.Project
 // elitea_title (unique per project).
 func (m *referenceMigration) configurations(ctx context.Context, project objectids.ProjectID, schema string) (map[string]migrateConfiguration, error) {
 	rows, err := m.pool.Query(ctx, fmt.Sprintf(
-		`SELECT elitea_title, uuid::text, type, data::text FROM %s.configuration WHERE project_id = $1`, schema), project)
+		`SELECT elitea_title, id::text, type, data::text FROM %s.configuration WHERE project_id = $1`, schema), project)
 	if err != nil {
 		return nil, fmt.Errorf("read configurations: %w", err)
 	}

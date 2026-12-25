@@ -32,7 +32,7 @@ func internalDiscoveryTools() []Tool {
 			"query":      boundedStringProperty("Entity name or description search.", 0, 1024),
 			"author_id":  guidProperty("Version author ID."),
 			"statuses":   map[string]any{"type": "array", "maxItems": 32, "items": boundedStringProperty("Version status.", 0, 64)},
-			"tags":       map[string]any{"type": "array", "maxItems": 100, "items": intProperty("Tag ID.")},
+			"tags":       map[string]any{"type": "array", "maxItems": 100, "items": guidProperty("Tag ID.")},
 		}
 	}
 	tags := common()

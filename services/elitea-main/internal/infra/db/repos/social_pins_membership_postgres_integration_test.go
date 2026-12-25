@@ -85,7 +85,7 @@ func seedPinFixtures(t *testing.T, pool *pgxpool.Pool) map[string]objectids.Obje
 		"application":   objectids.ObjectID(db.SeedAgent(t, pinP1, dbtest.AgentSeed{Name: "pin-app"}).ID),
 		"toolkit":       objectids.ObjectID(db.SeedToolkit(t, pinP1, dbtest.ToolkitSeed{Name: "pin-toolkit"})),
 		"skill":         objectids.ObjectID(db.SeedSkill(t, pinP1, dbtest.SkillSeed{Name: "pin-skill"}).ID),
-		"configuration": db.SeedConfiguration(t, pinP1, dbtest.ConfigurationSeed{Title: "pin-config", Type: "openapi"}).UUID,
+		"configuration": db.SeedConfiguration(t, pinP1, dbtest.ConfigurationSeed{Title: "pin-config", Type: "openapi"}).ObjectID(),
 	}
 	// Agents and pipelines are rows of `applications`; MCP servers of `elitea_tools`.
 	ids["agent"], ids["pipeline"], ids["mcp"] = ids["application"], ids["application"], ids["toolkit"]

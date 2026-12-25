@@ -660,9 +660,9 @@ func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objecti
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "worker_egress_setting:"+schema); err != nil {
 		return fmt.Errorf("connector requests: lock the project setting: %w", err)
 	}
-	var rowID int64
+	var rowID objectids.ConfigurationID
 	var raw []byte
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1 FOR UPDATE`, schema),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1 FOR UPDATE`, schema),
 		configurationapp.WorkerEgressConfigurationType).Scan(&rowID, &raw)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("connector requests: read the project allowlist: %w", err)
@@ -676,9 +676,9 @@ func writeProjectEgressEntries(ctx context.Context, tx pgx.Tx, projectID objecti
 		if err != nil {
 			return err
 		}
-		var createdID int64
+		var createdID objectids.ConfigurationID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO %s.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES (gen_random_uuid(), $1, 'Worker egress', $2 || '_' || substr(md5(random()::text || clock_timestamp()::text), 1, 12),
         $2, $3, $4::jsonb, '{}'::jsonb, false, true, 'user', $5, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),

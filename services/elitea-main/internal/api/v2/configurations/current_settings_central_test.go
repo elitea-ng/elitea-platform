@@ -227,7 +227,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
 	author := objectids.UserIDFromTestNumber(99)
-	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID,
+	return configurationapp.CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: projectID,
 		Type: configurationapp.CloudExecutorConfigurationType, AuthorID: &author}, nil
 }
 

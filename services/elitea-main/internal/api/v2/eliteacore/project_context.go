@@ -26,7 +26,7 @@ const (
 )
 
 type projectContextDetail struct {
-	ID                    *int32  `json:"id"`
+	ID                    *objectids.ConfigurationID  `json:"id"`
 	Content               string  `json:"content"`
 	Enabled               bool    `json:"enabled"`
 	ActivationDescription *string `json:"activation_description"`
@@ -82,9 +82,10 @@ func (h *Handler) readProjectContext(
 		SELECT id, data, updated_at
 		FROM %s.configuration
 		WHERE project_id = $1 AND type = 'project_context'
+		ORDER BY seq
 		LIMIT 1`, schema)
 	var (
-		id        int32
+		id        objectids.ConfigurationID
 		data      []byte
 		updatedAt *time.Time
 	)
@@ -152,10 +153,11 @@ func (h *Handler) writeProjectContext(
 		SELECT id, data
 		FROM %s.configuration
 		WHERE project_id = $1 AND type = 'project_context'
+		ORDER BY seq
 		LIMIT 1
 		FOR UPDATE`, schema)
 	var (
-		id           int32
+		id           objectids.ConfigurationID
 		existingData []byte
 	)
 	err = tx.QueryRow(r.Context(), selectQuery, projectID).Scan(&id, &existingData)
@@ -184,7 +186,7 @@ func (h *Handler) writeProjectContext(
 	}
 
 	var (
-		storedID        int32
+		storedID        objectids.ConfigurationID
 		storedData      []byte
 		storedUpdatedAt *time.Time
 	)
@@ -239,6 +241,7 @@ func (h *Handler) DeleteProjectContext(w http.ResponseWriter, r *http.Request) {
 		WITH target AS (
 			SELECT id FROM %s.configuration
 			WHERE project_id = $1 AND type = 'project_context'
+			ORDER BY seq
 			LIMIT 1
 		)
 		DELETE FROM %s.configuration AS configuration
@@ -303,7 +306,7 @@ func decodeProjectContextUpdate(body io.Reader) (projectContextUpdate, error) {
 	return result, nil
 }
 
-func decodeProjectContextDetail(id int32, data []byte, updatedAt *time.Time) (projectContextDetail, error) {
+func decodeProjectContextDetail(id objectids.ConfigurationID, data []byte, updatedAt *time.Time) (projectContextDetail, error) {
 	var fields map[string]json.RawMessage
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if err := decoder.Decode(&fields); err != nil || fields == nil || requireProjectContextJSONEnd(decoder) != nil {

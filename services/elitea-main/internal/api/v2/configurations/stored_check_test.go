@@ -78,8 +78,7 @@ func storedCheckHandler(opts ...Option) *Handler {
 func sealedCredentialRow() storedConfigurationRow {
 	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
-		id:         11,
-		uuid:       "11111111-1111-4111-8111-111111111111",
+		id:         objectids.ConfigurationIDFromTestNumber(11),
 		configType: "open_ai",
 		data: map[string]any{
 			"api_base": "https://api.openai.com/v1",

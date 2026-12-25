@@ -603,7 +603,7 @@ func nestedApplicationVersionRawRequest(
 type nestedVersionProjectContextStub struct{}
 
 func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, objectids.UserID) (agentexecutionapp.CurrentAgentProjectContext, error) {
-	return agentexecutionapp.CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
+	return agentexecutionapp.CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
 }
 
 func nestedVersionMaterializerForTest(t *testing.T) *CurrentConfigurationsMaterializer {

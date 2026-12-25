@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"math"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
@@ -102,20 +101,11 @@ func (h *Handler) admitConfigurationWithRefusal(
 // admission decision reads. It carries no resolved secret: Data holds the
 // stored references, exactly as the lifecycle snapshot does.
 //
-// The snapshot holds int32 ids because id, project_id and author_id are
-// INTEGER columns. `projectID` arrives from the request path through
-// strconv.Atoi, which accepts every value an `int` holds. A value above
-// math.MaxInt32 therefore truncates in `int32(projectID)`. admitConfiguration
-// then compares snapshot.ProjectID in the WHERE clause of the status write, so
-// a truncated value points that write at a different project. The row id
-// carries the same risk.
-//
-// A row id or a project id outside int32 names no row this schema holds. The
-// function reports false, and the caller does not admit. Refusal keeps the
-// decision absent. Truncation would make the decision wrong and silent.
+// A row without an id or a project id names nothing, and admitConfiguration
+// compares both in the WHERE clause of the status write. The function then
+// reports false, and the caller does not admit.
 func configurationAdmissionSnapshot(
-	id int,
-	uuid string,
+	id objectids.ConfigurationID,
 	projectID objectids.ProjectID,
 	title string,
 	configType string,
@@ -123,12 +113,11 @@ func configurationAdmissionSnapshot(
 	data map[string]any,
 	authorID *objectids.UserID,
 ) (configurationapp.CurrentConfigurationLifecycleSnapshot, bool) {
-	if id <= 0 || id > math.MaxInt32 || !projectID.Valid() {
+	if !id.Valid() || !projectID.Valid() {
 		return configurationapp.CurrentConfigurationLifecycleSnapshot{}, false
 	}
 	snapshot := configurationapp.CurrentConfigurationLifecycleSnapshot{
-		ID:          int32(id),
-		UUID:        uuid,
+		ID:          id,
 		ProjectID:   projectID,
 		EliteaTitle: title,
 		Type:        configType,

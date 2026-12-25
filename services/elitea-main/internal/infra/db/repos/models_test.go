@@ -452,7 +452,7 @@ func currentModelRow(
 		displayName = &value
 	}
 	return sqlcgen.ListCurrentModelConfigurationsRow{
-		ID: id, ProjectID: pn(projectNumber), Label: displayName, EliteaTitle: "title-" + strconv.FormatInt(int64(id), 10),
+		ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: pn(projectNumber), Label: displayName, EliteaTitle: "title-" + strconv.FormatInt(int64(id), 10),
 		Section: string(section), Data: []byte(data), Shared: shared,
 	}
 }

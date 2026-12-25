@@ -18,7 +18,7 @@ type CurrentProjectContextResolver interface {
 }
 
 type CurrentAgentProjectContext struct {
-	ID                    int32
+	ID                    objectids.ConfigurationID
 	Enabled               bool
 	Content               string
 	ActivationDescription string
@@ -76,11 +76,11 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentInstructionSn
 	if !source.Enabled || source.Content == "" {
 		return nil
 	}
-	if source.ID <= 0 {
+	if !source.ID.Valid() {
 		return unsupportedStart("project context identity is invalid")
 	}
 	snapshot := &runtimev1.ProjectContextSnapshotV1{
-		Id:       fmt.Sprintf("project-context:%s:%d", request.ProjectID, source.ID),
+		Id:       fmt.Sprintf("project-context:%s:%s", request.ProjectID, source.ID),
 		Revision: currentInstructionRevision(source.Content), Scope: scope,
 		Content: source.Content, ActivationDescription: strings.Join(strings.Fields(source.ActivationDescription), " "),
 	}

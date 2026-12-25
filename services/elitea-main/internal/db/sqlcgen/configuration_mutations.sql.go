@@ -245,7 +245,6 @@ func (q *Queries) InsertConfigurationLifecycleEvent(ctx context.Context, arg Ins
 const lockCurrentConfigurationForMutation = `-- name: LockCurrentConfigurationForMutation :one
 
 SELECT id,
-       uuid::text AS configuration_uuid,
        project_id,
        label,
        elitea_title,
@@ -262,34 +261,33 @@ SELECT id,
        updated_at,
        false AS is_pinned
 FROM configuration
-WHERE id = $1::integer
+WHERE id = $1
   AND project_id = $2
 FOR UPDATE
 `
 
 type LockCurrentConfigurationForMutationParams struct {
-	ConfigurationID int32               `db:"configuration_id" json:"configuration_id"`
-	ProjectID       objectids.ProjectID `db:"project_id" json:"project_id"`
+	ConfigurationID objectids.ConfigurationID `db:"configuration_id" json:"configuration_id"`
+	ProjectID       objectids.ProjectID       `db:"project_id" json:"project_id"`
 }
 
 type LockCurrentConfigurationForMutationRow struct {
-	ID                int32               `db:"id" json:"id"`
-	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
-	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	Label             *string             `db:"label" json:"label"`
-	EliteaTitle       string              `db:"elitea_title" json:"elitea_title"`
-	Type              string              `db:"type" json:"type"`
-	Section           string              `db:"section" json:"section"`
-	Data              []byte              `db:"data" json:"data"`
-	Meta              []byte              `db:"meta" json:"meta"`
-	Shared            bool                `db:"shared" json:"shared"`
-	StatusOk          bool                `db:"status_ok" json:"status_ok"`
-	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
-	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
-	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
-	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
-	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
+	ID          objectids.ConfigurationID `db:"id" json:"id"`
+	ProjectID   objectids.ProjectID       `db:"project_id" json:"project_id"`
+	Label       *string                   `db:"label" json:"label"`
+	EliteaTitle string                    `db:"elitea_title" json:"elitea_title"`
+	Type        string                    `db:"type" json:"type"`
+	Section     string                    `db:"section" json:"section"`
+	Data        []byte                    `db:"data" json:"data"`
+	Meta        []byte                    `db:"meta" json:"meta"`
+	Shared      bool                      `db:"shared" json:"shared"`
+	StatusOk    bool                      `db:"status_ok" json:"status_ok"`
+	StatusLogs  *string                   `db:"status_logs" json:"status_logs"`
+	Source      string                    `db:"source" json:"source"`
+	AuthorID    *objectids.UserID         `db:"author_id" json:"author_id"`
+	CreatedAt   pgtype.Timestamp          `db:"created_at" json:"created_at"`
+	UpdatedAt   pgtype.Timestamp          `db:"updated_at" json:"updated_at"`
+	IsPinned    bool                      `db:"is_pinned" json:"is_pinned"`
 }
 
 // The unqualified configuration relation is intentional. These queries run
@@ -300,7 +298,6 @@ func (q *Queries) LockCurrentConfigurationForMutation(ctx context.Context, arg L
 	var i LockCurrentConfigurationForMutationRow
 	err := row.Scan(
 		&i.ID,
-		&i.ConfigurationUuid,
 		&i.ProjectID,
 		&i.Label,
 		&i.EliteaTitle,

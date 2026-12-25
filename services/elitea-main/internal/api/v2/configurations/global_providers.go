@@ -86,6 +86,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -258,8 +259,8 @@ var (
 // platform MODEL's status column from this surface — under a permission
 // granted for governance.
 func (h *Handler) admitGlobalProviderRow(r *http.Request) error {
-	configID := chi.URLParam(r, "configID")
-	if configID == "" {
+	configID := configurationPathID(r)
+	if configID.IsZero() {
 		return errGlobalProviderRowMissing
 	}
 	section, found, err := h.globalRowSection(r.Context(), configID)
@@ -325,11 +326,12 @@ func (h *Handler) pinPublicProject(w http.ResponseWriter, r *http.Request) (*htt
 // gateway will admit it, and whether each secret is SET — never what the secret
 // is. `Secrets` answers the last of those as booleans.
 type GlobalProvider struct {
-	ID    int    `json:"id"`
-	UUID  string `json:"uuid"`
-	Name  string `json:"elitea_title"`
-	Label string `json:"label"`
-	Type  string `json:"type"`
+	ID objectids.ConfigurationID `json:"id"`
+	// UUID is the same GUID as ID. The contract still names both.
+	UUID  objectids.ConfigurationID `json:"uuid"`
+	Name  string                    `json:"elitea_title"`
+	Label string                    `json:"label"`
+	Type  string                    `json:"type"`
 	// StatusOK is the column the gateway requires. A credential with false here
 	// is stored, listed and completely inert, which is a state an operator has
 	// no other way to see.
@@ -401,11 +403,11 @@ var globalProviderSettingFields = []string{
 // it is built from `h.publicProjectID`, an operator-configured integer, and
 // never from request data. The two predicates are constants.
 const listGlobalProvidersSQL = `
-	SELECT id, COALESCE(uuid::text, ''), COALESCE(label, ''), elitea_title, type,
+	SELECT id, COALESCE(label, ''), elitea_title, type,
 	       data, status_ok, COALESCE(status_logs, ''), created_at, updated_at
 	  FROM %s.configuration
 	 WHERE section = '` + GlobalProviderSection + `' AND shared = true
-	 ORDER BY elitea_title, id`
+	 ORDER BY elitea_title, seq`
 
 // ListGlobalProviders serves GET /admin/gateway/providers.
 func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
@@ -470,10 +472,11 @@ func scanGlobalProvider(scan func(...any) error) (GlobalProvider, error) {
 	var item GlobalProvider
 	var data []byte
 	var createdAt, updatedAt *time.Time
-	if err := scan(&item.ID, &item.UUID, &item.Label, &item.Name, &item.Type,
+	if err := scan(&item.ID, &item.Label, &item.Name, &item.Type,
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalProvider{}, err
 	}
+	item.UUID = item.ID
 
 	var decoded map[string]any
 	// A row whose `data` will not decode is reported as a credential with no
@@ -735,13 +738,13 @@ func (h *Handler) readStoredGlobalProvider(w http.ResponseWriter, r *http.Reques
 	if h.pool == nil {
 		return storedGlobalProvider{}, true
 	}
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 	var raw []byte
 	stored := storedGlobalProvider{found: true}
 	err := h.pool.QueryRow(r.Context(), fmt.Sprintf(
-		`SELECT data, type FROM %s.configuration WHERE %s = $1`,
-		schema, configurationIDColumn(configID)), configID).Scan(&raw, &stored.configType)
+		`SELECT data, type FROM %s.configuration WHERE id = $1`,
+		schema), configID).Scan(&raw, &stored.configType)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
@@ -1086,8 +1089,8 @@ func (h *Handler) admitGlobalProviderType(
 func (h *Handler) requireGlobalRowSection(
 	w http.ResponseWriter, r *http.Request, allowed ...string,
 ) bool {
-	configID := chi.URLParam(r, "configID")
-	if configID != "" {
+	configID := configurationPathID(r)
+	if configID.Valid() {
 		if section, found, err := h.globalRowSection(r.Context(), configID); found && err == nil {
 			for _, want := range allowed {
 				if section == want {
@@ -1111,7 +1114,7 @@ func (h *Handler) requireGlobalRowSection(
 // It is shared by every verb of this surface that addresses a stored row, so
 // the fence's QUERY exists once: a second copy would be where a later edit
 // makes one surface's scoping disagree with another's.
-func (h *Handler) globalRowSection(ctx context.Context, configID string) (string, bool, error) {
+func (h *Handler) globalRowSection(ctx context.Context, configID objectids.ConfigurationID) (string, bool, error) {
 	schema := tenantschema.QuoteOrInvalid(h.publicProjectID.String())
 
 	var section string
@@ -1119,8 +1122,8 @@ func (h *Handler) globalRowSection(ctx context.Context, configID string) (string
 		// COALESCE so a NULL section is a clean refusal rather than a scan
 		// error logged as a failure: a row with no section belongs to no
 		// surface, which is the same answer either way.
-		`SELECT COALESCE(section, '') FROM %s.configuration WHERE %s = $1`,
-		schema, configurationIDColumn(configID)), configID).Scan(&section)
+		`SELECT COALESCE(section, '') FROM %s.configuration WHERE id = $1`,
+		schema), configID).Scan(&section)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", false, nil

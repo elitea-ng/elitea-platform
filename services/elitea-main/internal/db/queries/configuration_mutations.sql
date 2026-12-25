@@ -4,7 +4,6 @@
 
 -- name: LockCurrentConfigurationForMutation :one
 SELECT id,
-       uuid::text AS configuration_uuid,
        project_id,
        label,
        elitea_title,
@@ -21,7 +20,7 @@ SELECT id,
        updated_at,
        false AS is_pinned
 FROM configuration
-WHERE id = sqlc.arg(configuration_id)::integer
+WHERE id = sqlc.arg(configuration_id)
   AND project_id = sqlc.arg(project_id)
 FOR UPDATE;
 

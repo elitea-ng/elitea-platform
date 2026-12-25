@@ -102,7 +102,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create project configuration: %v", err)
 	}
-	if created.ID != 1 || created.UUID != "00000000-0000-0000-0000-000000000201" || created.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
+	if created.ID != objectids.ConfigurationIDFromTestNumber(1) || created.UUID != "00000000-0000-0000-0000-000000000201" || created.ProjectID != objectids.ProjectIDFromTestNumber(2) ||
 		created.Label == nil || *created.Label != label || created.EliteaTitle != "project_two_github" ||
 		created.Type != "github" || created.Section != "credentials" || !created.Shared || !created.StatusOK ||
 		created.StatusLogs == nil || *created.StatusLogs != statusLogs || created.Source != "user" ||
@@ -188,7 +188,7 @@ INSERT INTO centry.social_pins (
 	// ID filters apply before count and pagination, inside the selected tenant.
 	for _, sharedOnly := range []bool{false, true} {
 		filter := nilFilter
-		filter.IDs = []int32{projectTwo.ID}
+		filter.IDs = []objectids.ConfigurationID{projectTwo.ID}
 		filter.SharedOnly = sharedOnly
 		filter.Limit = 1
 		total, err := repository.Count(ctx, filter)
@@ -204,7 +204,7 @@ INSERT INTO centry.social_pins (
 		if err != nil || len(selected) != 0 {
 			t.Fatalf("filtered offset: %#v %v", selected, err)
 		}
-		filter.IDs = []int32{2147483647}
+		filter.IDs = []objectids.ConfigurationID{objectids.ConfigurationIDFromTestNumber(2147483647)}
 		total, err = repository.Count(ctx, filter)
 		if err != nil || total != 0 {
 			t.Fatalf("unknown IDs: %d %v", total, err)

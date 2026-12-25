@@ -46,8 +46,8 @@ func TestCurrentConfigurationOptionsEnricherPrefetchesOnceAndPreservesWireShape(
 		PublicProjectID: objectids.ProjectIDFromTestNumber(1),
 		IncludeShared:   true,
 		Configurations: []CurrentConfiguration{
-			{ID: 10, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
-			{ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
+			{ID: objectids.ConfigurationIDFromTestNumber(10), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
+			{ID: objectids.ConfigurationIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), Type: "consumer"},
 		},
 	})
 	if err != nil {

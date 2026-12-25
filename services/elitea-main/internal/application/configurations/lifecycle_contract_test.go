@@ -40,8 +40,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			Operation: CurrentConfigurationCreated,
 			ActorID:   objectids.UserIDFromTestNumber(17),
 			After: &CurrentConfigurationLifecycleSnapshot{
-				ID:          configurationID,
-				UUID:        configurationUUID,
+				ID:          objectids.ConfigurationIDFromTestNumber(uint64(configurationID)),
 				ProjectID:   objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "config_" + test.name,
 				Type:        "github",

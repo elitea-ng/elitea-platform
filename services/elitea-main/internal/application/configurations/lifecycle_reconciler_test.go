@@ -626,7 +626,7 @@ func currentLifecycleEffectsTestSnapshot(
 ) CurrentConfigurationLifecycleSnapshot {
 	authorID := objectids.UserIDFromTestNumber(13)
 	return CurrentConfigurationLifecycleSnapshot{
-		ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: title, Type: typeName, Section: section,
 		StatusOK: true, Source: CurrentConfigurationSourceUser, AuthorID: &authorID,
 		Data: map[string]any{},

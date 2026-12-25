@@ -210,9 +210,9 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 		}
 		switch configID {
 		case "5":
-			return deletedModelRowFrom(5, "llm", "GPT all", "gpt-all", true), true, nil
+			return deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(5), "llm", "GPT all", "gpt-all", true), true, nil
 		case "6":
-			return deletedModelRowFrom(6, "llm", "own", "own", false), true, nil
+			return deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(6), "llm", "own", "own", false), true, nil
 		default:
 			return deletedModelRow{}, false, nil
 		}
@@ -231,7 +231,7 @@ func TestGlobalModelDefaultUsageCountsThePlatformModel(t *testing.T) {
 		t.Fatalf("usage body = %+v", body)
 	}
 	wantRow := configurationapp.PlatformModelDefaultModelRow{
-		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: 5, Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
+		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: objectids.ConfigurationIDFromTestNumber(5), Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
 	}
 	if len(manager.usages) != 1 || manager.usages[0] != wantRow {
 		t.Fatalf("usage request = %+v; it must count the provider model name, not the title", manager.usages)
@@ -250,12 +250,12 @@ func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 	handler := NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	admin := withPlatformModelDelete(context.Background())
 
-	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(3, "llm", "Title", "gpt-own", false))
-	handler.releaseDeletedModelDefault(admin, "00000000-0000-0000-0000-000000000001", deletedModelRowFrom(4, "vectorstorage", "pgvector", "", true))
+	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(3), "llm", "Title", "gpt-own", false))
+	handler.releaseDeletedModelDefault(admin, "00000000-0000-0000-0000-000000000001", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(4), "vectorstorage", "pgvector", "", true))
 	// Not a model section, no name, or a malformed project: nothing to release.
-	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(5, "ai_credentials", "openai", "", false))
-	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(6, "llm", "Title", "", false))
-	handler.releaseDeletedModelDefault(context.Background(), "x", deletedModelRowFrom(7, "llm", "Title", "gpt", false))
+	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(5), "ai_credentials", "openai", "", false))
+	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(6), "llm", "Title", "", false))
+	handler.releaseDeletedModelDefault(context.Background(), "x", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(7), "llm", "Title", "gpt", false))
 
 	want := []configurationapp.PlatformModelDefaultModelRow{
 		{OwnerProjectID: objectids.ProjectIDFromTestNumber(7), Section: configurationapp.CurrentModelSectionLLM, Name: "gpt-own"},
@@ -272,7 +272,7 @@ func TestReleaseDeletedModelDefaultCallsTheServiceForModelRows(t *testing.T) {
 	}
 
 	// Without a service the hook is a no-op rather than a panic.
-	NewHandler(nil).releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(1, "llm", "T", "gpt", false))
+	NewHandler(nil).releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(1), "llm", "T", "gpt", false))
 }
 
 func TestReleaseDeletedModelDefaultRunsTheFanOutAfterThePlatformStep(t *testing.T) {
@@ -282,7 +282,7 @@ func TestReleaseDeletedModelDefaultRunsTheFanOutAfterThePlatformStep(t *testing.
 	handler.modelDefaultRelease = func(release func()) { deferred = append(deferred, release) }
 
 	handler.releaseDeletedModelDefault(withPlatformModelDelete(context.Background()), "00000000-0000-0000-0000-000000000001",
-		deletedModelRowFrom(9, "llm", "GPT", "gpt-all", true))
+		deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(9), "llm", "GPT", "gpt-all", true))
 	if len(manager.releases) != 1 || len(manager.fanOuts) != 0 || len(deferred) != 1 {
 		t.Fatalf("releases=%d fanOuts=%d deferred=%d; the fan-out must not run inside the request",
 			len(manager.releases), len(manager.fanOuts), len(deferred))
@@ -296,7 +296,7 @@ func TestReleaseDeletedModelDefaultRunsTheFanOutAfterThePlatformStep(t *testing.
 	manager = &fakeModelDefaults{}
 	handler = NewHandler(nil, WithPublicProjectID(objectids.ProjectIDFromTestNumber(1)), WithModelDefaults(manager))
 	handler.modelDefaultRelease = func(func()) { t.Fatal("a fan-out was scheduled") }
-	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(9, "llm", "GPT", "own", false))
+	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000007", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(9), "llm", "GPT", "own", false))
 }
 
 func TestProjectRouteDeleteOfAPublicRowReleasesNoPlatformDefault(t *testing.T) {
@@ -306,7 +306,7 @@ func TestProjectRouteDeleteOfAPublicRowReleasesNoPlatformDefault(t *testing.T) {
 
 	// The project-scoped DELETE /configuration/{public}/{id} carries no mark:
 	// it is gated by the project permission, not configuration.governance.
-	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000001", deletedModelRowFrom(9, "llm", "GPT", "gpt-all", true))
+	handler.releaseDeletedModelDefault(context.Background(), "00000000-0000-0000-0000-000000000001", deletedModelRowFrom(objectids.ConfigurationIDFromTestNumber(9), "llm", "GPT", "gpt-all", true))
 	if len(manager.releases) != 0 {
 		t.Fatalf("a project-route delete released platform-wide defaults: %+v", manager.releases)
 	}

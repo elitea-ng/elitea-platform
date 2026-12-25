@@ -25,7 +25,7 @@ func (s *currentProjectContextStub) ResolveCurrentAgentProjectContext(_ context.
 	return s.source, s.err
 }
 func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: " Keep exact whitespace \n", ActivationDescription: " apply when coding "}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: " Keep exact whitespace \n", ActivationDescription: " apply when coding "}}
 	service, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Build","instructions":"Use tests"}]}`)})
@@ -63,9 +63,9 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 		want    bool
 		calls   int
 	}{
-		{name: "eager", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Enabled: true, Content: "eager"}, want: true, calls: 1},
-		{name: "disabled", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Content: "disabled"}, calls: 1},
-		{name: "empty", version: `{}`, source: CurrentAgentProjectContext{ID: 1, Enabled: true}, calls: 1},
+		{name: "eager", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true, Content: "eager"}, want: true, calls: 1},
+		{name: "disabled", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Content: "disabled"}, calls: 1},
+		{name: "empty", version: `{}`, source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true}, calls: 1},
 		{name: "pipeline", version: `{"agent_type":"pipeline"}`},
 		{name: "ignore", version: `{"meta":{"ignore_project_context":true}}`},
 		{name: "read fails", version: `{}`, err: errors.New("database unavailable"), calls: 1},
@@ -93,7 +93,7 @@ func TestCurrentInstructionSnapshotDeliveryModesAndFailure(t *testing.T) {
 // delegated freeze (a nested saved agent, a desktop agent's cloud child)
 // neither reads the project's context nor keeps a supplied one.
 func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 1, Enabled: true, Content: "Project rules"}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(1), Enabled: true, Content: "Project rules"}}
 	service := &CurrentApplicationToolSnapshotService{projectContext: reader}
 	version, err := decodeCurrentApplicationVersion([]byte(`{}`))
 	require.NoError(t, err)
@@ -112,7 +112,7 @@ func TestCurrentInstructionSnapshotLeavesProjectContextOutOfADelegatedAgent(t *t
 }
 
 func TestCurrentInstructionSnapshotReachesApplicationAndAdhocBundles(t *testing.T) {
-	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
+	reader := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Project rules"}}
 	freezer, err := NewCurrentApplicationToolSnapshotService(&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, currentAgentModelCatalogForTest(true), &currentAgentGuardrailStub{}, reader, objectids.ProjectIDFromTestNumber(1))
 	require.NoError(t, err)
 	frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[]}`)})

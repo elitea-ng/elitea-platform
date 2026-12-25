@@ -219,13 +219,13 @@ func concurrentCurrentConfigurationUpdates(
 			defer workers.Done()
 			<-start
 			err := repository.WithinCurrentConfigurationMutation(ctx, g7Project(1), func(store configurationapp.CurrentConfigurationMutationStore) error {
-				existing, err := store.GetForMutation(ctx, 1)
+				existing, err := store.GetForMutation(ctx, objectids.ConfigurationIDFromTestNumber(1))
 				if err != nil {
 					return err
 				}
 				updated, err := store.ReplaceConfiguration(ctx, configurationapp.CurrentConfigurationReplace{
 					ProjectID:       objectids.ProjectIDFromTestNumber(1),
-					ConfigurationID: 1,
+					ConfigurationID: objectids.ConfigurationIDFromTestNumber(1),
 					Label:           &marker,
 					EliteaTitle:     existing.EliteaTitle,
 					Data:            map[string]any{"marker": marker},

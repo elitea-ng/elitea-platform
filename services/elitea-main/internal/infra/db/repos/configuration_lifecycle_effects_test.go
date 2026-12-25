@@ -22,7 +22,7 @@ func TestCurrentConfigurationLifecycleEffectsStatusUsesExactTenantFence(t *testi
 	repository := mustCurrentConfigurationLifecycleEffectsRepository(t, projects, queries, &currentConfigurationLifecycleEffectsSharedQueriesStub{})
 	target := configurationapp.CurrentConfigurationLifecycleStatusTarget{
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ConfigurationID:   41,
+		ConfigurationID:   objectids.ConfigurationIDFromTestNumber(41),
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 		StatusOK:          true,
 	}
@@ -35,8 +35,7 @@ func TestCurrentConfigurationLifecycleEffectsStatusUsesExactTenantFence(t *testi
 		t.Fatalf("updated=%t calls=%d", updated, queries.statusCalls)
 	}
 	if queries.statusParams != (sqlcgen.SetCurrentConfigurationLifecycleStatusParams{
-		StatusOk: true, ProjectID: g7Project(7), ConfigurationID: 41,
-		ConfigurationUuid: target.ConfigurationUUID,
+		StatusOk: true, ProjectID: g7Project(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(41),
 	}) {
 		t.Fatalf("params=%+v", queries.statusParams)
 	}
@@ -242,7 +241,7 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 	cancel()
 	before := queries.statusCalls
 	_, err := repository.SetCurrentConfigurationLifecycleStatus(canceled, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(1),
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, context.Canceled) || queries.statusCalls != before {
@@ -251,7 +250,7 @@ func TestCurrentConfigurationLifecycleEffectsRejectsInvalidRequestsAndPreservesC
 
 	queries.statusErr = errors.New("password=TEST_ONLY_DO_NOT_EMIT")
 	_, err = repository.SetCurrentConfigurationLifecycleStatus(context.Background(), configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: 1,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationID: objectids.ConfigurationIDFromTestNumber(1),
 		ConfigurationUUID: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 	})
 	if !errors.Is(err, configurationapp.ErrCurrentConfigurationLifecycleInternalUnavailable) || strings.Contains(err.Error(), "password") {

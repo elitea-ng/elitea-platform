@@ -45,10 +45,10 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 		want  bool
 	}{
 		{name: "a same-name sibling survives, disabled or not",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "gpt-4o", SharedOnly: true, ExcludeID: 21},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "gpt-4o", SharedOnly: true, ExcludeID: objectids.ConfigurationIDFromTestNumber(21)},
 			want:  true},
 		{name: "the row itself is left out",
-			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch", ExcludeID: 23},
+			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch", ExcludeID: objectids.ConfigurationIDFromTestNumber(23)},
 			want:  false},
 		{name: "a non-shared row is no shared survivor",
 			query: configurationapp.PlatformModelDefaultRowQuery{ProjectID: objectids.ProjectIDFromTestNumber(1), Section: "llm", Name: "scratch", SharedOnly: true},

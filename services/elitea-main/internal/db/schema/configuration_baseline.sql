@@ -6,8 +6,8 @@
 -- configuration queries.
 
 CREATE TABLE configuration (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigserial NOT NULL,
     project_id uuid NOT NULL,
     label varchar,
     elitea_title varchar NOT NULL UNIQUE,

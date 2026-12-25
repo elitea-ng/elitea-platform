@@ -68,7 +68,7 @@ func (s *BrowserRuntimeSources) BrowserProjectSetting(ctx context.Context, proje
 	}
 	var raw []byte
 	err = s.pool.QueryRow(ctx, fmt.Sprintf(`
-SELECT data FROM %s.configuration WHERE type = $1 ORDER BY id LIMIT 1`, schema),
+SELECT data FROM %s.configuration WHERE type = $1 ORDER BY seq LIMIT 1`, schema),
 		configurationapp.BrowserConfigurationType).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) || undefinedTable(err) {
 		return browserruntime.ProjectSetting{}, nil

@@ -23,7 +23,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 	defer cancel()
 
 	updated, err := repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
 		ConfigurationUUID: "11111111-1111-4111-8111-111111111111",
 		StatusOK:          false,
 	})
@@ -31,7 +31,7 @@ func TestCurrentConfigurationLifecycleEffectsPostgresParity(t *testing.T) {
 		t.Fatalf("set exact status updated=%t error=%v", updated, err)
 	}
 	updated, err = repository.SetCurrentConfigurationLifecycleStatus(ctx, configurationapp.CurrentConfigurationLifecycleStatusTarget{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: objectids.ConfigurationIDFromTestNumber(11),
 		ConfigurationUUID: "22222222-2222-4222-8222-222222222222",
 		StatusOK:          true,
 	})

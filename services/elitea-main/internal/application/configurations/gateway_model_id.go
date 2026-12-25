@@ -24,14 +24,14 @@ import (
 
 // GatewayModelRow is one model row the gateway reads.
 type GatewayModelRow struct {
-	RowID    int32
+	RowID    objectids.ConfigurationID
 	ListedID string
 	Grant    ModelGrant
 }
 
 // NewGatewayModelRow reads the listed id and the grant off a stored row. A
 // malformed data document reads as an empty one, as in the gateway.
-func NewGatewayModelRow(rowID int32, eliteaTitle string, data []byte) GatewayModelRow {
+func NewGatewayModelRow(rowID objectids.ConfigurationID, eliteaTitle string, data []byte) GatewayModelRow {
 	row := GatewayModelRow{RowID: rowID, ListedID: eliteaTitle}
 	var document map[string]any
 	_ = json.Unmarshal(data, &document)
@@ -64,7 +64,7 @@ func resolveGatewayModelIDs(
 	}
 	type rowKey struct {
 		project objectids.ProjectID
-		row     int32
+		row     objectids.ConfigurationID
 	}
 	listed := map[rowKey]string{}
 	taken := map[string]bool{}

@@ -835,7 +835,7 @@ func newPostgresIntegrationPoolFromTemplate(t *testing.T, templateName string) *
 func seedPostgresIntegrationFixture(t *testing.T, db *dbtest.Database) {
 	t.Helper()
 	db.SeedConfiguration(t, postgresIntegrationTenantID, dbtest.ConfigurationSeed{
-		UUID: objectids.ObjectIDFromTestNumber(1), Label: "Integration fixture",
+		Label: "Integration fixture",
 		Title: "integration_fixture", Type: "openapi", Section: "credentials",
 	})
 }

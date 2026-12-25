@@ -25,6 +25,8 @@ package configurations
 import (
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func newUpdateTestHandler(t *testing.T) *Handler {
@@ -50,7 +52,7 @@ func TestUpdateLeavesOmittedColumnsAlone(t *testing.T) {
 	handler := newUpdateTestHandler(t)
 
 	query, args, reason := handler.buildConfigurationUpdate(
-		map[string]any{"shared": true}, "p_7", "12",
+		map[string]any{"shared": true}, "p_7", objectids.ConfigurationIDFromTestNumber(12),
 	)
 	if reason != "" {
 		t.Fatalf("a body of {\"shared\":true} was refused: %s", reason)
@@ -82,7 +84,7 @@ func TestUpdateOmittingSharedDoesNotUnshareTheRow(t *testing.T) {
 	handler := newUpdateTestHandler(t)
 
 	query, _, reason := handler.buildConfigurationUpdate(
-		map[string]any{"elitea_title": "prod"}, "p_7", "12",
+		map[string]any{"elitea_title": "prod"}, "p_7", objectids.ConfigurationIDFromTestNumber(12),
 	)
 	if reason != "" {
 		t.Fatalf("a rename was refused: %s", reason)
@@ -99,7 +101,7 @@ func TestUpdateWritesTheColumnsTheBodyCarries(t *testing.T) {
 		"data":   map[string]any{"api_key": "sk-test"},
 		"meta":   map[string]any{"note": "n"},
 		"shared": false,
-	}, "p_7", "12")
+	}, "p_7", objectids.ConfigurationIDFromTestNumber(12))
 	if reason != "" {
 		t.Fatalf("a full body was refused: %s", reason)
 	}
@@ -126,7 +128,7 @@ func TestUpdateNormalizesAPresentNullObject(t *testing.T) {
 	handler := newUpdateTestHandler(t)
 
 	_, args, reason := handler.buildConfigurationUpdate(
-		map[string]any{"meta": nil}, "p_7", "12",
+		map[string]any{"meta": nil}, "p_7", objectids.ConfigurationIDFromTestNumber(12),
 	)
 	if reason != "" {
 		t.Fatalf("a body of {\"meta\":null} was refused: %s", reason)
@@ -155,7 +157,7 @@ func TestUpdateRefusesAPresentFieldOfTheWrongType(t *testing.T) {
 		"data is a JSON false": {"data": false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, _, reason := handler.buildConfigurationUpdate(body, "p_7", "12"); reason == "" {
+			if _, _, reason := handler.buildConfigurationUpdate(body, "p_7", objectids.ConfigurationIDFromTestNumber(12)); reason == "" {
 				t.Fatalf("%v was accepted; a wrong-typed field must not default to a wipe", body)
 			}
 		})

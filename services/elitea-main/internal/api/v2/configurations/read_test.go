@@ -123,7 +123,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {
 			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.PublicProjectID != objectids.ProjectIDFromTestNumber(1) ||
-				len(request.IDs) != 2 || request.IDs[0] != 9 || request.IDs[1] != 8 ||
+				len(request.IDs) != 2 || request.IDs[0] != objectids.ConfigurationIDFromTestNumber(9) || request.IDs[1] != objectids.ConfigurationIDFromTestNumber(8) ||
 				request.Offset != 0 || request.Limit != 25 ||
 				!request.IncludeShared || request.SharedOffset != -3 || request.SharedLimit != 0 ||
 				request.Query != "docs" || request.SortBy != "label" || request.SortOrder != "asc" {
@@ -137,7 +137,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 				CurrentConfigurationPage: configurationapp.CurrentConfigurationPage{
 					Total: 1, Offset: 0, Limit: 25,
 					Items: []configurationapp.CurrentConfiguration{{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 						Data: map[string]any{"url": "https://example.invalid"}, Meta: map[string]any{},
 						Source: "user", CreatedAt: createdAt, Options: &options,
@@ -197,7 +197,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 				t.Fatalf("configuration id = %d, want 9", configurationID)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_docs", Type: "confluence", Section: "integration",
 				Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				CreatedAt: createdAt, Options: &options,
@@ -332,13 +332,13 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 	var listViewer *objectids.UserID
 	rows := map[int32]configurationapp.CurrentConfiguration{
 		// Another member's private row.
-		9: {ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
+		9: {ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
 		// Another member's SHARED row: a project credential, visible to all.
-		10: {ID: 10, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
+		10: {ID: objectids.ConfigurationIDFromTestNumber(10), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "team_shared", Type: "aha", Section: "credentials", AuthorID: &other, Shared: true},
 		// The viewer's own private row.
-		11: {ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
+		11: {ID: objectids.ConfigurationIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "my_private", Type: "aha", Section: "credentials", AuthorID: &own},
 		// A row nobody authored — the shape the seeds write.
-		12: {ID: 12, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
+		12: {ID: objectids.ConfigurationIDFromTestNumber(12), ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "seeded", Type: "aha", Section: "credentials"},
 	}
 	reader := &currentConfigurationReaderStub{
 		list: func(_ context.Context, request configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error) {

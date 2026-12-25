@@ -238,7 +238,7 @@ func TestRevalidationSurvivesATypedNilAdmission(t *testing.T) {
 // rather than on a live response, so a renamed JSON field is caught here as
 // well as in the integration file.
 func TestRevalidationAnswersTheConfigurationShape(t *testing.T) {
-	encoded, err := json.Marshal(Configuration{ID: 11, Name: "OpenAI", StatusOK: true})
+	encoded, err := json.Marshal(Configuration{ID: objectids.ConfigurationIDFromTestNumber(11), Name: "OpenAI", StatusOK: true})
 	if err != nil {
 		t.Fatalf("encode the configuration: %v", err)
 	}

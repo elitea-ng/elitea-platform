@@ -326,7 +326,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 		}
 		snapshot = intent.After
 	case CurrentConfigurationUpdated:
-		if intent.Before == nil || intent.After == nil || intent.Before.UUID != intent.After.UUID {
+		if intent.Before == nil || intent.After == nil || intent.Before.ID != intent.After.ID {
 			return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 		}
 		snapshot = intent.After
@@ -338,7 +338,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 	default:
 		return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 	}
-	if snapshot.ProjectID != event.ProjectID || snapshot.UUID != event.ConfigurationUUID {
+	if snapshot.ProjectID != event.ProjectID || snapshot.ID.String() != event.ConfigurationUUID {
 		return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 	}
 	return intent, nil

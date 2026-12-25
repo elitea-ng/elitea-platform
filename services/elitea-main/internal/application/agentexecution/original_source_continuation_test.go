@@ -104,7 +104,7 @@ func TestADelegatedChildsContinuationIsFrozenWithoutProjectContext(t *testing.T)
 		owner := &originalSourceOwnerFixture{applicationTools: handles}
 		settings := &currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}}}
 		names := &currentAgentNameResolverStub{result: "documentation"}
-		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
+		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Project rules"}}
 		actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, contexts, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)

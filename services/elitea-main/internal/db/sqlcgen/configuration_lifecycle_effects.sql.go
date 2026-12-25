@@ -237,27 +237,20 @@ const setCurrentConfigurationLifecycleStatus = `-- name: SetCurrentConfiguration
 UPDATE configuration
 SET status_ok = $1::boolean
 WHERE project_id = $2
-  AND id = $3::integer
-  AND uuid = $4::text::uuid
+  AND id = $3
 `
 
 type SetCurrentConfigurationLifecycleStatusParams struct {
-	StatusOk          bool                `db:"status_ok" json:"status_ok"`
-	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	ConfigurationID   int32               `db:"configuration_id" json:"configuration_id"`
-	ConfigurationUuid string              `db:"configuration_uuid" json:"configuration_uuid"`
+	StatusOk        bool                      `db:"status_ok" json:"status_ok"`
+	ProjectID       objectids.ProjectID       `db:"project_id" json:"project_id"`
+	ConfigurationID objectids.ConfigurationID `db:"configuration_id" json:"configuration_id"`
 }
 
 // Configuration lifecycle internal effects. Unqualified tenant tables are
 // intentional: every such statement runs inside an authorized project
 // transaction whose local search_path is p_<project_id>.
 func (q *Queries) SetCurrentConfigurationLifecycleStatus(ctx context.Context, arg SetCurrentConfigurationLifecycleStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setCurrentConfigurationLifecycleStatus,
-		arg.StatusOk,
-		arg.ProjectID,
-		arg.ConfigurationID,
-		arg.ConfigurationUuid,
-	)
+	result, err := q.db.Exec(ctx, setCurrentConfigurationLifecycleStatus, arg.StatusOk, arg.ProjectID, arg.ConfigurationID)
 	if err != nil {
 		return 0, err
 	}

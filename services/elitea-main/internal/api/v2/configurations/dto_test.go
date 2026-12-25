@@ -20,7 +20,7 @@ import (
 func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 10, 0, 0, 0, time.UTC)
 	dto := newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+		ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "elitea-pgvector", Type: "pgvector", Section: "vectorstorage",
 		CreatedAt: createdAt, Source: "system",
 	})
@@ -90,13 +90,13 @@ func TestConfigurationProjectIDAgreesBetweenListAndSingleRow(t *testing.T) {
 	const projectID = 2
 
 	reviewed, err := json.Marshal(newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	compatibility, err := json.Marshal(Configuration{
-		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	})
 	if err != nil {
 		t.Fatal(err)

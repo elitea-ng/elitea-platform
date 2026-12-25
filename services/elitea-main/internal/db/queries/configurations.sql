@@ -4,7 +4,7 @@
 -- replacement configuration store.
 
 -- name: FindCurrentConfigurationByEliteaTitle :one
-SELECT uuid::text AS configuration_uuid,
+SELECT id,
        project_id,
        type,
        data,
@@ -20,7 +20,7 @@ LIMIT 1;
 -- public project. The oldest row wins, so a second row of a type never
 -- changes which key an existing toolkit uses.
 -- name: FindCurrentConfigurationByType :one
-SELECT uuid::text AS configuration_uuid,
+SELECT id,
        project_id,
        type,
        data,
@@ -29,14 +29,14 @@ FROM configuration
 WHERE project_id = sqlc.arg(project_id)
   AND type = sqlc.arg(type)::text
   AND (NOT sqlc.arg(shared_only)::boolean OR shared = true)
-ORDER BY id
+ORDER BY seq
 LIMIT 1;
 
 -- The current Configurations -> LiteLLM model projection keys embedding
 -- models by data.name. A two-row sentinel lets the adapter reject duplicate
 -- mutable definitions instead of selecting one silently.
 -- name: FindCurrentEmbeddingConfigurations :many
-SELECT uuid::text AS configuration_uuid,
+SELECT id,
        project_id,
        type,
        section,
@@ -49,12 +49,11 @@ WHERE project_id = sqlc.arg(project_id)
   AND status_ok = true
   AND data->>'name' = sqlc.arg(model_name)::text
   AND (NOT sqlc.arg(shared_only)::boolean OR shared = true)
-ORDER BY id ASC
+ORDER BY seq ASC
 LIMIT 2;
 
 -- name: GetCurrentConfiguration :one
 SELECT configuration.id,
-       configuration.uuid::text AS configuration_uuid,
        configuration.project_id,
        configuration.label,
        configuration.elitea_title,
@@ -74,10 +73,10 @@ SELECT configuration.id,
            FROM centry.social_pins
            WHERE social_pins.entity = 'configuration'
              AND social_pins.project_id = sqlc.arg(project_id)
-             AND social_pins.entity_id = configuration.uuid
+             AND social_pins.entity_id = configuration.id
        ) AS is_pinned
 FROM configuration
-WHERE configuration.id = sqlc.arg(configuration_id)::integer
+WHERE configuration.id = sqlc.arg(configuration_id)
   AND configuration.project_id = sqlc.arg(project_id)
 LIMIT 1;
 
@@ -114,12 +113,12 @@ WHERE project_id = sqlc.arg(project_id)
       )
   )
   AND (NOT sqlc.arg(shared_only)::boolean OR shared = true)
-ORDER BY id ASC
+ORDER BY seq ASC
 LIMIT sqlc.arg(limit_rows)::integer;
 
 -- Raw data is intentional: the Go adapter performs type-safe, redacted
--- decoding before applying section-specific response shaping. ID order gives
--- duplicate candidates a deterministic baseline order.
+-- decoding before applying section-specific response shaping. The order of
+-- creation gives duplicate candidates a deterministic baseline order.
 -- name: GetCurrentModelCatalogBounds :one
 SELECT count(*)::bigint AS row_count,
        COALESCE(sum(candidate.projected_bytes), 0)::bigint AS projected_bytes
@@ -133,7 +132,7 @@ FROM (
       AND section = sqlc.arg(section)::text
       AND status_ok = true
       AND (NOT sqlc.arg(shared_only)::boolean OR shared = true)
-    ORDER BY id ASC
+    ORDER BY seq ASC
     LIMIT sqlc.arg(limit_rows)::integer
 ) AS candidate;
 
@@ -150,14 +149,14 @@ WHERE project_id = sqlc.arg(project_id)
   AND section = sqlc.arg(section)::text
   AND status_ok = true
   AND (NOT sqlc.arg(shared_only)::boolean OR shared = true)
-ORDER BY id ASC
+ORDER BY seq ASC
 LIMIT sqlc.arg(limit_rows)::integer;
 
 -- name: CountCurrentConfigurations :one
 SELECT count(*)
 FROM configuration
 WHERE project_id = sqlc.arg(project_id)
-  AND (COALESCE(cardinality(sqlc.arg(ids)::integer[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::integer[]))
+  AND (COALESCE(cardinality(sqlc.arg(ids)::uuid[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::uuid[]))
   AND (COALESCE(cardinality(sqlc.arg(types)::text[]), 0) = 0 OR type = ANY(sqlc.arg(types)::text[]))
   AND (COALESCE(cardinality(sqlc.arg(sections)::text[]), 0) = 0 OR section = ANY(sqlc.arg(sections)::text[]))
   AND (sqlc.arg(label_query)::text = '' OR label ILIKE ('%' || sqlc.arg(label_query)::text || '%'))
@@ -177,7 +176,6 @@ WHERE project_id = sqlc.arg(project_id)
 
 -- name: ListCurrentConfigurations :many
 SELECT configuration.id,
-       configuration.uuid::text AS configuration_uuid,
        configuration.project_id,
        configuration.label,
        configuration.elitea_title,
@@ -197,9 +195,9 @@ FROM configuration
 LEFT JOIN centry.social_pins
   ON social_pins.entity = 'configuration'
  AND social_pins.project_id = sqlc.arg(project_id)
- AND social_pins.entity_id = configuration.uuid
+ AND social_pins.entity_id = configuration.id
 WHERE configuration.project_id = sqlc.arg(project_id)
-  AND (COALESCE(cardinality(sqlc.arg(ids)::integer[]), 0) = 0 OR configuration.id = ANY(sqlc.arg(ids)::integer[]))
+  AND (COALESCE(cardinality(sqlc.arg(ids)::uuid[]), 0) = 0 OR configuration.id = ANY(sqlc.arg(ids)::uuid[]))
   AND (COALESCE(cardinality(sqlc.arg(types)::text[]), 0) = 0 OR configuration.type = ANY(sqlc.arg(types)::text[]))
   AND (COALESCE(cardinality(sqlc.arg(sections)::text[]), 0) = 0 OR configuration.section = ANY(sqlc.arg(sections)::text[]))
   AND (sqlc.arg(label_query)::text = '' OR configuration.label ILIKE ('%' || sqlc.arg(label_query)::text || '%'))
@@ -214,10 +212,8 @@ WHERE configuration.project_id = sqlc.arg(project_id)
 ORDER BY
   (social_pins.id IS NOT NULL) DESC,
   social_pins.updated_at DESC NULLS LAST,
-  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'id'            THEN configuration.id END ASC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'id'            THEN configuration.id END DESC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'uuid'          THEN configuration.uuid END ASC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'uuid'          THEN configuration.uuid END DESC,
+  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'id'            THEN configuration.seq END ASC,
+  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'id'            THEN configuration.seq END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'project_id'    THEN configuration.project_id END ASC,
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'project_id'    THEN configuration.project_id END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'label'         THEN configuration.label END ASC NULLS LAST,
@@ -246,7 +242,7 @@ ORDER BY
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'created_at'    THEN configuration.created_at END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'updated_at'    THEN configuration.updated_at END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'updated_at'    THEN configuration.updated_at END DESC NULLS LAST,
-  configuration.id ASC
+  configuration.seq ASC
 LIMIT sqlc.arg(limit_rows)::integer
 OFFSET sqlc.arg(offset_rows)::integer;
 
@@ -255,13 +251,12 @@ SELECT count(*)
 FROM configuration
 WHERE project_id = sqlc.arg(project_id)
   AND shared = true
-  AND (COALESCE(cardinality(sqlc.arg(ids)::integer[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::integer[]))
+  AND (COALESCE(cardinality(sqlc.arg(ids)::uuid[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::uuid[]))
   AND (COALESCE(cardinality(sqlc.arg(types)::text[]), 0) = 0 OR type = ANY(sqlc.arg(types)::text[]))
   AND (COALESCE(cardinality(sqlc.arg(sections)::text[]), 0) = 0 OR section = ANY(sqlc.arg(sections)::text[]));
 
 -- name: ListCurrentSharedConfigurations :many
 SELECT id,
-       uuid::text AS configuration_uuid,
        project_id,
        label,
        elitea_title,
@@ -280,14 +275,12 @@ SELECT id,
 FROM configuration
 WHERE project_id = sqlc.arg(project_id)
   AND shared = true
-  AND (COALESCE(cardinality(sqlc.arg(ids)::integer[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::integer[]))
+  AND (COALESCE(cardinality(sqlc.arg(ids)::uuid[]), 0) = 0 OR id = ANY(sqlc.arg(ids)::uuid[]))
   AND (COALESCE(cardinality(sqlc.arg(types)::text[]), 0) = 0 OR type = ANY(sqlc.arg(types)::text[]))
   AND (COALESCE(cardinality(sqlc.arg(sections)::text[]), 0) = 0 OR section = ANY(sqlc.arg(sections)::text[]))
 ORDER BY
-  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'id'            THEN id END ASC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'id'            THEN id END DESC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'uuid'          THEN uuid END ASC,
-  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'uuid'          THEN uuid END DESC,
+  CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'id'            THEN seq END ASC,
+  CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'id'            THEN seq END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'project_id'    THEN project_id END ASC,
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'project_id'    THEN project_id END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'label'         THEN label END ASC NULLS LAST,
@@ -316,16 +309,16 @@ ORDER BY
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'created_at'    THEN created_at END DESC,
   CASE WHEN sqlc.arg(sort_order)::text = 'asc'  AND sqlc.arg(sort_by)::text = 'updated_at'    THEN updated_at END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort_order)::text = 'desc' AND sqlc.arg(sort_by)::text = 'updated_at'    THEN updated_at END DESC NULLS LAST,
-  id ASC
+  seq ASC
 LIMIT sqlc.arg(limit_rows)::integer
 OFFSET sqlc.arg(offset_rows)::integer;
 
 -- name: InsertCurrentConfiguration :one
 INSERT INTO configuration (
-    uuid, project_id, label, elitea_title, type, section, data, meta, shared,
+    id, project_id, label, elitea_title, type, section, data, meta, shared,
     status_ok, status_logs, source, author_id, created_at
 ) VALUES (
-    sqlc.arg(configuration_uuid)::text::uuid,
+    sqlc.arg(configuration_id),
     sqlc.arg(project_id),
     sqlc.narg(label)::text,
     sqlc.arg(elitea_title)::text,
@@ -341,7 +334,6 @@ INSERT INTO configuration (
     now() AT TIME ZONE 'UTC'
 )
 RETURNING id,
-          uuid::text AS configuration_uuid,
           project_id,
           label,
           elitea_title,
@@ -368,10 +360,9 @@ SET label = sqlc.narg(label)::text,
     status_ok = sqlc.arg(status_ok)::boolean,
     status_logs = sqlc.narg(status_logs)::text,
     updated_at = (now() AT TIME ZONE 'UTC')
-WHERE id = sqlc.arg(configuration_id)::integer
+WHERE id = sqlc.arg(configuration_id)
   AND project_id = sqlc.arg(project_id)
 RETURNING id,
-          uuid::text AS configuration_uuid,
           project_id,
           label,
           elitea_title,
@@ -390,6 +381,6 @@ RETURNING id,
 
 -- name: DeleteCurrentConfiguration :one
 DELETE FROM configuration
-WHERE id = sqlc.arg(configuration_id)::integer
+WHERE id = sqlc.arg(configuration_id)
   AND project_id = sqlc.arg(project_id)
 RETURNING id;

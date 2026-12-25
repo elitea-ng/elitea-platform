@@ -26,9 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -406,31 +404,6 @@ func RowIDOf[T ~[16]byte](value any) (T, bool) {
 		return T{}, false
 	}
 	return objectids.Param[T](text)
-}
-
-// ConfigurationIDOf reads the id of a configuration out of decoded JSON, which
-// carries integers as json.Number (the toolkit repository keeps them out of
-// float64 on purpose). Configurations are still numbers.
-func ConfigurationIDOf(value any) (int32, bool) {
-	var parsed int64
-	var err error
-	switch typed := value.(type) {
-	case json.Number:
-		parsed, err = typed.Int64()
-	case float64:
-		parsed = int64(typed)
-	case string:
-		parsed, err = strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
-	default:
-		return 0, false
-	}
-	if err != nil {
-		return 0, false
-	}
-	if parsed <= 0 || parsed > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(parsed), true
 }
 
 func firstPresent(values ...json.RawMessage) json.RawMessage {

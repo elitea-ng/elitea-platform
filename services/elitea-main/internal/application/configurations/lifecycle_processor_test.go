@@ -125,7 +125,7 @@ func currentLifecycleTestEvent(t *testing.T, eventID string, attempt int) Curren
 		Operation: CurrentConfigurationCreated,
 		ActorID:   objectids.UserIDFromTestNumber(13),
 		After: &CurrentConfigurationLifecycleSnapshot{
-			ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
+			ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "title", Type: "open_ai", Section: "ai_credentials",
 			StatusOK: false, Source: CurrentConfigurationSourceUser,
 		},

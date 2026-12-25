@@ -48,7 +48,7 @@ func okGateway(t *testing.T) *gatewayStub {
 func savedRow(model string, private bool) storedConfigurationRow {
 	author := objectids.UserIDFromTestNumber(42)
 	return storedConfigurationRow{
-		id: 11, configType: llmModelConfigurationType, authorID: &author,
+		id: objectids.ConfigurationIDFromTestNumber(11), configType: llmModelConfigurationType, authorID: &author,
 		data: map[string]any{
 			"name":           model,
 			"ai_credentials": map[string]any{"elitea_title": "my_openai", "private": private},

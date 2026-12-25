@@ -37,6 +37,8 @@ sql:
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "UserID" }
           - column: "centry.social_pins.entity_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ObjectID" }
+          - column: "centry.social_pins.id"
+            go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ObjectID" }
           - column: "centry.social_pins.project_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ProjectID", pointer: true }
           - column: "centry.social_pins.user_id"
@@ -161,6 +163,8 @@ sql:
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ConversationID" }
           - column: "public.configuration.author_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "UserID", pointer: true }
+          - column: "public.configuration.id"
+            go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ConfigurationID" }
           - column: "public.configuration.project_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ProjectID" }
           - column: "public.elitea_tools.author_id"

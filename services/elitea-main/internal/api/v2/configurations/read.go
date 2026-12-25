@@ -31,7 +31,7 @@ var ErrInvalidCurrentConfigurationReadRoute = errors.New("invalid current config
 // lifecycle, side effects, and events, not only tenant-row persistence.
 type CurrentConfigurationReader interface {
 	List(context.Context, configurationapp.CurrentConfigurationListRequest) (configurationapp.CurrentConfigurationListResult, error)
-	Get(context.Context, objectids.ProjectID, int32) (configurationapp.CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error)
 }
 
 var _ CurrentConfigurationReader = (*configurationapp.CurrentCRUDService)(nil)
@@ -146,8 +146,13 @@ func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Re
 func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Request) {
 	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
-	if !projectOK || !configurationOK {
+	if !projectOK {
 		writeCurrentConfigurationError(w, http.StatusBadRequest, "invalid configuration")
+		return
+	}
+	if !configurationOK {
+		// The same answer as for a GUID that nobody has.
+		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
 
@@ -159,7 +164,7 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 	if !currentConfigurationVisibleToViewer(configuration, currentConfigurationViewerID(r.Context())) {
 		// The same answer an absent row gets. Withholding the row from the
 		// list (#922) while serving it by id would leave the id itself as the
-		// whole access control, and ids here are small consecutive integers.
+		// whole access control.
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
@@ -270,17 +275,9 @@ func currentProjectID(value string) (objectids.ProjectID, bool) {
 	return objectids.Param[objectids.ProjectID](value)
 }
 
-func currentConfigurationID(value string) (int32, bool) {
-	if value == "" {
-		return 0, false
-	}
-	for _, digit := range value {
-		if digit < '0' || digit > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0
+// currentConfigurationID reads a configuration id from a path, by the same rule.
+func currentConfigurationID(value string) (objectids.ConfigurationID, bool) {
+	return objectids.Param[objectids.ConfigurationID](value)
 }
 
 // Flask's request.args.get(..., type=int) falls back to its default when the

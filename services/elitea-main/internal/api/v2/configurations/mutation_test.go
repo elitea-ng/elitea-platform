@@ -36,7 +36,7 @@ func (r currentMutationReader) Get(_ context.Context, projectID objectids.Projec
 	if !ok {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
-	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: typeName}, nil
+	return configurationapp.CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(uint64(id)), ProjectID: projectID, Type: typeName}, nil
 }
 
 type currentConfigurationMutatorStub struct {
@@ -153,7 +153,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 				t.Fatalf("create data was not preserved for the mutation service: %#v", request.Data)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Label: &label, Type: "github", Section: "credentials",
 				Data: map[string]any{"username": "octocat", "password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Shared: true, StatusOK: true, Source: "user",
@@ -211,7 +211,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 						t.Fatalf("label = %q, want nil", *request.Label)
 					}
 					return configurationapp.CurrentConfiguration{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_github", Type: "github", Section: "credentials",
 						Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 						CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -238,7 +238,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		update: func(_ context.Context, request configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != objectids.ConfigurationIDFromTestNumber(9) || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected trusted identities: %+v", request)
 			}
 			if request.EliteaTitle != nil || !request.LabelSet || request.Label != nil ||
@@ -247,7 +247,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 				t.Fatalf("PUT presence was not preserved: %+v", request)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Type: "github", Section: "credentials",
 				Data: map[string]any{"password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Source: "user", CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -277,7 +277,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		delete: func(_ context.Context, request configurationapp.CurrentConfigurationDeleteRequest) error {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != objectids.ConfigurationIDFromTestNumber(9) || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected delete request: %+v", request)
 			}
 			return nil

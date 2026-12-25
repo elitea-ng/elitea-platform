@@ -65,7 +65,7 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 			t.Fatal(err)
 		}
 		database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-			UUID: uuid, Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
+			Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
 		})
 	}
 	for _, toolkit := range []struct {
@@ -577,7 +577,7 @@ func seedBasicAuth(t *testing.T, pool *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-		UUID: uuid, Title: "jira-cloud", Type: "jira",
+		Title: "jira-cloud", Type: "jira",
 		Data: json.RawMessage(`{"base_url": "https://cloud.atlassian.net", "username": "bot@acme.example", "api_key": "{{secret.` + migrateTestAPIKeyName + `}}"}`),
 	})
 	database.SeedToolkit(t, migrateProject, dbtest.ToolkitSeed{

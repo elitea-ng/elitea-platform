@@ -2668,17 +2668,17 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		private, _ := ref["private"].(bool)
 
 		// Look up configuration by elitea_title
-		var configID int
-		var configUUID, configType, configProjectID string
+		var configID objectids.ConfigurationID
+		var configType, configProjectID string
 		var configData []byte
 		var configShared bool
 
 		err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-			SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+			SELECT id, type, project_id, data, shared
 			FROM %s.configuration
 			WHERE elitea_title = $1
 			LIMIT 1`, schema), title).Scan(
-			&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+			&configID, &configType, &configProjectID, &configData, &configShared,
 		)
 		if err != nil {
 			// Try shared configs if private lookup fails
@@ -2686,11 +2686,11 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 				continue
 			}
 			err = h.pool.QueryRow(ctx, fmt.Sprintf(`
-				SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+				SELECT id, type, project_id, data, shared
 				FROM %s.configuration
 				WHERE elitea_title = $1 AND shared = true
 				LIMIT 1`, schema), title).Scan(
-				&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+				&configID, &configType, &configProjectID, &configData, &configShared,
 			)
 			if err != nil {
 				continue
@@ -2722,7 +2722,7 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		expandedConfig := make(map[string]any)
 		expandedConfig["private"] = private
 		expandedConfig["elitea_title"] = title
-		expandedConfig["configuration_uuid"] = configUUID
+		expandedConfig["configuration_uuid"] = configID.String()
 		expandedConfig["configuration_project_id"] = configProjectID
 		expandedConfig["configuration_type"] = configType
 		for dk, dv := range data {
