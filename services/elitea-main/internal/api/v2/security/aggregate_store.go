@@ -35,7 +35,7 @@ var aggregateScope = `
 // newestReviewSQL selects the ids of the signals whose newest review row
 // is in the state the statement appends.
 const newestReviewSQL = `SELECT r.signal_id FROM elitea_runtime.security_signal_reviews AS r
-          WHERE r.id = (SELECT max(n.id) FROM elitea_runtime.security_signal_reviews AS n
+          WHERE r.seq = (SELECT max(n.seq) FROM elitea_runtime.security_signal_reviews AS n
                          WHERE n.signal_id = r.signal_id)
             AND r.state = `
 

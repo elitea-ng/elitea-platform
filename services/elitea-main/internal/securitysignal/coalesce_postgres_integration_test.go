@@ -871,7 +871,7 @@ SELECT column_name || ' ' || data_type FROM information_schema.columns
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"reference uuid", "signal_id bigint", "window_id bigint", "created_at timestamp with time zone"}
+	want := []string{"reference uuid", "signal_id bigint", "window_id uuid", "created_at timestamp with time zone"}
 	if !slices.Equal(cols, want) {
 		t.Fatalf("columns %v, want %v", cols, want)
 	}

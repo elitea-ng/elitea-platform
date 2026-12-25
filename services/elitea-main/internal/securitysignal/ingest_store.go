@@ -83,7 +83,7 @@ SELECT project_id, application_id, conversation_uuid::text
 type runFacts struct {
 	known          bool
 	projectID      objectids.ProjectID
-	releaseID      *int64
+	releaseID      *objectids.ReleaseID
 	applicationID  *objectids.ApplicationID
 	conversationID *string
 }
@@ -266,7 +266,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			// Only an application target gets the run's release; a release
 			// a producer named is kept when Main's record has none.
 			if target.Type == "application" && target.ID == app && f.releaseID != nil {
-				target.ReleaseID = formatID(*f.releaseID)
+				target.ReleaseID = f.releaseID.String()
 			}
 		}
 	}

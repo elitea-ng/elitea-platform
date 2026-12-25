@@ -47,9 +47,9 @@ SELECT count(*) FROM information_schema.columns
 	}
 }
 
-func review(t *testing.T, pool *pgxpool.Pool, signalID int64, reviewer objectids.UserID, note string) int64 {
+func review(t *testing.T, pool *pgxpool.Pool, signalID int64, reviewer objectids.UserID, note string) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.security_signal_reviews (signal_id, state, reason_code, note, reviewer_user_id)
 VALUES ($1, 'acknowledged', 'other', $2, $3) RETURNING id`,
@@ -65,7 +65,7 @@ type reviewRow struct {
 	surrogate *string
 }
 
-func reviewOf(t *testing.T, pool *pgxpool.Pool, id int64) reviewRow {
+func reviewOf(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) reviewRow {
 	t.Helper()
 	var r reviewRow
 	if err := pool.QueryRow(context.Background(), `
@@ -248,9 +248,9 @@ func TestDeletingAUserWithNoHoldErasesTheirSignals(t *testing.T) {
 	if _, err := securitysignal.Resolve(ctx, pool, victimSurrogate, securitysignal.ConsoleForHold(objectids.ObjectIDFromTestNumber(1))); !errors.Is(err, securitysignal.ErrSubjectNotFound) {
 		t.Fatalf("console for a hold resolves an erased person: %v", err)
 	}
-	for _, id := range []int64{victimNote, authorNote} {
+	for _, id := range []objectids.ObjectID{victimNote, authorNote} {
 		if r := reviewOf(t, pool, id); r.note != nil {
-			t.Fatalf("review %d of the erased person's signal kept its note %q", id, *r.note)
+			t.Fatalf("review %s of the erased person's signal kept its note %q", id, *r.note)
 		}
 	}
 	kept := reviewOf(t, pool, otherNote)
