@@ -206,10 +206,10 @@ class WorkerDelegationGrantV1(_message.Message):
     caller_application_id: str
     callee_application_id: str
     edge_kind: str
-    grant_id: int
+    grant_id: str
     digest: str
     grant_set: str
-    def __init__(self, caller_application_id: _Optional[str] = ..., callee_application_id: _Optional[str] = ..., edge_kind: _Optional[str] = ..., grant_id: _Optional[int] = ..., digest: _Optional[str] = ..., grant_set: _Optional[str] = ...) -> None: ...
+    def __init__(self, caller_application_id: _Optional[str] = ..., callee_application_id: _Optional[str] = ..., edge_kind: _Optional[str] = ..., grant_id: _Optional[str] = ..., digest: _Optional[str] = ..., grant_set: _Optional[str] = ...) -> None: ...
 
 class WorkerPrincipalBoundV1(_message.Message):
     __slots__ = ("bounded", "toolkits", "credentials_bounded", "credential_reference_ids", "data_classes")
