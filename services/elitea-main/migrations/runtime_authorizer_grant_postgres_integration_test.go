@@ -204,13 +204,13 @@ func TestTheChatPathGrantGivesANonMemberNothing(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (354, 'out354@example.com', 'Out')`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'out354@example.com', 'Out')`, seededID(pool, 354),
 	); err != nil {
 		t.Fatalf("seed the non-member: %v", err)
 	}
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
-		ctx, auth.User{ID: "354", UserID: "354"}, auth.PermissionModeDefault, projectOne)
+		ctx, auth.User{ID: seededUserText(pool, "354"), UserID: seededUserText(pool, "354")}, auth.PermissionModeDefault, projectOne)
 	if err != nil {
 		t.Fatalf("resolve the non-member's permissions: %v", err)
 	}
@@ -232,7 +232,7 @@ func resolveDefaultMode(t *testing.T, pool *pgxpool.Pool, projectID string) auth
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
 		ctx,
-		auth.User{ID: "1", UserID: "1"},
+		auth.User{ID: seededUserText(pool, "1"), UserID: seededUserText(pool, "1")},
 		agentexecution.CurrentApplicationStartMode,
 		projectID,
 	)

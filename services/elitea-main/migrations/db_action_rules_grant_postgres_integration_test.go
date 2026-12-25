@@ -33,7 +33,7 @@ func TestProjectRolesResolveDBActionRulePermissions(t *testing.T) {
 	for i, role := range []string{"admin", "editor", "viewer"} {
 		userID := 17201 + i
 		if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)
-ON CONFLICT (id) DO NOTHING`, userID, role+"-0288@test.local"); err != nil {
+ON CONFLICT (id) DO NOTHING`, seededID(pool, userID), role+"-0288@test.local"); err != nil {
 			t.Fatal(err)
 		}
 		seedRoleMembership(t, pool, 17201+i, role, userID)
@@ -58,8 +58,8 @@ INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	var auditorRole int
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
+	var auditorRole any
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

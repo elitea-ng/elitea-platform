@@ -246,7 +246,7 @@ func resolveDefaultModeFor(t *testing.T, pool *pgxpool.Pool, userID, projectID s
 
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(
 		ctx,
-		auth.User{ID: userID, UserID: userID},
+		auth.User{ID: seededUserText(pool, userID), UserID: seededUserText(pool, userID)},
 		auth.PermissionModeDefault,
 		projectID,
 	)

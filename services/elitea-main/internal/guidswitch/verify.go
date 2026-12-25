@@ -136,7 +136,7 @@ const budgetScopeKey = "shared gateway.llm_budget_accumulators.scope_id"
 func textNumberForm(c *Column, ident string) string {
 	switch {
 	case c.Kind == KindUser:
-		return ident + ` ~ '(^|[^0-9a-zA-Z])user:[0-9]'`
+		return ident + ` ~ '(^|[^0-9a-zA-Z])user:[0-9]{1,19}($|[^0-9a-fA-F-])'`
 	case c.Key() == budgetScopeKey:
 		return ident + ` ~ ':[0-9]{1,19}$'`
 	}

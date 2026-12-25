@@ -232,7 +232,7 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	// The participant of an agent has the GUID in its metadata; so has the user. Agent 1 exists in both projects: the participant names project 2, so
 	// it is the agent 1 of project 2, and not the agent 1 of the project of the chat.
 	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app1p2, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
-	require.JSONEq(t, fmt.Sprintf(`{"id": %q}`, guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)),
+	require.JSONEq(t, fmt.Sprintf(`{"id": %q}`, guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 2`)),
 		guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)), "the user of a participant has its GUID")
 
 	// The shared pins: a conversation is a chat.

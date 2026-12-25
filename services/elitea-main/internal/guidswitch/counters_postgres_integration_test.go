@@ -101,7 +101,7 @@ func TestBudgetCountersHaveTheSameValueAfterTheSwitch(t *testing.T) {
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, counterOptions(pool, counters)))
 
 	require.Equal(t, int64(1_500_000_000), counters.totals[subjectOf("project", guid1)])
-	user1 := scalar[string](t, pool, `SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
+	user1 := scalar[string](t, pool, `SELECT id::text FROM public.auth_core__user WHERE seq = 1`)
 	require.Equal(t, int64(250_000_000), counters.totals[subjectOf("user", guid1+":"+user1)], "the user part of the scope holds the GUID of the user")
 	require.Equal(t, int64(3_000_000_000), counters.totals[subjectOf("project", guid2)])
 	require.Equal(t, 3, counters.adds, "one add for each counter of an existing project")

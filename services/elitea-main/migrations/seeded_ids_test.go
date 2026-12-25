@@ -34,3 +34,13 @@ func seededRef(pool *pgxpool.Pool, value any) any {
 	}
 	return value
 }
+
+// seededUserText is the id of a seeded user as text, for a caller that is given
+// the user as a string.
+func seededUserText(pool *pgxpool.Pool, text string) string {
+	number := 0
+	if _, err := fmt.Sscanf(text, "%d", &number); err != nil {
+		return text
+	}
+	return fmt.Sprint(seededID(pool, number))
+}

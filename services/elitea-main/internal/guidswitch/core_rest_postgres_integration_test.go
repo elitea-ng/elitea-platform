@@ -142,7 +142,7 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	seedChild(t, pool)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	project1 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`)
-	user1 := guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
+	user1 := guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 1`)
 	app1p1, app2p1 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`)
 	twinApp, twinAppVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
 	twinSkill, twinSkillVersion := guid(`SELECT uuid::text FROM p_2.skills WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.skill_versions WHERE id = 1`)
