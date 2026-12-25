@@ -38,13 +38,13 @@ func (f *fakeStore) ForgetConversation(_ context.Context, _ objectids.ProjectID,
 	f.forgotten = append(f.forgotten, conversationUUID)
 }
 
-func (f *fakeStore) PrepareConversation(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, _ string) (string, int64, error) {
+func (f *fakeStore) PrepareConversation(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, _ string) (string, objectids.ParticipantID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prepared = append(f.prepared, "app/version")
 	_ = applicationID
 	_ = versionID
-	return "conv-uuid", 5, nil
+	return "conv-uuid", objectids.ParticipantIDFromTestNumber(5), nil
 }
 
 func (f *fakeStore) DiscardConversation(_ context.Context, _ objectids.ProjectID, conversationUUID string) {
@@ -196,7 +196,7 @@ func TestRunCaseAdmitsThroughTheChatStartAndReturnsTheFinalText(t *testing.T) {
 	}
 	got := starter.request
 	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ActorUserID != objectids.UserIDFromTestNumber(7) || got.UserInput != "what is Go?" ||
-		got.ConversationUUID != "conv-uuid" || got.TargetParticipantID != 5 ||
+		got.ConversationUUID != "conv-uuid" || got.TargetParticipantID != objectids.ParticipantIDFromTestNumber(5) ||
 		got.TriggerOrigin != executiondomain.TriggerOriginAPI || got.QuestionID == "" {
 		t.Errorf("the start request = %+v", got)
 	}

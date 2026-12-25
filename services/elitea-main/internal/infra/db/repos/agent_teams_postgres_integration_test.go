@@ -148,7 +148,7 @@ func TestAConversationFromATeamRoundTrips(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	floor, err := turntaking.Parse(created.Meta["floor"])
-	if err != nil || floor.Policy != turntaking.PolicyLead || floor.Lead == 0 {
+	if err != nil || floor.Policy != turntaking.PolicyLead || floor.Lead.IsZero() {
 		t.Fatalf("floor=%+v err=%v meta=%v", floor, err, created.Meta)
 	}
 	var leadApplication string

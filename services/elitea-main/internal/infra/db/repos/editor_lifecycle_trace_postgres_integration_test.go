@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -67,7 +66,7 @@ func editorTraceRequest(ctx context.Context, f editorLifecycleFixture, c convers
 }
 
 func editorTraceFence(run conversations.EditorTestRun) string {
-	q := url.Values{"message_group_id": {strconv.FormatInt(run.ResponseMessageGroupID, 10)}, "execution_id": {run.ExecutionID}, "execution_generation": {run.ExecutionGeneration}, "response_message_id": {run.ResponseMessageID}, "include_total": {"true"}}
+	q := url.Values{"message_group_id": {run.ResponseMessageGroupID.String()}, "execution_id": {run.ExecutionID}, "execution_generation": {run.ExecutionGeneration}, "response_message_id": {run.ResponseMessageID}, "include_total": {"true"}}
 	return "?" + q.Encode()
 }
 
@@ -106,7 +105,7 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 		return page
 	}
 	original := read().Rows[0]
-	if original.ResponseMessageGroupID <= 0 || original.TraceAvailable || !original.AdmittedAt.Equal(outcome.AdmittedAt) || original.SettledAt != nil {
+	if original.ResponseMessageGroupID.IsZero() || original.TraceAvailable || !original.AdmittedAt.Equal(outcome.AdmittedAt) || original.SettledAt != nil {
 		t.Fatalf("incorrect original receipt %+v", original)
 	}
 	f.projectTrace(t, request, outcome, request.CurrentTurn.QuestionID, "original-trace")
@@ -117,7 +116,7 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 	}
 	before := editorLifecycleSnapshot(t, pool)
 	rows := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(original), false))
-	if len(rows) != 1 || rows[0]["message_group_id"] != float64(original.ResponseMessageGroupID) {
+	if len(rows) != 1 || rows[0]["message_group_id"] != original.ResponseMessageGroupID.String() {
 		t.Fatal("original trace group changed", rows)
 	}
 	stepID := fmt.Sprint(int64(rows[0]["id"].(float64)))
@@ -250,7 +249,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 	type receipt struct {
 		request agentapp.SubmitRequest
 		outcome executionapp.AdmissionOutcome
-		group   int64
+		group   objectids.MessageID
 	}
 	receipts := map[string]receipt{}
 	for i := 0; i < 57; i++ {
@@ -259,8 +258,8 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var group int64
-		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
+		var group objectids.MessageID
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE id=$1", request.ClientMessageID).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
 		receipts[outcome.ExecutionID] = receipt{request, outcome, group}

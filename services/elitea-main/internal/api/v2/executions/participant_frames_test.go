@@ -6,12 +6,14 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func agentEvent(cursor uint64, data string) DurableEvent {
 	return DurableEvent{
 		Cursor: cursor, Type: nodeEventType, Data: json.RawMessage(data),
-		Participant: &EventParticipant{ID: 7, AddressedTo: []int64{}},
+		Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7), AddressedTo: []objectids.ParticipantID{}},
 	}
 }
 
@@ -93,7 +95,7 @@ func TestParticipantStampFailureIsError(t *testing.T) {
 	var states participantStates
 	failed := DurableEvent{
 		Cursor: 3, Type: executionFailedType, Data: json.RawMessage(`{"code":"CANCELLED","safe_message":"x","retryable":false}`),
-		Participant: &EventParticipant{ID: 7},
+		Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7)},
 	}
 	served, state := states.stamp(failed)
 	if string(served.Data) != string(failed.Data) {
@@ -110,14 +112,14 @@ func TestParticipantStampLeavesOtherEventsAlone(t *testing.T) {
 	if served, state := states.stamp(plain); string(served.Data) != string(plain.Data) || state != nil {
 		t.Fatalf("an event without a participant was changed")
 	}
-	reset := DurableEvent{Cursor: 3, Type: "execution.replay_reset", Data: json.RawMessage(`{}`), Participant: &EventParticipant{ID: 7}}
+	reset := DurableEvent{Cursor: 3, Type: "execution.replay_reset", Data: json.RawMessage(`{}`), Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7)}}
 	if served, state := states.stamp(reset); string(served.Data) != "{}" || state != nil {
 		t.Fatalf("a reset event was changed")
 	}
 }
 
 func TestAppendParticipantKeysEmptyObject(t *testing.T) {
-	out, ok := appendParticipantKeys(json.RawMessage(`{ }`), 4, []int64{2, 3})
+	out, ok := appendParticipantKeys(json.RawMessage(`{ }`), objectids.ParticipantIDFromTestNumber(4), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(2), objectids.ParticipantIDFromTestNumber(3)})
 	if !ok || string(out) != `{"participant_id":4,"addressed_to":[2,3]}` {
 		t.Fatalf("got %s %v", out, ok)
 	}

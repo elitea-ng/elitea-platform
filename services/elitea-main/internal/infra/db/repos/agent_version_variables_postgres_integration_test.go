@@ -67,7 +67,7 @@ UPDATE application_versions
 	turn, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),

@@ -54,7 +54,7 @@ func TestPostgresRegenerationWhileAnotherTurnStreamsIsRetryable(t *testing.T) {
 		t.Fatal(err)
 	}
 	continuation := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: inFlightContinuationQuestion,
 		QuestionItemID: inFlightContinuationQuestionItem, ResponseMessageID: inFlightContinuationResponse,

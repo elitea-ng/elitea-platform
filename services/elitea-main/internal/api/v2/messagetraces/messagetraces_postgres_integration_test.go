@@ -249,28 +249,28 @@ func newTracesEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	seedTenantSchema(t, pool)
 
 	plantStep(t, pool, seededStep{
-		id: 101, messageGroupID: 11, kind: "tool_call", visible: true,
+		id: 101, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "tool_call", visible: true,
 		startedAt: at(30 * time.Second), toolName: "search",
 		toolOutput: "forty-two", attrs: `{"icon":"search"}`,
 	})
 	plantStep(t, pool, seededStep{
-		id: 102, messageGroupID: 11, kind: "thinking_step", visible: true,
+		id: 102, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: true,
 		startedAt: at(10 * time.Second), thinking: "considering the options",
 	})
 	// A transition marker: an action with no text. The client draws a pin for
 	// every row it receives, so this one must never be handed to it.
 	plantStep(t, pool, seededStep{
-		id: 103, messageGroupID: 11, kind: "thinking_step", visible: false,
+		id: 103, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: false,
 		startedAt: at(20 * time.Second),
 	})
 	// A step that never started: ordered LAST, not first.
 	plantStep(t, pool, seededStep{
-		id: 104, messageGroupID: 12, kind: "tool_call", visible: true,
+		id: 104, messageGroupID: objectids.MessageIDFromTestNumber(12), kind: "tool_call", visible: true,
 		toolName: "pending",
 	})
 	// Another conversation entirely.
 	plantStep(t, pool, seededStep{
-		id: 201, messageGroupID: 21, kind: "tool_call", visible: true,
+		id: 201, messageGroupID: objectids.MessageIDFromTestNumber(21), kind: "tool_call", visible: true,
 		startedAt: at(5 * time.Second), toolName: "elsewhere",
 	})
 	return pool, tracesRouter(pool)

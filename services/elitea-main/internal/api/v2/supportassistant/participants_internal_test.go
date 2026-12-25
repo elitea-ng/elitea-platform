@@ -39,7 +39,7 @@ type fakeChatStore struct {
 	updateErr    error
 	// nextID numbers the participants the fake creates, so an add is visible
 	// to the read that follows it.
-	nextID int
+	nextID objectids.ParticipantID
 }
 
 func (f *fakeChatStore) ListMessageGroups(
@@ -64,13 +64,12 @@ func (f *fakeChatStore) AddParticipant(
 		return f.addErr
 	}
 	f.added = append(f.added, body)
-	f.nextID++
 	entityMeta, _ := body["entity_meta"].(map[string]any)
 	entitySettings, _ := body["entity_settings"].(map[string]any)
 	name, _ := body["entity_name"].(string)
 	// A stored participant is JSON read back, so typed ids are text there.
 	f.participants = append(f.participants, conversations.Participant{
-		ID: f.nextID, EntityName: name,
+		ID: objectids.ParticipantIDFromTestNumber(uint64(len(f.added))), EntityName: name,
 		EntityMeta: throughJSON(entityMeta), EntitySettings: throughJSON(entitySettings),
 	})
 	return nil
@@ -114,10 +113,10 @@ func (f *fakeChatStore) UpdateEntitySettings(
 func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
-		{ID: 1, EntityName: userEntityName, EntityMeta: map[string]any{"id": float64(11)}},
-		{ID: 2, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(99), "project_id": projectText(7)}},
-		{ID: 3, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(8)}},
-		{ID: 4, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)},
+		{ID: objectids.ParticipantIDFromTestNumber(1), EntityName: userEntityName, EntityMeta: map[string]any{"id": float64(11)}},
+		{ID: objectids.ParticipantIDFromTestNumber(2), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(99), "project_id": projectText(7)}},
+		{ID: objectids.ParticipantIDFromTestNumber(3), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(8)}},
+		{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{"version_id": versionText(41)}},
 	}}
 	handler.chat = store
@@ -126,7 +125,7 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("found = %v, err = %v", found, err)
 	}
-	if id != 4 {
+	if id != objectids.ParticipantIDFromTestNumber(4) {
 		t.Fatalf("participant = %d, want 4: a different agent or a different project answered", id)
 	}
 	if settings["version_id"] != versionText(41) {
@@ -136,9 +135,9 @@ func TestTheAgentParticipantIsMatchedOnIdentity(t *testing.T) {
 	// A participant written before an operator set a project id still names the
 	// same agent, so an ABSENT project matches.
 	store.participants = []conversations.Participant{
-		{ID: 9, EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31)}},
+		{ID: objectids.ParticipantIDFromTestNumber(9), EntityName: applicationEntityName, EntityMeta: map[string]any{"id": agentText(31)}},
 	}
-	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != 9 {
+	if id, _, found, _ = handler.findAgentParticipant(context.Background(), "7", "1", objectids.ApplicationIDFromTestNumber(31), objectids.ProjectIDFromTestNumber(7)); !found || id != objectids.ParticipantIDFromTestNumber(9) {
 		t.Fatalf("a participant with no project id was not matched: id=%d found=%v", id, found)
 	}
 

@@ -878,7 +878,7 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 	)
 	completePostgresCurrentApplicationTurn(t, tx, responseMessageID, "the original answer")
 	if _, err := queries.ResetCurrentAgentResponse(t.Context(), sqlcgen.ResetCurrentAgentResponseParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, conversationUUID).Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseMessageID, RegenerationKind: "application",
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),

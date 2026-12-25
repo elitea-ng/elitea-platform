@@ -42,7 +42,7 @@ VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETUR
 	for _, participant := range []struct{ entity, meta string }{
 		{"user", `{"id": "` + owner.String() + `"}`}, {"dummy", `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {

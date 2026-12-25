@@ -63,7 +63,7 @@ FROM response_item`, first); err != nil {
 	var history []map[string]any
 	if err := withPostgresCurrentProjectTx(t, pool, func(tx pgx.Tx) error {
 		resolved, err := sqlcgen.New(tx).ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000033"),
 			ConversationID: objectids.ConversationID(conversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		})

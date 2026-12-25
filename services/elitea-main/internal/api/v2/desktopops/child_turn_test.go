@@ -82,7 +82,7 @@ func (f *fakeChildStore) PrepareChildConversation(_ context.Context, request loc
 		return answer, nil
 	}
 	created := &localturn.ChildConversation{
-		ConversationUUID: "0c0c0c0c-0000-4000-8000-000000000001", ParticipantID: 44,
+		ConversationUUID: "0c0c0c0c-0000-4000-8000-000000000001", ParticipantID: objectids.ParticipantIDFromTestNumber(44),
 		Created: true, InputSHA256: request.InputSHA256,
 	}
 	f.conversations[key] = created
@@ -225,7 +225,7 @@ func TestChildTurnIsIdempotentByKey(t *testing.T) {
 		body["conversation_uuid"] != "0c0c0c0c-0000-4000-8000-000000000001" {
 		t.Fatalf("body = %v", body)
 	}
-	if got := starts.requests[0]; got.TargetParticipantID != 44 || got.UserInput != "read PROJ-1" || got.QuestionID == "" {
+	if got := starts.requests[0]; got.TargetParticipantID != objectids.ParticipantIDFromTestNumber(44) || got.UserInput != "read PROJ-1" || got.QuestionID == "" {
 		t.Fatalf("start = %+v", got)
 	}
 	// #3572: the child is called by the desktop's agent, so its start is

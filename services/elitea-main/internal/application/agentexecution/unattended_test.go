@@ -70,7 +70,7 @@ func grantTestTarget(request *unattended.Request) unattendedTarget {
 		projectID: objectids.ProjectIDFromTestNumber(1), actorUserID: objectids.UserIDFromTestNumber(7), applicationID: objectids.ApplicationIDFromTestNumber(3),
 		conversationUUID: "3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d", grantKey: "question-1",
 		responseMessageID: "4d6f8b0c-2e3a-4b7c-9d1e-3f5a7b9c1d2e", questionID: "question-1",
-		start: &unattended.CloudStart{Contract: CloudStartContractAdhoc, ParticipantID: 5},
+		start: &unattended.CloudStart{Contract: CloudStartContractAdhoc, ParticipantID: objectids.ParticipantIDFromTestNumber(5)},
 	}
 }
 

@@ -29,12 +29,12 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 	questionID := "20000000-0000-4000-8000-000000000892"
 	pausedExecution := "execution-view-continue-paused"
 	startView := agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: 21, Settings: contextview.Default, WindowTokens: 8192,
+		ReaderParticipantID: objectids.ParticipantIDFromTestNumber(21), Settings: contextview.Default, WindowTokens: 8192,
 		Digest:  strings.Repeat("a", 64),
 		Entries: []agentexecutionapp.ContextViewEntry{{MessageID: "00000000-0000-4000-8000-000000000101"}},
 	}
 	continuedView := agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: 21, Settings: contextview.Default, WindowTokens: 8192,
+		ReaderParticipantID: objectids.ParticipantIDFromTestNumber(21), Settings: contextview.Default, WindowTokens: 8192,
 		Digest: strings.Repeat("b", 64),
 		Entries: []agentexecutionapp.ContextViewEntry{
 			{MessageID: "00000000-0000-4000-8000-000000000101"},
@@ -75,7 +75,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-view-1",

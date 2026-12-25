@@ -60,7 +60,7 @@ func (r *localTurnAudit) Record(_ context.Context, event audit.Event) {
 type localTurnFixture struct {
 	conversationUUID string
 	conversationID   objectids.ConversationID
-	dummyID          int
+	dummyID          objectids.ParticipantID
 }
 
 func TestPostgresLocalTurnStartCommitAndDelta(t *testing.T) {
@@ -80,7 +80,7 @@ RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversati
 		entity string
 		meta   string
 	}{{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`}} {
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
@@ -132,7 +132,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if !started.Created || started.ParticipantID != int64(fixture.dummyID) {
+	if !started.Created || started.ParticipantID != fixture.dummyID {
 		t.Fatalf("start = %+v, want created, answered by the dummy participant %d", started, fixture.dummyID)
 	}
 	// Computer use screenshots (ADR-0047 decision 9): off with no setting
@@ -527,7 +527,7 @@ UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at
 	}
 	// Another message lands in the conversation while turn N runs (another
 	// participant, or a cloud turn on the web).
-	var dummyID int64
+	var dummyID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 SELECT p.id FROM p_00000000000040008000000000000001.chat_participants p JOIN p_00000000000040008000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, conversationID).Scan(&dummyID); err != nil {
@@ -589,7 +589,7 @@ VALUES (gen_random_uuid(), 'binding', $1, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	participants := map[string]int64{}
+	participants := map[string]objectids.ParticipantID{}
 	for _, participant := range []struct {
 		key, entity, meta, settings string
 	}{
@@ -598,7 +598,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 		{"foreign", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000002"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"dummy", "dummy", `{}`, `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
@@ -612,7 +612,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 		participants[participant.key] = id
 	}
 
-	start := func(executionID, questionID string, participant int64) {
+	start := func(executionID, questionID string, participant objectids.ParticipantID) {
 		t.Helper()
 		if _, err := repo.StartLocalTurn(ctx, localturn.StartRecord{
 			ExecutionID: executionID, ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000077",
@@ -628,7 +628,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	modelTurn := strings.Repeat("3", 32)
 	start(agentTurn, "11111111-1111-4111-8111-111111111111", participants["agent"])
 	start(foreignTurn, "22222222-2222-4222-8222-222222222222", participants["foreign"])
-	start(modelTurn, "33333333-3333-4333-8333-333333333333", 0)
+	start(modelTurn, "33333333-3333-4333-8333-333333333333", objectids.ParticipantID{})
 
 	binding, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user, agentTurn)
 	if err != nil || binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077"}, Executor: localturn.ExecutorLocal}) {

@@ -69,7 +69,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if link.ID == 0 {
+		if link.ID.IsZero() {
 			t.Fatalf("create returned no id: %+v", link)
 		}
 		resolved, err := repo.ResolveByTokenHash(ctx, hash("live-token"))
@@ -271,7 +271,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 		t.Fatalf("seed participant: %v", err)
 	}
 
-	newGroup := func(text string) int64 {
+	newGroup := func(text string) objectids.MessageID {
 		t.Helper()
 		var groupID objectids.MessageID
 		if err := pool.QueryRow(ctx, `
@@ -316,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []objectids.MessageID{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}

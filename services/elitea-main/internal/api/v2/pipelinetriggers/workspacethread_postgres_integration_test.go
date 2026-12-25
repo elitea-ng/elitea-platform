@@ -572,8 +572,8 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	trigger := threadBody(t, map[string]any{"target_kind": "workspace_thread", "conversation_uuid": thread, "prompt": "Go."})
 
 	for name, participant := range map[string]handoffcontinue.ThreadTarget{
-		"model thread":  {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3}},
-		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: objectids.ApplicationVersionIDFromTestNumber(999)},
+		"model thread":  {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3)}},
+		"other version": {Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: objectids.ApplicationVersionIDFromTestNumber(999)},
 	} {
 		threads.thread = participant
 		for route, payload := range map[string]string{scheduleRoute(versionID): body} {
@@ -592,7 +592,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 	}
 
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: versionID,
 	}
 	if response := h.do(t, http.MethodPut, scheduleRoute(versionID), body, nil); response.Code != http.StatusOK {
 		t.Fatalf("the version's agent: status = %d, body = %s", response.Code, response.Body.String())
@@ -742,7 +742,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 	versionID := seedPipeline(t, g.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, g.harness, ownerUserID)
 	threads.thread = handoffcontinue.ThreadTarget{
-		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
+		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(3), Agent: true}, VersionID: versionID,
 	}
 	if response := g.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
 		"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",

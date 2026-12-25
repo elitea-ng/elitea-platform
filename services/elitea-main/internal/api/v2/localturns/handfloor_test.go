@@ -39,7 +39,7 @@ const (
 
 func TestHandFloorPassesTheTurnAndAnswersTheWorkersShape(t *testing.T) {
 	hands := &fakeHands{result: localturn.HandResult{
-		HandedTo: []localturn.HandedAgent{{ParticipantID: 88, Name: "CI Doctor", HandID: "5d6f0c1e-4c2a-4c1b-9a51-0c2d1d6b2a29"}},
+		HandedTo: []localturn.HandedAgent{{ParticipantID: objectids.ParticipantIDFromTestNumber(88), Name: "CI Doctor", HandID: "5d6f0c1e-4c2a-4c1b-9a51-0c2d1d6b2a29"}},
 		Message:  "Handed the floor.",
 	}}
 	h := &handler{hands: hands}
@@ -50,7 +50,7 @@ func TestHandFloorPassesTheTurnAndAnswersTheWorkersShape(t *testing.T) {
 	}
 	if hands.request.ExecutionID != "0123456789abcdef0123456789abcdef" || hands.request.Credential.TokenID != "00000000-0000-0000-0000-000000000070" ||
 		hands.request.ActorUserID != objectids.UserIDFromTestNumber(7) || len(hands.request.Consults) != 1 ||
-		hands.request.Consults[0] != (turntaking.Turn{From: 77, To: 99}) {
+		hands.request.Consults[0] != (turntaking.Turn{From: objectids.ParticipantIDFromTestNumber(77), To: objectids.ParticipantIDFromTestNumber(99)}) {
 		t.Fatalf("request = %+v", hands.request)
 	}
 	var body map[string]any

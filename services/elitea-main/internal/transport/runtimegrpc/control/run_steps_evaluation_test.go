@@ -82,8 +82,8 @@ func (s *storedRunSteps) RecordContentRead(context.Context, objectids.UserID, ob
 // completedTurn is a chat turn that already answered.
 type completedTurn struct{ runtimeplane.Store }
 
-func (completedTurn) PrepareConversation(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, string) (string, int64, error) {
-	return "conversation-1", 5, nil
+func (completedTurn) PrepareConversation(context.Context, objectids.ProjectID, objectids.UserID, objectids.ApplicationID, objectids.ApplicationVersionID, string) (string, objectids.ParticipantID, error) {
+	return "conversation-1", objectids.ParticipantIDFromTestNumber(5), nil
 }
 
 func (completedTurn) ReadTurn(context.Context, objectids.ProjectID, string) (runtimeplane.Turn, error) {

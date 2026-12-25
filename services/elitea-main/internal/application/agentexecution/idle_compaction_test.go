@@ -46,7 +46,7 @@ func idleTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 	digest := sha256.Sum256(encoded)
 	return IdleCompactionTarget{
 		Turn: CurrentIdleCompactionTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: "10000000-0000-4000-8000-000000000001",
-			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: 5,
+			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: objectids.ParticipantIDFromTestNumber(5),
 			SourceExecutionID: strings.Repeat("b", 32), SourceGeneration: 1, ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", ApplicationID: objectids.ApplicationIDFromTestNumber(7), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)},
 		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008",
@@ -122,7 +122,7 @@ func TestIdleCompactionInputKeepsFrozenFieldsAndClearsTheTurn(t *testing.T) {
 	started.RequestStarted = time.Time{}
 	refused["started"] = started
 	turn := idleTestTarget(t, nil)
-	turn.Turn.ParticipantID = 0
+	turn.Turn.ParticipantID = objectids.ParticipantID{}
 	refused["turn"] = turn
 	for name, target := range refused {
 		if _, err := IdleCompactionInput(target); !errors.Is(err, errInvalidIdleCompaction) {
@@ -341,7 +341,7 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 	if _, err := service.Submit(t.Context(), base); errors.Is(err, ErrInvalidAgentAdmission) {
 		t.Fatalf("a valid idle compaction was refused: %v", err)
 	}
-	if store.admission.CurrentIdleCompactionTurn == nil || store.admission.ParticipantID() != 0 ||
+	if store.admission.CurrentIdleCompactionTurn == nil || store.admission.ParticipantID().Valid() ||
 		store.admission.ApplicationID() != objectids.ApplicationIDFromTestNumber(7) {
 		t.Fatalf("admission = %+v", store.admission.CurrentIdleCompactionTurn)
 	}

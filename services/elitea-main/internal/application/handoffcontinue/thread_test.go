@@ -36,7 +36,7 @@ func (f *fakeThreads) RunActive(context.Context, objectids.ProjectID, string) (b
 
 func idleThread(agent bool, version int64) ThreadTarget {
 	return ThreadTarget{
-		Target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}, VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), Idle: true,
+		Target: Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(21), Agent: agent}, VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), Idle: true,
 	}
 }
 
@@ -74,7 +74,7 @@ func TestStartThreadTurnStartsTheThreadsParticipantWithASystemOrigin(t *testing.
 				t.Fatal("an agent thread did not start an agent turn")
 			}
 			request := starter.applications[0]
-			if request.TargetParticipantID != 21 || request.UserInput != "Check the build." ||
+			if request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) || request.UserInput != "Check the build." ||
 				request.TriggerOrigin != executiondomain.TriggerOriginWebhook || request.HandoffCompletion != nil ||
 				request.UnattendedContinuation != nil || request.ThreadRun == nil || request.ThreadRun.TriggerID != 9 {
 				t.Fatalf("agent request = %+v", request)

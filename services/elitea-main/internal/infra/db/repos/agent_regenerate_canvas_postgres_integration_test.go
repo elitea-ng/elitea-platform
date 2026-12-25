@@ -165,7 +165,7 @@ ORDER BY item.order_index, item.seq`, groupID)
 
 // commitAnsweredTurnForRegeneration writes one answered application turn and
 // commits it. It returns the response group and its one text item.
-func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer string) (groupID, textItemID int) {
+func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer string) (groupID, textItemID objectids.MessageID) {
 	t.Helper()
 	tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 	if err != nil {
@@ -176,7 +176,7 @@ func commitAnsweredTurnForRegeneration(t *testing.T, pool *pgxpool.Pool, answer 
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID: regenCanvasConversation, QuestionID: regenCanvasQuestion,
 		QuestionItemID: regenCanvasQuestionItem, ResponseMessageID: regenCanvasResponse,
@@ -243,16 +243,16 @@ func beginRegeneration(
 		t.Fatalf("the reset refused an answer holding a canvas: %v", err)
 	}
 	var groupID objectids.MessageID
-	if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1`,
+	if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id = $1`,
 		mustCurrentPGUUID(t, regenCanvasResponse)).Scan(&groupID); err != nil {
 		t.Fatal(err)
 	}
-	itemID, err := queries.InsertCurrentAgentTextItem(t.Context(), groupID)
+	itemID, err := queries.InsertCurrentAgentTextItem(t.Context(), objectids.PG(groupID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := queries.InsertCurrentAgentTextContent(t.Context(), sqlcgen.InsertCurrentAgentTextContentParams{
-		ItemID: int64(itemID), Content: answer,
+		ItemID: objectids.PG(itemID), Content: answer,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -24,7 +24,7 @@ import (
 
 // resultOf writes a run and one result with a rationale for the response of
 // turn, and returns the result id.
-func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response int) int {
+func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response objectids.MessageID) int {
 	var run int
 	// A run is made under the consent that is the newest when it starts.
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
@@ -65,7 +65,7 @@ func evidenceFixture(t *testing.T) (*monitoringFixture, *MonitoringEvidence, *Co
 // whole conversation, and a result of another conversation keeps its text.
 func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	f, _, conversations := evidenceFixture(t)
-	mk := func(user int) (conversation objectids.ConversationID, question, response, result int) {
+	mk := func(user int) (conversation objectids.ConversationID, question, response objectids.MessageID, result int) {
 		conversation = f.conversation(user, "elitea")
 		question, response = f.turn(monitoringTurn{conversation: conversation, user: user, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		return conversation, question, response, f.resultOf(conversation, question, response)

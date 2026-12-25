@@ -21,7 +21,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
   "meta":{},"toolkit_name":"product"
 }]`)
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Instructions:        "Project chat instructions\n\nUser defaults",
 		Tools:               toolJSON,
@@ -103,7 +103,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 
 func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
@@ -131,7 +131,7 @@ func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *
 // bound — this pins the cap that closed that divergence.
 func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
@@ -154,7 +154,7 @@ func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) 
 
 func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`),
 		ConversationMeta: json.RawMessage(`{}`),

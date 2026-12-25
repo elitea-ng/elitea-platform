@@ -25,9 +25,9 @@ VALUES (gen_random_uuid(), 'kinds', '00000000-0000-0000-0000-000000000007', 'age
 RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	participant := func(entityName string) int {
+	participant := func(entityName string) objectids.ParticipantID {
 		t.Helper()
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
@@ -47,15 +47,14 @@ SELECT id FROM participant`, entityName, conversationID).Scan(&id); err != nil {
 WHERE participant_id = $1`, agent); err != nil {
 		t.Fatal(err)
 	}
-	group := func(author, sentTo, replyTo int) (int, string) {
+	group := func(author, sentTo objectids.ParticipantID, replyTo objectids.MessageID) (objectids.MessageID, string) {
 		t.Helper()
-		var id int
-		var uuid string
+		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, `
 WITH grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, created_at)
-    VALUES (gen_random_uuid(), $1, $2, NULLIF($3, 0), NULLIF($4, 0), now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid
+    VALUES (gen_random_uuid(), $1, $2, NULLIF($3, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($4, '00000000-0000-0000-0000-000000000000'::uuid), now() AT TIME ZONE 'UTC')
+    RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
@@ -63,22 +62,22 @@ WITH grp AS (
 ), text AS (
     INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) SELECT item.id, 'text' FROM item
 )
-SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id, &uuid); err != nil {
+SELECT id FROM grp`, author, conversationID, sentTo, replyTo).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
-		return id, uuid
+		return id, id.String()
 	}
-	question, questionUUID := group(human, agent, 0)
-	_, answerUUID := group(agent, 0, question)
-	group(toolkit, 0, 0)
+	question, questionUUID := group(human, agent, objectids.MessageID{})
+	_, answerUUID := group(agent, objectids.ParticipantID{}, question)
+	group(toolkit, objectids.ParticipantID{}, objectids.MessageID{})
 
 	type expected struct {
 		kind, cause string
 		addressedTo []objectids.ParticipantID
 	}
 	want := map[string]expected{
-		questionUUID: {"human", "human_message", []int{agent}},
-		answerUUID:   {"agent", "human_message", []int{}},
+		questionUUID: {"human", "human_message", []objectids.ParticipantID{agent}},
+		answerUUID:   {"agent", "human_message", []objectids.ParticipantID{}},
 	}
 
 	list, err := repo.ListMessages(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, wholeTranscript())
@@ -113,7 +112,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 		t.Fatal(err)
 	}
 	if single["author_kind"] != "human" || single["cause"] != "human_message" || single["visibility"] != "all" ||
-		!slices.Equal(single["addressed_to"].([]int), []int{agent}) {
+		!slices.Equal(single["addressed_to"].([]objectids.ParticipantID), []objectids.ParticipantID{agent}) {
 		t.Fatalf("GetMessageByUUID = %v", single)
 	}
 	groups, err := repo.ListMessageGroups(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID, 10, "asc")
@@ -128,7 +127,7 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[int]string{}
+	kinds := map[objectids.ParticipantID]string{}
 	for _, p := range participants {
 		if p.Kind != nil {
 			kinds[p.ID] = *p.Kind
@@ -148,10 +147,10 @@ SELECT id, uuid::text FROM grp`, author, conversationID, sentTo, replyTo).Scan(&
 	}
 
 	// A writer that names one addressee gets the sent_to_id of this release.
-	var sentTo *int
+	var sentTo *objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, addressed_to, visibility, created_at)
-VALUES (gen_random_uuid(), $1, $2, ARRAY[$3::integer], 'side', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), $1, $2, ARRAY[$3::uuid], 'side', now() AT TIME ZONE 'UTC')
 RETURNING sent_to_id`, agent, conversationID, human).Scan(&sentTo); err != nil {
 		t.Fatal(err)
 	}

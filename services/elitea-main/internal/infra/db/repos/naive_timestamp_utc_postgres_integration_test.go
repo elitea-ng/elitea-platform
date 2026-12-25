@@ -184,7 +184,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 		},
 		{
 			name: "chat_mention_notification.go WriteChatMentionNotifications -> notifications.created_at and updated_at",
-			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ int64) {
+			write: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool, _ objectids.MessageID) {
 				repo := NewChatMentionNotificationRepo(pool)
 				if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
 					ProjectID: objectids.ProjectIDFromTestNumber(1), UserID: mentionRecipient, ConversationUUID: conversation.UUID,

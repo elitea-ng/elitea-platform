@@ -505,7 +505,7 @@ func TestChatAuthorityPersonalizationContextAndParticipantMutations(t *testing.T
 	if !ok || strategy["max_context_tokens"] != float64(64000) {
 		t.Fatalf("context not snapshotted: %+v", created.Meta)
 	}
-	var userID, appID int
+	var userID, appID objectids.ParticipantID
 	for _, p := range created.Participants {
 		if p.EntityName == "user" {
 			userID = p.ID

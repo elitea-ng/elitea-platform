@@ -74,7 +74,7 @@ func start(grant *unattended.Request) workspacehandoff.ContinueStart {
 func TestStartContinueStartsTheTargetParticipantsTurnWithTheCompletion(t *testing.T) {
 	for _, agent := range []bool{true, false} {
 		starter := &recordingStarter{}
-		service := New(fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: agent}},
+		service := New(fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(21), Agent: agent}},
 			&fakeChains{}, starter, nil)
 		turn, err := service.StartContinue(context.Background(), start(nil))
 		if err != nil {
@@ -91,7 +91,7 @@ func TestStartContinueStartsTheTargetParticipantsTurnWithTheCompletion(t *testin
 				t.Fatal("an agent thread did not start an agent turn")
 			}
 			request := starter.applications[0]
-			if request.TargetParticipantID != 21 || request.QuestionID != question || request.UserInput != "Finish it." ||
+			if request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) || request.QuestionID != question || request.UserInput != "Finish it." ||
 				request.ConversationUUID != thread || request.Unattended != nil || request.UnattendedContinuation != nil {
 				t.Fatalf("agent request = %+v", request)
 			}
@@ -101,7 +101,7 @@ func TestStartContinueStartsTheTargetParticipantsTurnWithTheCompletion(t *testin
 				t.Fatal("a model thread did not start a model turn")
 			}
 			request := starter.adhoc[0]
-			if request.TargetParticipantID != 21 || !json.Valid(request.LLMSettings) {
+			if request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) || !json.Valid(request.LLMSettings) {
 				t.Fatalf("model request = %+v", request)
 			}
 			completion = request.HandoffCompletion
@@ -114,7 +114,7 @@ func TestStartContinueStartsTheTargetParticipantsTurnWithTheCompletion(t *testin
 }
 
 func TestStartContinueGrant(t *testing.T) {
-	target := fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: 21, Agent: true}}
+	target := fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(21), Agent: true}}
 
 	// No root: a new cloud chain, without the desktop-only parts.
 	starter := &recordingStarter{}
@@ -176,7 +176,7 @@ func TestStartContinueGrant(t *testing.T) {
 }
 
 func TestStartContinueNamesRefusedStartsInHandoffTerms(t *testing.T) {
-	target := fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: 21}}
+	target := fixedTargets{target: Target{ConversationUUID: thread, ParticipantID: objectids.ParticipantIDFromTestNumber(21)}}
 	for cause, want := range map[error]error{
 		agentexecution.ErrLocalWorkThread:                workspacehandoff.ErrUnavailable,
 		&executionapp.AdmissionCapacityError{}:           workspacehandoff.ErrUnavailable,

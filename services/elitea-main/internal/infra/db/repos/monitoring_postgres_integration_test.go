@@ -62,8 +62,8 @@ func monitoringHolds(text string) (string, bool) {
 type monitoringFixture struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
-	agent   int
-	users   map[int]int // user id -> participant id
+	agent   objectids.ParticipantID
+	users   map[int]objectids.ParticipantID // user id -> participant id
 	granted time.Time
 }
 
@@ -80,7 +80,7 @@ func newMonitoringPool(t *testing.T) *pgxpool.Pool {
 
 func newMonitoringFixture(t *testing.T) *monitoringFixture {
 	t.Helper()
-	f := &monitoringFixture{t: t, pool: newMonitoringPool(t), users: map[int]int{}}
+	f := &monitoringFixture{t: t, pool: newMonitoringPool(t), users: map[int]objectids.ParticipantID{}}
 	f.granted = time.Now().Add(-time.Hour)
 	f.agent = f.participant("application", fmt.Sprintf(`{"id": %q, "project_id": %q}`, objectids.ApplicationIDFromTestNumber(3).String(), objectids.V4FromTestNumber[objectids.ProjectID](1).String()))
 	for _, user := range []int{7, 8, 9, 10} {
@@ -103,8 +103,8 @@ func (f *monitoringFixture) scan(into any, sql string, args ...any) {
 	}
 }
 
-func (f *monitoringFixture) participant(kind, meta string) int {
-	var id int
+func (f *monitoringFixture) participant(kind, meta string) objectids.ParticipantID {
+	var id objectids.ParticipantID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 	return id
@@ -115,7 +115,7 @@ func (f *monitoringFixture) conversation(user int, source string) objectids.Conv
 	var id objectids.ConversationID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, is_private, source, created_at)
 VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, objectids.UserIDFromTestNumber(uint64(user)), source)
-	for _, participant := range []int{f.agent, f.users[user]} {
+	for _, participant := range []objectids.ParticipantID{f.agent, f.users[user]} {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, id, participant)
 	}
@@ -142,8 +142,8 @@ func versionArg(version any) any {
 	return version
 }
 
-func (f *monitoringFixture) text(group int, kind, content string, order int) {
-	var item int
+func (f *monitoringFixture) text(group objectids.MessageID, kind, content string, order int) {
+	var item objectids.ObjectID
 	f.scan(&item, `INSERT INTO p_00000000000040008000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, kind, order, group)
 	if kind == "text_message" {
@@ -155,7 +155,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, 
 }
 
 // turn writes a question group and its response group.
-func (f *monitoringFixture) turn(spec monitoringTurn) (question, response int) {
+func (f *monitoringFixture) turn(spec monitoringTurn) (question, response objectids.MessageID) {
 	f.t.Helper()
 	f.scan(&question, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_interval(mins => $4 + 1)) RETURNING id`,

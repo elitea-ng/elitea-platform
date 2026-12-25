@@ -33,7 +33,7 @@ func prepareChildForTest(t *testing.T, repo *LocalChildTurnsRepo, key string) lo
 	if err != nil {
 		t.Fatalf("prepare child conversation: %v", err)
 	}
-	if !conversation.Created || conversation.ParticipantID == 0 {
+	if !conversation.Created || conversation.ParticipantID.IsZero() {
 		t.Fatalf("prepared = %+v", conversation)
 	}
 	return conversation

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -42,12 +43,12 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 	var transcript []string // live messages, in order
 	deleted := map[string]bool{}
 	recorded := map[string][]agentexecutionapp.ContextViewEntry{}
-	readerOf := map[string]int{}
+	readerOf := map[string]objectids.ParticipantID{}
 	// view is what the resolver would project for an answer now: every live
 	// message, the first two dropped as before the join, the second
 	// agent's answers dropped as side talk for the reader.
-	authorOf := map[string]int{}
-	view := func(who int) []agentexecutionapp.ContextViewEntry {
+	authorOf := map[string]objectids.ParticipantID{}
+	view := func(who objectids.ParticipantID) []agentexecutionapp.ContextViewEntry {
 		out := []agentexecutionapp.ContextViewEntry{}
 		for i, id := range transcript {
 			entry := agentexecutionapp.ContextViewEntry{MessageID: id}
@@ -61,19 +62,19 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 		}
 		return out
 	}
-	record := func(answer string, by int, entries []agentexecutionapp.ContextViewEntry) {
+	record := func(answer string, by objectids.ParticipantID, entries []agentexecutionapp.ContextViewEntry) {
 		recordView(t, repo, answer, agentexecutionapp.ContextViewRecord{
-			ReaderParticipantID: int64(by), Settings: contextview.Default, WindowTokens: 8192,
+			ReaderParticipantID: by, Settings: contextview.Default, WindowTokens: 8192,
 			Digest: digest, Entries: entries,
 		})
 		recorded[answer], readerOf[answer] = entries, by
 	}
-	say := func(by int) string {
+	say := func(by objectids.ParticipantID) string {
 		id := seedContextViewMessage(t, repo, conversationID, by, "message")
 		authorOf[id] = by
 		return id
 	}
-	answer := func(by int) string {
+	answer := func(by objectids.ParticipantID) string {
 		entries := view(by)
 		id := say(by)
 		record(id, by, entries)
@@ -90,7 +91,7 @@ func TestContextViewFramesReadBackEveryAnswer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: read %s: %v", stage, id, err)
 			}
-			if int(got.ReaderParticipantID) != readerOf[id] || len(got.Entries) != len(want) {
+			if got.ReaderParticipantID != readerOf[id] || len(got.Entries) != len(want) {
 				t.Fatalf("%s: %s has %d entries (reader %d), want %d (reader %d)",
 					stage, id, len(got.Entries), got.ReaderParticipantID, len(want), readerOf[id])
 			}
@@ -221,7 +222,7 @@ FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE r
 	}
 }
 
-func countContextViewFrames(t *testing.T, pool *pgxpool.Pool, reader int) int {
+func countContextViewFrames(t *testing.T, pool *pgxpool.Pool, reader objectids.ParticipantID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),

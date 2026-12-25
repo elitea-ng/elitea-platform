@@ -138,7 +138,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_i
 func releaseTestResolve(t *testing.T, resolver *CurrentAgentStartRepository, releaseID int64) (agentapp.CurrentApplicationTarget, error) {
 	t.Helper()
 	return resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ConversationUUID: "10000000-0000-4000-8000-000000000031",
 		QuestionID:       uuid.NewString(), UserInput: "release run", ReleaseID: releaseID,
 	})
@@ -638,12 +638,12 @@ SET participant_id = 26, addressed_to = '{27}' WHERE execution_id = $1`, outcome
 	}
 	events, err = replay.Replay(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, 0, 10)
 	if err != nil || len(events) != 1 || events[0].Participant == nil ||
-		events[0].Participant.ID != 26 || len(events[0].Participant.AddressedTo) != 1 || events[0].Participant.AddressedTo[0] != 27 {
+		events[0].Participant.ID != objectids.ParticipantIDFromTestNumber(26) || len(events[0].Participant.AddressedTo) != 1 || events[0].Participant.AddressedTo[0] != objectids.ParticipantIDFromTestNumber(27) {
 		t.Fatalf("a run with a participant: %+v %v", events, err)
 	}
 	preceding, err := replay.Preceding(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, events[0].Cursor, 10)
 	if err != nil || len(preceding) != 1 || preceding[0].Cursor != events[0].Cursor ||
-		preceding[0].Participant == nil || preceding[0].Participant.ID != 26 {
+		preceding[0].Participant == nil || preceding[0].Participant.ID != objectids.ParticipantIDFromTestNumber(26) {
 		t.Fatalf("the look-back: %+v %v", preceding, err)
 	}
 	if events[0].Cursor > 1 {

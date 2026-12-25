@@ -272,7 +272,7 @@ UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_part
 		// The FK must be real: an id no participant carries has to be refused.
 		_, err = pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
-			participantID+9_000_000, conv.ID)
+			objectids.ParticipantIDFromTestNumber(9_000_000), conv.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("attachment_participant_id accepted a dangling participant: err = %v", err)

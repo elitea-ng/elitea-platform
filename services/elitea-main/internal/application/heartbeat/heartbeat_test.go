@@ -69,7 +69,7 @@ func (f *fakeStore) PrepareAct(context.Context, Agent, Release, string) (ActTarg
 	if f.prepareErr != nil {
 		return ActTarget{}, f.prepareErr
 	}
-	return ActTarget{ConversationUUID: "c", ParticipantID: 21, Created: true}, nil
+	return ActTarget{ConversationUUID: "c", ParticipantID: objectids.ParticipantIDFromTestNumber(21), Created: true}, nil
 }
 func (f *fakeStore) DiscardAct(context.Context, Agent, ActTarget) { f.discarded++ }
 

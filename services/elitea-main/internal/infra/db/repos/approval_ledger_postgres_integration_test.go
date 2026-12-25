@@ -692,7 +692,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-ledger-1",

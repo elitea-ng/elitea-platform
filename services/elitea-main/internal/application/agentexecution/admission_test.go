@@ -118,7 +118,7 @@ func TestAdmissionServiceRejectsCurrentTurnGenerationDriftBeforeStorage(t *testi
 	request.CurrentTurn = &CurrentApplicationTurn{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:     request.ClientStreamID,
-		TargetParticipantID:  21,
+		TargetParticipantID:  objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 		ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID:           "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
@@ -151,7 +151,7 @@ func TestAdmissionServiceAcceptsBoundCurrentAdhocTurn(t *testing.T) {
 	request.Input = input
 	request.CurrentAdhocTurn = &CurrentAdhocTurn{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationID,
-		TargetParticipantID: 21, QuestionID: questionID,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: questionID,
 		QuestionItemID:    "3d3f33b7-e629-4db7-b4ee-c2914067897a",
 		ResponseMessageID: responseID, QuestionMeta: []byte(`{}`), UserInput: "hello",
 	}
@@ -186,7 +186,7 @@ func TestAdmissionServiceAcceptsOnlyOneBoundCurrentContinuation(t *testing.T) {
 	request.Input = input
 	request.CurrentContinueTurn = &CurrentContinueTurn{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationID,
-		TargetParticipantID: 21, Kind: CurrentRegenerationApplication,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), Kind: CurrentRegenerationApplication,
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), QuestionID: questionID,
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-hitl-1", InterruptID: "interrupt-root-1", Action: "approve",

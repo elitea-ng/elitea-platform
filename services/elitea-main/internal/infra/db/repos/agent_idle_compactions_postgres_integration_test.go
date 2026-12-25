@@ -28,8 +28,8 @@ type idleHarness struct {
 	*wakeHarness
 	idle     *AgentIdleCompactionsRepository
 	admitter *agentexecutionapp.IdleCompactionAdmitter
-	agent    int64
-	peer     int64
+	agent    objectids.ParticipantID
+	peer     objectids.ParticipantID
 }
 
 func newIdleHarness(t *testing.T) *idleHarness {
@@ -71,7 +71,7 @@ const idleTestMeasurement = `{"version":1,"phase":"compacting","budget_mode":"ba
 // SUCCEEDED job on a native Anthropic model with its exact frozen request, a
 // binding to the conversation as participant, and an answer that measured a
 // large context and recorded its last request's start.
-func (h *idleHarness) settledAnswer(responseID string, participant int64) string {
+func (h *idleHarness) settledAnswer(responseID string, participant objectids.ParticipantID) string {
 	h.t.Helper()
 	executionID := h.executions[responseID]
 	var generation string

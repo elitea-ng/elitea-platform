@@ -104,7 +104,7 @@ func TestStaticRequestKeepsTextAndHITLActionsSeparate(t *testing.T) {
 func TestStaticContinuationReusesFrozenInputWithoutAHITLAction(t *testing.T) {
 	pause, input := staticInputFixture(t)
 	resolver := pipelineHITLResolver([]string{"approve"})
-	resolver.continuationTarget = CurrentContinuationTarget{ContinuationKind: CurrentContinuationStatic, Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original task", ThreadID: input.GetThreadId(), ExecutionGeneration: input.GetExecutionGeneration(), PipelineStaticPause: pause}
+	resolver.continuationTarget = CurrentContinuationTarget{ContinuationKind: CurrentContinuationStatic, Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original task", ThreadID: input.GetThreadId(), ExecutionGeneration: input.GetExecutionGeneration(), PipelineStaticPause: pause}
 	var app struct {
 		VersionDetails json.RawMessage `json:"version_details"`
 	}
@@ -140,7 +140,7 @@ func TestStaticContinuationReusesFrozenInputWithoutAHITLAction(t *testing.T) {
 func TestStaticContinuationRejectsNewVersionAndDifferentOccurrenceBeforeAdmission(t *testing.T) {
 	pause, input := staticInputFixture(t)
 	resolver := pipelineHITLResolver([]string{"approve"})
-	resolver.continuationTarget = CurrentContinuationTarget{ContinuationKind: CurrentContinuationStatic, Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original task", ThreadID: input.GetThreadId(), ExecutionGeneration: input.GetExecutionGeneration(), PipelineStaticPause: pause}
+	resolver.continuationTarget = CurrentContinuationTarget{ContinuationKind: CurrentContinuationStatic, Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original task", ThreadID: input.GetThreadId(), ExecutionGeneration: input.GetExecutionGeneration(), PipelineStaticPause: pause}
 	admissions := &currentApplicationAdmissionStub{}
 	service, _ := NewCurrentApplicationStartService(resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions)
 	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: input.GetConversationId(), ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", Kind: CurrentContinuationStatic, StaticPauseID: pause.Proof.PauseID, StaticInputText: "continue"}

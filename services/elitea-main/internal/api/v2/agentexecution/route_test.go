@@ -148,7 +148,7 @@ func TestCurrentApplicationStartRoutePreservesPathRBACAndResponseContract(t *tes
 	if response.Code != http.StatusOK || useCase.calls != 1 ||
 		useCase.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.request.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
 		useCase.request.ConversationUUID != "8bc66e50-46c4-4e2c-94ec-daec6c596ac0" ||
-		useCase.request.TargetParticipantID != 21 ||
+		useCase.request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
 		useCase.request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		useCase.request.UserInput != "hello" {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s",
@@ -175,7 +175,7 @@ func TestCurrentApplicationStartRouteAdmitsBoundedAdhocMainChatTurn(t *testing.T
 
 	if response.Code != http.StatusOK || useCase.calls != 0 || useCase.adhocCalls != 1 ||
 		useCase.adhocRequest.ProjectID != objectids.ProjectIDFromTestNumber(7) || useCase.adhocRequest.ActorUserID != (objectids.UserIDFromTestNumber(11)) ||
-		useCase.adhocRequest.TargetParticipantID != 0 ||
+		useCase.adhocRequest.TargetParticipantID.Valid() ||
 		useCase.adhocRequest.UserInput != "hello from main chat" ||
 		!bytes.Equal(useCase.adhocRequest.LLMSettings, []byte(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`)) {
 		t.Fatalf("status=%d app_calls=%d adhoc_calls=%d request=%+v body=%s",
@@ -218,7 +218,7 @@ func TestCurrentRegenerationRoutePreservesPathRBACAndResponseIdentity(t *testing
 		request.QuestionID != "ee92ccbd-3312-4c72-b20b-fddf224e7c0e" ||
 		request.ResponseMessageID != "30e0913e-10d4-43db-b8d0-c7b79480935a" ||
 		request.RegenerationID != "9fba0a08-5049-42bb-9019-c2f3df686010" ||
-		request.RequestedParticipantID != 21 ||
+		request.RequestedParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
 		!bytes.Equal(request.LLMSettings, []byte(`{"model_name":"model","model_project_id":"00000000-0000-0000-0000-000000000007"}`)) {
 		t.Fatalf("status=%d calls=%d request=%+v body=%s",
 			response.Code, useCase.regenerationCalls, request, response.Body.String())

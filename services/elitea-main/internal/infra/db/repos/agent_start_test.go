@@ -52,7 +52,7 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 		scriptedExecutor: &scriptedExecutor{},
 		row: sqlcgen.ResolveCurrentRegenerationRow{
 			ConversationID: objectids.ConversationID(conversationUUID.Bytes),
-			QuestionID:     questionID, TargetParticipantID: 21,
+			QuestionID:     objectids.MessageID(questionID.Bytes), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			ResponseIsStreaming: true,
 			RegenerationKind:    "application", UserInput: "regenerate this",
 		},
@@ -124,7 +124,7 @@ func TestCurrentAgentRegenerationRefusesALocalWorkThread(t *testing.T) {
 			currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 				scriptedExecutor: &scriptedExecutor{},
 				row: sqlcgen.ResolveCurrentRegenerationRow{
-					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
+					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: objectids.MessageID(questionID.Bytes), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 					RegenerationKind: "application", UserInput: "regenerate this",
 				},
 			},
@@ -197,7 +197,7 @@ func TestCurrentAgentRegenerationInAHandedOffThread(t *testing.T) {
 			currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 				scriptedExecutor: &scriptedExecutor{},
 				row: sqlcgen.ResolveCurrentRegenerationRow{
-					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
+					ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: objectids.MessageID(questionID.Bytes), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 					RegenerationKind: "application", UserInput: "regenerate this",
 				},
 			},
@@ -259,7 +259,7 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 	paths := map[string]func(*CurrentAgentStartRepository) error{
 		"application": func(repository *CurrentAgentStartRepository) error {
 			_, err := repository.ResolveCurrentApplication(t.Context(), agentexecutionapp.CurrentApplicationStartRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
+				ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				QuestionID: "30000000-0000-4000-8000-000000000036", UserInput: "go on",
 			})
 			return err
@@ -307,7 +307,7 @@ func TestEveryStartPathOpensTheLocalWorkFenceOnlyForTheCloud(t *testing.T) {
 				currentRegenerationExecutorStub: &currentRegenerationExecutorStub{
 					scriptedExecutor: &scriptedExecutor{},
 					row: sqlcgen.ResolveCurrentRegenerationRow{
-						ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: questionID, TargetParticipantID: 21,
+						ConversationID: objectids.ConversationID(conversationUUID.Bytes), QuestionID: objectids.MessageID(questionID.Bytes), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 						RegenerationKind: "application", UserInput: "regenerate this",
 					},
 				},

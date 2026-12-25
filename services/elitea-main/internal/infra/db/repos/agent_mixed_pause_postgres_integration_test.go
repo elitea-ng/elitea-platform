@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
@@ -16,7 +17,7 @@ func TestMixedPauseSQLPreservesBothGuardSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := sqlcgen.New(pool).FinalizeCurrentAgentMixedPause(ctx, sqlcgen.FinalizeCurrentAgentMixedPauseParams{
-		MessageGroupID: 1, ThreadID: "thread", HitlInterrupt: []byte(`{"interrupt_id":"sensitive"}`), HitlInterrupts: []byte(`[{"interrupt_id":"sensitive"}]`), AuthorizationRequests: []byte(`[{"interrupt_id":"auth"}]`), InvokedSkills: []byte(`[]`),
+		MessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(1)), ThreadID: "thread", HitlInterrupt: []byte(`{"interrupt_id":"sensitive"}`), HitlInterrupts: []byte(`[{"interrupt_id":"sensitive"}]`), AuthorizationRequests: []byte(`[{"interrupt_id":"auth"}]`), InvokedSkills: []byte(`[]`),
 	})
 	if err != nil || rows != 1 {
 		t.Fatalf("write rows=%d error=%v", rows, err)

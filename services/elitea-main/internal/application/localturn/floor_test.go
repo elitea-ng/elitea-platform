@@ -7,6 +7,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,14 +35,14 @@ func (s *floorFakeStore) StartLocalTurn(ctx context.Context, record StartRecord)
 	s.starts = append(s.starts, record)
 	turn := StartedTurn{
 		ExecutionID: record.ExecutionID, ParticipantID: record.ParticipantID, Created: true,
-		FloorTargets: append([]int64(nil), record.FloorTargets...), Executor: ExecutorLocal,
+		FloorTargets: slices.Clone(record.FloorTargets), Executor: ExecutorLocal,
 	}
 	if len(record.FloorTargets) > 0 {
 		turn.FloorQuestionID = record.QuestionID
 	}
 	if record.FloorTurn != nil {
 		turn.FloorQuestionID = record.FloorTurn.QuestionID
-		turn.FloorTargets = []int64{11, 12, 13}
+		turn.FloorTargets = []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}
 	}
 	return record.Admitted(turn), nil
 }
@@ -90,7 +91,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 	memories := countingMemories{recalls: &recalls}
 	reader := &floorFakeReader{floor: ConversationFloor{Settings: turntaking.Default, Agents: agents(11, 12)}}
 	refused := floorStart()
-	refused.ParticipantID, refused.AddressedTo = 11, []int64{11, 99}
+	refused.ParticipantID, refused.AddressedTo = objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(99)}
 	store := &floorFakeStore{}
 	if _, err := floorServiceWith(t, store, reader, memories).Start(context.Background(), refused); !errors.Is(err, ErrAddressee) {
 		t.Fatalf("Start = %v, want ErrAddressee", err)
@@ -99,7 +100,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 		t.Fatalf("recalls %d, floor reads %d; want 0 and 1", recalls, reader.calls)
 	}
 	admitted := floorStart()
-	admitted.ParticipantID, admitted.AddressedTo = 11, []int64{12}
+	admitted.ParticipantID, admitted.AddressedTo = objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}
 	outcome, err := floorServiceWith(t, store, reader, memories).Start(context.Background(), admitted)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +108,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 	if recalls != 1 || reader.calls != 2 {
 		t.Fatalf("recalls %d, floor reads %d; want 1 and 2", recalls, reader.calls)
 	}
-	if got := store.starts[0]; got.ParticipantID != 12 || got.MemoriesUsed != 2 {
+	if got := store.starts[0]; got.ParticipantID != objectids.ParticipantIDFromTestNumber(12) || got.MemoriesUsed != 2 {
 		t.Fatalf("stored %+v", got)
 	}
 	if outcome.Recall.Text != "recalled" || outcome.Recall.Count != 2 || outcome.Floor == nil {
@@ -115,7 +116,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 	}
 	// Without the floor nothing is read, and the recall still runs.
 	plain := floorStart()
-	plain.ParticipantID = 11
+	plain.ParticipantID = objectids.ParticipantIDFromTestNumber(11)
 	unrouted := &floorFakeStore{}
 	if _, err := floorServiceWith(t, unrouted, nil, memories).Start(context.Background(), plain); err != nil {
 		t.Fatal(err)
@@ -134,10 +135,10 @@ func floorStart() StartRequest {
 	}
 }
 
-func agents(ids ...int64) []FloorAgent {
+func agents(ids ...uint64) []FloorAgent {
 	list := make([]FloorAgent, 0, len(ids))
 	for _, id := range ids {
-		list = append(list, FloorAgent{ParticipantID: id, Executor: ExecutorLocal})
+		list = append(list, FloorAgent{ParticipantID: objectids.ParticipantIDFromTestNumber(id), Executor: ExecutorLocal})
 	}
 	return list
 }
@@ -146,49 +147,49 @@ func agents(ids ...int64) []FloorAgent {
 // conversation's floor (ADR-0050 decision 7f): the same order a cloud
 // message gets (turntaking.Route), the first answering now.
 func TestStartRoutesByTheFloor(t *testing.T) {
-	lead := turntaking.Settings{Policy: turntaking.PolicyLead, Lead: 12}
+	lead := turntaking.Settings{Policy: turntaking.PolicyLead, Lead: objectids.ParticipantIDFromTestNumber(12)}
 	for name, test := range map[string]struct {
 		settings    turntaking.Settings
 		agents      []FloorAgent
 		participant objectids.ParticipantID
-		addressed   []int64
-		wantFirst   int64
+		addressed   []objectids.ParticipantID
+		wantFirst   objectids.ParticipantID
 		wantTargets []int64
 		wantErr     error
 	}{
 		"one agent is not routed": {
-			settings: turntaking.Default, agents: agents(11), participant: 11, wantFirst: 11,
+			settings: turntaking.Default, agents: agents(11), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(11),
 		},
 		"the model participant of a thread without agents": {
-			settings: turntaking.Default, agents: nil, participant: 0, wantFirst: 0,
+			settings: turntaking.Default, agents: nil, participant: objectids.ParticipantID{}, wantFirst: objectids.ParticipantID{},
 		},
 		"addressed agents answer in order, the composer's target first": {
-			settings: turntaking.Default, agents: agents(11, 12, 13), participant: 13,
-			addressed: []int64{12, 13}, wantFirst: 13, wantTargets: []int64{13, 12},
+			settings: turntaking.Default, agents: agents(11, 12, 13), participant: objectids.ParticipantIDFromTestNumber(13),
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12), objectids.ParticipantIDFromTestNumber(13)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []int64{13, 12},
 		},
 		"an address without the composer's target wins over it": {
-			settings: turntaking.Default, agents: agents(11, 12, 13), participant: 11,
-			addressed: []int64{13, 12}, wantFirst: 13, wantTargets: []int64{13, 12},
+			settings: turntaking.Default, agents: agents(11, 12, 13), participant: objectids.ParticipantIDFromTestNumber(11),
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(13), objectids.ParticipantIDFromTestNumber(12)}, wantFirst: objectids.ParticipantIDFromTestNumber(13), wantTargets: []int64{13, 12},
 		},
 		"no address goes to the lead": {
-			settings: lead, agents: agents(11, 12), participant: 11, wantFirst: 12, wantTargets: []int64{12},
+			settings: lead, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []int64{12},
 		},
 		"no address and no target goes to the lead": {
-			settings: lead, agents: agents(11, 12), wantFirst: 12, wantTargets: []int64{12},
+			settings: lead, agents: agents(11, 12), wantFirst: objectids.ParticipantIDFromTestNumber(12), wantTargets: []int64{12},
 		},
 		"no address and no lead goes to the composer's target": {
-			settings: turntaking.Default, agents: agents(11, 12), participant: 11, wantFirst: 11, wantTargets: []int64{11},
+			settings: turntaking.Default, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11), wantFirst: objectids.ParticipantIDFromTestNumber(11), wantTargets: []int64{11},
 		},
 		"no address, no lead and no target is refused": {
 			settings: turntaking.Default, agents: agents(11, 12), wantErr: ErrAgentTargetRequired,
 		},
 		"an addressee outside the thread is refused": {
-			settings: turntaking.Default, agents: agents(11, 12), participant: 11,
-			addressed: []int64{11, 99}, wantErr: ErrAddressee,
+			settings: turntaking.Default, agents: agents(11, 12), participant: objectids.ParticipantIDFromTestNumber(11),
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(99)}, wantErr: ErrAddressee,
 		},
 		"an addressee outside a one-agent thread is refused": {
-			settings: turntaking.Default, agents: agents(11), participant: 11,
-			addressed: []int64{99}, wantErr: ErrAddressee,
+			settings: turntaking.Default, agents: agents(11), participant: objectids.ParticipantIDFromTestNumber(11),
+			addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(99)}, wantErr: ErrAddressee,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -232,7 +233,7 @@ func TestStartAdmitsALaterFloorTurn(t *testing.T) {
 	reader := &floorFakeReader{floor: ConversationFloor{Settings: turntaking.Default, Agents: agents(11, 12, 13)}}
 	later := floorStart()
 	later.QuestionID = "00000000-0000-4000-8000-000000000003"
-	later.ParticipantID = 12
+	later.ParticipantID = objectids.ParticipantIDFromTestNumber(12)
 	later.FloorTurn = &FloorTurnRef{QuestionID: "00000000-0000-4000-8000-000000000002", Position: 1}
 
 	store := &floorFakeStore{}
@@ -240,7 +241,7 @@ func TestStartAdmitsALaterFloorTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := store.starts[0]; got.FloorTurn == nil || got.FloorTurn.Position != 1 || got.ParticipantID != 12 {
+	if got := store.starts[0]; got.FloorTurn == nil || got.FloorTurn.Position != 1 || got.ParticipantID != objectids.ParticipantIDFromTestNumber(12) {
 		t.Fatalf("stored %+v", got)
 	}
 	if outcome.Floor == nil || outcome.Floor.Position != 1 || outcome.Floor.QuestionID != later.FloorTurn.QuestionID {
@@ -248,10 +249,12 @@ func TestStartAdmitsALaterFloorTurn(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(*StartRequest){
-		"with an address":      func(r *StartRequest) { r.AddressedTo = []int64{12} },
+		"with an address": func(r *StartRequest) {
+			r.AddressedTo = []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(12)}
+		},
 		"at position 0":        func(r *StartRequest) { r.FloorTurn.Position = 0 },
 		"for its own question": func(r *StartRequest) { r.FloorTurn.QuestionID = r.QuestionID },
-		"for the model":        func(r *StartRequest) { r.ParticipantID = 0 },
+		"for the model":        func(r *StartRequest) { r.ParticipantID = objectids.ParticipantID{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := later
@@ -265,7 +268,7 @@ func TestStartAdmitsALaterFloorTurn(t *testing.T) {
 	}
 	t.Run("for an agent outside the thread", func(t *testing.T) {
 		request := later
-		request.ParticipantID = 99
+		request.ParticipantID = objectids.ParticipantIDFromTestNumber(99)
 		if _, err := floorService(t, &floorFakeStore{}, reader).Start(context.Background(), request); !errors.Is(err, ErrFloorTurn) {
 			t.Fatalf("Start = %v, want ErrFloorTurn", err)
 		}
@@ -276,12 +279,12 @@ func TestStartAdmitsALaterFloorTurn(t *testing.T) {
 // than silently answered by one; an unreadable floor refuses the start.
 func TestStartWithoutAReadableFloor(t *testing.T) {
 	request := floorStart()
-	request.ParticipantID, request.AddressedTo = 11, []int64{11, 12}
+	request.ParticipantID, request.AddressedTo = objectids.ParticipantIDFromTestNumber(11), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(12)}
 	if _, err := floorService(t, &floorFakeStore{}, nil).Start(context.Background(), request); !errors.Is(err, ErrAddressee) {
 		t.Fatalf("no reader: %v, want ErrAddressee", err)
 	}
 	plain := floorStart()
-	plain.ParticipantID = 11
+	plain.ParticipantID = objectids.ParticipantIDFromTestNumber(11)
 	if _, err := floorService(t, &floorFakeStore{}, nil).Start(context.Background(), plain); err != nil {
 		t.Fatalf("no reader, no address: %v", err)
 	}
@@ -306,7 +309,7 @@ func TestAnUnreadableFloorIsLogged(t *testing.T) {
 	}
 	service.WithFloor()
 	request := floorStart()
-	request.ParticipantID = 11
+	request.ParticipantID = objectids.ParticipantIDFromTestNumber(11)
 	if _, err := service.Start(context.Background(), request); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("unreadable floor: %v, want ErrUnavailable", err)
 	}

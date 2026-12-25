@@ -64,7 +64,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		turn.agentMeta = `{"id": "00000000-0000-0000-0000-000000000009", "project_id": "00000000-0000-0000-0000-000000000001"}`
 	}
 	ctx := context.Background()
-	one := func(query string, args ...any) (id int) {
+	one := func(query string, args ...any) (id objectids.ObjectID) {
 		t.Helper()
 		if err := pool.QueryRow(ctx, query, args...).Scan(&id); err != nil {
 			t.Fatalf("seed turn %q: %v", name, err)
@@ -77,7 +77,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		name, turn.source, turn.private, turn.conversationMeta).Scan(&conversation); err != nil {
 		t.Fatalf("seed turn %q: %v", name, err)
 	}
-	participant := func(entity, meta string) int {
+	participant := func(entity, meta string) objectids.ObjectID {
 		id := one(`INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, entity, meta)
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -87,7 +87,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		return id
 	}
 	user, agent := participant("user", `{"id": "00000000-0000-0000-0000-000000000042"}`), participant("application", turn.agentMeta)
-	message := func(author int, replyTo *objectids.MessageID, meta string, streaming bool, text string) int {
+	message := func(author objectids.ObjectID, replyTo *objectids.ObjectID, meta string, streaming bool, text string) objectids.ObjectID {
 		group := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_group
 				(id, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)
 			VALUES (gen_random_uuid(), $1, $2::uuid, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC') RETURNING id`,
@@ -102,7 +102,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 	question := message(user, nil, "{}", false, turn.question)
 	answer := message(agent, &question, turn.answerMeta, turn.streaming, turn.answer)
 	var id string
-	if err := pool.QueryRow(ctx, `SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, answer).Scan(&id); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, answer).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id

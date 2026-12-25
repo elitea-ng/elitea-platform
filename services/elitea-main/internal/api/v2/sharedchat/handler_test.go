@@ -25,7 +25,7 @@ type fakeStore struct {
 	links    map[string]*storedLink
 	now      func() time.Time
 	created  []sharedchat.CreateInput
-	revoked  []int64
+	revoked  []objectids.ObjectID
 	accesses int
 	failNext bool
 }
@@ -37,7 +37,7 @@ var (
 )
 
 type storedLink struct {
-	id           int64
+	id           objectids.ObjectID
 	projectID    string
 	conversation objectids.ConversationID
 	scope        string
@@ -56,7 +56,7 @@ func (f *fakeStore) key(hash []byte) string { return string(hash) }
 
 func (f *fakeStore) Create(_ context.Context, in sharedchat.CreateInput) (sharedchat.Link, error) {
 	f.created = append(f.created, in)
-	id := int64(len(f.created))
+	id := objectids.ObjectIDFromTestNumber(uint64(len(f.created)))
 	f.links[f.key(in.TokenHash)] = &storedLink{
 		id: id, projectID: in.ProjectID, conversation: in.ConversationID,
 		scope: in.Scope, groupIDs: in.MessageGroupIDs,
@@ -101,7 +101,7 @@ func (f *fakeStore) ResolveByTokenHash(_ context.Context, hash []byte) (sharedch
 	}, nil
 }
 
-func (f *fakeStore) RecordAccess(context.Context, int64) error {
+func (f *fakeStore) RecordAccess(context.Context, objectids.ObjectID) error {
 	f.accesses++
 	if f.failNext {
 		f.failNext = false
@@ -113,7 +113,7 @@ func (f *fakeStore) RecordAccess(context.Context, int64) error {
 type fakeTranscript struct {
 	name       string
 	messages   []sharedchat.SharedMessage
-	sawGroups  []int64
+	sawGroups  []objectids.MessageID
 	sawProject string
 }
 
@@ -133,7 +133,7 @@ func newRouter(h *sharedchat.Handler) chi.Router {
 	return r
 }
 
-func createLink(t *testing.T, router chi.Router, body string) (token string, id int64) {
+func createLink(t *testing.T, router chi.Router, body string) (token string, id objectids.ObjectID) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/shared_chat_links/prompt_lib/"+testProjectText+"/"+testConversationText, strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -142,8 +142,8 @@ func createLink(t *testing.T, router chi.Router, body string) (token string, id 
 		t.Fatalf("create: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	var out struct {
-		Token string `json:"token"`
-		ID    int64  `json:"id"`
+		Token string             `json:"token"`
+		ID    objectids.ObjectID `json:"id"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestCreateThenViewReturnsTheTranscript(t *testing.T) {
 	var out struct {
 		ConversationName string `json:"conversation_name"`
 		Messages         []struct {
-			ID    int `json:"id"`
+			ID    objectids.ObjectID `json:"id"`
 			Items []struct {
 				Content string `json:"content"`
 			} `json:"items"`
@@ -211,7 +211,7 @@ func TestCreateThenViewReturnsTheTranscript(t *testing.T) {
 		t.Fatalf("messages = %d", len(out.Messages))
 	}
 	// Ordinals, not database ids.
-	if out.Messages[0].ID != 0 || out.Messages[1].ID != 1 {
+	if out.Messages[0].ID.Valid() || out.Messages[1].ID != objectids.ObjectIDFromTestNumber(1) {
 		t.Fatalf("ids = %d,%d — expected response ordinals", out.Messages[0].ID, out.Messages[1].ID)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {
@@ -277,7 +277,7 @@ func TestViewRefusesARevokedLink(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodDelete,
-		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+testConversationText+"/"+itoa(id), nil)
+		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+testConversationText+"/"+id.String(), nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNoContent {
@@ -325,7 +325,7 @@ func TestRefusalsAreIndistinguishable(t *testing.T) {
 	expiredToken, _ := createLink(t, router, `{"expiry":"1h"}`)
 
 	req := httptest.NewRequest(http.MethodDelete,
-		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+testConversationText+"/"+itoa(revokedID), nil)
+		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+testConversationText+"/"+revokedID.String(), nil)
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	clock = clock.Add(2 * time.Hour)
 
@@ -579,7 +579,7 @@ func TestCreatePartialShareRequiresGroupsAndKeepsThem(t *testing.T) {
 	if got := view(router, token, nil).Code; got != http.StatusOK {
 		t.Fatalf("partial view: status = %d", got)
 	}
-	if len(transcript.sawGroups) != 2 || transcript.sawGroups[0] != 11 {
+	if len(transcript.sawGroups) != 2 || transcript.sawGroups[0] != objectids.MessageIDFromTestNumber(11) {
 		t.Fatalf("transcript scope = %v, want the link's own group list", transcript.sawGroups)
 	}
 }
@@ -601,7 +601,7 @@ func TestRevokeIsScopedToItsConversation(t *testing.T) {
 	_, id := createLink(t, router, `{"expiry":"7d"}`)
 
 	req := httptest.NewRequest(http.MethodDelete,
-		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+otherConversationText+"/"+itoa(id), nil)
+		"/api/v2/elitea_core/shared_chat_link/prompt_lib/"+testProjectText+"/"+otherConversationText+"/"+id.String(), nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
@@ -622,20 +622,6 @@ func TestViewSurvivesAnAccessCountFailure(t *testing.T) {
 	if got := view(router, token, nil).Code; got != http.StatusOK {
 		t.Fatalf("view with a failing access counter: status = %d", got)
 	}
-}
-
-func itoa(v int64) string {
-	if v == 0 {
-		return "0"
-	}
-	var buf [20]byte
-	i := len(buf)
-	for v > 0 {
-		i--
-		buf[i] = byte('0' + v%10)
-		v /= 10
-	}
-	return string(buf[i:])
 }
 
 // Issue 2972: an unlock grant issued under an earlier sso_session key still

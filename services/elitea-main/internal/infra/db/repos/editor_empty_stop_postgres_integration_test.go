@@ -60,7 +60,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			run := page.Rows[0]
 			if run.ExecutionID != outcome.ExecutionID || run.ExecutionGeneration != request.CurrentTurn.QuestionID ||
 				run.QuestionID != request.CurrentTurn.QuestionID || run.ResponseMessageID != request.ClientMessageID ||
-				run.ResponseMessageGroupID != int64(responseGroup) || run.State != "CANCELLED" || run.DesiredState != "CANCELLED" ||
+				run.ResponseMessageGroupID != responseGroup || run.State != "CANCELLED" || run.DesiredState != "CANCELLED" ||
 				run.Phase != "TERMINAL" || run.SettledAt == nil || run.TraceAvailable || run.EventsURL != "" ||
 				!run.AdmittedAt.Equal(before.Rows[0].AdmittedAt) || run.InputReference != before.Rows[0].InputReference {
 				t.Fatalf("fresh History changed the original cancelled receipt: %+v", run)
@@ -125,7 +125,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			t.Fatalf("wrong durable project scope: %v", err)
 		}
 		projection, err := queries.ProjectCurrentAgentStop(t.Context(), sqlcgen.ProjectCurrentAgentStopParams{
-			ResponseMessageGroupID: responseGroup, QuestionMessageGroupID: questionGroup,
+			ResponseMessageGroupID: objectids.PG(responseGroup), QuestionMessageGroupID: objectids.PG(questionGroup),
 			ExecutionID: outcome.ExecutionID, ExecutionGeneration: uuid.NewString(),
 		})
 		if err != nil || projection != (sqlcgen.ProjectCurrentAgentStopRow{}) {
@@ -163,7 +163,7 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 			t.Fatalf("ordinary empty Stop: %+v %v", stopped, err)
 		}
 		var groups objectids.MessageID
-		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE uuid::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups.Valid() {
 			t.Fatalf("ordinary empty pair retained: %d %v", groups, err)
 		}
 		editorEmptyStopRetire(t, jobs)
@@ -248,7 +248,7 @@ func editorEmptyStopRetire(t *testing.T, jobs *AgentExecutionJobsRepository) {
 	}
 }
 
-func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.SubmitRequest, outcome executionapp.AdmissionOutcome, streaming bool) (int32, int32) {
+func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.SubmitRequest, outcome executionapp.AdmissionOutcome, streaming bool) (objectids.MessageID, objectids.MessageID) {
 	t.Helper()
 	var responseGroup, questionGroup objectids.MessageID
 	var responseID, questionID, executionID, generation string

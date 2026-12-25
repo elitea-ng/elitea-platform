@@ -74,7 +74,7 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 	}
 
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
@@ -141,7 +141,7 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 		t.Fatal(err)
 	}
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
@@ -223,7 +223,7 @@ FROM response_item`, responseID); err != nil {
 	}
 
 	if err := resolvePostgresCurrentApplicationTurn(t, pool, sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}); err != nil {
@@ -270,7 +270,7 @@ FROM response_item`, adhocResponse); err != nil {
 		_, resolveErr := sqlcgen.New(tx).ResolveCurrentAdhocTurn(
 			t.Context(),
 			sqlcgen.ResolveCurrentAdhocTurnParams{
-				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 23,
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 				QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
 				ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			},

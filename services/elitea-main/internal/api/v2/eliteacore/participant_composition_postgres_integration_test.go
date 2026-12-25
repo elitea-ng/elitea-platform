@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -135,7 +134,7 @@ func TestSwitchingAParticipantToAVersionThatClosesACycleIsRefused(t *testing.T) 
 	helper := seedComposedVersion(t, pool, "Helper")
 	attachForTest(t, pool, cyclic, helper, "Helper")
 	attachForTest(t, pool, helper, cyclic, "Child")
-	participant := strconv.Itoa(ids[0])
+	participant := ids[0].String()
 	err = repo.UpdateEntitySettings(ctx, projectOf(1).String(), conversation, participant, map[string]any{"version_id": cyclic.version.String()})
 	expectCompositionRefusal(t, err)
 	var stored string

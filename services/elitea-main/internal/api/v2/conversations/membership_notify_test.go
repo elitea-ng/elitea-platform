@@ -45,13 +45,13 @@ func addParticipantsAs(t *testing.T, h *conversations.Handler, actor string, bod
 func participantRepo(existing ...int) *mockRepo {
 	listed := make([]conversations.Participant, 0, len(existing))
 	for index, id := range existing {
-		listed = append(listed, conversations.Participant{ID: 100 + index, EntityName: "user", EntityMeta: map[string]any{"id": objectids.UserIDFromTestNumber(uint64(id)).String()}})
+		listed = append(listed, conversations.Participant{ID: objectids.ParticipantIDFromTestNumber(uint64(100 + index)), EntityName: "user", EntityMeta: map[string]any{"id": objectids.UserIDFromTestNumber(uint64(id)).String()}})
 	}
 	return &mockRepo{
-		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]int, error) {
-			ids := make([]int, len(bodies))
+		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
+			ids := make([]objectids.ParticipantID, len(bodies))
 			for index := range bodies {
-				ids[index] = 200 + index
+				ids[index] = objectids.ParticipantIDFromTestNumber(uint64(200 + index))
 			}
 			return ids, nil
 		},
@@ -104,7 +104,7 @@ func TestAddParticipantWithoutAUserTellsNobody(t *testing.T) {
 func TestAddParticipantFailedAddTellsNobody(t *testing.T) {
 	notifier := &recordingNotifier{}
 	repo := participantRepo()
-	repo.addParticipantsFn = func(context.Context, string, string, []map[string]any) ([]int, error) {
+	repo.addParticipantsFn = func(context.Context, string, string, []map[string]any) ([]objectids.ParticipantID, error) {
 		return nil, errors.New("refused")
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)

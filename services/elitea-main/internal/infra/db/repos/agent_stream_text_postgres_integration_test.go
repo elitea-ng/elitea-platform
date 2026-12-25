@@ -145,7 +145,7 @@ WHERE message_group.id::text = $1
 			return writer.DeleteCurrentAgentProvisionalText(
 				t.Context(),
 				sqlcgen.DeleteCurrentAgentProvisionalTextParams{
-					MessageGroupID: responseGroupID,
+					MessageGroupID: objectids.PG(responseGroupID),
 					ExecutionID:    admitted.ExecutionID,
 					Generation:     1,
 				},
@@ -193,11 +193,11 @@ func currentAgentTextFrame(
 	}
 }
 
-func currentResponseGroupID(t *testing.T, pool *pgxpool.Pool, responseID string) int64 {
+func currentResponseGroupID(t *testing.T, pool *pgxpool.Pool, responseID string) objectids.MessageID {
 	t.Helper()
-	var id int64
+	var id objectids.MessageID
 	if err := pool.QueryRow(t.Context(), tq(`
-SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`), responseID).Scan(&id); err != nil {
+SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id::text = $1`), responseID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -231,7 +231,7 @@ VALUES
 				pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 				func(tx sqlExecutor) error {
 					return tx.(currentAgentTerminalWriter).DeleteCurrentAgentProvisionalText(t.Context(), sqlcgen.DeleteCurrentAgentProvisionalTextParams{
-						MessageGroupID: groupID, ExecutionID: admitted.ExecutionID, Generation: 1,
+						MessageGroupID: objectids.PG(groupID), ExecutionID: admitted.ExecutionID, Generation: 1,
 						ReplacePipelineProvisional: pipeline,
 					})
 				})

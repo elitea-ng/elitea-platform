@@ -74,7 +74,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 
 func TestCurrentAdhocStartStoresMentionsOnTheQuestion(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),

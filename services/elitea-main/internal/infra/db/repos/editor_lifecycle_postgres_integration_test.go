@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -126,10 +125,10 @@ func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor, url, con
 // The fixture uses the production atomic admission writer, never INSERTs result rows.
 func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conversation) agentapp.SubmitRequest {
 	t.Helper()
-	var target int64
+	var target objectids.ParticipantID
 	for _, p := range c.Participants {
 		if p.EntityName == "application" {
-			target = int64(p.ID)
+			target = p.ID
 		}
 	}
 	appID, ok := objectids.Param[objectids.ApplicationID](f.app.ID)
@@ -222,7 +221,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(stored.Meta["editor_test"], c.Meta["editor_test"]) || stored.Meta["is_hidden"] != true {
 			t.Fatal("generic update replaced immutable scope")
 		}
-		target := strconv.Itoa(c.Participants[0].ID)
+		target := c.Participants[0].ID.String()
 		if err := f.repo.UpdateEntitySettings(t.Context(), editorProject, c.ID, target, map[string]any{"version_id": f.second.ID}); err == nil {
 			t.Fatal("saved version changed")
 		}

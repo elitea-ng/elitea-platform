@@ -40,7 +40,7 @@ func TestPostgresCurrentApplicationTurnWritesAttachmentItemsOnTheQuestionGroup(t
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
@@ -108,7 +108,7 @@ func TestPostgresCurrentApplicationTurnWithoutAttachmentsWritesOnlyItsTextItem(t
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
@@ -143,7 +143,7 @@ func TestPostgresCurrentAdhocTurnWritesAttachmentItemsOnTheQuestionGroup(t *test
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentAdhocTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 23,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(23),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000032",
 		QuestionID:        "20000000-0000-4000-8000-000000000032",
 		QuestionItemID:    "30000000-0000-4000-8000-000000000032",
@@ -295,7 +295,7 @@ func TestPostgresATurnAfterAnAttachmentIsStillAdmitted(t *testing.T) {
 	queries := sqlcgen.New(tx)
 
 	first := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
@@ -314,7 +314,7 @@ func TestPostgresATurnAfterAnAttachmentIsStillAdmitted(t *testing.T) {
 	if _, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000041"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
@@ -348,7 +348,7 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 	queries := sqlcgen.New(tx)
 
 	turn := agentexecutionapp.CurrentApplicationTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		ConversationUUID:  "10000000-0000-4000-8000-000000000031",
 		QuestionID:        "20000000-0000-4000-8000-000000000031",
@@ -383,7 +383,7 @@ func TestPostgresRegenerationSurvivesAnAttachmentTurn(t *testing.T) {
 	if _, err := queries.ResetCurrentAgentResponse(
 		t.Context(),
 		sqlcgen.ResetCurrentAgentResponseParams{
-			TargetParticipantID:  21,
+			TargetParticipantID:  objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ApplicationID:        objectids.ApplicationIDFromTestNumber(31),
 			ConversationID:       objectids.ConversationID(mustCurrentPGUUID(t, turn.ConversationUUID).Bytes),

@@ -11,6 +11,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	interruptdomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -239,7 +240,7 @@ type governedRefusalQuerier interface {
 	ProjectGovernedContinuationRefusal(
 		context.Context,
 		sqlcgen.ProjectGovernedContinuationRefusalParams,
-	) (int32, error)
+	) (pgtype.UUID, error)
 }
 
 // SettleGovernedRefusal settles the paused turn of a governed continuation

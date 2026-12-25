@@ -31,8 +31,8 @@ type turnFixture struct {
 	*terminalHarness
 	key         string
 	question    string
-	application int64
-	model       int64
+	application objectids.ParticipantID
+	model       objectids.ParticipantID
 }
 
 func newTurnFixture(t *testing.T) *turnFixture {

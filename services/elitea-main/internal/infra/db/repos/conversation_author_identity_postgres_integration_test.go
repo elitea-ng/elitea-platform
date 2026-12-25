@@ -22,6 +22,8 @@ package repos
 import (
 	"context"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestListMessagesCarriesTheAuthorParticipantID(t *testing.T) {
@@ -93,9 +95,9 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`); e
 		t.Fatalf("seed auth user: %v", err)
 	}
 
-	seedParticipant := func(entityMeta, meta string) int {
+	seedParticipant := func(entityMeta, meta string) objectids.ParticipantID {
 		t.Helper()
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
@@ -123,7 +125,7 @@ SELECT id FROM participant`, entityMeta, meta, conversationID).Scan(&id); err !=
 	if err != nil {
 		t.Fatalf("list participants: %v", err)
 	}
-	names := map[int]any{}
+	names := map[objectids.ParticipantID]any{}
 	for _, p := range items {
 		names[p.ID] = p.Meta["user_name"]
 	}

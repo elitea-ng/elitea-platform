@@ -70,7 +70,7 @@ func TestStartPassesTheTokenPrincipalAndAnswersTheRecall(t *testing.T) {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
 	if useCase.started.TokenID != "00000000-0000-0000-0000-000000000070" || useCase.started.NativeClientID != "ai.elitea.desktop" ||
-		useCase.started.ActorUserID != objectids.UserIDFromTestNumber(7) || useCase.started.ParticipantID != 3 ||
+		useCase.started.ActorUserID != objectids.UserIDFromTestNumber(7) || useCase.started.ParticipantID != objectids.ParticipantIDFromTestNumber(3) ||
 		useCase.started.ConversationUUID != "6f1c2d3e-4a5b-4c6d-8e7f-901234567890" {
 		t.Fatalf("start request = %+v", useCase.started)
 	}
@@ -94,7 +94,7 @@ func TestStartPassesTheFloorAndAnswersTheRoutedOrder(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
-	if len(useCase.started.AddressedTo) != 2 || useCase.started.AddressedTo[1] != 4 ||
+	if len(useCase.started.AddressedTo) != 2 || useCase.started.AddressedTo[1] != objectids.ParticipantIDFromTestNumber(4) ||
 		useCase.started.FloorTurn == nil || useCase.started.FloorTurn.Position != 1 ||
 		useCase.started.FloorTurn.QuestionID != "11111111-2222-4333-8444-666666666666" {
 		t.Fatalf("start request = %+v", useCase.started)
@@ -127,10 +127,10 @@ func (f *floorUseCase) Start(ctx context.Context, request localturn.StartRequest
 	outcome, err := f.fakeUseCase.Start(ctx, request)
 	outcome.Executor = localturn.ExecutorCloud
 	outcome.Floor = &localturn.FloorStarted{
-		QuestionID: "11111111-2222-4333-8444-666666666666", Position: 1, Targets: []int64{3, 4},
+		QuestionID: "11111111-2222-4333-8444-666666666666", Position: 1, Targets: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(3), objectids.ParticipantIDFromTestNumber(4)},
 		Agents: []localturn.FloorAgent{
-			{ParticipantID: 3, Name: "Coder", Executor: localturn.ExecutorLocal},
-			{ParticipantID: 4, Name: "Reviewer", Executor: localturn.ExecutorCloud},
+			{ParticipantID: objectids.ParticipantIDFromTestNumber(3), Name: "Coder", Executor: localturn.ExecutorLocal},
+			{ParticipantID: objectids.ParticipantIDFromTestNumber(4), Name: "Reviewer", Executor: localturn.ExecutorCloud},
 		},
 	}
 	return outcome, err

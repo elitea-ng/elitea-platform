@@ -8,7 +8,6 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,10 +17,10 @@ import (
 
 // addThreadAgent adds an application participant mapped at version to the
 // fixture's conversation and answers its participant id.
-func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, application, version int64, name string) int64 {
+func addThreadAgent(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, application, version int64, name string) objectids.ParticipantID {
 	t.Helper()
 	ctx := context.Background()
-	var id int64
+	var id objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::text, 'name', $2::text, 'project_id', $3::text), '{}'::json)
@@ -37,7 +36,7 @@ VALUES ($1, $2, jsonb_build_object('version_id', $3::text), now() AT TIME ZONE '
 }
 
 // commitLocalTurn records a committed local turn of the thread on target.
-func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID, conversationUUID string, target int64) {
+func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID, conversationUUID string, target objectids.ParticipantID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
@@ -76,7 +75,7 @@ func TestPostgresTeamWorkThreadContinuesOnTheFloorsTarget(t *testing.T) {
 		reviewer := addThreadAgent(t, pool, f.thread.conversationID, 6, 41, "Reviewer")
 		// The last local turn was Coder's; the team's lead is Reviewer.
 		commitLocalTurn(t, pool, owner, conversation, coder)
-		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "lead", "lead_participant_id": `+strconv.FormatInt(reviewer, 10)+`}`)
+		setThreadFloor(t, pool, f.thread.conversationID, `{"policy": "lead", "lead_participant_id": "`+reviewer.String()+`"}`)
 
 		target, err := repo.HandoffContinueTarget(ctx, objectids.ProjectIDFromTestNumber(1), f.handoffID, owner)
 		if err != nil || target.ParticipantID != reviewer || !target.Agent || target.ConversationUUID != conversation {

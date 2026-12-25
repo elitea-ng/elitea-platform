@@ -38,7 +38,7 @@ import (
 //     session: the GET is now bound beside its DELETE sibling under
 //     `models.chat.messages.details`, so the read is LIVE and this test is
 //     what keeps the 42P01 from coming back with it.
-func seedFreshInstallTextItem(t *testing.T, pool *pgxpool.Pool, content string) (groupID, itemID int, groupUUID string) {
+func seedFreshInstallTextItem(t *testing.T, pool *pgxpool.Pool, content string) (groupID, itemID objectids.MessageID, groupUUID string) {
 	t.Helper()
 	seedFreshInstallTranscript(t, pool, content)
 

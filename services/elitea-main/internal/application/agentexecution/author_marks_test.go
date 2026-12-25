@@ -68,7 +68,7 @@ func TestCurrentTurnAttachmentMarksComeFromTheAdmittedTurn(t *testing.T) {
 	}{
 		{"the asker's question", nil, attachmentAuthorMarks{Record: question, AuthorIsActor: true}},
 		{"an addressed agent answers the person's question", &FloorTurn{Cause: turntaking.CauseHumanMessage, ReplyToQuestionID: person}, attachmentAuthorMarks{Record: person, AuthorIsActor: true}},
-		{"an agent mention's question is the agent's", &FloorTurn{Cause: turntaking.CauseAgentMention, FromParticipantID: 3}, attachmentAuthorMarks{Record: question}},
+		{"an agent mention's question is the agent's", &FloorTurn{Cause: turntaking.CauseAgentMention, FromParticipantID: objectids.ParticipantIDFromTestNumber(3)}, attachmentAuthorMarks{Record: question}},
 	}
 	for _, tc := range cases {
 		if got := currentTurnAttachmentMarks(question, tc.floor); got != tc.want {

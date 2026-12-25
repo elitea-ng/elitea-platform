@@ -27,7 +27,7 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 	}
 	// Conversation 2 of the seed: the user (20), the dummy (23), a toolkit
 	// (24) and one agent (30).
-	request := func(target int64, question string) agentexecutionapp.CurrentAdhocStartRequest {
+	request := func(target objectids.ParticipantID, question string) agentexecutionapp.CurrentAdhocStartRequest {
 		return agentexecutionapp.CurrentAdhocStartRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 			ConversationUUID:    "10000000-0000-4000-8000-000000000032",
@@ -40,11 +40,11 @@ func TestPostgresCurrentAdhocStartWithoutTargetRefusedWithSeveralAgents(t *testi
 	}
 
 	// One agent: no target still means the plain model, as before.
-	target, err := repository.ResolveCurrentAdhoc(t.Context(), request(0, "51000000-0000-4000-8000-000000001602"))
+	target, err := repository.ResolveCurrentAdhoc(t.Context(), request(objectids.ParticipantID{}, "51000000-0000-4000-8000-000000001602"))
 	if err != nil {
 		t.Fatalf("one agent, no target: %v", err)
 	}
-	if target.TargetParticipantID != 23 {
+	if target.TargetParticipantID != objectids.ParticipantIDFromTestNumber(23) {
 		t.Fatalf("one agent, no target resolved participant %d, want the dummy 23", target.TargetParticipantID)
 	}
 
@@ -59,17 +59,17 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	}
 
 	// Several agents, no target: refused, never routed to the model.
-	_, err = repository.ResolveCurrentAdhoc(t.Context(), request(0, "51000000-0000-4000-8000-000000001603"))
+	_, err = repository.ResolveCurrentAdhoc(t.Context(), request(objectids.ParticipantID{}, "51000000-0000-4000-8000-000000001603"))
 	if !errors.Is(err, agentexecutionapp.ErrAgentTargetRequired) {
 		t.Fatalf("several agents, no target: err=%v, want ErrAgentTargetRequired", err)
 	}
 
 	// Several agents, the dummy named explicitly: the person chose the model.
-	target, err = repository.ResolveCurrentAdhoc(t.Context(), request(23, "51000000-0000-4000-8000-000000001604"))
+	target, err = repository.ResolveCurrentAdhoc(t.Context(), request(objectids.ParticipantIDFromTestNumber(23), "51000000-0000-4000-8000-000000001604"))
 	if err != nil {
 		t.Fatalf("several agents, explicit model target: %v", err)
 	}
-	if target.TargetParticipantID != 23 {
+	if target.TargetParticipantID != objectids.ParticipantIDFromTestNumber(23) {
 		t.Fatalf("explicit model target resolved participant %d, want 23", target.TargetParticipantID)
 	}
 }

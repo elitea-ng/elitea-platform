@@ -37,10 +37,8 @@ type activityChat struct {
 	pool                *pgxpool.Pool
 	id                  objectids.ConversationID
 	uuid                string
-	user7, user8, agent int64
+	user7, user8, agent objectids.ParticipantID
 }
-
-func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
 func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityChat {
 	t.Helper()
@@ -51,9 +49,9 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 		Scan(&c.id, &c.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	participant := func(name, meta string) int64 {
+	participant := func(name, meta string) objectids.ParticipantID {
 		t.Helper()
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `WITH p AS (
 			INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id)
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -69,9 +67,9 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 }
 
 // message adds a message group by author and answers its id.
-func (c *activityChat) message(t *testing.T, author int64, streaming bool) int64 {
+func (c *activityChat) message(t *testing.T, author objectids.ParticipantID, streaming bool) objectids.MessageID {
 	t.Helper()
-	var id int64
+	var id objectids.MessageID
 	if err := c.pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group
 		(id, author_participant_id, conversation_id, is_streaming, created_at)
 		VALUES (gen_random_uuid(), $1, $2, $3, clock_timestamp() AT TIME ZONE 'UTC') RETURNING id`,
@@ -194,20 +192,20 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	id := c.id.String()
 
 	// Read up to the question: the answer is still unread.
-	state, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	state, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, question.String())
 	if err != nil || !state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != question {
-		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %d", state, err, question)
+		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %s", state, err, question)
 	}
 	// Read up to now, by the UUID of the conversation.
 	state, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
 	if err != nil || state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != answer {
-		t.Fatalf("read up to now = %+v, %v; want read, marker at %d", state, err, answer)
+		t.Fatalf("read up to now = %+v, %v; want read, marker at %s", state, err, answer)
 	}
 	first := state.ReadAt
 	// Idempotent, and never back: a repeat and an older message keep it.
-	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, question.String())
 	if err != nil || again.Unread || again.ReadAt != first || *again.LastReadMessageID != answer {
-		t.Fatalf("an older read = %+v, %v; want the marker of %s at %d", again, err, first, answer)
+		t.Fatalf("an older read = %+v, %v; want the marker of %s at %s", again, err, first, answer)
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversation_reads WHERE conversation_id = $1`, c.id).Scan(&rows); err != nil || rows != 1 {
@@ -258,7 +256,7 @@ func TestConversationReadMarkerAnswers404(t *testing.T) {
 	notFound("an invisible conversation", err)
 	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", "999999", "")
 	notFound("an absent conversation", err)
-	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), itoa(foreign))
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), foreign.String())
 	notFound("a message of another conversation", err)
 	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), "not-a-message")
 	notFound("a message id that does not parse", err)
@@ -289,7 +287,7 @@ func TestConversationSyncBumpsOnlyOnTurnTransitions(t *testing.T) {
 
 	// Tokens: text items and group writes while the group streams never
 	// bump the conversation.
-	var item int64
+	var item objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 		VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, answer).Scan(&item); err != nil {
 		t.Fatal(err)
@@ -298,7 +296,7 @@ func TestConversationSyncBumpsOnlyOnTurnTransitions(t *testing.T) {
 	past()
 	afterItem := c.syncAt(t)
 	for token := range 5 {
-		c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_messages_text SET content = content || $2 WHERE id = $1`, item, "tok"+itoa(int64(token)))
+		c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_messages_text SET content = content || $2 WHERE id = $1`, item, "tok"+strconv.Itoa(token))
 		c.exec(t, `UPDATE p_00000000000000000000000000000001.chat_message_group SET updated_at = clock_timestamp() AT TIME ZONE 'UTC',
 			meta = jsonb_set(COALESCE(meta, '{}'), '{tokens}', to_jsonb($2::int)) WHERE id = $1`, answer, token)
 	}
@@ -510,8 +508,8 @@ func TestMarkConversationReadRoute(t *testing.T) {
 		return recorder.Code, decoded
 	}
 
-	code, body := call("00000000-0000-0000-0000-000000000008", c.uuid, `{"message_id": "`+itoa(answer)+`"}`)
-	if code != http.StatusOK || body["unread"] != false || body["last_read_message_id"] != float64(answer) ||
+	code, body := call("00000000-0000-0000-0000-000000000008", c.uuid, `{"message_id": "`+answer.String()+`"}`)
+	if code != http.StatusOK || body["unread"] != false || body["last_read_message_id"] != answer.String() ||
 		body["conversation_id"] != c.id.String() || body["read_at"] == "" {
 		t.Fatalf("PUT answered %d %v", code, body)
 	}
@@ -519,7 +517,7 @@ func TestMarkConversationReadRoute(t *testing.T) {
 	if code, body = call("00000000-0000-0000-0000-000000000008", c.id.String(), ""); code != http.StatusOK {
 		t.Fatalf("PUT without a body answered %d %v", code, body)
 	}
-	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": `+itoa(answer)+`}`); code != http.StatusOK {
+	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": `+answer.String()+`}`); code != http.StatusOK {
 		t.Fatalf("PUT with a numeric message_id answered %d", code)
 	}
 	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": true}`); code != http.StatusBadRequest {

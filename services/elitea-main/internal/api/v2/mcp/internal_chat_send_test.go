@@ -64,11 +64,11 @@ func TestInternalChatSendUsesOneSharedAdmissionAndBoundResponse(t *testing.T) {
 			t.Fatalf("%+v %v", result, err)
 		}
 		if ordinary {
-			if p.adhoc == nil || p.app != nil || p.adhoc.TargetParticipantID != 8 {
+			if p.adhoc == nil || p.app != nil || p.adhoc.TargetParticipantID != objectids.ParticipantIDFromTestNumber(8) {
 				t.Fatal("wrong ordinary admission")
 			}
 		} else {
-			if p.app == nil || p.adhoc != nil || p.app.TargetParticipantID != 7 {
+			if p.app == nil || p.adhoc != nil || p.app.TargetParticipantID != objectids.ParticipantIDFromTestNumber(7) {
 				t.Fatal("wrong application admission")
 			}
 		}

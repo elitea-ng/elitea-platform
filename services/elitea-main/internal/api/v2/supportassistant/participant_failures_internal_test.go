@@ -58,7 +58,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 	handler := NewHandler(nil)
 	handler.chat = &fakeChatStore{
 		participants: []conversations.Participant{
-			{ID: 4, EntityName: applicationEntityName,
+			{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName,
 				EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)}},
 		},
 		updateErr: errors.New("update refused"),
@@ -74,7 +74,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
-		{ID: 4, EntityName: applicationEntityName,
+		{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName,
 			EntityMeta:     map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{}},
 	}}
@@ -83,7 +83,7 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	id, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
 		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
-	if err != nil || id != 4 {
+	if err != nil || id != objectids.ParticipantIDFromTestNumber(4) {
 		t.Fatalf("attach = (%d, %v), want (4, nil)", id, err)
 	}
 	if len(store.added) != 0 {

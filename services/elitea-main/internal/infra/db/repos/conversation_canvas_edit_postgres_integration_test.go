@@ -35,7 +35,7 @@ import (
 
 // seedCanvas puts one canvas on a fresh tenant and answers its uuid, the
 // message group it belongs to, and the conversation that holds it.
-func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID int, conversationID objectids.ConversationID) {
+func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID objectids.MessageID, conversationID objectids.ConversationID) {
 	t.Helper()
 	const seeded = "before CANVAS BODY after"
 	const startsAt, endsAt = 7, 18

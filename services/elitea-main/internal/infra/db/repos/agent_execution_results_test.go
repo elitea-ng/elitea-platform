@@ -161,7 +161,7 @@ func TestPersistCurrentAgentTerminalReplacesOnlyItsProvisionalText(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if writer.deletedText.MessageGroupID != 17 ||
+	if writer.deletedText.MessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(17)) ||
 		writer.deletedText.ExecutionID != expected.ExecutionID ||
 		writer.deletedText.Generation != int64(expected.Generation) {
 		t.Fatalf("deleted provisional text binding = %+v", writer.deletedText)
@@ -499,7 +499,7 @@ func TestPersistCurrentAgentTerminalWritesBackAttachmentContentOnEveryTerminalSt
 			written := writer.attachments[0]
 			// The response group id the lock returned, so the SQL scope has
 			// the turn to check the item against.
-			if written.ResponseMessageGroupID != 17 {
+			if written.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(17)) {
 				t.Fatalf("response message group = %d", written.ResponseMessageGroupID)
 			}
 			if written.ItemID != mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000001") {

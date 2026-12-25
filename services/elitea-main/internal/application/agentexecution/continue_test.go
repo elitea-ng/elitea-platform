@@ -18,7 +18,7 @@ func TestCurrentApplicationOutputContinuationReusesExactSessionAndVisiblePartial
 		continuationTarget: CurrentContinuationTarget{
 			ContinuationKind:    CurrentContinuationOutputLimit,
 			Kind:                CurrentRegenerationApplication,
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "Explain durable workers",
 			ThreadID:            "thread-current-output-1",
@@ -87,7 +87,7 @@ func TestCurrentApplicationOutputContinuationReusesExactSessionAndVisiblePartial
 func TestCurrentOutputContinuationSupportsZeroVisibleContentAndRejectsMixedResume(t *testing.T) {
 	target := CurrentContinuationTarget{
 		ContinuationKind: CurrentContinuationOutputLimit,
-		Kind:             CurrentRegenerationAdhoc, TargetParticipantID: 21,
+		Kind:             CurrentRegenerationAdhoc, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "Think first",
 		ThreadID: "thread-output-empty", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		TruncatedContent: "", OutputLimitSequence: 1,
@@ -117,7 +117,7 @@ func TestCurrentOutputContinuationSupportsZeroVisibleContentAndRejectsMixedResum
 func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "delete the stale branch", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -192,7 +192,7 @@ func TestCurrentApplicationContinuationReusesCheckpointAndResponse(t *testing.T)
 func TestCurrentApplicationContinuationCarriesBlockWithCommentToOneExactDecision(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "delete the stale artifact", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -252,7 +252,7 @@ func TestCurrentApplicationContinuationCarriesBlockWithCommentToOneExactDecision
 func TestCurrentApplicationContinuationCarriesClarifyingAnswerToOneExactDecision(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "prepare the release", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -317,7 +317,7 @@ func TestCurrentApplicationContinuationCarriesOneAtomicDecisionPerPendingInterru
 	}
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "handle both deletes", ThreadID: "thread-current-parallel-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -378,7 +378,7 @@ func TestCurrentApplicationContinuationRejectsIncompleteOrAmbiguousParallelDecis
 		{InterruptID: "interrupt-2", AvailableActions: []string{"approve", "reject"}},
 	}
 	resolver := &currentApplicationResolverStub{continuationTarget: CurrentContinuationTarget{
-		Kind: CurrentRegenerationAdhoc, TargetParticipantID: 21,
+		Kind: CurrentRegenerationAdhoc, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "parallel",
 		ThreadID: "thread-current-parallel-1", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		InterruptID: interrupts[0].InterruptID, AvailableActions: interrupts[0].AvailableActions,
@@ -422,7 +422,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesOnlyRuntimeCredential
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
 			ContinuationKind: CurrentContinuationAuthorization,
-			Kind:             CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind:             CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "list SharePoint sites", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -505,7 +505,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesExactCompleteDecision
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
 			ContinuationKind: CurrentContinuationAuthorization,
-			Kind:             CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind:             CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "resolve records", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -575,7 +575,7 @@ func TestCurrentApplicationAuthorizationContinuationCarriesExactCompleteDecision
 func TestCurrentAuthorizationContinuationRejectsDifferentInvocation(t *testing.T) {
 	resolver := &currentApplicationResolverStub{continuationTarget: CurrentContinuationTarget{
 		ContinuationKind: CurrentContinuationAuthorization,
-		Kind:             CurrentRegenerationApplication, TargetParticipantID: 21,
+		Kind:             CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "authorize toolkit",
 		ThreadID: "thread-current-1", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		InterruptID: "tool-run-current", AvailableActions: []string{"authorize", "skip"},
@@ -614,7 +614,7 @@ func jsonEqual(left, right json.RawMessage) bool {
 
 func TestCurrentContinuationRejectsUnavailableActionBeforeAdmission(t *testing.T) {
 	resolver := &currentApplicationResolverStub{continuationTarget: CurrentContinuationTarget{
-		Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+		Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "sensitive action",
 		ThreadID: "thread-current-1", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		InterruptID: "interrupt-sensitive-1", AvailableActions: []string{"approve", "reject"},
@@ -643,7 +643,7 @@ func TestCurrentContinuationRejectsUnavailableActionBeforeAdmission(t *testing.T
 func TestCurrentOutputContinuationAcceptsLargePartialAndBoundsBytes(t *testing.T) {
 	target := CurrentContinuationTarget{
 		ContinuationKind: CurrentContinuationOutputLimit,
-		Kind:             CurrentRegenerationAdhoc, TargetParticipantID: 21,
+		Kind:             CurrentRegenerationAdhoc, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "Continue the report",
 		ThreadID: "thread-output-large", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
 		OutputLimitSequence: 1,
@@ -672,7 +672,7 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 		continuationTarget: CurrentContinuationTarget{
 			ContinuationKind:    CurrentContinuationOutputLimit,
 			Kind:                CurrentRegenerationApplication,
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "Explain durable workers",
 			ThreadID:            "thread-current-output-1",
@@ -749,7 +749,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
 			Kind:                CurrentRegenerationApplication,
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "run parse_yaml.py",
 			ThreadID:            "thread-skill-continue-1",
@@ -763,7 +763,7 @@ func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPack
 		regenerationTarget: CurrentRegenerationTarget{
 			Kind:                CurrentRegenerationApplication,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "run parse_yaml.py",
 		},

@@ -58,7 +58,7 @@ func TestOriginalRootSourceResolverRetainsRawBeforeNestedSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := repo.ResolveCurrentApplication(t.Context(), app.CurrentApplicationStartRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "question"})
+	target, err := repo.ResolveCurrentApplication(t.Context(), app.CurrentApplicationStartRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "question"})
 	if err != nil || !bytes.Equal(target.SourceVersionDetails, rawRootVersionWithNestedSkill()) || bytes.Equal(target.SourceVersionDetails, target.VersionDetails) || !bytes.Contains(target.VersionDetails, []byte("nested_skill_registry")) {
 		t.Fatalf("source=%s runtime=%s err=%v", target.SourceVersionDetails, target.VersionDetails, err)
 	}

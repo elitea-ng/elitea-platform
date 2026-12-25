@@ -54,8 +54,8 @@ type floorChatRun struct {
 // reply, a settle runs both hooks.
 type floorChat struct {
 	*floorHarness
-	names   map[int64]string
-	ids     map[string]int64
+	names   map[objectids.ParticipantID]string
+	ids     map[string]objectids.ParticipantID
 	reply   func(agent string, request agentexecutionapp.CurrentApplicationStartRequest) scriptedReply
 	goalMet func() bool
 	grant   bool
@@ -123,7 +123,7 @@ func (c *floorChat) StartCurrentApplication(ctx context.Context, request agentex
 	switch {
 	case request.FloorTurn != nil:
 		admission = &agentexecutionapp.FloorAdmission{StartTurnQuestionID: request.QuestionID}
-		if request.FloorTurn.FromParticipantID > 0 {
+		if request.FloorTurn.FromParticipantID.Valid() {
 			author, visibility, cause = c.names[request.FloorTurn.FromParticipantID], "side", "agent_mention"
 		}
 	case request.UnattendedContinuation == nil:
@@ -140,16 +140,16 @@ func (c *floorChat) StartCurrentApplication(ctx context.Context, request agentex
 		} else if _, err := tx.Exec(ctx, `
 WITH g AS (
   INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
-  VALUES ($1::uuid, CASE WHEN $2::bigint > 0 THEN $2::integer ELSE (
+  VALUES ($1::uuid, COALESCE(NULLIF($2::uuid, '00000000-0000-0000-0000-000000000000'), (
     SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
-    WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '00000000-0000-0000-0000-000000000008') END,
+    WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '00000000-0000-0000-0000-000000000008')),
     $3, $4, $5, $6, '{}', clock_timestamp() AT TIME ZONE 'UTC') RETURNING id)
 SELECT id FROM g`, question, c.ids[author], c.conversationID, request.TargetParticipantID, visibility, cause); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, visibility, cause, meta, is_streaming, task_id, created_at)
-SELECT $1::uuid, $2, $3, (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $4::uuid), $5, $6, '{}', TRUE, $7, clock_timestamp() AT TIME ZONE 'UTC'`,
+SELECT $1::uuid, $2, $3, (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $4::uuid), $5, $6, '{}', TRUE, $7, clock_timestamp() AT TIME ZONE 'UTC'`,
 			run.responseID, run.participant, c.conversationID, question, visibility, cause, run.executionID); err != nil {
 			return err
 		}
@@ -198,7 +198,7 @@ VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_
 func newFloorChat(t *testing.T, grant bool) *floorChat {
 	t.Helper()
 	f := newFloorHarness(t)
-	c := &floorChat{floorHarness: f, grant: grant, names: map[int64]string{}, ids: map[string]int64{},
+	c := &floorChat{floorHarness: f, grant: grant, names: map[objectids.ParticipantID]string{}, ids: map[string]objectids.ParticipantID{},
 		started: map[string]bool{}, answers: map[string]string{}}
 	for index, name := range []string{"Scribe", "Scout", "Third"} {
 		c.names[f.agents[index]], c.ids[name] = name, f.agents[index]
@@ -249,7 +249,7 @@ func (c *floorChat) hand(run floorChatRun, to, say string) {
 	if err := c.floors.HandFloorInExchange(c.t.Context(), storage.HandFloorRun{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: c.conversation, ParticipantID: run.participant, ExecutionID: run.executionID,
 	}, func(view storage.FloorExchangeView) (storage.FloorHandWrite, error) {
-		result, write := storage.DecideHandFloor(view, run.participant, []int64{c.ids[to]}, say)
+		result, write := storage.DecideHandFloor(view, run.participant, []objectids.ParticipantID{c.ids[to]}, say)
 		if result.Stopped != "" {
 			c.log = append(c.log, "loop guard")
 		}
@@ -267,7 +267,7 @@ func (c *floorChat) settle(run floorChatRun, reply scriptedReply) {
 	}
 	c.exec(`
 WITH g AS (
-  UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = $2::jsonb WHERE uuid = $1::uuid RETURNING id),
+  UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = $2::jsonb WHERE id = $1::uuid RETURNING id),
 i AS (
   INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
   SELECT gen_random_uuid(), 'text_message', 0, '{}', id, now() AT TIME ZONE 'UTC' FROM g RETURNING id)
@@ -360,7 +360,7 @@ INSERT INTO elitea_runtime.agent_execution_jobs (
     client_stream_id, client_message_id, client_execution_generation, sio_event, participant_id)
 VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', $3, $4, $5, 'chat_continue_predict', $6)`,
 		run.executionID, "bundle-"+run.executionID, c.conversation, run.responseID, uuid.NewString(), run.participant)
-	c.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`, run.responseID)
+	c.exec(`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid)`, run.responseID)
 	c.settle(run, reply)
 	c.play()
 }
@@ -580,7 +580,7 @@ func TestPostgresFloorReturnAnswersThePersonsQuestionAgain(t *testing.T) {
 			return err
 		}
 		return insertCurrentApplicationTurn(ctx, sqlcgen.New(tx), "execution-floor-return", agentexecutionapp.CurrentApplicationTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			ConversationUUID: regenCanvasConversation, QuestionID: uuid.NewString(), QuestionItemID: uuid.NewString(),
 			ResponseMessageID: response, QuestionMeta: json.RawMessage(`{}`), UserInput: turntaking.ReturnNote,
 			ReplyToQuestionID: regenCanvasQuestion,

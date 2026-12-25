@@ -439,7 +439,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 	time.Sleep(5 * time.Millisecond) // the regenerate is admitted after the finish
 	withTenantTx(t, pool, func(tx pgx.Tx) {
 		if err := resetCurrentAgentResponse(ctx, tx, sqlcgen.New(tx), "exec-cloud-2", agentexecutionapp.CurrentRegenerateTurn{
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: 21,
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ConversationUUID: executorConversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			Kind: agentexecutionapp.CurrentRegenerationKind("application"), ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 			QuestionID: question1, ResponseMessageID: response1, ExecutionGeneration: uuid.NewString(),
 		}); err != nil {

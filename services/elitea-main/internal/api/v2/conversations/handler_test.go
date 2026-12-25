@@ -33,7 +33,7 @@ type mockRepo struct {
 	deleteFn                  func(ctx context.Context, projectID, conversationID string) error
 	listMessagesFn            func(ctx context.Context, projectID, conversationID string, query conversations.MessagesQuery) (conversations.MessagesListResponse, error)
 	addParticipantFn          func(ctx context.Context, projectID, conversationID string, body map[string]any) error
-	addParticipantsFn         func(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error)
+	addParticipantsFn         func(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error)
 	removeParticipantFn       func(ctx context.Context, projectID, conversationID, participantID string) error
 	updateEntitySettingsFn    func(ctx context.Context, projectID, conversationID, participantID string, settings map[string]any) error
 	batchUpdateEntitySettings func(ctx context.Context, projectID, conversationID string, settings []map[string]any) error
@@ -114,16 +114,16 @@ func (m *mockRepo) AddParticipant(ctx context.Context, projectID, conversationID
 	return m.addParticipantFn(ctx, projectID, conversationID, body)
 }
 
-func (m *mockRepo) AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error) {
+func (m *mockRepo) AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
 	if m.addParticipantsFn != nil {
 		return m.addParticipantsFn(ctx, projectID, conversationID, bodies)
 	}
-	ids := make([]int, 0, len(bodies))
+	ids := make([]objectids.ParticipantID, 0, len(bodies))
 	for index, body := range bodies {
 		if err := m.AddParticipant(ctx, projectID, conversationID, body); err != nil {
 			return nil, err
 		}
-		ids = append(ids, index+1)
+		ids = append(ids, objectids.ParticipantIDFromTestNumber(uint64(index+1)))
 	}
 	return ids, nil
 }
@@ -2038,17 +2038,17 @@ func (m *mockRepo) AuthorizeChatWrite(ctx context.Context, projectID, resourceKi
 // whole conversation (F5).
 func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 	repo := &mockRepo{
-		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]int, error) {
+		addParticipantsFn: func(_ context.Context, _, _ string, bodies []map[string]any) ([]objectids.ParticipantID, error) {
 			if len(bodies) != 3 {
 				t.Fatalf("repository got %d bodies, want 3", len(bodies))
 			}
-			return []int{30, 20, 30}, nil
+			return []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(30), objectids.ParticipantIDFromTestNumber(20), objectids.ParticipantIDFromTestNumber(30)}, nil
 		},
 		listParticipantsFn: func(_ context.Context, _, _ string) ([]conversations.Participant, error) {
 			return []conversations.Participant{
-				{ID: 10, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000001"}},
-				{ID: 20, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000002"}},
-				{ID: 30, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000003"}},
+				{ID: objectids.ParticipantIDFromTestNumber(10), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000001"}},
+				{ID: objectids.ParticipantIDFromTestNumber(20), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000002"}},
+				{ID: objectids.ParticipantIDFromTestNumber(30), EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000003"}},
 			}, nil
 		},
 	}
@@ -2065,7 +2065,7 @@ func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode %s: %v", w.Body.String(), err)
 	}
-	if len(got) != 2 || got[0].ID != 30 || got[1].ID != 20 {
+	if len(got) != 2 || got[0].ID != objectids.ParticipantIDFromTestNumber(30) || got[1].ID != objectids.ParticipantIDFromTestNumber(20) {
 		t.Fatalf("answer = %+v, want participants 30 then 20 only", got)
 	}
 }

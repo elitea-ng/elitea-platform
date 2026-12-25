@@ -27,7 +27,7 @@ func TestPostgresCurrentAgentProjectContextSnapshotAndAdmission(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback(context.Background()) }()
 	require.NoError(t, tenant.BindProject(t.Context(), tx, tenant.Project{ID: objectids.ProjectIDFromTestNumber(1)}))
-	_, err = sqlcgen.New(tx).ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: 21, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), QuestionID: mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"), ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes)})
+	_, err = sqlcgen.New(tx).ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), QuestionID: mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"), ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes)})
 	require.NoError(t, err, "enabled project context must not block application admission")
 	require.NoError(t, tx.Rollback(t.Context()))
 	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.configuration SET data='{"content":"New context","enabled":false}'::jsonb WHERE id=2`))

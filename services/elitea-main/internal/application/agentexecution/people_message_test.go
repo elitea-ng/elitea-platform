@@ -16,16 +16,16 @@ func TestPeopleOnlyDecision(t *testing.T) {
 		name      string
 		mentioned []objectids.UserID
 		everyone  bool
-		addressed []int64
+		addressed []objectids.ParticipantID
 		want      bool
 	}{
 		{name: "a person", mentioned: []objectids.UserID{objectids.UserIDFromTestNumber(11)}, want: true},
 		{name: "everyone", everyone: true, want: true},
 		{name: "people and everyone", mentioned: []objectids.UserID{objectids.UserIDFromTestNumber(11)}, everyone: true, want: true},
-		{name: "a person and an addressed agent", mentioned: []objectids.UserID{objectids.UserIDFromTestNumber(11)}, addressed: []int64{21}},
-		{name: "everyone and an addressed agent", everyone: true, addressed: []int64{21}},
+		{name: "a person and an addressed agent", mentioned: []objectids.UserID{objectids.UserIDFromTestNumber(11)}, addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}},
+		{name: "everyone and an addressed agent", everyone: true, addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}},
 		{name: "no mention"},
-		{name: "no mention, an addressed agent", addressed: []int64{21}},
+		{name: "no mention, an addressed agent", addressed: []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}},
 	} {
 		if got := PeopleOnly(tc.mentioned, tc.everyone, tc.addressed); got != tc.want {
 			t.Errorf("%s: PeopleOnly = %v, want %v", tc.name, got, tc.want)
@@ -119,7 +119,7 @@ func TestPostPeopleMessageRefusesWhatIsNotPeopleOnly(t *testing.T) {
 	service := (&CurrentApplicationStartService{}).WithHumanMessages(&recordingHumanMessages{created: true})
 
 	addressed := peopleRequest()
-	addressed.AddressedTo = []int64{21}
+	addressed.AddressedTo = []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}
 	if _, err := service.PostPeopleMessage(context.Background(), addressed); !errors.Is(err, ErrInvalidCurrentAgentStart) {
 		t.Fatalf("a message that addresses an agent is a turn, err = %v", err)
 	}
@@ -172,7 +172,7 @@ func TestIsPeopleOnlyUsesTheEffectiveAudience(t *testing.T) {
 	if alone.IsPeopleOnly(context.Background(), request) {
 		t.Fatal("@everyone with nobody else is an ordinary message")
 	}
-	request.AddressedTo = []int64{21}
+	request.AddressedTo = []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}
 	if service.IsPeopleOnly(context.Background(), request) {
 		t.Fatal("an addressed agent keeps the turn")
 	}

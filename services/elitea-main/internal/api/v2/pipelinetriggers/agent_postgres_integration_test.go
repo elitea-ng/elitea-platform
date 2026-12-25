@@ -72,7 +72,7 @@ func (h *harness) mintAgentTrigger(t *testing.T, name, modeBody string, variable
 
 // mappingSettings reads the agent participant's mapping for the dispatched
 // conversation — the row ResolveCurrentApplicationTurn reads.
-func (h *harness) mappingSettings(t *testing.T, conversationUUID string, participantID int64) map[string]any {
+func (h *harness) mappingSettings(t *testing.T, conversationUUID string, participantID objectids.ParticipantID) map[string]any {
 	t.Helper()
 	var raw string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`

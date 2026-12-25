@@ -10,6 +10,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type governedRefusalExecutorStub struct {
@@ -22,7 +23,7 @@ type governedRefusalExecutorStub struct {
 func (stub *governedRefusalExecutorStub) ProjectGovernedContinuationRefusal(
 	_ context.Context,
 	params sqlcgen.ProjectGovernedContinuationRefusalParams,
-) (int32, error) {
+) (pgtype.UUID, error) {
 	stub.refusalCalls++
 	stub.refusalParams = params
 	return params.ResponseMessageGroupID, stub.refusalErr
@@ -41,7 +42,7 @@ func (stub *governedRefusalProjectStoreStub) WithinProjectTx(_ context.Context, 
 // exact answer generation the cancel resolved. Nothing to cancel is not an
 // error: the turn was settled already.
 func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	request := agentexecutionapp.GovernedRefusalSettlement{
 		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000001485",
@@ -63,7 +64,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 				currentAgentCancelExecutorStub: &currentAgentCancelExecutorStub{
 					scriptedExecutor: &scriptedExecutor{},
 					cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-						ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,
+						ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)), QuestionMessageGroupID: questionID,
 						ExecutionID: "execution-1", Generation: 1,
 						ClientExecutionGeneration: "20000000-0000-4000-8000-000000001485",
 					},
@@ -87,7 +88,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 			}
 			if test.wantProject {
 				got := executor.refusalParams
-				if got.ResponseMessageGroupID != 51 || got.ExecutionID != "execution-1" ||
+				if got.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(51)) || got.ExecutionID != "execution-1" ||
 					got.ExecutionGeneration != "20000000-0000-4000-8000-000000001485" ||
 					got.ErrorMessage != "access revoked" || got.RefusalCode != "credential_grant_missing" ||
 					got.ErrorCode != agentexecutionapp.GovernedRefusalErrorCode {

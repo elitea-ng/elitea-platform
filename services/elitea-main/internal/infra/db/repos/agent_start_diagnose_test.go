@@ -88,8 +88,8 @@ func TestDiagnoseNonParticipantProducesUniformRefusal(t *testing.T) {
 		},
 	}
 
-	missingRefusal := diagnoseAdhocNoRow(ctx, adhocExec, nonexistentConv, objectids.UserIDFromTestNumber(11), 21, objectids.ProjectIDFromTestNumber(1), questionID)
-	nonParticipantRefusal := diagnoseAdhocNoRow(ctx, adhocExec, otherConv, objectids.UserIDFromTestNumber(999), 21, objectids.ProjectIDFromTestNumber(1), questionID)
+	missingRefusal := diagnoseAdhocNoRow(ctx, adhocExec, nonexistentConv, objectids.UserIDFromTestNumber(11), objectids.ParticipantIDFromTestNumber(21), objectids.ProjectIDFromTestNumber(1), questionID)
+	nonParticipantRefusal := diagnoseAdhocNoRow(ctx, adhocExec, otherConv, objectids.UserIDFromTestNumber(999), objectids.ParticipantIDFromTestNumber(21), objectids.ProjectIDFromTestNumber(1), questionID)
 	if !errors.Is(missingRefusal, agentexecutionapp.ErrUnsupportedCurrentAgentStart) ||
 		!errors.Is(nonParticipantRefusal, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
 		t.Fatalf("expected ErrUnsupportedCurrentAgentStart for both refusals")

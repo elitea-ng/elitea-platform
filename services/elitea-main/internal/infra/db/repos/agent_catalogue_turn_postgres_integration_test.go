@@ -209,11 +209,11 @@ func TestPostgresCurrentApplicationTurnRefusesACatalogueVersionCarryingTools(t *
 // an `application` participant; they differ only in the project and version
 // their `entity_meta` / `entity_settings` name, which is exactly the axis the
 // admission rule reads.
-const (
-	catalogueTurnPublishedParticipant int64 = 25
-	catalogueTurnDraftParticipant     int64 = 26
-	catalogueTurnStrangerParticipant  int64 = 27
-	catalogueTurnToolingParticipant   int64 = 28
+var (
+	catalogueTurnPublishedParticipant = objectids.ParticipantIDFromTestNumber(25)
+	catalogueTurnDraftParticipant     = objectids.ParticipantIDFromTestNumber(26)
+	catalogueTurnStrangerParticipant  = objectids.ParticipantIDFromTestNumber(27)
+	catalogueTurnToolingParticipant   = objectids.ParticipantIDFromTestNumber(28)
 )
 
 func catalogueTurnRequest(participantID objectids.ParticipantID) agentexecutionapp.CurrentApplicationStartRequest {

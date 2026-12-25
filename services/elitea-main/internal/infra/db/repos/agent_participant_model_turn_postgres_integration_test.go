@@ -137,7 +137,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET status = 'pub
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := repository.ResolveCurrentApplication(t.Context(), catalogueTurnRequest(21))
+	target, err := repository.ResolveCurrentApplication(t.Context(), catalogueTurnRequest(objectids.ParticipantIDFromTestNumber(21)))
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}

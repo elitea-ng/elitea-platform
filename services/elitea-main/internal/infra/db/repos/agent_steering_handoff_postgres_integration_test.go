@@ -102,7 +102,7 @@ func TestPostgresSteeringServerHandOffStartsRetriesAndDrops(t *testing.T) {
 	}
 	handOff := taken[0]
 	if handOff.ProjectID != objectids.ProjectIDFromTestNumber(1) || handOff.AuthorUserID != objectids.UserIDFromTestNumber(11) || handOff.ResponseMessageID != response ||
-		handOff.ConversationUUID == "" || handOff.ParticipantID <= 0 || handOff.Adhoc || handOff.QuestionID == "" ||
+		handOff.ConversationUUID == "" || handOff.ParticipantID.IsZero() || handOff.Adhoc || handOff.QuestionID == "" ||
 		len(handOff.Texts) != 2 || handOff.Texts[0] != "use the staging branch" || len(handOff.SteeringIDs) != 2 {
 		t.Fatalf("handOff=%+v", handOff)
 	}
@@ -295,7 +295,7 @@ func TestPostgresSteeringServerHandOffCarriesToAnEndedNewerTurn(t *testing.T) {
 	}
 	next, _, err := repository.TakeServerHandOffs(t.Context(), agentexecutionapp.ServerHandOffDelay, time.Hour, 10)
 	if err != nil || len(next) != 1 || next[0].ResponseMessageID != newer ||
-		len(next[0].Texts) != 2 || next[0].Texts[0] != "first" || next[0].Texts[1] != "second" || next[0].ParticipantID <= 0 {
+		len(next[0].Texts) != 2 || next[0].Texts[0] != "first" || next[0].Texts[1] != "second" || next[0].ParticipantID.IsZero() {
 		t.Fatalf("next=%+v err=%v", next, err)
 	}
 }

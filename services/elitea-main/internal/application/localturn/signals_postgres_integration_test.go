@@ -88,9 +88,9 @@ func newDeviceHarness(t *testing.T) *deviceHarness {
 	for _, participant := range []struct{ entity, meta string }{
 		{"user", `{"id": "` + deviceUser.String() + `"}`}, {"dummy", `{}`},
 	} {
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO `+db.Schema(deviceProject)+`.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO `+db.Schema(deviceProject)+`.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}

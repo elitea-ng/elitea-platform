@@ -91,7 +91,7 @@ func parkChain(t *testing.T, pool *pgxpool.Pool, root, response, taskID, meta st
 			TriggerOrigin: "manual", ResponseMessageID: response,
 			Grant: unattended.Grant{
 				GrantID: uuid.NewString(), ContinueStepLimit: true, GoalCheck: true,
-				Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: 7},
+				Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: objectids.ParticipantIDFromTestNumber(7)},
 			},
 			Limits: unattended.Limits{MaxContinuations: 5, Deadline: time.Hour},
 		})

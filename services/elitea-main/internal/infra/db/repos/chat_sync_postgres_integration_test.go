@@ -68,10 +68,10 @@ func tombstoneCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	return counts
 }
 
-func groupIDByUUID(t *testing.T, pool *pgxpool.Pool, uuid string) int64 {
+func groupIDByUUID(t *testing.T, pool *pgxpool.Pool, uuid string) objectids.MessageID {
 	t.Helper()
-	var id int64
-	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, uuid).Scan(&id); err != nil {
+	var id objectids.MessageID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, uuid).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -250,7 +250,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "seed")
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupIDByUUID(t, pool, groups[0]), time.Hour)
 	var participantID objectids.ParticipantID
-	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
 	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
@@ -353,7 +353,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id": int(groupID), "message_item_id": int(itemID),
+		"message_group_id": groupID.String(), "message_item_id": itemID.String(),
 		"name": "snippet", "canvas_type": "code", "code_language": "python",
 		"canvas_content_starts_at": 7, "canvas_content_ends_at": 18,
 	})

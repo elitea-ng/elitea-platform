@@ -44,14 +44,14 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				t.Fatal(err)
 			}
 			var responseGroup objectids.MessageID
-			if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid=$1`, responseID).Scan(&responseGroup); err != nil {
+			if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id=$1`, responseID).Scan(&responseGroup); err != nil {
 				t.Fatal(err)
 			}
-			item, err := q.InsertCurrentAgentTextItem(t.Context(), responseGroup)
+			item, err := q.InsertCurrentAgentTextItem(t.Context(), objectids.PG(responseGroup))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := q.InsertCurrentAgentTextContent(t.Context(), sqlcgen.InsertCurrentAgentTextContentParams{ItemID: int64(item), Content: "provisional generation"}); err != nil {
+			if err := q.InsertCurrentAgentTextContent(t.Context(), sqlcgen.InsertCurrentAgentTextContentParams{ItemID: objectids.PG(item), Content: "provisional generation"}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_items SET meta='{"runtime_stream_provisional":true}' WHERE id=$1`, item); err != nil {
@@ -67,7 +67,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				want = value
 			}
 			decisions, _ := json.Marshal([]agentexecutionapp.CurrentHITLDecision{{InterruptID: "review-1", Action: action, Value: value}})
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1", Action: action, HITLDecisions: decisions,
 				PipelineHITLReview: &agentexecutionapp.CurrentPipelineHITLReview{InterruptID: "review-1", NodeName: "review", Message: review}}
@@ -97,7 +97,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				t.Fatal(err)
 			}
 			var groups objectids.MessageID
-			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'`).Scan(&groups); err != nil || groups != 2 {
+			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'`).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(2) {
 				t.Fatalf("rollback groups=%d error=%v", groups, err)
 			}
 			if err := resumeCurrentAgentHITL(t.Context(), q, "execution-resumed", turn); err != nil {
@@ -172,7 +172,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if err := setup.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1",
 				Action: "approve", HITLDecisions: json.RawMessage(`[{"interrupt_id":"review-1","action":"approve","value":""}]`),
@@ -254,7 +254,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if !commitFirst {
 				wantDecision, wantTask = "Rejected", "execution-second"
 			}
-			if groups != 4 || decision != wantDecision || task != wantTask {
+			if groups != objectids.MessageIDFromTestNumber(4) || decision != wantDecision || task != wantTask {
 				t.Fatalf("groups=%d decision=%q task=%q; want 4, %q, %q", groups, decision, task, wantDecision, wantTask)
 			}
 		})

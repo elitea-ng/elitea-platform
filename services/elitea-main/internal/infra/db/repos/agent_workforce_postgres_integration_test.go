@@ -500,14 +500,13 @@ VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-0000000
 
 // seedRoster puts the agent in a conversation (as lead when lead) and gives
 // it an active schedule. It answers the conversation and participant ids.
-func seedRoster(t *testing.T, pool *pgxpool.Pool, app int64, lead bool) (objectids.ConversationID, int64) {
+func seedRoster(t *testing.T, pool *pgxpool.Pool, app int64, lead bool) (objectids.ConversationID, objectids.ParticipantID) {
 	t.Helper()
 	ctx := context.Background()
 	var (
 		conversation objectids.ConversationID
 		participant  objectids.ParticipantID
 	)
-	wfExec(t, pool, `SELECT setval(pg_get_serial_sequence('p_00000000000040008000000000000001.chat_participants', 'id'), GREATEST(1000, (SELECT max(id) FROM p_00000000000040008000000000000001.chat_participants)))`)
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, created_at) VALUES ('team', '00000000-0000-0000-0000-000000000004', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +518,7 @@ RETURNING id`, wfApp(app)).Scan(&participant); err != nil {
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES ($1, $2, '{"version_id": 1}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		conversation, participant)
 	if lead {
-		wfExec(t, pool, `UPDATE p_00000000000040008000000000000001.chat_conversations SET meta = jsonb_build_object('floor', jsonb_build_object('policy', 'lead', 'lead_participant_id', $2::bigint)) WHERE id = $1`,
+		wfExec(t, pool, `UPDATE p_00000000000040008000000000000001.chat_conversations SET meta = jsonb_build_object('floor', jsonb_build_object('policy', 'lead', 'lead_participant_id', $2::uuid::text)) WHERE id = $1`,
 			conversation, participant)
 	}
 	return conversation, participant
@@ -696,7 +695,7 @@ ON CONFLICT (id) DO NOTHING`, wfApp(app), wfVer(published))
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000040008000000000000001.pipeline_schedules WHERE application_id = $1 AND active`, wfApp(app)).Scan(&active)
 	var lead *string
 	_ = pool.QueryRow(ctx, `SELECT meta -> 'floor' ->> 'lead_participant_id' FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, conversation).Scan(&lead)
-	if status != "published" || heads != 1 || rosters != 1 || active != 1 || lead == nil || *lead != strconv.FormatInt(participant, 10) {
+	if status != "published" || heads != 1 || rosters != 1 || active != 1 || lead == nil || *lead != participant.String() {
 		t.Fatalf("after reinstate: status=%s heads=%d rosters=%d schedules=%d lead=%v", status, heads, rosters, active, lead)
 	}
 	if enabled, fresh := heartbeatOn(); !enabled || !fresh {

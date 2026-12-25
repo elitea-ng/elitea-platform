@@ -370,7 +370,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 	if request.UserInput != "run it" {
 		t.Fatalf("UserInput = %q, want the body's input", request.UserInput)
 	}
-	if request.ConversationUUID == "" || request.QuestionID == "" || request.TargetParticipantID <= 0 {
+	if request.ConversationUUID == "" || request.QuestionID == "" || request.TargetParticipantID.IsZero() {
 		t.Fatalf("incomplete dispatch: %+v", request)
 	}
 	if len(request.Attachments) != 0 {

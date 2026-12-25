@@ -55,7 +55,7 @@ func TestAdmissionServiceRejectsAnUnknownTriggerOriginBeforeStorage(t *testing.T
 
 func TestCurrentApplicationStartRejectsAnUnknownTriggerOrigin(t *testing.T) {
 	request := CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "1f0b8d8e-62a5-4d1a-9b0e-5e8b8c1c2d3e",
 		UserInput:        "hello",
@@ -83,7 +83,7 @@ func TestCurrentAdhocStartCarriesTheTriggerOrigin(t *testing.T) {
 	}
 
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         []byte(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Instructions:        "Project chat instructions",
 		Tools:               []byte(`[]`),

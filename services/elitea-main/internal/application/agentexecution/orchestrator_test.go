@@ -206,7 +206,7 @@ func (stub *dummyAdhocResolverStub) ResolveCurrentAdhoc(_ context.Context, req C
 		meta = json.RawMessage(`{}`)
 	}
 	return CurrentAdhocTarget{
-		TargetParticipantID: 99,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(99),
 		LLMSettings:         json.RawMessage(`{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
@@ -258,7 +258,7 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 	if sub.Input.GetOrchestratorConfig() == nil || !sub.Input.GetOrchestratorConfig().GetEnabled() {
 		t.Fatalf("expected orchestrator_config enabled=true, got %+v", sub.Input.GetOrchestratorConfig())
 	}
-	if sub.CurrentAdhocTurn == nil || sub.CurrentAdhocTurn.TargetParticipantID != 99 {
+	if sub.CurrentAdhocTurn == nil || sub.CurrentAdhocTurn.TargetParticipantID != objectids.ParticipantIDFromTestNumber(99) {
 		t.Fatalf("expected dummy participant 99, got %+v", sub.CurrentAdhocTurn)
 	}
 
@@ -269,7 +269,7 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 		t.Fatalf("lead priority failed: %v", err)
 	}
 	if len(admissions.requests) != 1 || admissions.requests[0].CurrentTurn == nil ||
-		admissions.requests[0].CurrentTurn.TargetParticipantID != 22 {
+		admissions.requests[0].CurrentTurn.TargetParticipantID != objectids.ParticipantIDFromTestNumber(22) {
 		t.Fatalf("expected lead participant 22, got %+v", admissions.requests[0].CurrentTurn)
 	}
 

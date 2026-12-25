@@ -28,7 +28,7 @@ func governedRefusalContinuationService(t *testing.T, admissionErr error, settle
 	t.Helper()
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "comment on GOV-1", ThreadID: "thread-governed-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",

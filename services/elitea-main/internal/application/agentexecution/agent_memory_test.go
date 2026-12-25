@@ -247,7 +247,7 @@ func TestRegenerationRecallsTheAgentsNotesForTheEditedQuestion(t *testing.T) {
 		regenerationTarget: CurrentRegenerationTarget{
 			Kind:                CurrentRegenerationApplication,
 			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-			TargetParticipantID: 21,
+			TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "original question",
 		},
@@ -292,7 +292,7 @@ func TestRegenerationRecallsTheAgentsNotesForTheEditedQuestion(t *testing.T) {
 func TestContinuationRecallsTheAgentsNotesForThePausedInput(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "delete the stale branch", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",

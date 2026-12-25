@@ -32,7 +32,7 @@ import (
 type handoffContinueFixture struct {
 	harness     handoffHarness
 	thread      workspaceThreadFixture
-	model       int64
+	model       objectids.ParticipantID
 	handoffID   string
 	epoch       int64
 	snapshotSHA string
@@ -43,7 +43,7 @@ func newHandoffContinueFixture(t *testing.T, pool *pgxpool.Pool, owner objectids
 	ctx := context.Background()
 	h := newHandoffHarness(t, pool)
 	thread := seedLocalWorkThread(t, pool, owner, "local_work")
-	var model int64
+	var model objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p
 JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id

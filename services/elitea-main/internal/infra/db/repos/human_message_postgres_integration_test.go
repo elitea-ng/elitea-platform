@@ -86,7 +86,7 @@ WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addre
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
 	var groups objectids.MessageID
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(1) {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
 

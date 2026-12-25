@@ -71,7 +71,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 // chat_messages_attachment payload. `content` is passed as the raw JSON text
 // the `json` column stores; the empty string writes SQL NULL, which is the
 // "attachment with no content chunks" case.
-func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, bucket, attachmentType, content string) int {
+func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, bucket, attachmentType, content string) objectids.ObjectID {
 	t.Helper()
 	var itemID objectids.ObjectID
 	var contentArg any

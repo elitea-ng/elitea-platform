@@ -307,7 +307,7 @@ nodes:
 	target := CurrentContinuationTarget{
 		ContinuationKind:    CurrentContinuationStatic,
 		Kind:                CurrentRegenerationApplication,
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:           "original task",
 		ThreadID:            original.GetThreadId(),

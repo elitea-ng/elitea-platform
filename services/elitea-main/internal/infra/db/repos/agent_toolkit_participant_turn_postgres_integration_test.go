@@ -26,7 +26,7 @@ func toolkitTurnRequest() agentexecutionapp.CurrentApplicationStartRequest {
 		ProjectID:           objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:         objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    toolkitTurnConversation,
-		TargetParticipantID: 30,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(30),
 		QuestionID:          "50000000-0000-4000-8000-000000000351",
 		UserInput:           "In one sentence, what does a lighthouse do?",
 	}
@@ -161,7 +161,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 		ProjectID:           objectids.ProjectIDFromTestNumber(1),
 		ActorUserID:         objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    toolkitTurnConversation,
-		TargetParticipantID: 23,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(23),
 		QuestionID:          "50000000-0000-4000-8000-000000000352",
 		UserInput:           "In one sentence, what does a lighthouse do?",
 		LLMSettings:         []byte(`{}`),
