@@ -1,0 +1,9 @@
+./internal/guidswitch
+./internal/upgradesettings
+./internal/infra/db/sqlsweep
+./internal/scimclient
+./internal/auth
+./internal/transport/runtimegrpc/output
+./internal/infra/storage
+./internal/authcomposition
+./internal/agentmonitoring
