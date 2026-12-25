@@ -1,0 +1,12 @@
+./internal/application/toolkitcalltool
+./internal/application/toolkitdiscovery
+./internal/application/toolkitexecution
+./internal/application/unattended
+./internal/application/unattendedchain
+./internal/application/workerapprovalpolicy
+./internal/application/workerdelegation
+./internal/application/workerruncaps
+./internal/application/workspacehandoff
+./internal/application/workspacestore
+./internal/auth/runtoken
+./internal/auth/userref
