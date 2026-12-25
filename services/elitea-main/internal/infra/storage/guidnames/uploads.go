@@ -47,7 +47,7 @@ func CountObjects(ctx context.Context, raw storage.ObjectStore, cfg storage.Conf
 	one := &store{ObjectStore: raw, set: &Set{pageSize: 1000}, name: storeName(cfg), keyPrefix: cfg.KeyPrefix}
 	var total int64
 	for _, id := range projects {
-		ref, err := storage.NewProjectRef(fmt.Sprint(id))
+		ref, err := storage.NewPreSwitchProjectRef(fmt.Sprint(id))
 		if err != nil {
 			return 0, err
 		}

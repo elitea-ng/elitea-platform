@@ -133,6 +133,9 @@ func (f *listableIconStore) Capabilities() storage.Capabilities { return storage
 
 var _ storage.ObjectStore = (*listableIconStore)(nil)
 
+// iconProjectID is the project of the icon tests: a storage name takes a GUID only.
+const iconProjectID = "00000000-0000-0000-0000-000000000007"
+
 func skillIconUploadRequest(t *testing.T, projectID, filename string, content []byte, fields map[string]string) *http.Request {
 	t.Helper()
 	var buf bytes.Buffer
@@ -180,22 +183,22 @@ func TestSkillIconUploadIsReadableThroughTheListingAndTheDownloadRoute(t *testin
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	content := pngBytes("PNG-ish bytes")
-	meta := uploadOneSkillIcon(t, h, "7", "my-icon.png", content)
+	meta := uploadOneSkillIcon(t, h, iconProjectID, "my-icon.png", content)
 
 	name, _ := meta["name"].(string)
 	iconURL, _ := meta["url"].(string)
 	if !strings.HasPrefix(name, "skill_") || !strings.HasSuffix(name, ".png") {
 		t.Fatalf("stored name %q is not a prefixed skill icon", name)
 	}
-	if iconURL != "/icons/7/"+name {
-		t.Fatalf("url = %q, want /icons/7/%s", iconURL, name)
+	if iconURL != "/icons/"+iconProjectID+"/"+name {
+		t.Fatalf("url = %q, want /icons/%s/%s", iconURL, iconProjectID, name)
 	}
 
 	// (1) The gallery route the picker calls must SEE it. `rows`/`total` is
 	// the only shape the client reads; `items` here would be a green 200 in
 	// front of an empty dialog.
 	listRec := httptest.NewRecorder()
-	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	assertStatus(t, listRec, http.StatusOK)
 	listed := decodeObj(t, listRec)
 	if _, hasItems := listed["items"]; hasItems {
@@ -216,7 +219,7 @@ func TestSkillIconUploadIsReadableThroughTheListingAndTheDownloadRoute(t *testin
 	// (2) The bytes must come back through the PUBLIC route the browser uses.
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7", "filename": name}, nil))
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID, "filename": name}, nil))
 	if downloadRec.Code != http.StatusOK {
 		t.Fatalf("download status = %d, want 200", downloadRec.Code)
 	}
@@ -229,18 +232,18 @@ func TestSkillIconListingIsScopedToSkillIconsAndToTheProject(t *testing.T) {
 	store := newListableIconStore()
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
-	skillIcon := uploadOneSkillIcon(t, h, "7", "skill.png", pngBytes("a"))
+	skillIcon := uploadOneSkillIcon(t, h, iconProjectID, "skill.png", pngBytes("a"))
 	// An AGENT icon in the same project lands in the same bucket without the
 	// prefix. It must not appear in the skill gallery — that separation is the
 	// entire reason the prefix exists.
 	agentRec := httptest.NewRecorder()
-	h.UploadIcon(agentRec, iconUploadRequest(t, "7", "agent.png", []byte("b")))
+	h.UploadIcon(agentRec, iconUploadRequest(t, iconProjectID, "agent.png", []byte("b")))
 	assertStatus(t, agentRec, http.StatusOK)
 	// A skill icon in a DIFFERENT project must not appear either.
-	uploadOneSkillIcon(t, h, "8", "other.png", pngBytes("c"))
+	uploadOneSkillIcon(t, h, "00000000-0000-0000-0000-000000000008", "other.png", pngBytes("c"))
 
 	listRec := httptest.NewRecorder()
-	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	assertStatus(t, listRec, http.StatusOK)
 	listed := decodeObj(t, listRec)
 
@@ -257,7 +260,7 @@ func TestSkillIconListingPaginatesLikeTheLegacySlice(t *testing.T) {
 	store := newListableIconStore()
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 	for range 3 {
-		uploadOneSkillIcon(t, h, "7", "icon.png", pngBytes("x"))
+		uploadOneSkillIcon(t, h, iconProjectID, "icon.png", pngBytes("x"))
 	}
 
 	for _, testCase := range []struct {
@@ -272,7 +275,7 @@ func TestSkillIconListingPaginatesLikeTheLegacySlice(t *testing.T) {
 		{"?limit=notanumber", 3, 3}, // _safe_int: a junk value is the default, not a 500
 	} {
 		rec := httptest.NewRecorder()
-		h.ListSkillIcons(rec, newRequest(http.MethodGet, "/"+testCase.query, map[string]string{"projectID": "7"}, nil))
+		h.ListSkillIcons(rec, newRequest(http.MethodGet, "/"+testCase.query, map[string]string{"projectID": iconProjectID}, nil))
 		assertStatus(t, rec, http.StatusOK)
 		listed := decodeObj(t, rec)
 		rows, _ := listed["rows"].([]any)
@@ -290,7 +293,7 @@ func TestSkillIconUploadRefusesARequestWithNoFile(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	rec := httptest.NewRecorder()
-	req := newRequest(http.MethodPost, "/", map[string]string{"projectID": "7"}, strings.NewReader(""))
+	req := newRequest(http.MethodPost, "/", map[string]string{"projectID": iconProjectID}, strings.NewReader(""))
 	req.Header.Set("Content-Type", "multipart/form-data; boundary=zzz")
 	h.UploadSkillIcon(rec, req)
 
@@ -298,7 +301,7 @@ func TestSkillIconUploadRefusesARequestWithNoFile(t *testing.T) {
 		t.Fatalf("status = %d, want 400 — a 200 for an upload that stored nothing is the defect this family already shipped", rec.Code)
 	}
 	listRec := httptest.NewRecorder()
-	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	if total, _ := decodeObj(t, listRec)["total"].(float64); total != 0 {
 		t.Fatalf("total = %v, want 0", total)
 	}
@@ -310,13 +313,13 @@ func TestSkillIconUploadRefusesAnOversizeFileAndStoresNothing(t *testing.T) {
 
 	oversize := bytes.Repeat([]byte("x"), 512*1024+64)
 	rec := httptest.NewRecorder()
-	h.UploadSkillIcon(rec, skillIconUploadRequest(t, "7", "big.png", oversize, nil))
+	h.UploadSkillIcon(rec, skillIconUploadRequest(t, iconProjectID, "big.png", oversize, nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
 
 	listRec := httptest.NewRecorder()
-	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	assertStatus(t, listRec, http.StatusOK)
 	if total, _ := decodeObj(t, listRec)["total"].(float64); total != 0 {
 		t.Fatalf("an over-cap upload left an object behind: total = %v", total)
@@ -330,7 +333,7 @@ func TestSkillIconUploadStoresOnlyAllowlistedExtensions(t *testing.T) {
 	// The stored-XSS boundary the agent family already established: an .html
 	// part is stored as .png, so the public download route can never serve it
 	// as script in the app's own origin.
-	meta := uploadOneSkillIcon(t, h, "7", "payload.html", pngBytes("<script>alert(1)</script>"))
+	meta := uploadOneSkillIcon(t, h, iconProjectID, "payload.html", pngBytes("<script>alert(1)</script>"))
 	if name, _ := meta["name"].(string); !strings.HasSuffix(name, ".png") {
 		t.Fatalf("stored name = %v, want the .png fallback", meta["name"])
 	}
@@ -372,7 +375,7 @@ func TestSkillIconUploadRefusesAnUnsupportedFormatAndStoresNothing(t *testing.T)
 			h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 			rec := httptest.NewRecorder()
-			h.UploadSkillIcon(rec, skillIconUploadRequest(t, "7", tc.filename, tc.content, nil))
+			h.UploadSkillIcon(rec, skillIconUploadRequest(t, iconProjectID, tc.filename, tc.content, nil))
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
 			}
@@ -381,7 +384,7 @@ func TestSkillIconUploadRefusesAnUnsupportedFormatAndStoresNothing(t *testing.T)
 			}
 
 			listRec := httptest.NewRecorder()
-			h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+			h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 			if total, _ := decodeObj(t, listRec)["total"].(float64); total != 0 {
 				t.Fatalf("a refused upload left an object behind: total = %v", total)
 			}
@@ -403,7 +406,7 @@ func TestSkillIconUploadRefusesAFileThatOnlyStartsLikeAnImage(t *testing.T) {
 			store := newListableIconStore()
 			h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 			rec := httptest.NewRecorder()
-			h.UploadSkillIcon(rec, skillIconUploadRequest(t, "7", "icon.png", content, nil))
+			h.UploadSkillIcon(rec, skillIconUploadRequest(t, iconProjectID, "icon.png", content, nil))
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", rec.Code, rec.Body.String())
 			}
@@ -411,7 +414,7 @@ func TestSkillIconUploadRefusesAFileThatOnlyStartsLikeAnImage(t *testing.T) {
 				t.Fatalf("error = %q, want the unreadable-image message", msg)
 			}
 			listRec := httptest.NewRecorder()
-			h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+			h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 			if total, _ := decodeObj(t, listRec)["total"].(float64); total != 0 {
 				t.Fatalf("a refused upload left an object behind: total = %v", total)
 			}
@@ -423,7 +426,7 @@ func TestSkillIconUploadAcceptsAWellFormedIco(t *testing.T) {
 	img := pngBytes("")
 	ico := append([]byte{0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 32, 0, byte(len(img)), byte(len(img) >> 8), 0, 0, 22, 0, 0, 0}, img...)
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(newListableIconStore()))
-	meta := uploadOneSkillIcon(t, h, "7", "favicon.ico", ico)
+	meta := uploadOneSkillIcon(t, h, iconProjectID, "favicon.ico", ico)
 	if name, _ := meta["name"].(string); !strings.HasSuffix(name, ".ico") {
 		t.Fatalf("stored name = %v, want .ico", meta["name"])
 	}
@@ -432,7 +435,7 @@ func TestSkillIconUploadAcceptsAWellFormedIco(t *testing.T) {
 func TestSkillIconUploadRefusesAnEmptyFile(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(newListableIconStore()))
 	rec := httptest.NewRecorder()
-	h.UploadSkillIcon(rec, skillIconUploadRequest(t, "7", "icon.png", nil, nil))
+	h.UploadSkillIcon(rec, skillIconUploadRequest(t, iconProjectID, "icon.png", nil, nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
@@ -440,7 +443,7 @@ func TestSkillIconUploadRefusesAnEmptyFile(t *testing.T) {
 
 func TestSkillIconUploadStoresTheExtensionOfWhatTheBytesAre(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(newListableIconStore()))
-	meta := uploadOneSkillIcon(t, h, "7", "photo.png", jpegBytes())
+	meta := uploadOneSkillIcon(t, h, iconProjectID, "photo.png", jpegBytes())
 	if name, _ := meta["name"].(string); !strings.HasSuffix(name, ".jpg") {
 		t.Fatalf("stored name = %v, want .jpg for JPEG bytes sent as photo.png", meta["name"])
 	}
@@ -451,7 +454,7 @@ func TestSkillIconUploadDeclaresTheClampedBox(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	rec := httptest.NewRecorder()
-	h.UploadSkillIcon(rec, skillIconUploadRequest(t, "7", "icon.png", pngBytes("x"),
+	h.UploadSkillIcon(rec, skillIconUploadRequest(t, iconProjectID, "icon.png", pngBytes("x"),
 		map[string]string{"width": "512", "height": "0"}))
 	assertStatus(t, rec, http.StatusOK)
 	if size := decodeObj(t, rec)["size"]; size != "64x1" {
@@ -465,7 +468,7 @@ func TestSkillIconUpdateRefusesAPayloadTheReadPathCannotRender(t *testing.T) {
 	for _, body := range []string{`{}`, `{"name":"a"}`, `{"url":"/icons/7/a"}`, `not json`} {
 		rec := httptest.NewRecorder()
 		h.UpdateSkillIcon(rec, newRequest(http.MethodPut, "/",
-			map[string]string{"projectID": "7", "versionId": "1"}, strings.NewReader(body)))
+			map[string]string{"projectID": iconProjectID, "versionId": "1"}, strings.NewReader(body)))
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("body %s: status = %d, want 400", body, rec.Code)
 		}
@@ -478,7 +481,7 @@ func TestSkillIconDeleteRefusesATraversingName(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	h.DeleteSkillIcon(rec, newRequest(http.MethodDelete, "/",
-		map[string]string{"projectID": "7", "name": "../secrets"}, nil))
+		map[string]string{"projectID": iconProjectID, "name": "../secrets"}, nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
@@ -488,23 +491,23 @@ func TestSkillIconDeleteRemovesTheObjectAndTheListingEntry(t *testing.T) {
 	store := newListableIconStore()
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
-	meta := uploadOneSkillIcon(t, h, "7", "icon.png", pngBytes("bytes"))
+	meta := uploadOneSkillIcon(t, h, iconProjectID, "icon.png", pngBytes("bytes"))
 	name, _ := meta["name"].(string)
 
 	rec := httptest.NewRecorder()
 	h.DeleteSkillIcon(rec, newRequest(http.MethodDelete, "/",
-		map[string]string{"projectID": "7", "name": name}, nil))
+		map[string]string{"projectID": iconProjectID, "name": name}, nil))
 	assertStatus(t, rec, http.StatusOK)
 
 	listRec := httptest.NewRecorder()
-	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(listRec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	if total, _ := decodeObj(t, listRec)["total"].(float64); total != 0 {
 		t.Fatalf("deleted icon is still listed: %v", total)
 	}
 
 	downloadRec := httptest.NewRecorder()
 	eliteacore.DownloadIcon(store).ServeHTTP(downloadRec,
-		newRequest(http.MethodGet, "/", map[string]string{"projectID": "7", "filename": name}, nil))
+		newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID, "filename": name}, nil))
 	if downloadRec.Code != http.StatusNotFound {
 		t.Fatalf("download after delete = %d, want 404", downloadRec.Code)
 	}
@@ -519,7 +522,7 @@ func TestSkillIconListingSurvivesABackendWithNoListing(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	rec := httptest.NewRecorder()
-	h.ListSkillIcons(rec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(rec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	assertStatus(t, rec, http.StatusOK)
 	listed := decodeObj(t, rec)
 	if total, _ := listed["total"].(float64); total != 0 {
@@ -538,7 +541,7 @@ func TestSkillIconListingReportsARealStoreFailure(t *testing.T) {
 	h := eliteacore.NewHandler(nil, eliteacore.WithObjectStore(store))
 
 	rec := httptest.NewRecorder()
-	h.ListSkillIcons(rec, newRequest(http.MethodGet, "/", map[string]string{"projectID": "7"}, nil))
+	h.ListSkillIcons(rec, newRequest(http.MethodGet, "/", map[string]string{"projectID": iconProjectID}, nil))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 — a store failure reported as an empty gallery is unreadable", rec.Code)
 	}

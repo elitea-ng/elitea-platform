@@ -45,7 +45,7 @@ const conformanceBucket = "elitea-conformance-test"
 
 // conformanceProjectID is a fixed, valid projectID (per S1's
 // ^[1-9][0-9]{0,17}$ rule) used to namespace every ref this suite creates.
-const conformanceProjectID = "999000001"
+const conformanceProjectID = "00000000-0000-0000-0000-000999000001"
 
 func TestArtifactConformance(t *testing.T) {
 	ctx := context.Background()

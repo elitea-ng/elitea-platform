@@ -95,7 +95,7 @@ The names are the ones in the table of the window at the end of the log.
 
 | Step | What happens | If it fails |
 | --- | --- | --- |
-| A1 probes | Tests every right on throw-away objects. Checks that every input exists. Reaches each bucket with the identity of the job: it writes, lists, reads and deletes one probe object under its own prefix, so a wrong binding of a cloud identity stops here and not in the window. | Nothing was stopped. Exit `1` or `3`. |
+| A1 probes | Tests every right on throw-away objects. Checks that every input exists. Reads the settings that decide the conversion and need no data: a public project variable that is no project number or GUID, two names of it that disagree, the same for the project and support settings, and an app, gateway or scheduler database role that the URLs contradict. All problems are listed in one refusal. Reaches each bucket with the identity of the job: it writes, lists, reads and deletes one probe object under its own prefix, so a wrong binding of a cloud identity stops here and not in the window. | Nothing was stopped. Exit `1` or `3`. |
 | A2 survey | Reads sizes and counts. Logs the estimate of the window, the `--timeout` that fits, and the disk. Refuses when the estimate is longer than `upgrade.window.maxSeconds`, and names the value to set. | Exit `1`, or `3` for a refusal. |
 | Mode | A fresh install runs the migrations on the empty database and ends. A converted database runs the ordinary migrations and ends. Anything else goes on. | |
 | B1 maintenance and open runs | Saves the replica counts, suspend values and database settings first. Turns maintenance on (callers without administration get `503`). Waits up to `upgrade.drain.runsSeconds` for open runs to end. | Returns. |
@@ -165,6 +165,25 @@ from the first stop to the end          <time>
 
 Write these times into the announcement of the next deployment of the same size. The estimate is a plan until a deployment of your size has run once.
 
+## What is checked before the window, and what after
+
+The window stops the platform, so a check that can be made before it is made before it. A check moves in front of the window only when it needs no converted data and the live database gives the same answer as the copy. A refusal there costs no outage and no copy: nothing was stopped, and the exit code is `3`.
+
+Before the window (steps A1 and A2):
+
+- the inputs: key ring, NATS files, buckets, vector store, the admin database URL, the binary of the self-check;
+- the settings of the environment: the public project, the support project, the database roles;
+- the estimate of the window against `upgrade.window.maxSeconds`.
+
+Inside the window, on the copy, because they need the migrations of this release, the catalog of the copy, the rows after the writers have stopped, or both:
+
+- the list of id columns against the catalog, and the completeness of the GUIDs of all objects;
+- the fit of the public project to the Marketplace listings, the digests and the secrets (every live secret opens);
+- the command queues and the open runs, which change until the last writer has stopped;
+- the databases of DeepWiki and Inventory.
+
+The checks of the first group run again where they act, so a run that resumes inside the window is held to them too.
+
 ## Exit codes
 
 | Code | Meaning | What to do |
@@ -193,6 +212,7 @@ A stop is a clear log line, never a question. Only data that no rule can settle 
 
 - **The public project:** `ELITEA_AI_PROJECT_ID` if it is set, else the project that holds the most published copies, else the **lowest project number**. The choice and a tie are logged. A given project that has fewer twins than another is still a stop.
 - **A number in a setting** (`ELITEA_AI_PROJECT_ID` and its aliases `AI_PROJECT_ID`, `PUBLIC_PROJECT_ID`, `SHARED_PROJECT_ID`, and `SUPPORT_PROJECT_ID`): the job translates it with the mapping and stores the GUID in the database (`centry.platform_config`, section `upgrade_settings`). The new elitea-main uses that and logs the GUID. The LLM gateway has no right to read that table, so at start it asks elitea-main, which answers with the same translation; a number in the gateway setting works too, and the gateway logs that the setting can be changed or removed. If elitea-main cannot translate a number, the gateway stops with a text that says so. The web app gets the id from the server. You may set the GUID later (`platform.aiProjectId` on Helm, `ELITEA_AI_PROJECT_ID` on compose); read it from that log or with `SELECT id, name FROM centry.project ORDER BY name`. **When the setting is empty**, nothing is needed: an empty setting has always meant the first project (old number 1), so the job stores the GUID of that project as the default, and elitea-main reads it from the database and the gateway asks elitea-main. A GUID that you set always wins over the default. When there is no project number 1, nothing is stored. Two variables of one setting that disagree are a stop. A number that names no object is stored empty with a reason. In `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` (`default=<group id>,<project>=<group id>`) the keys that are project numbers are translated inside the value, every other entry is kept, and an entry whose number names no project is left out and logged. A block in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE` is read by elitea-main at start: a number key there is translated with the project numbers that the job stored (`centry.platform_config`, section `upgrade_project_numbers`), the log names the GUID that the file should hold, and a number that names no project is left out and logged. The self-check of the job starts the same server on the converted copy, so it reads that file in the same way. No other mounted file of the platform holds a project, agent or toolkit id.
+- **A new installation that is stopped half way:** before its first migration the job writes a marker into the empty database (`elitea_switch.fresh_install`). A start that ends after the migrations and before the end of the conversion (a node drain, a killed pod) is therefore still a fresh installation on the next start: the job goes on with the conversion in place, with no window and no copy, and does not take the database for an older one. The marker is written only on a database that has no migration history; a database of an older release never gets one, so it is always upgraded through the window.
 - **A new installation:** the first project ("Default Project") takes the GUID of `ELITEA_AI_PROJECT_ID` (`platform.aiProjectId` on Helm) when it holds a GUID, so you can set it before the first start. Without it the first project keeps its random GUID, and it is the public project, as it always was: the job stores its GUID as the default and the log names it. Nothing needs to be done. A value that is no GUID stops the job before anything is written, except the old number `1`, which a values file of the previous release may hold: it is translated as in an upgrade. An upgrade of an existing database never renames a project because of this setting.
 - **A reference to an object that no longer exists:** the rule the list of id columns gives for that column, counted in the log.
 - **The mapping of old numbers to GUIDs** is the table `elitea_audit.guid_number_map` in the converted database. Only the owner role can read it, and the platform role can read it to find the old name of a legacy PgVector database. The [reference](/reference/object-ids/) shows how to look up an old number. Its SHA-256 is written into the closing events of the old audit chains. Take a file from it with `elitea-migrate upgrade mapping-export > mapping.csv` (on Kubernetes, run it from a Job with the same environment as the upgrade). It is not part of the upgrade.
@@ -215,12 +235,33 @@ There are two cases. The point between them is the first rename of a database.
 
 You can still go back by hand during the keep time. This loses everything written after the swap, so do it only when you accept that. Stop the platform. Rename `<name>` to another name, then `<name>_pre_guid` to `<name>`. Set `ALLOW_CONNECTIONS true` on it. Use the old chart and the old images. Repeat this for the agent-state database and for the DeepWiki and Inventory databases when they have their own. The job does not do this, and its tests do not cover it.
 
+## When the job has stopped for good
+
+When the Job uses up its retries, or ends with exit `3`, `6` or `7`, the platform can stay in maintenance, and `helm upgrade` only prints that a hook failed (`BackoffLimitExceeded`, or a failed `PodFailurePolicy`). Argo CD shows the failed PreSync hook. The job says the rest. It is kept after it failed, so its end is the place to read:
+
+```sh
+kubectl -n <namespace> logs job/elitea-main-upgrade --tail=30
+```
+
+The last lines are a plain note that starts with `THE UPGRADE HAS STOPPED` (or `... WAS STOPPED AND THE PLATFORM IS BACK IN THE OLD STATE`). It says where the run stands, whether the platform is in maintenance, and one command to go on and one to go back:
+
+| Where it stopped | What the platform is | To go on | To go back |
+| --- | --- | --- | --- |
+| Before anything was changed (exit `1` or `3`) | Running as before. | Remove the cause, run the same `helm upgrade` (Argo CD: sync) again. | Nothing to do. |
+| Inside the window, returned (exit `6`) | Back in the old state. | Remove the cause and upgrade again. | Done. |
+| Inside the window, no instance holds it (the job was killed) | In maintenance, writers stopped. The watchdog CronJob returns it within about 15 minutes. | Run the same `helm upgrade` again. | `helm rollback <release> -n <namespace>` runs the return first. Argo CD runs it after a failed sync. |
+| After the swap (exit `7`) | In maintenance, on the converted database. | Run the same `helm upgrade` again; when the open step failed, run the open step (below). | None by name. Do not roll back. |
+
+A log that ends with `THIS INSTANCE HAS ENDED AND THE UPGRADE GOES ON` is not a failure. A pod was told to stop (a node restarts, or the upgrade was started again), or another pod already does the work. The next pod goes on from the same place. Do not roll back: wait, and act only when no pod of the job runs any more.
+
+The same note goes to the termination message of the pod, so `kubectl describe pod` and the pod page of Argo CD show it. A job that was killed in its last attempt writes nothing, so the **watchdog** (`elitea-main-upgrade-watchdog`, every five minutes) prints the note again each time it finds a run that nobody holds and whose heartbeat is older than ten minutes: read `kubectl -n <namespace> logs job/<name of its latest Job>`.
+
 ## After the swap
 
 From the first rename the upgrade only goes forward. If the open step fails:
 
 - The platform stays in **maintenance**. The old database is kept as `<name>_pre_guid`. The log names it. The exit code is `7`.
-- Fix the cause the log names, then run the **open step** again. It can be repeated. A repeated `helm upgrade`, Argo CD sync or `compose up -d` does not do it: its first step reads the record, sees that the open step failed, and ends with exit `7` again. On compose run `podman compose -f deploy/docker-compose.standalone-full.yml run --rm elitea-upgrade-open`. On Kubernetes create a Job from the kept Job `elitea-main-upgrade-open`: same pod template, new name, no `controller-uid` labels.
+- Fix the cause the log names, then run the **open step** again. It can be repeated. A repeated `helm upgrade`, Argo CD sync or `compose up -d` does not do it: its first step reads the record, sees that the open step failed, and ends with exit `7` again. On compose run `podman compose -f deploy/docker-compose.standalone-full.yml run --rm elitea-upgrade-open`. On Kubernetes start the open step with the CronJob that the chart renders for this (it is suspended and never runs by itself): `kubectl -n <namespace> create job upgrade-open-by-hand --from=$(kubectl -n <namespace> get cronjob -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=upgrade-open-by-hand -o name)`. The note at the end of the log prints this line with your namespace and release.
 - **Do not roll back.** `helm rollback`, `--atomic`, Argo CD auto-rollback and an old image all put an old server on the converted database. It refuses to start (an unknown migration), which is a safe stop, but the platform is down until the upgrade runs again.
 - A hand restore of `<name>_pre_guid` loses everything written since the swap.
 

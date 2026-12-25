@@ -69,7 +69,7 @@ SELECT project_id, guid, clean_started_at IS NOT NULL AND failed = 0 AND last_er
 		}
 	}
 	for _, p := range projects {
-		old, err := storage.NewProjectRef(fmt.Sprint(p.id))
+		old, err := storage.NewPreSwitchProjectRef(fmt.Sprint(p.id))
 		if err != nil {
 			return done, err
 		}
@@ -102,7 +102,7 @@ func RemoveAbandoned(ctx context.Context, pool *pgxpool.Pool, raw storage.Object
 	}
 	set := NewSet(pool, ModeOff, logger)
 	one := &store{ObjectStore: raw, set: set, name: storeName(cfg), keyPrefix: cfg.KeyPrefix, countRunes: cfg.Backend == "azure"}
-	base, err := storage.NewProjectRef("1")
+	base, err := storage.NewPreSwitchProjectRef("1")
 	if err != nil {
 		return 0, err
 	}

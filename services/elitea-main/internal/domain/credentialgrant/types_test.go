@@ -186,3 +186,17 @@ func TestServiceProposeApproveAndTenantScope(t *testing.T) {
 		t.Fatalf("list without a tenant = %v", err)
 	}
 }
+
+// The ids of a proposal are canonical GUIDs: upper case, a number and other text
+// are refused, as an id no object has.
+func TestValidUUIDReadsCanonicalGUIDsOnly(t *testing.T) {
+	id := "0192f5e2-7c3a-7b1e-8a9d-000000000031"
+	if err := validUUID("id", id); err != nil {
+		t.Fatalf("validUUID(%q) = %v", id, err)
+	}
+	for _, bad := range []string{strings.ToUpper(id), "7", "not-a-guid", "", "00000000-0000-0000-0000-000000000000"} {
+		if err := validUUID("id", bad); !errors.Is(err, ErrInvalidGrant) {
+			t.Errorf("validUUID(%q) = %v, want ErrInvalidGrant", bad, err)
+		}
+	}
+}

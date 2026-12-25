@@ -160,3 +160,16 @@ func (t *SettingsTranslatorPg) connectMain(ctx context.Context, env Env) (*pgx.C
 	}
 	return t.connect(ctx, main.Name)
 }
+
+// FreshMarker is what a mode detector gives a fresh installation so that a start
+// that is stopped between the migrations and the conversion is still taken for a
+// fresh one (issue 4692). A detector that has none keeps the old behaviour.
+type FreshMarker interface {
+	// MarkFresh runs before the first migration. It refuses (ErrRefused) a
+	// database that has a history and no marker, and it is safe to call again.
+	MarkFresh(ctx context.Context) error
+	// ConversionStarted says that the conversion of this fresh installation has
+	// recorded a unit: the migrations are finished then, and only the conversion
+	// goes on.
+	ConversionStarted(ctx context.Context) (bool, error)
+}

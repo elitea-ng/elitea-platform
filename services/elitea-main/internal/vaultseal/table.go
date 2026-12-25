@@ -33,6 +33,10 @@ type Table struct {
 	Live string
 	// Columns are the envelope columns. A NULL column is skipped.
 	Columns []string
+	// KeyIDColumn, when set, is a text column that repeats the kid of the
+	// envelope. A re-seal writes it with the envelope, so the two cannot
+	// disagree. A table that has it has exactly one envelope column.
+	KeyIDColumn string
 	// Fields are the SQL expressions AAD reads, selected in this order.
 	Fields []string
 	// AAD answers the additional data of one envelope column from the
@@ -51,6 +55,12 @@ func (t Table) Validate() error {
 		return fmt.Errorf("vaultseal: table %q is incomplete", t.Name)
 	}
 	names := append([]string{t.Relation, t.Key}, t.Columns...)
+	if t.KeyIDColumn != "" {
+		if len(t.Columns) != 1 {
+			return fmt.Errorf("vaultseal: table %q has a key id column and %d envelope columns, want one", t.Name, len(t.Columns))
+		}
+		names = append(names, t.KeyIDColumn)
+	}
 	for _, name := range names {
 		if !identifier.MatchString(name) {
 			return fmt.Errorf("vaultseal: table %q names %q, which is not an identifier", t.Name, name)

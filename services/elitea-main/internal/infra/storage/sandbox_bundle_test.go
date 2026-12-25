@@ -194,7 +194,7 @@ func TestSandboxBundlePublicationAndReplacement(t *testing.T) {
 	}
 	for ref := range backend.objects {
 		require.Equal(t, PlatformScopeID, ref.ProjectID())
-		public, err := NewObjectRef("2", ref.Bucket(), ref.Key())
+		public, err := NewObjectRef(objectids.ProjectIDFromTestNumber(2).String(), ref.Bucket(), ref.Key())
 		require.NoError(t, err)
 		require.NotEqual(t, ref.StorageKey(""), public.StorageKey(""))
 	}

@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -89,7 +88,7 @@ func (s *ContextViews) MessageContextView(ctx context.Context, projectID, messag
 	if err != nil {
 		return ContextView{}, apierr.NotFound("context view not found")
 	}
-	if _, parseErr := uuid.Parse(messageUUID); parseErr != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return ContextView{}, apierr.NotFound("context view not found")
 	}
 	// Header and entries from one snapshot: a regenerate that replaces the

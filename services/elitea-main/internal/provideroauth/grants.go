@@ -61,8 +61,8 @@ func (k GrantKey) aad(grantID string) GrantAAD {
 }
 
 func validUUID(value string) bool {
-	id, err := uuid.Parse(value)
-	return err == nil && id.String() == value
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // Grants is the PostgreSQL custody store of provider grants.

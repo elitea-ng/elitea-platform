@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	validProjectID = "123"
+	validProjectID = "0b9f6f0e-6a55-4d0e-9d53-3c1a6f0f4b12"
 	validBucket    = "my-bucket"
 	validKey       = "a/b/c.txt"
 )
@@ -38,6 +38,7 @@ func TestNewObjectRefRejectsInvalidKeys(t *testing.T) {
 
 func TestNewObjectRefRejectsInvalidProjectIDs(t *testing.T) {
 	cases := map[string]string{
+		"a number":     "123",
 		"zero":         "0",
 		"leading zero": "01",
 		"negative":     "-1",
@@ -120,21 +121,21 @@ func TestValidateKeyPrefix(t *testing.T) {
 }
 
 func TestObjectRefStorageKey(t *testing.T) {
-	ref, err := NewObjectRef("42", "reports", "quarter/q1.csv")
+	ref, err := NewObjectRef("00000000-0000-0000-0000-000000000042", "reports", "quarter/q1.csv")
 	if err != nil {
 		t.Fatalf("NewObjectRef: %v", err)
 	}
 
-	if got, want := ref.StorageKey(""), "p/42/b/reports/o/quarter/q1.csv"; got != want {
+	if got, want := ref.StorageKey(""), "p/00000000-0000-0000-0000-000000000042/b/reports/o/quarter/q1.csv"; got != want {
 		t.Fatalf("StorageKey(\"\") = %q, want %q", got, want)
 	}
-	if got, want := ref.StorageKey("elitea-artifacts"), "elitea-artifacts/p/42/b/reports/o/quarter/q1.csv"; got != want {
+	if got, want := ref.StorageKey("elitea-artifacts"), "elitea-artifacts/p/00000000-0000-0000-0000-000000000042/b/reports/o/quarter/q1.csv"; got != want {
 		t.Fatalf("StorageKey(prefix) = %q, want %q", got, want)
 	}
-	if got, want := ref.BucketPrefix(""), "p/42/b/reports/o/"; got != want {
+	if got, want := ref.BucketPrefix(""), "p/00000000-0000-0000-0000-000000000042/b/reports/o/"; got != want {
 		t.Fatalf("BucketPrefix(\"\") = %q, want %q", got, want)
 	}
-	if got, want := ref.BucketPrefix("elitea-artifacts"), "elitea-artifacts/p/42/b/reports/o/"; got != want {
+	if got, want := ref.BucketPrefix("elitea-artifacts"), "elitea-artifacts/p/00000000-0000-0000-0000-000000000042/b/reports/o/"; got != want {
 		t.Fatalf("BucketPrefix(prefix) = %q, want %q", got, want)
 	}
 	if got, want := ref.StorageKey(""), ref.BucketPrefix("")+ref.Key(); got != want {
@@ -213,5 +214,46 @@ func TestRefsAcceptAProjectGUID(t *testing.T) {
 	name, ok := strings.CutPrefix(obj.StorageKey(""), project.BucketPrefix(""))
 	if !ok || project.Named(name) != obj.InProject() {
 		t.Fatalf("a listing of the project does not lead back to the object: %q", name)
+	}
+}
+
+// The number a project had before the switch is accepted by the upgrade
+// functions only; they refuse a GUID, as the other functions refuse a number.
+func TestPreSwitchRefsAcceptTheProjectNumberOnly(t *testing.T) {
+	obj, err := NewPreSwitchObjectRef("42", "reports", "q1.csv")
+	if err != nil {
+		t.Fatalf("NewPreSwitchObjectRef: %v", err)
+	}
+	if got, want := obj.StorageKey(""), "p/42/b/reports/o/q1.csv"; got != want {
+		t.Fatalf("StorageKey = %q, want %q", got, want)
+	}
+	project, err := NewPreSwitchProjectRef("42")
+	if err != nil {
+		t.Fatalf("NewPreSwitchProjectRef: %v", err)
+	}
+	if name, ok := strings.CutPrefix(obj.StorageKey(""), project.BucketPrefix("")); !ok || project.Named(name) != obj.InProject() {
+		t.Fatalf("a listing of the project does not lead back to the object: %q", name)
+	}
+	for name, bad := range map[string]string{
+		"a GUID":     validProjectID,
+		"zero":       "0",
+		"leading 0":  "01",
+		"empty":      "",
+		"negative":   "-1",
+		"the scope":  PlatformScopeID,
+		"upper case": "0B9F6F0E-6A55-4D0E-9D53-3C1A6F0F4B11",
+	} {
+		if _, err := NewPreSwitchObjectRef(bad, validBucket, validKey); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("%s: NewPreSwitchObjectRef(%q) = %v, want ErrInvalidKey", name, bad, err)
+		}
+		if _, err := NewPreSwitchProjectRef(bad); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("%s: NewPreSwitchProjectRef(%q) = %v, want ErrInvalidKey", name, bad, err)
+		}
+	}
+	if _, err := NewPreSwitchObjectRef("42", "Bad Bucket", validKey); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("a bad bucket = %v", err)
+	}
+	if _, err := NewPreSwitchObjectRef("42", validBucket, "../escape"); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("a bad key = %v", err)
 	}
 }

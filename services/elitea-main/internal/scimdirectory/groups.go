@@ -1232,13 +1232,16 @@ func (s *Store) ResolveMember(ctx context.Context, value string) (objectids.User
 		return objectids.UserID{}, UnknownMemberError{Value: value}
 	}
 
+	// A value that is no canonical GUID names no account by id (the nil GUID
+	// belongs to none); it may still be an external id or an address.
+	byID, _ := objectids.Param[objectids.UserID](value)
 	rows, err := s.pool.Query(ctx,
 		`SELECT DISTINCT account.id, COALESCE(account.email, '')
 		   FROM auth_core__user AS account
 		   LEFT JOIN elitea_auth.scim_users AS scim ON scim.user_id = account.id
-		  WHERE account.id::text = $1
+		  WHERE account.id = $2
 		     OR (COALESCE(scim.external_id, '') <> '' AND scim.external_id = $1)
-		     OR lower(COALESCE(account.email, '')) = lower($1)`, value)
+		     OR lower(COALESCE(account.email, '')) = lower($1)`, value, byID)
 	if err != nil {
 		return objectids.UserID{}, err
 	}
