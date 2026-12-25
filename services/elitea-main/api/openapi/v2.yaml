@@ -660,10 +660,8 @@ components:
       description: Continue only selected original saved-pipeline leaves. Main atomically retains every unselected occurrence.
       type: object
       additionalProperties: false
-      required: [project_id, conversation_uuid, message_id, static_decisions]
+      required: [message_id, static_decisions]
       properties:
-        project_id: { type: string, format: uuid }
-        conversation_uuid: {type: string, format: uuid}
         message_id: { type: string, format: uuid }
         thread_id: {type: string, minLength: 1, maxLength: 256}
         static_decisions:
@@ -675,10 +673,8 @@ components:
       description: Continue the original before/after occurrence. Main resolves its frozen checkpoint and version; the browser supplies neither.
       type: object
       additionalProperties: false
-      required: [project_id, conversation_uuid, message_id, static_pause_id, user_input]
+      required: [message_id, static_pause_id, user_input]
       properties:
-        project_id: { type: string, format: uuid }
-        conversation_uuid: {type: string, format: uuid}
         message_id: { type: string, format: uuid }
         thread_id: {type: string, minLength: 1, maxLength: 256}
         static_pause_id: {type: string, pattern: '^pipeline-static:sha256:[0-9a-f]{64}$'}
@@ -3050,9 +3046,6 @@ components:
       required: [id, role, content, created_at]
       properties:
         id: { type: string, format: uuid }
-        uid:
-          type: string
-          description: The message group's UUID, when it has one.
         role:
           type: string
           description: >
@@ -3087,7 +3080,6 @@ components:
         same model, so the two formats cannot describe different conversations.
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string }
         project_id: { type: string, format: uuid }
         name: { type: string }
         description: { type: string }
@@ -3173,12 +3165,6 @@ components:
           description: >
             Client contract 1.10. When the conversation was archived, in UTC.
             Present only when `is_archived` is true.
-        uuid:
-          type: string
-          format: uuid
-          description: >
-            Client contract 1.11. The conversation's UUID, the id the chat
-            send and the attachment routes take.
         source:
           type: string
           description: >
@@ -3338,20 +3324,12 @@ components:
           type: string
           format: uuid
           description: The source conversation's id.
-        conversation_uuid:
-          type: string
-          format: uuid
-          description: The source conversation's UUID.
         message_id:
           type: string
           format: uuid
           description: >
             The id of the fork point message group. Absent when the
             whole conversation was forked.
-        message_uuid:
-          type: string
-          format: uuid
-          description: The UUID of the fork point message group, when there is one.
         mode:
           type: string
           description: >
@@ -3362,7 +3340,7 @@ components:
           type: string
           format: uuid
           description: >
-            The UUID of this conversation's copy of the fork point message
+            The id of this conversation's copy of the fork point message
             group, when there is one: the turns up to it are the copied
             history. A desktop places a rewind's branch summary after it when
             it rebuilds its session from the server.
@@ -3490,16 +3468,12 @@ components:
       description: >
         One removal in a `changes_since` delta (ADR-0025 WP6). NOTE(W2):
         internal/application/changesync/changesync.go (`Tombstone`).
-      required: [id, uuid, reason, deleted_at]
+      required: [id, reason, deleted_at]
       properties:
         id:
           type: string
           format: uuid
           description: The id of the removed conversation, message (its message group) or notification.
-        uuid:
-          type: string
-          nullable: true
-          description: The removed item's uuid; null only where none was stored.
         reason:
           type: string
           enum: [deleted, access_lost]
@@ -4694,14 +4668,12 @@ components:
     CreatedConversation:
       type: object
       description: >
-        A conversation as the create route answers it (201). `id` and
-        `uuid` are the same GUID.
+        A conversation as the create route answers it (201).
         NOTE(W2): internal/api/v2/conversations/handler.go:32
         (`Conversation`), written at :740 (201).
       required: [id, project_id, name, created_at, updated_at, created_by, message_count]
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string, format: uuid }
         project_id: { type: string, format: uuid }
         name: { type: string }
         description: { type: string }
@@ -6016,16 +5988,14 @@ components:
     UpdatedConversation:
       type: object
       description: >
-        A conversation as updateConversation answers it. `id` and
-        `uuid` are the same GUID. NOTE(W2):
+        A conversation as updateConversation answers it. NOTE(W2):
         internal/infra/db/repos/conversations.go:685 (`Update`) fills these
         from the UPDATE's RETURNING row. Any other key it carries (a
         `message_count` of 0, which is not counted here) is not part of the
         answer's meaning.
-      required: [id, uuid, project_id, name, created_at, updated_at, created_by, is_private]
+      required: [id, project_id, name, created_at, updated_at, created_by, is_private]
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string, format: uuid }
         project_id: { type: string, format: uuid }
         name: { type: string }
         created_at: { type: string, format: date-time }
@@ -6061,9 +6031,6 @@ components:
         - is_private
       properties:
         id:
-          type: string
-          format: uuid
-        uuid:
           type: string
           format: uuid
         project_id:
@@ -6204,15 +6171,14 @@ components:
         One message group of a transcript. NOTE(W2):
         internal/api/v2/conversations/handler.go:74 (`Message`). Delta rows
         (`changes_since`) use the same projection, byte for byte.
-      required: [id, uid, conversation_id, role, content, created_at]
+      required: [id, conversation_id, role, content, created_at]
       properties:
         id:
           type: string
           format: uuid
-          description: The message group's id, the same GUID as `uid`. A tombstone carries it as `id`.
-        uid:
-          type: string
-          description: The message group's UUID. For an assistant answer this is the `response_message_id` the send returned.
+          description: >
+            The message group's id. For an assistant answer this is the
+            `response_message_id` the send returned. A tombstone carries it as `id`.
         conversation_id: { type: string, format: uuid }
         role:
           type: string
@@ -6492,10 +6458,6 @@ components:
           items:
             type: string
             format: uuid
-        conversation_uuid:
-          type: string
-          format: uuid
-          description: Must equal the path's conversation id.
         question_id:
           type: string
           format: uuid
@@ -6620,9 +6582,9 @@ components:
       type: object
       description: >
         NOTE(W2): internal/api/v2/agentexecution/route.go:183
-        (`currentRegenerationBody`). `message_id` and `stream_id` must both
-        equal the path's message id.
-      required: [payload, project_id, conversation_uuid, question_id, message_id, stream_id, regeneration_id]
+        (`currentRegenerationBody`). The path names the project and the
+        answer.
+      required: [payload, conversation_uuid, question_id, regeneration_id]
       properties:
         payload:
           type: object
@@ -6643,21 +6605,12 @@ components:
                 NOTE(W2): read as json.RawMessage
                 (internal/api/v2/agentexecution/route.go:188); same shape as
                 the send's `mcp_tokens`.
-        project_id: { type: string, format: uuid }
         participant_id: { type: string, format: uuid }
         conversation_uuid: { type: string, format: uuid }
         question_id:
           type: string
           format: uuid
           description: The question being re-answered (lowercase canonical UUID).
-        message_id:
-          type: string
-          format: uuid
-          description: The answer being regenerated; equals the path's message id.
-        stream_id:
-          type: string
-          format: uuid
-          description: Equals `message_id`.
         regeneration_id:
           type: string
           format: uuid
@@ -6674,7 +6627,7 @@ components:
             type: object
             required: [content, item_type]
             properties:
-              uuid: { type: string }
+              id: { type: string, format: uuid, description: "The id of the question's stored text item, when the client has it." }
               content: { type: string }
               item_type:
                 type: string
@@ -6687,10 +6640,8 @@ components:
         internal/api/v2/agentexecution/route.go:201
         (`currentContinuationBody`); which fields are allowed depends on the
         `execution_contract` (route.go:484-540).
-      required: [project_id, conversation_uuid, message_id]
+      required: [message_id]
       properties:
-        project_id: { type: string, format: uuid }
-        conversation_uuid: { type: string, format: uuid }
         message_id:
           type: string
           format: uuid
@@ -6767,7 +6718,7 @@ components:
         response_message_id:
           type: string
           format: uuid
-          description: The UUID of the assistant message group the turn writes (its `uid` in the message list).
+          description: The UUID of the assistant message group the turn writes (its `id` in the message list).
         events_url:
           type: string
           description: >
@@ -9631,10 +9582,9 @@ components:
         (`currentNotificationResponse`). In a list `created_at`/`updated_at`
         are RFC 3339 to the second; a single read keeps microseconds without
         a zone.
-      required: [id, uuid, is_seen, project_id, user_id, meta, created_at, updated_at, event_type]
+      required: [id, is_seen, project_id, user_id, meta, created_at, updated_at, event_type]
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string }
         is_seen: { type: boolean }
         project_id:
           type: string
@@ -14639,7 +14589,16 @@ components:
         project_id:
           type: string
           format: uuid
-          description: Required on the admin route, except with a platform egress key (then absent); the path names it on the project route.
+          description: Required, except with a platform egress key (then absent).
+        application_id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/PermissionTrimmingItemKind' }
+        key: { type: string, minLength: 1, maxLength: 1024 }
+    ProjectPermissionTrimmingRemoveRequest:
+      type: object
+      required: [kind, key]
+      additionalProperties: false
+      description: The removal of the project route. The path names the project.
+      properties:
         application_id: { type: string, format: uuid }
         kind: { $ref: '#/components/schemas/PermissionTrimmingItemKind' }
         key: { type: string, minLength: 1, maxLength: 1024 }
@@ -17375,21 +17334,17 @@ components:
         scope:
           type: string
           description: >
-            One of platform, project, agent, toolkit_type. The project surface
-            accepts project and agent only.
+            One of platform, project, agent, toolkit_type.
         project_id:
           type: string
           format: uuid
           description: >
-            The project of a project or agent suspension. The project surface
-            takes it from the path. Outside 1 to 2147483647 the request is
-            refused with 400.
+            The project of a project or agent suspension.
         application_id:
           type: string
           format: uuid
           description: >
-            The agent of an agent suspension. Outside 1 to 2147483647 the
-            request is refused with 400.
+            The agent of an agent suspension.
         toolkit_type:
           type: string
           description: The toolkit type of a toolkit_type suspension, for example github.
@@ -17405,6 +17360,27 @@ components:
           description: Must be STOP for the platform scope.
         reason_code:
           $ref: '#/components/schemas/ActionReasonCode'
+
+    ProjectExecutionSuspensionCreate:
+      type: object
+      additionalProperties: false
+      required: [scope, reason]
+      description: A suspension of the project surface. The path names the project.
+      properties:
+        scope:
+          type: string
+          description: One of project, agent.
+        application_id:
+          type: string
+          format: uuid
+          description: The agent of an agent suspension.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        resume_requires:
+          type: string
+          description: One of any_admin (the default), governance_role, two_person.
 
     ExecutionSuspensionResume:
       type: object
@@ -18736,15 +18712,10 @@ components:
           description: >
             `left` removes the caller from the roster now, rather than waiting a
             TTL. The SPA sends it on unmount and when the tab is hidden.
-        message_group_uuid:
-          type: string
-          description: >
-            ECHOED, never trusted. The server resolves the real message group
-            from the canvas and publishes that one.
 
     CanvasPresence:
       type: object
-      required: [project_id, entity_id, entity_type, action, canvas_uuid, message_group_uuid, editors, ttl_seconds]
+      required: [project_id, entity_id, entity_type, action, message_group_uuid, editors, ttl_seconds]
       description: >
         The roster. This is BOTH the POST's answer and the payload of the
         `canvas.editors` event published on the project SSE channel
@@ -18755,7 +18726,7 @@ components:
         project_id: { type: string, format: uuid }
         entity_id:
           type: string
-          description: The canvas uuid. Mirrors internal/events DomainEvent.
+          description: The canvas id. Mirrors internal/events DomainEvent.
         entity_type:
           type: string
           description: >
@@ -18766,7 +18737,6 @@ components:
         action:
           type: string
           description: Always `editors`. A plain string for the reason above.
-        canvas_uuid: { type: string }
         message_group_uuid: { type: string }
         editors:
           type: array
@@ -19843,22 +19813,6 @@ components:
         ignore the rest (internal/api/v2/applications/handler.go:700-781,
         828-887).
 
-    SetDefaultVersionRequest:
-      type: object
-      properties:
-        version_id:
-          type: string
-          format: uuid
-          description: >
-            When present and non-empty, this OVERRIDES the path segment; the
-            path {version_id} is only the fallback
-            (internal/api/v2/applications/handler.go:963-970).
-      description: >
-        NOTE(W2): decode struct at
-        internal/api/v2/applications/handler.go:965-970 — the body is
-        optional (decode errors are ignored) and exists for old-SPA
-        compatibility; router.go:343 registers only the 3-segment route.
-
     # ---- Admin / users / roles -----------------------------------------------
     UserRecord:
       type: object
@@ -20406,10 +20360,9 @@ components:
 
     SupportConversation:
       type: object
-      required: [id, uuid, name, author_id, source]
+      required: [id, name, author_id, source]
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string, format: uuid }
         name: { type: string }
         is_private: { type: boolean }
         author_id: { type: string, format: uuid }
@@ -23118,12 +23071,7 @@ components:
         id:
           type: string
           format: uuid
-          description: The configuration's id, the same GUID as `uuid`. BOTH handlers emit it.
-        uuid:
-          type: string
-          description: >
-            BOTH. `compat` omits the key when the column is empty; `reviewed`
-            emits an empty string instead.
+          description: The configuration's id. BOTH handlers emit it.
         project_id:
           type: string
           format: uuid
@@ -25071,14 +25019,11 @@ components:
     # ---- Personal access tokens (issue 36, item 6) -----------------------------
     PersonalAccessToken:
       type: object
-      required: [id, uuid, expires, user_id, name, project_id, token, format, admin_access, admin_scopes]
+      required: [id, expires, user_id, name, project_id, token, format, admin_access, admin_scopes]
       properties:
         id:
           type: string
           format: uuid
-        uuid:
-          type: string
-          nullable: true
           description: The identifier the GET and the DELETE address the token by.
         expires:
           type: string
@@ -31166,15 +31111,6 @@ components:
         message: { type: string }
       required: [message]
 
-    SecretsModeErrorBody:
-      description: >
-        NOTE(issue 151): the error body of a mode-ful /secrets route. `default`
-        writes {"error": "..."}; `administration` writes {"message": "..."}.
-        The two modes are separate handlers, so the envelope follows the mode.
-      oneOf:
-        - $ref: '#/components/schemas/ErrorResponse'
-        - $ref: '#/components/schemas/AdminMessageResponse'
-
     # -----------------------------------------------------------------------
     # Agent Evaluation slice 2 — dataset, run, result (#617).
     #
@@ -31192,7 +31128,6 @@ components:
         counted the page would report a dataset of 900 cases as having 200.
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string }
         name: { type: string }
         description: { type: string }
         application_id:
@@ -31672,7 +31607,6 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string }
         dataset_id: { type: string, format: uuid }
         application_id: { type: string, format: uuid, nullable: true }
         application_version_id: { type: string, format: uuid, nullable: true }
@@ -31891,7 +31825,6 @@ components:
         already started.
       properties:
         id: { type: string, format: uuid }
-        uuid: { type: string }
         name: { type: string, maxLength: 128 }
         description: { type: string, maxLength: 2000 }
         token_limit_per_case: { type: integer, format: int64, nullable: true }
@@ -33465,12 +33398,12 @@ components:
     # The mode-ful /secrets routes serve two handlers with two error envelopes.
     # `default` writes {"error": "..."}; `administration` writes
     # {"message": "..."} (internal/api/v2/secrets/admin.go).
-    SecretsModeError:
-      description: Error, in the envelope the selected mode's handler writes
+    GlobalSecretError:
+      description: Error of a global vault route
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/SecretsModeErrorBody'
+            $ref: '#/components/schemas/AdminMessageResponse'
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -46805,7 +46738,7 @@ paths:
         "201":
           description: >
             The new conversation, in the row shape of listConversations.
-            `uuid`, `source`, `forked_from` and `forked_messages` are always
+            `source`, `forked_from` and `forked_messages` are always
             present on this response.
           content:
             application/json:
@@ -47109,7 +47042,7 @@ paths:
         Creates a conversation owned by the caller, private unless
         `is_private: false` is sent, with the caller's personalization and the
         project's chat defaults applied. Answers 201 with the stored
-        conversation; its `uuid` is the id the chat send and the attachment
+        conversation; its `id` is the id the chat send and the attachment
         upload take.
       tags:
         - chat
@@ -48873,16 +48806,15 @@ paths:
       summary: Stop an agent of the project, or the whole project
       description: >
         The Stop agent action. Scope agent (with application_id) or project
-        only; project_id, if given, must be the project of the path. Admission
-        refuses the covered runs with `execution_suspended` and the in-flight
-        runs are cancelled. Requires `safety.suspend` in the project (the
+        only. Admission refuses the covered runs with `execution_suspended` and
+        the in-flight runs are cancelled. Requires `safety.suspend` in the project (the
         project admin).
       tags: [settings]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ExecutionSuspensionCreate' }
+            schema: { $ref: '#/components/schemas/ProjectExecutionSuspensionCreate' }
       responses:
         '201':
           description: The new active suspension
@@ -51020,7 +50952,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PermissionTrimmingRemoveRequest' }
+            schema: { $ref: '#/components/schemas/ProjectPermissionTrimmingRemoveRequest' }
       responses:
         '200':
           description: The removed item
@@ -54396,7 +54328,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The running answer to stop (its `uid`, the send's or the regeneration's `response_message_id`).
+        description: The running answer to stop (its `id`, the send's or the regeneration's `response_message_id`).
     delete:
       operationId: cancelChatExecution
       summary: Stop a running answer on the server
@@ -54470,7 +54402,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The running answer whose open interrupts are listed (its `uid`).
+        description: The running answer whose open interrupts are listed (its `id`).
     get:
       operationId: listExecutionInterrupts
       summary: List the open human-in-the-loop interrupts of a running answer
@@ -54517,7 +54449,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The running answer that raised the interrupt (its `uid`).
+        description: The running answer that raised the interrupt (its `id`).
       - name: interrupt_key
         in: path
         required: true
@@ -54591,7 +54523,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The answer whose open waits are listed (its `uid`).
+        description: The answer whose open waits are listed (its `id`).
     get:
       operationId: listExternalWaits
       summary: List the open waits for CI of a running answer
@@ -54803,7 +54735,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`).
+        description: The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`).
     post:
       operationId: steerChatExecution
       summary: Queue a steering message for a running answer
@@ -55259,7 +55191,7 @@ paths:
         in: path
         required: true
         schema: { type: string, format: uuid }
-        description: The assistant answer to regenerate (its `uid`, the send's `response_message_id`).
+        description: The assistant answer to regenerate (its `id`, the send's `response_message_id`).
     post:
       operationId: regenerateChatMessage
       summary: Regenerate an answer, optionally from an edited question
@@ -60130,17 +60062,10 @@ paths:
       operationId: setApplicationDefaultVersion
       summary: Mark a version as the default for its parent application
       description: |
-        NOTE(W2): internal/api/v2/applications/handler.go:959-982 — the path
-        {version_id} is the default and an optional body {"version_id": "..."}
-        OVERRIDES it when non-empty (old-SPA compat, :963-970). Responds
-        {"ok": true}.
+        NOTE(W2): internal/api/v2/applications/handler.go
+        (SetDefaultVersion). The path names the version; the route takes no
+        body. Responds {"ok": true}.
       tags: [applications]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetDefaultVersionRequest'
       responses:
         '200':
           description: Default version set
@@ -61625,13 +61550,7 @@ paths:
   # generation has no backend in the Go stack — see #194.
 
   # APPLICATIONS — projects & groups
-  /projects/project/default/{public_project_id}:
-    parameters:
-      - name: public_project_id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-
+  /projects/project/default:
     get:
       operationId: listProjects
       summary: List projects accessible to the caller
@@ -61644,7 +61563,8 @@ paths:
 
         The handler reads `check_public_role` as presence only. Any value, also
         `false`, sets the flag true. The flag reaches the query, which then
-        hides the public project from a caller who is not an admin of it.
+        hides the project `public_project_id` from a caller who is not an admin
+        of it. The list needs `public_project_id` for nothing else.
       tags: [applications, client]
       parameters:
         - $ref: '#/components/parameters/XClientVersion'
@@ -61654,6 +61574,13 @@ paths:
           description: >
             Presence-only flag. The handler ignores the value, so
             `check_public_role=false` also switches the check on.
+        - name: public_project_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+          description: >
+            The public project, for `check_public_role`. Without it the check
+            hides nothing.
       responses:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '400': { $ref: '#/components/responses/InvalidClientVersion' }
@@ -64312,7 +64239,6 @@ paths:
                   $ref: '#/components/schemas/PersonalAccessToken'
               example:
                 - id: "00000000-0000-4000-8000-010000000031"
-                  uuid: 0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f
                   expires: null
                   user_id: "00000000-0000-4000-8000-001000000011"
                   name: nightly-sync
@@ -64322,7 +64248,6 @@ paths:
                   admin_access: scoped
                   admin_scopes: [llm.usage.view]
                 - id: "00000000-0000-4000-8000-010000000042"
-                  uuid: 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f
                   expires: '2027-02-01T00:00:00Z'
                   user_id: "00000000-0000-4000-8000-001000000011"
                   name: usage-report
@@ -64332,7 +64257,6 @@ paths:
                   admin_access: scoped
                   admin_scopes: [access.roles.view, llm.usage.view]
                 - id: "00000000-0000-4000-8000-010000000043"
-                  uuid: 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b
                   expires: '2026-12-24T00:00:00Z'
                   user_id: "00000000-0000-4000-8000-001000000011"
                   name: ci
@@ -64410,7 +64334,6 @@ paths:
                 $ref: '#/components/schemas/PersonalAccessToken'
               example:
                 id: "00000000-0000-4000-8000-010000000042"
-                uuid: 7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f
                 expires: '2027-02-01T00:00:00Z'
                 user_id: "00000000-0000-4000-8000-001000000011"
                 name: usage-report
@@ -64550,13 +64473,13 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '500': { $ref: '#/components/responses/500' }
 
-  /auth/token/{token_uuid}/admin_scopes:
+  /auth/token/{token_id}/admin_scopes:
     parameters:
-      - name: token_uuid
+      - name: token_id
         in: path
         required: true
         schema: { type: string }
-        description: The token's UUID, in the canonical hyphenated form.
+        description: The token's id, in the canonical hyphenated form.
     put:
       operationId: setPersonalTokenAdminScopes
       summary: Replace the administration scopes of one of the caller's tokens
@@ -64591,7 +64514,6 @@ paths:
                 $ref: '#/components/schemas/PersonalAccessToken'
               example:
                 id: "00000000-0000-4000-8000-010000000031"
-                uuid: 0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f
                 expires: null
                 user_id: "00000000-0000-4000-8000-001000000011"
                 name: nightly-sync
@@ -64642,14 +64564,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /auth/token/{token_uuid}:
+  /auth/token/{token_id}:
     parameters:
-      - name: token_uuid
+      - name: token_id
         in: path
         required: true
         schema: { type: string }
         description: >
-          The token's UUID, exactly 36 characters in the canonical hyphenated
+          The token's id, exactly 36 characters in the canonical hyphenated
           hexadecimal form. Any other shape is a 400 and never reaches a query.
 
     get:
@@ -68786,28 +68708,13 @@ paths:
   # This domain was absent from this spec entirely until issue 151, which is why
   # nothing generated or contract-tested caught the divergence.
   #
-  # `mode` is a real dispatch key, not decoration: the legacy runtime's
-  # APIBase.proxy_method looks it up in mode_handlers and abort(404)s on a
-  # miss. Only two modes exist — `default` (project vault) and
-  # `administration` (the GLOBAL vault). elitea-main implements BOTH, and any
-  # other mode is a 404. See withModes in internal/api/v2/secrets/handler.go.
-  #
-  # The two modes are separate handlers over separate stores with separate
-  # bodies. `administration` reads and writes the global vault (row id
-  # "admin", internal/api/v2/secrets/admin.go) and IGNORES the {projectID}
-  # segment, so admin_ui sends the placeholder `0` there. Each operation below
-  # therefore states both shapes.
-  #
-  # ONE administration branch stays unimplemented: POST
-  # /secrets/{mode}/{projectID}, which replaces the whole global vault in a
-  # single call. It has no caller in the workspace, so it answers 501.
+  # There are two vaults, each with its own store and its own bodies. The
+  # project vault is under `default` and names its project. The GLOBAL vault
+  # (internal/api/v2/secrets/admin.go) is under `administration`; there is one
+  # per platform, so its routes name no project.
   # ==========================================================================
-  /secrets/secrets/{mode}/{projectID}:
+  /secrets/secrets/default/{projectID}:
     parameters:
-      - name: mode
-        in: path
-        required: true
-        schema: { type: string, enum: [default, administration] }
       - name: projectID
         in: path
         required: true
@@ -68815,13 +68722,11 @@ paths:
 
     get:
       operationId: listSecrets
-      summary: List secret names
+      summary: List the secret names of a project
       description: >
-        Values are never returned here. `default` returns
-        `{{secret.<name>}}` placeholders; `administration` returns the
-        literal mask "******" in each row's `secret`. A vault that does not
-        exist yet returns `[]` with 200, not a 404 (handler.go's List,
-        admin.go's AdminList).
+        Values are never returned here: each row carries a
+        `{{secret.<name>}}` placeholder. A vault that does not exist yet
+        returns `[]` with 200, not a 404 (handler.go's List).
       tags: [secrets]
       responses:
         '200':
@@ -68829,19 +68734,12 @@ paths:
           content:
             application/json:
               schema:
-                # Use anyOf here. An empty array satisfies both branches.
-                # A vault that does not exist yet returns [], and oneOf rejects it.
-                anyOf:
-                  - type: array
-                    items: { $ref: '#/components/schemas/SecretListItem' }
-                    description: '`default` mode — the project vault.'
-                  - type: array
-                    items: { $ref: '#/components/schemas/AdminSecretListItem' }
-                    description: '`administration` mode — the global vault.'
+                type: array
+                items: { $ref: '#/components/schemas/SecretListItem' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '500': { $ref: '#/components/responses/SecretsModeError' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
 
     post:
       operationId: createSecret
@@ -68866,23 +68764,29 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
         '500': { $ref: '#/components/responses/500' }
-        '501':
-          description: >
-            `administration` mode. This ONE branch is not implemented: it
-            replaces the whole global vault in a single call and has no
-            caller in the workspace (handler.go's notImplementedBulkReplace).
-            Create global secrets one at a time through
-            POST /secrets/secret/administration/{projectID}/{name}.
+
+  /secrets/secrets/administration:
+    get:
+      operationId: listGlobalSecrets
+      summary: List the secret names of the global vault
+      description: >
+        Each row's `secret` is the literal mask "******" (admin.go's
+        AdminList). A vault that does not exist yet returns `[]` with 200.
+      tags: [secrets]
+      responses:
+        '200':
+          description: Secret names
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AdminSecretListItem' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/GlobalSecretError' }
 
-  /secrets/secret/{mode}/{projectID}/{name}:
+  /secrets/secret/default/{projectID}/{name}:
     parameters:
-      - name: mode
-        in: path
-        required: true
-        schema: { type: string, enum: [default, administration] }
       - name: projectID
         in: path
         required: true
@@ -68894,35 +68798,91 @@ paths:
 
     get:
       operationId: showSecret
-      summary: Read one secret, including its plaintext value
-      description: >
-        `default` returns the full SecretDetail. `administration` returns only
-        `{"secret": "<value>"}`, and answers 200 with `{"secret": null}` for an
-        unknown name (admin.go's AdminGet).
+      summary: Read one project secret, including its plaintext value
       tags: [secrets]
       responses:
         '200':
           description: The secret
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/SecretDetail'
-                  - $ref: '#/components/schemas/AdminSecretValue'
+              schema: { $ref: '#/components/schemas/SecretDetail' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '500': { $ref: '#/components/responses/SecretsModeError' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
+
+    put:
+      operationId: updateSecret
+      summary: Rename and/or re-value a project secret
+      description: >
+        BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's
+        Update). A rename to a name that the project vault already holds, in
+        `secrets` or in `hidden_secrets`, is refused with 400: the vault is one
+        encrypted blob with no history, so an overwrite there is unrecoverable.
+      tags: [secrets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecretUpdateRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecretListItem' }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
+
+    delete:
+      operationId: deleteSecret
+      summary: Delete a project secret
+      description: >
+        Idempotent: deleting a name that does not exist — or a vault that does
+        not exist at all — is still a 204 (handler.go's Delete). It removes the
+        name from both `secrets` and `hidden_secrets`.
+      tags: [secrets]
+      responses:
+        '204':
+          description: Deleted
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /secrets/secret/administration/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+
+    get:
+      operationId: showGlobalSecret
+      summary: Read one global secret, including its plaintext value
+      description: >
+        An unknown name answers 200 with `{"secret": null}` (admin.go's
+        AdminGet).
+      tags: [secrets]
+      responses:
+        '200':
+          description: The secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSecretValue' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/GlobalSecretError' }
 
     post:
-      operationId: createSecretInMode
-      summary: Create one secret — administration mode only
+      operationId: createGlobalSecret
+      summary: Create one global secret
       description: >
-        NOTE(issue 151): internal/api/v2/secrets/handler.go registers this POST
-        with an administration branch only (admin.go's AdminCreate). `default`
-        answers 405, because the legacy runtime's project API defines only
-        get/put/delete on this path. The name comes from the path and must match
-        `^[A-Za-z0-9_]+$`. A duplicate name is a 400, never an overwrite.
+        NOTE(W2): admin.go's AdminCreate. The name comes from the path and must
+        match `^[A-Za-z0-9_]+$`. A duplicate name is a 400, never an overwrite.
       tags: [secrets]
       requestBody:
         required: true
@@ -68935,86 +68895,51 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AdminMessageResponse' }
-        '400':
-          description: Invalid name, missing value, or a name that already exists
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AdminMessageResponse' }
+        '400': { $ref: '#/components/responses/GlobalSecretError' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '405':
-          description: '`default` mode — the project vault has no create on this path.'
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
-        '500':
-          description: The global vault is unreadable, or the write failed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AdminMessageResponse' }
+        '500': { $ref: '#/components/responses/GlobalSecretError' }
 
     put:
-      operationId: updateSecret
-      summary: Rename and/or re-value a secret
+      operationId: updateGlobalSecret
+      summary: Rename and/or re-value a global secret
       description: >
-        BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's
-        Update). A rename to a name that the project vault already holds, in
-        `secrets` or in `hidden_secrets`, is refused with 400: the vault is one
-        encrypted blob with no history, so an overwrite there is unrecoverable.
-
-        The two modes take DIFFERENT bodies. `default` takes the flat
-        SecretUpdateRequest. `administration` takes the nested
-        AdminSecretUpdateRequest, where `old_name` selects the entry to
-        replace (admin.go's AdminUpdate). `administration` also answers 404
-        for a missing secret, where `default` answers 400.
+        `old_name` selects the entry to replace (admin.go's AdminUpdate). A
+        missing secret answers 404.
       tags: [secrets]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              oneOf:
-                - $ref: '#/components/schemas/SecretUpdateRequest'
-                - $ref: '#/components/schemas/AdminSecretUpdateRequest'
+            schema: { $ref: '#/components/schemas/AdminSecretUpdateRequest' }
       responses:
         '200':
           description: Updated
           content:
             application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/SecretListItem'
-                  - $ref: '#/components/schemas/AdminMessageResponse'
-        '400': { $ref: '#/components/responses/SecretsModeError' }
+              schema: { $ref: '#/components/schemas/AdminMessageResponse' }
+        '400': { $ref: '#/components/responses/GlobalSecretError' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '500': { $ref: '#/components/responses/SecretsModeError' }
+        '404': { $ref: '#/components/responses/GlobalSecretError' }
+        '500': { $ref: '#/components/responses/GlobalSecretError' }
 
     delete:
-      operationId: deleteSecret
-      summary: Delete a secret
+      operationId: deleteGlobalSecret
+      summary: Delete a global secret
       description: >
-        Idempotent in BOTH modes: deleting a name that does not exist — or a
-        vault that does not exist at all — is still a 204 (handler.go's
-        Delete, admin.go's AdminDelete). `default` removes the name from both
-        `secrets` and `hidden_secrets`.
+        Idempotent: deleting a name that does not exist is still a 204
+        (admin.go's AdminDelete).
       tags: [secrets]
       responses:
         '204':
           description: Deleted
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '500': { $ref: '#/components/responses/SecretsModeError' }
+        '500': { $ref: '#/components/responses/GlobalSecretError' }
 
-  /secrets/hide/{mode}/{projectID}/{name}:
+  /secrets/hide/default/{projectID}/{name}:
     parameters:
-      - name: mode
-        in: path
-        required: true
-        schema: { type: string, enum: [default, administration] }
       - name: projectID
         in: path
         required: true
@@ -69026,22 +68951,16 @@ paths:
 
     post:
       operationId: hideSecret
-      summary: Move a secret into hidden_secrets
+      summary: Move a project secret into hidden_secrets
       description: >
-        `default` mode only. A hidden secret disappears from the list
-        endpoint but is still readable by name through the single-secret GET,
-        which reports `is_hidden: true`. BUG-FOR-BUG: a missing secret is a
-        400, not a 404 (handler.go's Hide) — matching the legacy runtime's
-        hide.py.
-
-        `administration` mode ALWAYS answers 401. The global vault has no
-        hidden section, so the legacy runtime refuses the call with that
-        sentence and admin.go's AdminHide reproduces it. The admin page renders
-        no hide control at all.
+        A hidden secret disappears from the list endpoint but is still readable
+        by name through the single-secret GET, which reports `is_hidden: true`.
+        BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's Hide).
+        The global vault has no hidden section.
       tags: [secrets]
       responses:
         '200':
-          description: Hidden (`default` mode)
+          description: Hidden
           content:
             application/json:
               schema:
@@ -69050,17 +68969,10 @@ paths:
                   message: { type: string }
                 required: [message]
         '400': { $ref: '#/components/responses/400' }
-        '401':
-          description: >
-            Unauthenticated, OR `administration` mode, which always refuses
-            with {"message": "There are no hidden secrets in administration
-            mode"} (admin.go's AdminHide).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SecretsModeErrorBody' }
+        '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-        '404': { $ref: '#/components/responses/SecretsModeError' }
-        '500': { $ref: '#/components/responses/SecretsModeError' }
+        '404': { $ref: '#/components/responses/404' }
+        '500': { $ref: '#/components/responses/500' }
 
   /secrets/secret/{projectID}/{name}:
     parameters:
@@ -69876,7 +69788,6 @@ paths:
                 required: [id, name, type, section, status_ok]
                 properties:
                   id: { type: string, format: uuid }
-                  uuid: { type: string }
                   project_id:
                     type: string
                     format: uuid

@@ -24,7 +24,6 @@ import (
 
 	generated "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/generated"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
-	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
 // shapeSpecPath is api/openapi/v2.yaml relative to this package directory.
@@ -318,116 +317,71 @@ func TestListRegisteredMcpServersDeclaresItsSuccess(t *testing.T) {
 	}
 }
 
-// TestSecretsAdministrationModeIsNotDocumentedAsUnimplemented pins the secrets
-// mode contract.
-//
-// THE DEFECT. Five operations declared a 501 for `administration` mode, and
-// the block header said elitea-main answers that mode with 501. Both are
-// unreachable: internal/api/v2/secrets/handler.go's withModes dispatches
-// `administration` to real handlers in admin.go for list, show, update, delete
-// and hide. Only POST /secrets/{mode}/{projectID} — the bulk global-vault
-// replacement — is still unimplemented, so createSecret is the control here.
-func TestSecretsAdministrationModeIsNotDocumentedAsUnimplemented(t *testing.T) {
+// TestSecretsVaultsAreSeparateOperations pins the secrets contract: the project
+// vault and the global vault are two sets of operations, none answers 501, and
+// an operation of the global vault takes no project.
+func TestSecretsVaultsAreSeparateOperations(t *testing.T) {
 	document := loadShapeSpec(t)
-
 	for _, operationID := range []string{
-		"listSecrets", "showSecret", "updateSecret", "deleteSecret", "hideSecret",
+		"listSecrets", "createSecret", "showSecret", "updateSecret", "deleteSecret", "hideSecret",
+		"listGlobalSecrets", "showGlobalSecret", "createGlobalSecret", "updateGlobalSecret", "deleteGlobalSecret",
 	} {
 		if _, unreachable := responsesOf(findOperation(t, document, operationID))["501"]; unreachable {
-			t.Errorf("%s declares 501 for administration mode, but admin.go implements it",
-				operationID)
+			t.Errorf("%s declares 501, which no secrets route answers", operationID)
 		}
 	}
-
-	// The control: this ONE administration branch really is unimplemented.
-	if _, ok := responsesOf(findOperation(t, document, "createSecret"))["501"]; !ok {
-		t.Error("createSecret lost its 501: the administration branch of " +
-			"POST /secrets/{mode}/{projectID} is notImplementedBulkReplace")
+	for path := range document.Paths {
+		if strings.HasPrefix(path, "/secrets/") && strings.Contains(path, "/administration") && strings.Contains(path, "{projectID}") {
+			t.Errorf("%s: the global vault belongs to no project", path)
+		}
 	}
-
-	// The administration-mode create route is live (admin.go's AdminCreate) and
-	// used to be absent from the spec, which is why the admin page hand-rolled
-	// its client.
-	findOperation(t, document, "createSecretInMode")
 }
 
-// listSecretsSuccessSchema returns the resolved 200 schema of listSecrets.
-func listSecretsSuccessSchema(t *testing.T) *openapi3.Schema {
+// listSuccessSchema returns the resolved 200 schema of the GET of path.
+func listSuccessSchema(t *testing.T, path string) *openapi3.Schema {
 	t.Helper()
 	loader := openapi3.NewLoader()
 	document, err := loader.LoadFromFile(shapeSpecPath)
 	if err != nil {
 		t.Fatalf("load %s: %v", shapeSpecPath, err)
 	}
-	item := document.Paths.Find("/secrets/secrets/default/{projectID}")
+	item := document.Paths.Find(path)
 	if item == nil || item.Get == nil {
-		t.Fatal("v2.yaml declares no GET /secrets/secrets/default/{projectID}")
+		t.Fatalf("v2.yaml declares no GET %s", path)
 	}
 	response := item.Get.Responses.Status(http.StatusOK)
 	if response == nil || response.Value == nil {
-		t.Fatal("listSecrets declares no 200 response")
+		t.Fatalf("GET %s declares no 200 response", path)
 	}
 	media := response.Value.Content.Get("application/json")
 	if media == nil || media.Schema == nil || media.Schema.Value == nil {
-		t.Fatal("the listSecrets 200 response declares no JSON schema")
+		t.Fatalf("the 200 response of GET %s declares no JSON schema", path)
 	}
 	return media.Schema.Value
 }
 
-// assertOnlyBranch checks that `body` matches branch `want` and no other.
-func assertOnlyBranch(t *testing.T, schema *openapi3.Schema, want int, body any, label string) {
-	t.Helper()
-	for index, branch := range schema.AnyOf {
-		err := branch.Value.VisitJSON(body)
-		if index == want && err != nil {
-			t.Errorf("branch %d rejects the %s row: %v", index, label, err)
-		}
-		if index != want && err == nil {
-			t.Errorf("branch %d accepts the %s row, so the branches overlap", index, label)
-		}
-	}
-}
-
-// TestListSecretsAcceptsTheEmptyListItsHandlersReturn pins the listSecrets 200
-// combinator.
-//
-// THE DEFECT. The 200 body used `oneOf` over two ARRAY branches. An empty
-// array matches both branches, so `oneOf` refuses it. A vault that does not
-// exist yet answers `[]` with 200 in both modes
-// (internal/api/v2/secrets/handler.go's List, admin.go's AdminList). The most
-// common real body failed its own contract. `anyOf` accepts it.
-//
-// EVIDENCE. The empty body below comes from the handler's own slice type, so
-// the test cannot drift away from the producer.
-func TestListSecretsAcceptsTheEmptyListItsHandlersReturn(t *testing.T) {
-	schema := listSecretsSuccessSchema(t)
-
-	encoded, err := json.Marshal([]v2secrets.SecretListItem{})
-	if err != nil {
-		t.Fatalf("marshal the empty secret list: %v", err)
-	}
-	var empty any
-	if err := json.Unmarshal(encoded, &empty); err != nil {
-		t.Fatalf("decode the marshaled list: %v", err)
-	}
-	if err := schema.VisitJSON(empty); err != nil {
-		t.Errorf("the 200 schema rejects the empty list both handlers return: %v", err)
-	}
-	if len(schema.OneOf) > 0 {
-		t.Error("the listSecrets 200 body uses oneOf; an empty array matches " +
-			"both array branches, so oneOf refuses it")
-	}
-	if len(schema.AnyOf) != 2 {
-		t.Fatalf("the listSecrets 200 body declares %d anyOf branches, want 2",
-			len(schema.AnyOf))
-	}
-
-	// Controls. Each mode's row must still match one branch only. They keep the
-	// test honest if a later edit replaces both branches with one loose array.
+// TestSecretListsAcceptTheirOwnRowsOnly pins the 200 body of the two secret
+// lists: each accepts the empty list its handler answers for a vault that does
+// not exist yet, and the rows of its own vault, and refuses the rows of the
+// other one.
+func TestSecretListsAcceptTheirOwnRowsOnly(t *testing.T) {
 	projectRow := []any{map[string]any{
 		"name": "token", "secret_name": "{{secret.token}}", "is_default": false,
 	}}
-	adminRow := []any{map[string]any{"name": "token", "secret": "******"}}
-	assertOnlyBranch(t, schema, 0, projectRow, "default-mode")
-	assertOnlyBranch(t, schema, 1, adminRow, "administration-mode")
+	globalRow := []any{map[string]any{"name": "token", "secret": "******"}}
+	for path, rows := range map[string]struct{ own, other []any }{
+		"/secrets/secrets/default/{projectID}": {own: projectRow, other: globalRow},
+		"/secrets/secrets/administration":      {own: globalRow, other: projectRow},
+	} {
+		schema := listSuccessSchema(t, path)
+		if err := schema.VisitJSON([]any{}); err != nil {
+			t.Errorf("%s: the 200 schema rejects the empty list: %v", path, err)
+		}
+		if err := schema.VisitJSON(rows.own); err != nil {
+			t.Errorf("%s: the 200 schema rejects its own row: %v", path, err)
+		}
+		if schema.VisitJSON(rows.other) == nil {
+			t.Errorf("%s: the 200 schema accepts a row of the other vault", path)
+		}
+	}
 }

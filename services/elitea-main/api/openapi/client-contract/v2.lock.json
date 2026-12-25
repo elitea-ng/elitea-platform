@@ -10587,19 +10587,11 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "conversation_uuid": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
                     "cut_message_uuid": {
                       "type": "string",
                       "format": "uuid"
                     },
                     "message_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "message_uuid": {
                       "type": "string",
                       "format": "uuid"
                     },
@@ -11006,10 +10998,6 @@
                   "type": "string",
                   "format": "date-time"
                 },
-                "uuid": {
-                  "type": "string",
-                  "format": "uuid"
-                },
                 "workspace_executor": {
                   "type": "string"
                 }
@@ -11275,9 +11263,6 @@
                       },
                       "role": {
                         "type": "string"
-                      },
-                      "uid": {
-                        "type": "string"
                       }
                     }
                   }
@@ -11292,9 +11277,6 @@
                 "updated_at": {
                   "type": "string",
                   "format": "date-time"
-                },
-                "uuid": {
-                  "type": "string"
                 }
               }
             },
@@ -12195,19 +12177,11 @@
                             "type": "string",
                             "format": "uuid"
                           },
-                          "conversation_uuid": {
-                            "type": "string",
-                            "format": "uuid"
-                          },
                           "cut_message_uuid": {
                             "type": "string",
                             "format": "uuid"
                           },
                           "message_id": {
-                            "type": "string",
-                            "format": "uuid"
-                          },
-                          "message_uuid": {
                             "type": "string",
                             "format": "uuid"
                           },
@@ -12260,10 +12234,6 @@
                       "updated_at": {
                         "type": "string"
                       },
-                      "uuid": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
                       "workspace_executor": {
                         "type": "string"
                       }
@@ -12277,8 +12247,7 @@
                     "required": [
                       "deleted_at",
                       "id",
-                      "reason",
-                      "uuid"
+                      "reason"
                     ],
                     "properties": {
                       "deleted_at": {
@@ -12295,10 +12264,6 @@
                           "access_lost",
                           "deleted"
                         ]
-                      },
-                      "uuid": {
-                        "type": "string",
-                        "nullable": true
                       }
                     }
                   }
@@ -16655,8 +16620,7 @@
                       "conversation_id",
                       "created_at",
                       "id",
-                      "role",
-                      "uid"
+                      "role"
                     ],
                     "properties": {
                       "addressed_to": {
@@ -17254,9 +17218,6 @@
                       "task_id": {
                         "type": "string"
                       },
-                      "uid": {
-                        "type": "string"
-                      },
                       "updated_at": {
                         "type": "string",
                         "format": "date-time"
@@ -17287,8 +17248,7 @@
                     "required": [
                       "deleted_at",
                       "id",
-                      "reason",
-                      "uuid"
+                      "reason"
                     ],
                     "properties": {
                       "deleted_at": {
@@ -17305,10 +17265,6 @@
                           "access_lost",
                           "deleted"
                         ]
-                      },
-                      "uuid": {
-                        "type": "string",
-                        "nullable": true
                       }
                     }
                   }
@@ -26907,8 +26863,7 @@
                       "meta",
                       "project_id",
                       "updated_at",
-                      "user_id",
-                      "uuid"
+                      "user_id"
                     ],
                     "properties": {
                       "created_at": {
@@ -26993,9 +26948,6 @@
                       "user_id": {
                         "type": "string",
                         "format": "uuid"
-                      },
-                      "uuid": {
-                        "type": "string"
                       }
                     }
                   }
@@ -27007,8 +26959,7 @@
                     "required": [
                       "deleted_at",
                       "id",
-                      "reason",
-                      "uuid"
+                      "reason"
                     ],
                     "properties": {
                       "deleted_at": {
@@ -27025,10 +26976,6 @@
                           "access_lost",
                           "deleted"
                         ]
-                      },
-                      "uuid": {
-                        "type": "string",
-                        "nullable": true
                       }
                     }
                   }
@@ -27337,7 +27284,7 @@
         }
       }
     },
-    "GET /projects/project/default/{public_project_id}": {
+    "GET /projects/project/default": {
       "operation_id": "listProjects",
       "parameters": {
         "header:x-client-version": {
@@ -27345,16 +27292,15 @@
             "type": "string"
           }
         },
-        "path:public_project_id": {
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
         "query:check_public_role": {
           "schema": {
             "type": "boolean"
+          }
+        },
+        "query:public_project_id": {
+          "schema": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -28209,8 +28155,7 @@
                 "is_private",
                 "name",
                 "project_id",
-                "updated_at",
-                "uuid"
+                "updated_at"
               ],
               "properties": {
                 "created_at": {
@@ -28250,10 +28195,6 @@
                 "updated_at": {
                   "type": "string",
                   "format": "date-time"
-                },
-                "uuid": {
-                  "type": "string",
-                  "format": "uuid"
                 }
               }
             }
@@ -31528,9 +31469,7 @@
           "application/json": {
             "type": "object",
             "required": [
-              "conversation_uuid",
-              "message_id",
-              "project_id"
+              "message_id"
             ],
             "properties": {
               "authorization_action": {
@@ -31538,10 +31477,6 @@
               },
               "authorization_request_id": {
                 "type": "string"
-              },
-              "conversation_uuid": {
-                "type": "string",
-                "format": "uuid"
               },
               "hitl_action": {
                 "type": "string"
@@ -31571,10 +31506,6 @@
                 "type": "string",
                 "format": "uuid"
               },
-              "project_id": {
-                "type": "string",
-                "format": "uuid"
-              },
               "thread_id": {
                 "type": "string"
               },
@@ -31594,21 +31525,11 @@
                   {
                     "type": "object",
                     "required": [
-                      "conversation_uuid",
                       "message_id",
-                      "project_id",
                       "static_decisions"
                     ],
                     "properties": {
-                      "conversation_uuid": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
                       "message_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "project_id": {
                         "type": "string",
                         "format": "uuid"
                       },
@@ -31664,22 +31585,12 @@
                   {
                     "type": "object",
                     "required": [
-                      "conversation_uuid",
                       "message_id",
-                      "project_id",
                       "static_pause_id",
                       "user_input"
                     ],
                     "properties": {
-                      "conversation_uuid": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
                       "message_id": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "project_id": {
                         "type": "string",
                         "format": "uuid"
                       },
@@ -31704,9 +31615,7 @@
               {
                 "type": "object",
                 "required": [
-                  "conversation_uuid",
-                  "message_id",
-                  "project_id"
+                  "message_id"
                 ],
                 "properties": {
                   "authorization_action": {
@@ -31714,10 +31623,6 @@
                   },
                   "authorization_request_id": {
                     "type": "string"
-                  },
-                  "conversation_uuid": {
-                    "type": "string",
-                    "format": "uuid"
                   },
                   "hitl_action": {
                     "type": "string"
@@ -31744,10 +31649,6 @@
                     "open": true
                   },
                   "message_id": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "project_id": {
                     "type": "string",
                     "format": "uuid"
                   },
@@ -32659,19 +32560,11 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "conversation_uuid": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
                     "cut_message_uuid": {
                       "type": "string",
                       "format": "uuid"
                     },
                     "message_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "message_uuid": {
                       "type": "string",
                       "format": "uuid"
                     },
@@ -32723,10 +32616,6 @@
                 },
                 "updated_at": {
                   "type": "string"
-                },
-                "uuid": {
-                  "type": "string",
-                  "format": "uuid"
                 },
                 "workspace_executor": {
                   "type": "string"
@@ -34395,10 +34284,6 @@
                 "updated_at": {
                   "type": "string",
                   "format": "date-time"
-                },
-                "uuid": {
-                  "type": "string",
-                  "format": "uuid"
                 }
               }
             }
@@ -39819,10 +39704,6 @@
                 },
                 "max_items": 16
               },
-              "conversation_uuid": {
-                "type": "string",
-                "format": "uuid"
-              },
               "interaction_uuid": {
                 "type": "string",
                 "format": "uuid"
@@ -42281,19 +42162,12 @@
             "type": "object",
             "required": [
               "conversation_uuid",
-              "message_id",
               "payload",
-              "project_id",
               "question_id",
-              "regeneration_id",
-              "stream_id"
+              "regeneration_id"
             ],
             "properties": {
               "conversation_uuid": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "message_id": {
                 "type": "string",
                 "format": "uuid"
               },
@@ -42321,19 +42195,11 @@
                   }
                 }
               },
-              "project_id": {
-                "type": "string",
-                "format": "uuid"
-              },
               "question_id": {
                 "type": "string",
                 "format": "uuid"
               },
               "regeneration_id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "stream_id": {
                 "type": "string",
                 "format": "uuid"
               },
@@ -42349,10 +42215,11 @@
                     "content": {
                       "type": "string"
                     },
-                    "item_type": {
-                      "type": "string"
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
                     },
-                    "uuid": {
+                    "item_type": {
                       "type": "string"
                     }
                   }
@@ -55004,8 +54871,7 @@
                 "is_private",
                 "name",
                 "project_id",
-                "updated_at",
-                "uuid"
+                "updated_at"
               ],
               "properties": {
                 "created_at": {
@@ -55045,10 +54911,6 @@
                 "updated_at": {
                   "type": "string",
                   "format": "date-time"
-                },
-                "uuid": {
-                  "type": "string",
-                  "format": "uuid"
                 }
               }
             }
@@ -57013,8 +56875,7 @@
                 "meta",
                 "project_id",
                 "updated_at",
-                "user_id",
-                "uuid"
+                "user_id"
               ],
               "properties": {
                 "created_at": {
@@ -57099,9 +56960,6 @@
                 "user_id": {
                   "type": "string",
                   "format": "uuid"
-                },
-                "uuid": {
-                  "type": "string"
                 }
               }
             }

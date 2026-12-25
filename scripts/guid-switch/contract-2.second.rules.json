@@ -232,6 +232,13 @@
   "contexts": [
     {
       "name": "id",
+      "pointer": "^#/components/schemas/ChatRegenerateRequest/properties/updated_items/items/properties/id$",
+      "decision": "guid",
+      "kind": "object",
+      "why": "the message item that is edited"
+    },
+    {
+      "name": "id",
       "pointer": "^#/components/schemas/Notification/properties/meta/properties/(sender|actor)/properties/id",
       "decision": "guid",
       "kind": "user",
