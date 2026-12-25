@@ -1905,9 +1905,7 @@ fn consume_export_stmt(
 /// # Errors
 /// Returns `JsImportRefusal` whenever source scanning cannot prove a closed,
 /// valid canonical manifest of `npm:`/`jsr:` package references.
-pub(crate) fn extract_js_dependency_manifest(
-    source: &str,
-) -> Result<String, JsImportRefusal> {
+pub(crate) fn extract_js_dependency_manifest(source: &str) -> Result<String, JsImportRefusal> {
     if source.trim().is_empty() || source.len() > MAX_JS_SCAN_BYTES || source.contains('\0') {
         return Err(JsImportRefusal::Unreadable);
     }
