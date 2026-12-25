@@ -2164,8 +2164,8 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	//
 	// Rejecting rather than escaping, because no legitimate identifier contains
 	// any of the three: finalizeAttachment builds the key from this same route
-	// parameter, and the values that reach it are conversation UUIDs and
-	// numeric ids. An escape would silently accept an identifier that cannot
+	// parameter, and the values that reach it are conversation
+	// GUIDs. An escape would silently accept an identifier that cannot
 	// name a real conversation and then quietly match nothing.
 	if strings.ContainsAny(conversationID, `%_\`) {
 		return apierr.BadRequest("invalid conversation id")
@@ -2413,7 +2413,7 @@ func (h *Handler) authorizeConversation(w http.ResponseWriter, r *http.Request) 
 // project of the path (ADR-0058 E2.6b): the signal's consumer, off the
 // request path, keeps it only when the conversation is in exactly one other
 // project the caller is not a member of. Only a uuid names a conversation
-// across projects; a numeric id, a message and a canvas do not. The chat
+// across projects; a message and a canvas do not. The chat
 // attachment routes name their conversation and pass this gate first, so a
 // foreign attachment is signalled as its conversation; an attachment 404
 // after the gate is a file missing from the caller's own conversation.

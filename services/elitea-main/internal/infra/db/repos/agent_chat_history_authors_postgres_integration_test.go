@@ -79,7 +79,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 		}
 		// ADR-0058 E1.18a (#2566): the source record is the message group,
 		// and neither a peer agent nor another person is the asking user.
-		if author["record"] != postgresGroupUUID(t, tx, 1603001+index) || author["author_is_actor"] != false {
+		if author["record"] != objectids.MessageIDFromTestNumber(uint64(1603001+index)).String() || author["author_is_actor"] != false {
 			t.Fatalf("history[%d] author marks=%+v", index, author)
 		}
 	}
@@ -91,22 +91,20 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 func insertPostgresHistoryGroup(
 	t *testing.T,
 	tx pgx.Tx,
-	id, author, replyTo int,
+	id, author, replyTo uint64,
 	text string,
 	minutesAgo int,
-) int {
+) uint64 {
 	t.Helper()
 	return insertPostgresHistoryGroupIn(t, tx, continuationConversationID, id, author, replyTo, text, minutesAgo)
 }
 
-// postgresGroupUUID is the uuid of message group `id`.
-func postgresGroupUUID(t *testing.T, tx pgx.Tx, id int) string {
-	t.Helper()
-	var uuid string
-	if err := tx.QueryRow(t.Context(), `SELECT id::text FROM chat_message_group WHERE id = $1`, id).Scan(&uuid); err != nil {
-		t.Fatal(err)
+// messageOrNone is the message with the test number id, or none for 0.
+func messageOrNone(id uint64) objectids.MessageID {
+	if id == 0 {
+		return objectids.MessageID{}
 	}
-	return uuid
+	return objectids.MessageIDFromTestNumber(id)
 }
 
 // insertPostgresHistoryGroupIn is insertPostgresHistoryGroup in conversation
@@ -115,18 +113,18 @@ func insertPostgresHistoryGroupIn(
 	t *testing.T,
 	tx pgx.Tx,
 	conversation objectids.ConversationID,
-	id, author, replyTo int,
+	id, author, replyTo uint64,
 	text string,
 	minutesAgo int,
-) int {
+) uint64 {
 	t.Helper()
 	if _, err := tx.Exec(t.Context(), `
 WITH message_group AS (
     INSERT INTO chat_message_group (
-        id, id, author_participant_id, conversation_id, reply_to_id, meta,
+        id, author_participant_id, conversation_id, reply_to_id, meta,
         is_streaming, created_at
     ) VALUES (
-        $1, gen_random_uuid(), $2, $6, NULLIF($3, 0), '{}'::jsonb, FALSE,
+        $1, $2, $6, NULLIF($3, '00000000-0000-0000-0000-000000000000'::uuid), '{}'::jsonb, FALSE,
         (statement_timestamp() AT TIME ZONE 'UTC') - make_interval(mins => $5)
     )
     RETURNING id, created_at
@@ -140,7 +138,8 @@ WITH message_group AS (
     RETURNING id
 )
 INSERT INTO chat_messages_text (id, content)
-SELECT message_item.id, $4 FROM message_item`, id, author, replyTo, text, minutesAgo, conversation); err != nil {
+SELECT message_item.id, $4 FROM message_item`, objectids.MessageIDFromTestNumber(id), objectids.ParticipantIDFromTestNumber(author),
+		messageOrNone(replyTo), text, minutesAgo, conversation); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -182,7 +181,7 @@ func TestPostgresAdhocChatHistoryLabelsAnAgentParticipantsAnswer(t *testing.T) {
 	}
 	author, _ := history[1].AdditionalKwargs["elitea_author"].(map[string]any)
 	if author["kind"] != "agent" || author["name"] != "leaf-agent" ||
-		author["record"] != postgresGroupUUID(t, tx, 1603012) || author["author_is_actor"] != false {
+		author["record"] != objectids.MessageIDFromTestNumber(1603012).String() || author["author_is_actor"] != false {
 		t.Fatalf("peer=%+v", history[1].AdditionalKwargs)
 	}
 }
@@ -215,7 +214,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	fromSam := insertPostgresHistoryGroup(t, tx, 1603025, 27, 0, "and the docs?", 1)
 	insertPostgresHistoryGroup(t, tx, 1603026, 21, fromSam, "Also fixed.", 0)
 	if _, err := tx.Exec(t.Context(), `
-UPDATE chat_message_group SET sent_to_id = CASE id WHEN 1603023 THEN 26 ELSE 21 END
+UPDATE chat_message_group SET sent_to_id = CASE id WHEN '00000000-0000-0000-0000-000001603023' THEN '00000000-0000-0000-0000-000000000026'::uuid ELSE '00000000-0000-0000-0000-000000000021'::uuid END
 WHERE id IN ('00000000-0000-0000-0000-000001603021', '00000000-0000-0000-0000-000001603023', '00000000-0000-0000-0000-000001603025')`); err != nil {
 		t.Fatal(err)
 	}
@@ -234,8 +233,8 @@ WHERE id IN ('00000000-0000-0000-0000-000001603021', '00000000-0000-0000-0000-00
 	}
 	var uuids []string
 	if err := tx.QueryRow(t.Context(), `
-SELECT array_agg(id::text ORDER BY id) FROM chat_message_group
-WHERE id BETWEEN 1603021 AND 1603026`).Scan(&uuids); err != nil {
+SELECT array_agg(id::text ORDER BY seq) FROM chat_message_group
+WHERE id BETWEEN '00000000-0000-0000-0000-000001603021' AND '00000000-0000-0000-0000-000001603026'`).Scan(&uuids); err != nil {
 		t.Fatal(err)
 	}
 	own := []bool{true, true, false, false, false, false}

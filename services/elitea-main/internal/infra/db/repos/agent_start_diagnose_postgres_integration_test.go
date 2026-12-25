@@ -193,20 +193,20 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
-			VALUES (501, $1::uuid, '10000000-0000-4000-8000-000000000032', 20, now() AT TIME ZONE 'UTC')
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, conversation_id, author_participant_id, created_at)
+			VALUES ($1::uuid, '10000000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-000000000020', now() AT TIME ZONE 'UTC')
 		`), questionID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, uuid, message_group_id, item_type, order_index, created_at)
-			VALUES (601, gen_random_uuid(), 501, 'context_message', 0, now() AT TIME ZONE 'UTC')
-		`)); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, message_group_id, item_type, order_index, created_at)
+			VALUES ('00000000-0000-0000-0000-000000000601', $1::uuid, 'context_message', 0, now() AT TIME ZONE 'UTC')
+		`), questionID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_messages_context (id, context_type, context_data)
-			VALUES (601, 'support_assistant_context', '{"user_id":"00000000-0000-0000-0000-000000000011","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
+			VALUES ('00000000-0000-0000-0000-000000000601', 'support_assistant_context', '{"user_id":"00000000-0000-0000-0000-000000000011","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
 		`)); err != nil {
 			t.Fatal(err)
 		}
@@ -301,8 +301,8 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		// Seed a response whose question is missing and author is non-numeric foreign project_id,
 		// so a non-participant before the fix would have learned question_missing / participant_not_agent.
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, reply_to_id, author_participant_id, created_at)
-			VALUES (701, $1::uuid, '10000000-0000-4000-8000-000000000031', NULL, 21, now() AT TIME ZONE 'UTC')
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, conversation_id, reply_to_id, author_participant_id, created_at)
+			VALUES ($1::uuid, '10000000-0000-4000-8000-000000000031', NULL, '00000000-0000-0000-0000-000000000021', now() AT TIME ZONE 'UTC')
 		`), responseID); err != nil {
 			t.Fatal(err)
 		}
@@ -321,24 +321,24 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 
 		// Participant calling with question present + non-numeric rp.entity_meta->>'project_id' should yield foreign_project cleanly.
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, uuid, conversation_id, author_participant_id, created_at)
-			VALUES (700, $1::uuid, '10000000-0000-4000-8000-000000000031', 20, now() AT TIME ZONE 'UTC')
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, conversation_id, author_participant_id, created_at)
+			VALUES ($1::uuid, '10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000020', now() AT TIME ZONE 'UTC')
 		`), questionID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, uuid, message_group_id, item_type, order_index, created_at)
-			VALUES (800, gen_random_uuid(), 700, 'text_message', 0, now() AT TIME ZONE 'UTC')
-		`)); err != nil {
+			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, message_group_id, item_type, order_index, created_at)
+			VALUES ('00000000-0000-0000-0000-000000000800', $1::uuid, 'text_message', 0, now() AT TIME ZONE 'UTC')
+		`), questionID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content)
-			VALUES (800, 'hi')
+			VALUES ('00000000-0000-0000-0000-000000000800', 'hi')
 		`)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = '00000000-0000-0000-0000-000000000700' WHERE id = '00000000-0000-0000-0000-000000000701'`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = $1::uuid WHERE id = $2::uuid`), questionID, responseID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"not-a-guid"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000021'`)); err != nil {

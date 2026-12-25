@@ -155,7 +155,7 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 			}
 
 			// A private chat is still inaccessible to another project member.
-			if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1 AND participant_id=8`, conversation); err != nil {
+			if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1 AND participant_id='00000000-0000-0000-0000-000000000008'`, conversation); err != nil {
 				t.Fatal(err)
 			}
 			pinRouteRequest(t, server, http.MethodPost, route, "00000000-0000-0000-0000-000000000007", http.StatusOK, nil)
@@ -194,8 +194,8 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 			// Equal entity IDs in two tenants must remain separate shared pins.
 			other2 := dbtest.On(pool)
 			other2.SeedChat(t, pinnedOtherProject, dbtest.ChatSeed{ID: conversation, Name: "other tenant", AuthorID: objectids.UserIDFromTestNumber(9)})
-			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participants (id, entity_name, entity_meta) VALUES (9, 'user', '{"id":"00000000-0000-0000-0000-000000000009"}')`)
-			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, 9, now() AT TIME ZONE 'UTC')`, conversation)
+			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participants (id, entity_name, entity_meta) VALUES ('00000000-0000-0000-0000-000000000009', 'user', '{"id":"00000000-0000-0000-0000-000000000009"}')`)
+			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, '00000000-0000-0000-0000-000000000009', now() AT TIME ZONE 'UTC')`, conversation)
 			other := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedOtherProject, conversation)
 			pinRouteRequest(t, server, http.MethodPost, other, "00000000-0000-0000-0000-000000000009", http.StatusOK, nil)
 			for _, method := range []string{http.MethodPost, http.MethodDelete} {

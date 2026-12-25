@@ -298,7 +298,7 @@ func (h *Handler) writeAttachmentBytes(w http.ResponseWriter, r *http.Request) {
 	// refuses any attachment reference whose name is not prefixed by the
 	// conversation's UUID (internal/application/agentexecution/attachments.go,
 	// currentTurnAttachments — "this file was uploaded to this conversation").
-	// So an object keyed by the numeric id can never ride a turn. Before this
+	// So an object keyed by another id can never ride a turn. Before this
 	// guard the mismatch was silent and expensive: the upload answered 201 with
 	// a filepath, the very next start was refused 400 BEFORE admissions.Submit
 	// ran, and the user lost the question while the bytes sat in the bucket

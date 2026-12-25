@@ -72,7 +72,7 @@ ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
 	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000007001'), ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000007001'), ($2, '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000007002')
 ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
 	db.Exec(t, `INSERT INTO `+pinnedSchema+`.chat_participants (id, entity_name, entity_meta)
-VALUES (7, 'user', '{"id":"00000000-0000-0000-0000-000000000007"}'), (8, 'user', '{"id":"00000000-0000-0000-0000-000000000008"}')`)
+VALUES ('00000000-0000-0000-0000-000000000007', 'user', '{"id":"00000000-0000-0000-0000-000000000007"}'), ('00000000-0000-0000-0000-000000000008', 'user', '{"id":"00000000-0000-0000-0000-000000000008"}')`)
 	db.Exec(t, `UPDATE `+pinnedSchema+`.chat_conversation_read_settings SET baseline = '-infinity'`)
 	return db.Pool
 }
@@ -86,7 +86,7 @@ func seedPinnedListingConversation(t *testing.T, pool *pgxpool.Pool, name string
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,'00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),($1,'00000000-0000-0000-0000-000000000008',now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -299,7 +299,7 @@ func seedPinnedListingConversationAt(t *testing.T, pool *pgxpool.Pool, name stri
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	// Both readers participate; these tests isolate pin and ordering behavior.
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,7,now() AT TIME ZONE 'UTC'),($1,8,now() AT TIME ZONE 'UTC')`, id); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1,'00000000-0000-0000-0000-000000000007',now() AT TIME ZONE 'UTC'),($1,'00000000-0000-0000-0000-000000000008',now() AT TIME ZONE 'UTC')`, id); err != nil {
 		t.Fatal(err)
 	}
 	return id

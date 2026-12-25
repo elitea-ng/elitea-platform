@@ -70,7 +70,7 @@ type AttachmentCopy struct {
 // ForkRequest is one fork. NewUUID is the fork's conversation UUID, chosen
 // before the transaction so the attachment keys can be named.
 type ForkRequest struct {
-	// MessageID is the fork point (a message group's numeric id or UUID);
+	// MessageID is the fork point (the GUID of a message group);
 	// empty forks the whole conversation.
 	MessageID string
 	// Name is the fork's name, already validated; empty takes the default.

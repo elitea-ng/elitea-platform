@@ -264,15 +264,15 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ff["conversation_id"] != f.sourceID || ff["conversation_uuid"] != f.sourceUUID ||
-		ff["message_id"] != float64(answerID) || ff["message_uuid"] != f.groups[1] {
+		ff["message_id"] != answerID.String() || ff["message_uuid"] != f.groups[1] {
 		t.Fatalf("forked_from = %v", ff)
 	}
 
 	// Ordering, created_at and the reply link are kept; the copies are new rows.
 	var sameCreated, linked, newIDs bool
 	if err := f.pool.QueryRow(ctx, `SELECT
-		(SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)
-		  = (SELECT array_agg(created_at ORDER BY created_at, id) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $2::uuid
+		(SELECT array_agg(created_at ORDER BY created_at, seq) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1)
+		  = (SELECT array_agg(created_at ORDER BY created_at, seq) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $2::uuid
 		       AND id = ANY($3::uuid[])),
 		EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group a JOIN p_00000000000000000000000000000001.chat_message_group q ON q.id = a.reply_to_id
 		        WHERE a.conversation_id = $1 AND q.conversation_id = $1),
@@ -364,7 +364,7 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 		t.Fatal("the fork copied a pending pause")
 	}
 
-	// A name of the caller's, by the numeric id.
+	// A name of the caller's.
 	code, named, raw := f.do(t, http.MethodPost, "00000000-0000-0000-0000-000000000007", "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceID, `{"name": "  my branch  ", "message_id": "`+f.groups[0]+`"}`)
 	if code != http.StatusCreated || named["name"] != "my branch" {
 		t.Fatalf("named fork answered %d: %s", code, raw)

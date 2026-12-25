@@ -192,7 +192,7 @@ func TestPostgresRunFinishedDesktopCommit(t *testing.T) {
 		rows[0].ConversationUUID != conversation || rows[0].ExecutionID != started.ExecutionID {
 		t.Fatalf("meta = %+v", rows[0])
 	}
-	// The desktop thread id is the conversation's numeric id.
+	// The desktop thread id is the conversation's id.
 	var thread string
 	if err := pool.QueryRow(ctx, tq(`SELECT id::text FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`),
 		conversation).Scan(&thread); err != nil || rows[0].ThreadID != thread {
@@ -406,7 +406,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-
 			}
 			_, err := tx.Exec(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, created_at)
-VALUES ($1::uuid, 1, $2::uuid, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() AT TIME ZONE 'UTC')`), message, conversation)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::uuid, '{"hitl_interrupt": {"id": "i1"}}'::jsonb, now() AT TIME ZONE 'UTC')`), message, conversation)
 			return err
 		}); err != nil {
 			t.Fatal(err)

@@ -67,7 +67,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
-		VALUES (1, 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'), (2, 'application', '{"id": "00000000-0000-0000-0000-000000000041"}') ON CONFLICT DO NOTHING`); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000001', 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'), ('00000000-0000-0000-0000-000000000002', 'application', '{"id": "00000000-0000-0000-0000-000000000041"}') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	running := seedPinnedListingConversation(t, pool, "autotest_running", true)
@@ -75,13 +75,13 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	done := seedPinnedListingConversation(t, pool, "autotest_done", true)
 	for _, statement := range []struct {
 		conversation objectids.ConversationID
-		author       int64
+		author       objectids.ParticipantID
 		streaming    bool
 		meta         string
 	}{
-		{running, 1, false, `{}`}, {running, 2, true, `{}`},
-		{paused, 2, false, `{"authorization_requests": [{}]}`},
-		{done, 2, false, `{}`},
+		{running, objectids.ParticipantIDFromTestNumber(1), false, `{}`}, {running, objectids.ParticipantIDFromTestNumber(2), true, `{}`},
+		{paused, objectids.ParticipantIDFromTestNumber(2), false, `{"authorization_requests": [{}]}`},
+		{done, objectids.ParticipantIDFromTestNumber(2), false, `{}`},
 	} {
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (conversation_id, author_participant_id, is_streaming, meta, created_at)
 			VALUES ($1, $2, $3, $4::jsonb, clock_timestamp() AT TIME ZONE 'UTC')`,

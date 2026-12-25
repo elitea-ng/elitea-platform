@@ -278,10 +278,8 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 		return exportDocument{}, nil, err
 	}
 
-	// Every downstream read keys off `conv.ID`, never the path segment: the
-	// path may carry a UUID, and messages and participants join on the
-	// numeric id only. Handler.Get already does this; getting it wrong here
-	// would export an empty transcript for every UUID deep link.
+	// Every downstream read keys off `conv.ID`, never the path segment, as
+	// Handler.Get does.
 	messages, err := h.collectExportMessages(r, projectID, conv.ID)
 	if err != nil {
 		return exportDocument{}, nil, err

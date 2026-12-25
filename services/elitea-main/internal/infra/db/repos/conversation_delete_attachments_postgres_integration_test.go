@@ -90,7 +90,7 @@ func TestDeleteConversationReportsAttachmentsForTheNumericID(t *testing.T) {
 
 	refs, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", numericID)
 	if err != nil {
-		t.Fatalf("delete conversation by numeric id: %v", err)
+		t.Fatalf("delete conversation by id: %v", err)
 	}
 	if got := attachmentKeys(refs); len(got) != 1 || got[0] != "chat-attachments/conv-uuid/question.png" {
 		t.Fatalf("reported attachments %v, want the one seeded attachment", got)

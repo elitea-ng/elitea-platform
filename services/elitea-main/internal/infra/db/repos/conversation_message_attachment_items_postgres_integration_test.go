@@ -27,11 +27,11 @@ import (
 )
 
 // seedAttachmentTranscript writes one conversation holding a single message
-// group, and returns the conversation UUID plus the group's numeric id.
+// group, and returns the conversation UUID plus the group's id.
 //
 // Items are seeded by the caller afterwards rather than here, because the
 // point of most of these tests is WHICH items a group holds and in what order.
-func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversationUUID string, groupID int) {
+func seedAttachmentTranscript(t *testing.T, repo *ConversationsRepo) (conversationUUID string, groupID objectids.MessageID) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -53,7 +53,7 @@ RETURNING id, (SELECT id::text FROM conversation)`).Scan(&groupID, &conversation
 	return conversationUUID, groupID
 }
 
-func seedAttachmentTextItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, content string) {
+func seedAttachmentTextItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, content string) {
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
@@ -71,7 +71,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) 
 // chat_messages_attachment payload. `content` is passed as the raw JSON text
 // the `json` column stores; the empty string writes SQL NULL, which is the
 // "attachment with no content chunks" case.
-func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, bucket, attachmentType, content string) objectids.ObjectID {
+func seedAttachmentPayloadItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, name, bucket, attachmentType, content string) objectids.ObjectID {
 	t.Helper()
 	var itemID objectids.ObjectID
 	var contentArg any

@@ -93,7 +93,7 @@ func TestChatSyncTriggersStampAndBumpWithThrottle(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insertGroup := func() int64 {
+	insertGroup := func() objectids.MessageID {
 		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, conversationID).Scan(&id); err != nil {
@@ -314,10 +314,9 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The numeric id and the uuid name the same transcript, so its cursor
-	// works under either spelling of the path.
+	// The cursor works for its own conversation.
 	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", numericID, page.NextCursor, 10); err != nil {
-		t.Fatalf("cursor under the numeric id: %v", err)
+		t.Fatalf("cursor of the same conversation: %v", err)
 	}
 	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", other, page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
 		t.Fatalf("another conversation's cursor: err = %v, want ErrInvalidCursor", err)
@@ -453,7 +452,7 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 		groupIDByUUID(t, pool, groups[0])).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insertGroup := func() int64 {
+	insertGroup := func() objectids.MessageID {
 		t.Helper()
 		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)

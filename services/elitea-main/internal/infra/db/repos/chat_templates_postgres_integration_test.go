@@ -102,7 +102,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stored int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = (SELECT id FROM elitea_chat.chat_templates WHERE id = $1)`, created.ID).Scan(&stored); err != nil || stored != 4 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = $1`, created.ID).Scan(&stored); err != nil || stored != 4 {
 		t.Fatalf("stored participants = %d, err = %v", stored, err)
 	}
 }
@@ -149,7 +149,7 @@ func TestChatTemplatesLimitAndDefaultAreDatabaseConstraints(t *testing.T) {
 		t.Fatalf("the sixth template: err = %v, want ErrLimit", err)
 	}
 	// Past the store: a raw write of a sixth slot and of a second default.
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.chat_templates (project_id, slot, name, created_by) VALUES (1, 6, 'raw', '00000000-0000-0000-0000-000000000007')`); err == nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.chat_templates (project_id, slot, name, created_by) VALUES ('00000000-0000-0000-0000-000000000001', 6, 'raw', '00000000-0000-0000-0000-000000000007')`); err == nil {
 		t.Fatal("the database accepted a sixth slot")
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_chat.chat_templates SET is_default = true WHERE name = 'T3'`); err == nil {

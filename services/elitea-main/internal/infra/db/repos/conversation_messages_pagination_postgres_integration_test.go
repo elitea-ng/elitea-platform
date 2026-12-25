@@ -26,7 +26,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -236,11 +235,11 @@ func TestListMessagesRejectsAnUnknownSortColumn(t *testing.T) {
 	}
 
 	// And the table is still there.
-	var groups objectids.MessageID
+	var groups int
 	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group`).Scan(&groups); err != nil {
 		t.Fatalf("count message groups: %v", err)
 	}
-	if groups != objectids.MessageIDFromTestNumber(3) {
+	if groups != 3 {
 		t.Errorf("after the sort_by probes the transcript holds %d groups, want 3", groups)
 	}
 }
@@ -464,11 +463,11 @@ func TestListMessagesQueryIsBoundNotInterpolated(t *testing.T) {
 		searchTranscript("' OR 1=1; DROP TABLE p_00000000000000000000000000000001.chat_message_group; --", 50)); err != nil {
 		t.Fatalf("a hostile search term errored instead of simply not matching: %v", err)
 	}
-	var groups objectids.MessageID
+	var groups int
 	if err := repo.pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group`).Scan(&groups); err != nil {
 		t.Fatalf("chat_message_group did not survive the search: %v", err)
 	}
-	if groups != objectids.MessageIDFromTestNumber(1) {
+	if groups != 1 {
 		t.Fatalf("%d groups left, want 1", groups)
 	}
 }

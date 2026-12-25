@@ -165,20 +165,20 @@ CREATE TABLE %[1]s.chat_conversations (
     created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP
 );
 CREATE TABLE %[1]s.chat_participants (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE, entity_name VARCHAR NOT NULL,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), entity_name VARCHAR NOT NULL,
     entity_meta JSONB NOT NULL DEFAULT '{}'::jsonb, meta JSON NOT NULL DEFAULT '{}'::json
 );
 CREATE TABLE %[1]s.chat_message_group (
-    id SERIAL PRIMARY KEY, uuid UUID NOT NULL UNIQUE,
-    author_participant_id INTEGER NOT NULL REFERENCES %[1]s.chat_participants(id),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), seq BIGSERIAL,
+    author_participant_id UUID NOT NULL REFERENCES %[1]s.chat_participants(id),
     conversation_id UUID NOT NULL REFERENCES %[1]s.chat_conversations(id),
-    sent_to_id INTEGER, reply_to_id INTEGER REFERENCES %[1]s.chat_message_group(id),
+    sent_to_id UUID, reply_to_id UUID REFERENCES %[1]s.chat_message_group(id),
     meta JSONB NOT NULL DEFAULT '{}'::jsonb, is_streaming BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP, task_id VARCHAR(64)
 );
 CREATE TABLE %[1]s.chat_message_trace_step (
-    id BIGSERIAL PRIMARY KEY,
-    message_group_id INTEGER NOT NULL REFERENCES %[1]s.chat_message_group(id) ON DELETE CASCADE,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(), seq BIGSERIAL,
+    message_group_id UUID NOT NULL REFERENCES %[1]s.chat_message_group(id) ON DELETE CASCADE,
     kind TEXT NOT NULL, run_id TEXT, parent_agent_name TEXT, parent_agent_call_id TEXT,
     started_at TIMESTAMPTZ, finished_at TIMESTAMPTZ, is_error BOOLEAN NOT NULL DEFAULT FALSE,
     has_visible_content BOOLEAN NOT NULL DEFAULT TRUE, tool_name TEXT, tool_inputs JSONB,
@@ -190,17 +190,17 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'agent');
 INSERT INTO %[1]s.chat_conversations (id, author_id, created_at)
 VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC'),
        ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC');
-INSERT INTO %[1]s.chat_message_group (id, uuid, author_participant_id, conversation_id, created_at)
-VALUES (11, '20000000-0000-4000-8000-000000000011', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
-       (12, '20000000-0000-4000-8000-000000000012', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
-       (21, '20000000-0000-4000-8000-000000000021', 1, '00000000-0000-0000-0000-000000000002', now() AT TIME ZONE 'UTC');`, schema))
+INSERT INTO %[1]s.chat_message_group (id, author_participant_id, conversation_id, created_at)
+VALUES ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', now() AT TIME ZONE 'UTC');`, schema))
 	if err != nil {
 		t.Fatalf("seed tenant schema: %v", err)
 	}
 }
 
 type seededStep struct {
-	id             int64
+	id             objectids.ObjectID
 	messageGroupID objectids.MessageID
 	kind           string
 	visible        bool
@@ -249,28 +249,28 @@ func newTracesEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	seedTenantSchema(t, pool)
 
 	plantStep(t, pool, seededStep{
-		id: 101, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "tool_call", visible: true,
+		id: objectids.ObjectIDFromTestNumber(101), messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "tool_call", visible: true,
 		startedAt: at(30 * time.Second), toolName: "search",
 		toolOutput: "forty-two", attrs: `{"icon":"search"}`,
 	})
 	plantStep(t, pool, seededStep{
-		id: 102, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: true,
+		id: objectids.ObjectIDFromTestNumber(102), messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: true,
 		startedAt: at(10 * time.Second), thinking: "considering the options",
 	})
 	// A transition marker: an action with no text. The client draws a pin for
 	// every row it receives, so this one must never be handed to it.
 	plantStep(t, pool, seededStep{
-		id: 103, messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: false,
+		id: objectids.ObjectIDFromTestNumber(103), messageGroupID: objectids.MessageIDFromTestNumber(11), kind: "thinking_step", visible: false,
 		startedAt: at(20 * time.Second),
 	})
 	// A step that never started: ordered LAST, not first.
 	plantStep(t, pool, seededStep{
-		id: 104, messageGroupID: objectids.MessageIDFromTestNumber(12), kind: "tool_call", visible: true,
+		id: objectids.ObjectIDFromTestNumber(104), messageGroupID: objectids.MessageIDFromTestNumber(12), kind: "tool_call", visible: true,
 		toolName: "pending",
 	})
 	// Another conversation entirely.
 	plantStep(t, pool, seededStep{
-		id: 201, messageGroupID: objectids.MessageIDFromTestNumber(21), kind: "tool_call", visible: true,
+		id: objectids.ObjectIDFromTestNumber(201), messageGroupID: objectids.MessageIDFromTestNumber(21), kind: "tool_call", visible: true,
 		startedAt: at(5 * time.Second), toolName: "elsewhere",
 	})
 	return pool, tracesRouter(pool)
@@ -288,7 +288,7 @@ func TestTraceListingOrdersByStartAndExcludesWhatTheClientMustNotDraw(t *testing
 	// 102 (t+10s), 101 (t+30s), 104 (never started, last). 103 is the blank
 	// marker and 201 belongs to the other conversation; neither appears.
 	got := stepIDs(t, body)
-	want := []string{"102", "101", "104"}
+	want := []string{"00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000104"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("rows = %v, want %v (chronological, nulls last, blanks and "+
 			"other conversations excluded)", got, want)
@@ -313,7 +313,7 @@ func TestTraceListingCountsOnlyWhenAsked(t *testing.T) {
 	if fmt.Sprint(body["total"]) != "3" {
 		t.Fatalf("total = %v, want 3", body["total"])
 	}
-	if ids := stepIDs(t, body); len(ids) != 1 || ids[0] != "102" {
+	if ids := stepIDs(t, body); len(ids) != 1 || ids[0] != "00000000-0000-0000-0000-000000000102" {
 		t.Fatalf("rows = %v, want the first page only", ids)
 	}
 }
@@ -348,23 +348,23 @@ func TestTraceListingFiltersByGroupAndKind(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%s/%s?message_group_id=11",
+		"/message_traces/prompt_lib/%s/%s?message_group_id=00000000-0000-0000-0000-000000000011",
 		traceProjectID, traceConversationID)), http.StatusOK)
-	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"102", "101"}) {
+	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"00000000-0000-0000-0000-000000000102", "00000000-0000-0000-0000-000000000101"}) {
 		t.Fatalf("rows = %v, want group 11 only", got)
 	}
 
 	body = decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
 		"/message_traces/prompt_lib/%s/%s?kind=tool_call",
 		traceProjectID, traceConversationID)), http.StatusOK)
-	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"101", "104"}) {
+	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"00000000-0000-0000-0000-000000000101", "00000000-0000-0000-0000-000000000104"}) {
 		t.Fatalf("rows = %v, want the tool calls only", got)
 	}
 
 	body = decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%s/%s?message_group_ids=12,12",
+		"/message_traces/prompt_lib/%s/%s?message_group_ids=00000000-0000-0000-0000-000000000012,00000000-0000-0000-0000-000000000012",
 		traceProjectID, traceConversationID)), http.StatusOK)
-	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"104"}) {
+	if got := stepIDs(t, body); fmt.Sprint(got) != fmt.Sprint([]string{"00000000-0000-0000-0000-000000000104"}) {
 		t.Fatalf("rows = %v, want group 12 only (duplicates collapsed)", got)
 	}
 
@@ -414,7 +414,7 @@ func TestTraceListingCannotReachAnotherConversationsGroup(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_traces/prompt_lib/%s/%s?message_group_id=21",
+		"/message_traces/prompt_lib/%s/%s?message_group_id=00000000-0000-0000-0000-000000000021",
 		traceProjectID, traceConversationID)), http.StatusOK)
 	if got := stepIDs(t, body); len(got) != 0 {
 		t.Fatalf("rows = %v, want none: group 21 belongs to conversation 2", got)
@@ -427,10 +427,10 @@ func TestTraceDetailReturnsTheHeavyFields(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	body := decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%s/101?message_group_id=11", traceProjectID)),
+		"/message_trace/prompt_lib/%s/00000000-0000-0000-0000-000000000101?message_group_id=00000000-0000-0000-0000-000000000011", traceProjectID)),
 		http.StatusOK)
 
-	if fmt.Sprint(body["id"]) != "101" || body["tool_name"] != "search" {
+	if fmt.Sprint(body["id"]) != "00000000-0000-0000-0000-000000000101" || body["tool_name"] != "search" {
 		t.Fatalf("wrong step returned: %v", body)
 	}
 	if body["tool_output"] != "forty-two" {
@@ -443,12 +443,12 @@ func TestTraceDetailReturnsTheHeavyFields(t *testing.T) {
 }
 
 // The pairing IS the access control: a real step id with the wrong owning group
-// must not answer, or a numeric id would address every trace in the project.
+// must not answer, or a step id alone would address every trace in the project.
 func TestTraceDetailRefusesAStepFromAnotherMessageGroup(t *testing.T) {
 	_, router := newTracesEnvironment(t)
 
 	recorder := tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%s/101?message_group_id=21", traceProjectID))
+		"/message_trace/prompt_lib/%s/00000000-0000-0000-0000-000000000101?message_group_id=00000000-0000-0000-0000-000000000021", traceProjectID))
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404: step 101 does not belong to group 21", recorder.Code)
 	}
@@ -456,7 +456,7 @@ func TestTraceDetailRefusesAStepFromAnotherMessageGroup(t *testing.T) {
 	// And the same id with its own group still works, so the 404 above was the
 	// pairing and not a broken read.
 	decodeTraces(t, tracesDo(t, router, fmt.Sprintf(
-		"/message_trace/prompt_lib/%s/101?message_group_id=11", traceProjectID)),
+		"/message_trace/prompt_lib/%s/00000000-0000-0000-0000-000000000101?message_group_id=00000000-0000-0000-0000-000000000011", traceProjectID)),
 		http.StatusOK)
 }
 
@@ -465,8 +465,8 @@ func TestTraceDetailRequiresTheOwningGroup(t *testing.T) {
 
 	for _, target := range []string{
 		fmt.Sprintf("/message_trace/prompt_lib/%s/101", traceProjectID),
-		fmt.Sprintf("/message_trace/prompt_lib/%s/101?message_group_id=0", traceProjectID),
-		fmt.Sprintf("/message_trace/prompt_lib/%s/101?message_group_id=abc", traceProjectID),
+		fmt.Sprintf("/message_trace/prompt_lib/%s/00000000-0000-0000-0000-000000000101?message_group_id=0", traceProjectID),
+		fmt.Sprintf("/message_trace/prompt_lib/%s/00000000-0000-0000-0000-000000000101?message_group_id=abc", traceProjectID),
 	} {
 		if recorder := tracesDo(t, router, target); recorder.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d for %q, want 400", recorder.Code, target)
@@ -482,18 +482,18 @@ func TestTraceListingLegacyDisplayTargetFallbackAndNoDetoast(t *testing.T) {
 INSERT INTO %s.chat_message_trace_step
     (id, message_group_id, kind, has_visible_content, started_at, tool_name, tool_inputs, attrs)
 VALUES
-    (9201, 11, 'tool_call', TRUE, $1, '  Load_Skill ', '{"skill":"w3a-multi-artifact-skill"}'::jsonb, NULL),
-    (9202, 11, 'tool_call', TRUE, $2, 'LAUNCH_CAPABILITY', '{"kind":"Pipeline","id":"0042"}'::jsonb, '{"tool_meta":{"name":"launch_capability"}}'::jsonb),
-    (9203, 11, 'tool_call', TRUE, $3, 'read_skill_file', '"not-an-object"'::jsonb, '{}'::jsonb),
-    (9204, 11, 'tool_call', TRUE, $4, 'launch_capability', '{"kind":"agent","id":"abc"}'::jsonb, '{}'::jsonb),
-    (9205, 11, 'tool_call', TRUE, $5, 'load_skill', '{"skill":"should-not-detoast"}'::jsonb, '{"tool_meta":{"display_target":""}}'::jsonb)`, schema),
+    ('00000000-0000-0000-0000-000000009201', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $1, '  Load_Skill ', '{"skill":"w3a-multi-artifact-skill"}'::jsonb, NULL),
+    ('00000000-0000-0000-0000-000000009202', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $2, 'LAUNCH_CAPABILITY', '{"kind":"Pipeline","id":"0042"}'::jsonb, '{"tool_meta":{"name":"launch_capability"}}'::jsonb),
+    ('00000000-0000-0000-0000-000000009203', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $3, 'read_skill_file', '"not-an-object"'::jsonb, '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000009204', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $4, 'launch_capability', '{"kind":"agent","id":"abc"}'::jsonb, '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000009205', '00000000-0000-0000-0000-000000000011', 'tool_call', TRUE, $5, 'load_skill', '{"skill":"should-not-detoast"}'::jsonb, '{"tool_meta":{"display_target":""}}'::jsonb)`, schema),
 		at(40*time.Second), at(41*time.Second), at(42*time.Second), at(43*time.Second), at(44*time.Second))
 	if err != nil {
 		t.Fatalf("insert fallback fixtures: %v", err)
 	}
 
 	body := decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=11", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=00000000-0000-0000-0000-000000000011", traceProjectID, traceConversationID)),
 		http.StatusOK)
 
 	byID := map[string]map[string]any{}
@@ -512,19 +512,19 @@ VALUES
 		return tm
 	}
 
-	if got := readMeta("9201")["display_target"]; got != "w3a-multi-artifact-skill" {
+	if got := readMeta("00000000-0000-0000-0000-000000009201")["display_target"]; got != "w3a-multi-artifact-skill" {
 		t.Fatalf("row 9201 display_target = %v, want w3a-multi-artifact-skill", got)
 	}
-	if tm9202 := readMeta("9202"); tm9202["display_target"] != "pipeline #42" || tm9202["agent_type"] != "pipeline" {
+	if tm9202 := readMeta("00000000-0000-0000-0000-000000009202"); tm9202["display_target"] != "pipeline #42" || tm9202["agent_type"] != "pipeline" {
 		t.Fatalf("row 9202 tool_meta = %#v, want display_target=pipeline #42 and agent_type=pipeline", tm9202)
 	}
-	if got := readMeta("9203")["display_target"]; got != nil && got != "" {
+	if got := readMeta("00000000-0000-0000-0000-000000009203")["display_target"]; got != nil && got != "" {
 		t.Fatalf("row 9203 (non-object tool_inputs) display_target = %v, want empty", got)
 	}
-	if got := readMeta("9204")["display_target"]; got != nil && got != "" {
+	if got := readMeta("00000000-0000-0000-0000-000000009204")["display_target"]; got != nil && got != "" {
 		t.Fatalf("row 9204 (non-numeric id) display_target = %v, want empty", got)
 	}
-	if tm9205 := readMeta("9205"); tm9205["display_target"] != "" {
+	if tm9205 := readMeta("00000000-0000-0000-0000-000000009205"); tm9205["display_target"] != "" {
 		t.Fatalf("row 9205 (explicit empty sentinel) display_target = %#v, want empty string", tm9205["display_target"])
 	}
 
@@ -532,16 +532,16 @@ VALUES
 INSERT INTO %s.chat_message_trace_step
     (id, message_group_id, kind, has_visible_content, started_at, text, thinking, attrs)
 VALUES
-    (9206, 11, 'thinking_step', TRUE, $1, 'Final answer text', '', NULL),
-    (9207, 11, 'thinking_step', TRUE, $2, '', 'Intermediate reasoning', '{}'::jsonb),
-    (9208, 11, 'thinking_step', TRUE, $3, 'Ignored sentinel', 'should-not-detoast', '{"has_thinking":false}'::jsonb)`, schema),
+    ('00000000-0000-0000-0000-000000009206', '00000000-0000-0000-0000-000000000011', 'thinking_step', TRUE, $1, 'Final answer text', '', NULL),
+    ('00000000-0000-0000-0000-000000009207', '00000000-0000-0000-0000-000000000011', 'thinking_step', TRUE, $2, '', 'Intermediate reasoning', '{}'::jsonb),
+    ('00000000-0000-0000-0000-000000009208', '00000000-0000-0000-0000-000000000011', 'thinking_step', TRUE, $3, 'Ignored sentinel', 'should-not-detoast', '{"has_thinking":false}'::jsonb)`, schema),
 		at(45*time.Second), at(46*time.Second), at(47*time.Second))
 	if err != nil {
 		t.Fatalf("insert thinking fallback fixtures: %v", err)
 	}
 
 	body = decodeTraces(t, tracesDo(t, router,
-		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=11", traceProjectID, traceConversationID)),
+		fmt.Sprintf("/message_traces/prompt_lib/%s/%s?message_group_id=00000000-0000-0000-0000-000000000011", traceProjectID, traceConversationID)),
 		http.StatusOK)
 	byID = map[string]map[string]any{}
 	for _, raw := range body["rows"].([]any) {
@@ -560,13 +560,13 @@ VALUES
 		}
 		return flag
 	}
-	if readHasThinking("9206") {
+	if readHasThinking("00000000-0000-0000-0000-000000009206") {
 		t.Fatalf("row 9206 (empty thinking) expected has_thinking=false")
 	}
-	if !readHasThinking("9207") {
+	if !readHasThinking("00000000-0000-0000-0000-000000009207") {
 		t.Fatalf("row 9207 (non-empty thinking) expected has_thinking=true")
 	}
-	if readHasThinking("9208") {
+	if readHasThinking("00000000-0000-0000-0000-000000009208") {
 		t.Fatalf("row 9208 (explicit sentinel has_thinking=false) expected has_thinking=false")
 	}
 }

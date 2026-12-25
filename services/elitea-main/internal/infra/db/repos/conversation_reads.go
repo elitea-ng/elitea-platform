@@ -30,7 +30,7 @@ const conversationReadTimeout = 5 * time.Second
 // nothing is written. Only read access is needed, because the marker is the
 // caller's own state.
 //
-// messageID (a numeric message group id or its UUID) reads up to that
+// messageID (the GUID of a message group) reads up to that
 // message: the marker moves to the message group's last write. Empty reads
 // up to now. A message that is not in the conversation answers 404. The
 // marker never moves back: an older message after a newer one keeps the

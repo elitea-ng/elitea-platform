@@ -47,8 +47,8 @@ func newConversationExportRouter(t *testing.T, pool *pgxpool.Pool) http.Handler 
 }
 
 // seedExportTranscript writes a conversation with `count` message groups whose
-// timestamps are distinct and strictly increasing, and returns its numeric id,
-// its UUID and the message contents oldest-first.
+// timestamps are distinct and strictly increasing, and returns its id twice
+// and the message contents oldest-first.
 //
 // The timestamps are set explicitly. `now()` is transaction-scoped in
 // PostgreSQL, so rows written by one transaction share a timestamp to the
@@ -90,7 +90,7 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
-    VALUES (gen_random_uuid(), $4::int, $1::uuid,
+    VALUES (gen_random_uuid(), $4::uuid, $1::uuid,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
@@ -222,9 +222,8 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	}
 }
 
-// A UUID in the path resolves the same conversation. Every deep link in the
-// chat surface carries one, so an export that only understood numeric ids
-// would fail for exactly the conversation the user is looking at.
+// The GUID in the path resolves the conversation. Every deep link in the chat
+// surface carries one.
 func TestConversationExportResolvesAUUIDPath(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newConversationExportRouter(t, pool)

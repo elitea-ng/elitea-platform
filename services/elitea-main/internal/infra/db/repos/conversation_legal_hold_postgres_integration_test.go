@@ -56,14 +56,15 @@ func TestLegalHoldRefusesEveryDestructivePath(t *testing.T) {
 	requireHoldConflict(t, "delete message", err)
 	requireHoldConflict(t, "delete attachments", repo.DeleteAttachments(ctx, "00000000-0000-0000-0000-000000000001", conversationUUID))
 
-	var groupID, itemID int
+	var groupID objectids.MessageID
+	var itemID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `SELECT g.id, i.id FROM p_00000000000000000000000000000001.chat_message_group g
 		JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 		WHERE g.id = $1::uuid`, groups[0]).Scan(&groupID, &itemID); err != nil {
 		t.Fatal(err)
 	}
 	_, err = repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id": groupID, "message_item_id": itemID,
+		"message_group_id": groupID.String(), "message_item_id": itemID.String(),
 		"canvas_content_starts_at": 0, "canvas_content_ends_at": 4,
 	})
 	requireHoldConflict(t, "carve canvas", err)

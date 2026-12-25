@@ -27,7 +27,7 @@ VALUES (gen_random_uuid(), 'local steering', $1, 'elitea', now() AT TIME ZONE 'U
 RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	participants := map[string]int64{}
+	participants := map[string]objectids.ParticipantID{}
 	for _, participant := range []struct{ entity, meta string }{
 		{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`},
 	} {
@@ -74,7 +74,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 
 	type row struct {
 		uuid, text, origin, answer string
-		author                     int64
+		author                     objectids.ParticipantID
 		sameTime                   bool
 	}
 	read := func() []row {

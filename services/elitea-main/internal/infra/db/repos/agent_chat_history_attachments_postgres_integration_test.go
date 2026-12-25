@@ -295,7 +295,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	}
 	theirs := insertPostgresHistoryGroup(t, tx, 2566001, 27, 0, "see the plan", 2)
 	insertPostgresHistoryGroup(t, tx, 2566002, 21, theirs, "Read it.", 1)
-	group := postgresGroupUUID(t, tx, theirs)
+	group := objectids.MessageIDFromTestNumber(theirs).String()
 	const stored = `[{"type":"text","text":"Bucket: chat-attachments","elitea_attachment":{"needs_content_extraction":true,"name":"conv/plan.pdf"}}]`
 	attachPostgresChunksToGroup(t, tx, group, 1, stored)
 
@@ -314,7 +314,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	if err := tx.QueryRow(t.Context(), `
 SELECT attachment.content::text FROM chat_messages_attachment AS attachment
 JOIN chat_message_items AS item ON item.id = attachment.id
-WHERE item.message_group_id = $1`, theirs).Scan(&raw); err != nil {
+WHERE item.message_group_id = $1`, objectids.MessageIDFromTestNumber(theirs)).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(raw, "author_is_actor") || strings.Contains(raw, "record") {

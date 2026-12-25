@@ -94,12 +94,13 @@ WHERE message_group.id::text = $1
 	)
 	projectCurrentAgentFrame(t, store, projector, completed)
 
-	var toolID, rowCount int64
+	var toolID objectids.ObjectID
+	var rowCount int64
 	var output, parentName, parentCallID, thinking, modelName string
 	var attrs string
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT
-    max(trace.id) FILTER (WHERE trace.kind = 'tool_call'),
+    (array_agg(trace.id) FILTER (WHERE trace.kind = 'tool_call'))[1],
     count(*),
     max(trace.tool_output) FILTER (WHERE trace.kind = 'tool_call'),
     max(trace.parent_agent_name) FILTER (WHERE trace.kind = 'thinking_step'),
@@ -126,7 +127,7 @@ WHERE message_group.id::text = $1`), responseID).Scan(
 		parentName != "child-agent" || parentCallID != "outer-call" ||
 		thinking != "private reasoning" || modelName != "model-1" ||
 		!containsAll(string(attrs), "parent_agent_path", "child-call") {
-		t.Fatalf("current agent trace projection changed: first=%d tool=%d rows=%d output=%q parent=%q call=%q thinking=%q model=%q attrs=%s",
+		t.Fatalf("current agent trace projection changed: first=%s tool=%s rows=%d output=%q parent=%q call=%q thinking=%q model=%q attrs=%s",
 			firstID, toolID, rowCount, output, parentName, parentCallID,
 			thinking, modelName, attrs)
 	}

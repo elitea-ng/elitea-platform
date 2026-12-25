@@ -127,14 +127,14 @@ func TestDeleteConversationRemovesTheWholeGraph(t *testing.T) {
 	}
 }
 
-// The numeric id reaches the same row; #599's resolver has to hold here too.
-func TestDeleteConversationAcceptsTheNumericID(t *testing.T) {
+// The id that the conversation's create answer carries deletes the row (#599).
+func TestDeleteConversationAcceptsTheID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewConversationsRepo(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "question")
 
 	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", numericID); err != nil {
-		t.Fatalf("delete conversation by numeric id: %v", err)
+		t.Fatalf("delete conversation by id: %v", err)
 	}
 	if conversations, _, _, _, _ := countConversationRows(t, repo); conversations != 0 {
 		t.Fatalf("%d conversations survived, want 0", conversations)

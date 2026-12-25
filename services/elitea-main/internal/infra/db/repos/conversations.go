@@ -2393,7 +2393,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 }
 
 // messageGroupExists proves a message-group uuid names a row IN THIS
-// PROJECT'S SCHEMA — chat_message_group.uuid is generated per tenant, so
+// PROJECT'S SCHEMA — each project has its own chat_message_group, so
 // "some project has this uuid" (what the feedback table's own FK checks) is
 // not the same claim as "this project does".
 func (r *ConversationsRepo) messageGroupExists(ctx context.Context, s, messageUUID string) (bool, error) {

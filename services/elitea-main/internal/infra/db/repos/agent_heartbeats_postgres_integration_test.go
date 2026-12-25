@@ -114,7 +114,7 @@ VALUES ('00000000-0000-0000-0000-000000000031', TRUE, '00000000-0000-0000-0000-0
 	if _, err := pool.Exec(t.Context(), tq(`
 WITH message AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
-    VALUES (gen_random_uuid(), 20, $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '5 minutes')
+    VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000020', $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '5 minutes')
     RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
@@ -577,7 +577,7 @@ func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, meta, created_at)
 VALUES (gen_random_uuid(), 'home', '00000000-0000-0000-0000-000000000011', 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
-SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
+SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000021', id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'home'`))
 	active, err := h.store.RunActive(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)})
 	if err != nil || !active {
@@ -606,7 +606,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 		h.exec(tq(`
 WITH message AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
-    VALUES (gen_random_uuid(), 95, $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '4 minutes')
+    VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000095', $1, '{}'::jsonb, FALSE, now() AT TIME ZONE 'UTC' - interval '4 minutes')
     RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)

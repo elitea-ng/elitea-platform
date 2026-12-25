@@ -54,12 +54,14 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 		t.Fatalf("first post: created=%v err=%v", created, err)
 	}
 	var (
-		author, sentTo, replies int
-		kind, content, meta     string
-		addressed               int
+		author              objectids.ParticipantID
+		sentTo              *objectids.ParticipantID
+		replies             int
+		kind, content, meta string
+		addressed           int
 	)
 	if err := pool.QueryRow(ctx, `
-SELECT g.author_participant_id, COALESCE(g.sent_to_id, 0), g.author_kind, cardinality(g.addressed_to),
+SELECT g.author_participant_id, g.sent_to_id, g.author_kind, cardinality(g.addressed_to),
        g.meta::text, t.content,
        (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group r WHERE r.reply_to_id = g.id)
 FROM p_00000000000000000000000000000001.chat_message_group g
@@ -68,8 +70,8 @@ JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
 WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
 		t.Fatal(err)
 	}
-	if author != sender || sentTo != 0 || kind != "human" || addressed != 0 || replies != 0 || content != message.UserInput {
-		t.Fatalf("author=%d (sender %d) sent_to=%d kind=%q addressed=%d replies=%d content=%q",
+	if author != sender || sentTo != nil || kind != "human" || addressed != 0 || replies != 0 || content != message.UserInput {
+		t.Fatalf("author=%s (sender %s) sent_to=%v kind=%q addressed=%d replies=%d content=%q",
 			author, sender, sentTo, kind, addressed, replies, content)
 	}
 	var jobs int
@@ -85,8 +87,8 @@ WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addre
 	if err != nil || created {
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
-	var groups objectids.MessageID
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(1) {
+	var groups int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
 

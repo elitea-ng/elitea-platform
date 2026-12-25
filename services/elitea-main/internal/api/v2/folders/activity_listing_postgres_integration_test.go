@@ -35,7 +35,7 @@ func localNoonUTC() time.Time {
 func seedFolderFive(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversation_folders (id, name, owner_id, created_at)
-		VALUES (5, 'autotest folder', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000005', 'autotest folder', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("seed the folder: %v", err)
 	}
 }
@@ -111,14 +111,14 @@ func TestGroupedListingKeepsAFolderConversationInItsFolder(t *testing.T) {
 	second := seedPinnedListingConversationAt(t, pool, "autotest_folder_second", old, nil)
 	seedFolderFive(t, pool)
 	for _, id := range []objectids.ConversationID{first, second} {
-		if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
+		if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A message today in the older one of the two.
 	seedMessageAt(t, pool, second, noon.Add(-time.Minute))
 
-	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_activity_folder"}}
+	folders := []handler.Folder{{ID: "00000000-0000-0000-0000-000000000005", ProjectID: pinnedProjectPath, Name: "autotest_activity_folder"}}
 	listing := readPagedListing(t, pool, folders, "?grouped=true")
 	for _, group := range listing.DateGroups {
 		for _, conversation := range group.Conversations {

@@ -96,8 +96,8 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			if err := savepoint.Rollback(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			var groups objectids.MessageID
-			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'`).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(2) {
+			var groups int
+			if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'`).Scan(&groups); err != nil || groups != 2 {
 				t.Fatalf("rollback groups=%d error=%v", groups, err)
 			}
 			if err := resumeCurrentAgentHITL(t.Context(), q, "execution-resumed", turn); err != nil {
@@ -114,7 +114,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
    FROM chat_message_group r JOIN chat_message_items ri ON ri.message_group_id=r.id JOIN chat_messages_text rt ON rt.id=ri.id
    JOIN chat_message_group d ON d.id=$2 JOIN chat_message_items di ON di.message_group_id=d.id JOIN chat_messages_text dt ON dt.id=di.id
    JOIN chat_message_group c ON c.id=$3 AND c.reply_to_id=d.id
-   WHERE r.id=$1 AND d.author_participant_id=20 AND c.author_participant_id=21`, responseID, uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&static, &decision, &thread, &task, &streaming, &oldTask, &oldStreaming, &count)
+   WHERE r.id=$1 AND d.author_participant_id='00000000-0000-0000-0000-000000000020' AND c.author_participant_id='00000000-0000-0000-0000-000000000021'`, responseID, uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&static, &decision, &thread, &task, &streaming, &oldTask, &oldStreaming, &count)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -240,7 +240,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if !commitFirst && contenderErr != nil {
 				t.Fatalf("decision after rollback error=%v", contenderErr)
 			}
-			var groups objectids.MessageID
+			var groups int
 			var decision, task string
 			err = pool.QueryRow(ctx, tq(`SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031'),dt.content,c.task_id
     FROM p_00000000000000000000000000000001.chat_message_group d JOIN p_00000000000000000000000000000001.chat_message_items di ON di.message_group_id=d.id
@@ -254,7 +254,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if !commitFirst {
 				wantDecision, wantTask = "Rejected", "execution-second"
 			}
-			if groups != objectids.MessageIDFromTestNumber(4) || decision != wantDecision || task != wantTask {
+			if groups != 4 || decision != wantDecision || task != wantTask {
 				t.Fatalf("groups=%d decision=%q task=%q; want 4, %q, %q", groups, decision, task, wantDecision, wantTask)
 			}
 		})

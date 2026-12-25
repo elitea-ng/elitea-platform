@@ -513,12 +513,12 @@ func TestMarkConversationReadRoute(t *testing.T) {
 		body["conversation_id"] != c.id.String() || body["read_at"] == "" {
 		t.Fatalf("PUT answered %d %v", code, body)
 	}
-	// No body: up to now. A numeric message id is accepted too.
+	// No body: up to now. A number is not a message id.
 	if code, body = call("00000000-0000-0000-0000-000000000008", c.id.String(), ""); code != http.StatusOK {
 		t.Fatalf("PUT without a body answered %d %v", code, body)
 	}
-	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": `+answer.String()+`}`); code != http.StatusOK {
-		t.Fatalf("PUT with a numeric message_id answered %d", code)
+	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": 12}`); code != http.StatusBadRequest {
+		t.Fatalf("PUT with a numeric message_id answered %d, want 400", code)
 	}
 	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": true}`); code != http.StatusBadRequest {
 		t.Fatalf("PUT with a boolean message_id answered %d, want 400", code)
@@ -528,7 +528,7 @@ func TestMarkConversationReadRoute(t *testing.T) {
 	}
 	spy.mu.Lock()
 	defer spy.mu.Unlock()
-	if len(spy.reads) != 3 {
+	if len(spy.reads) != 2 {
 		t.Fatalf("read frames = %v, want one per accepted read", spy.reads)
 	}
 	for _, read := range spy.reads {

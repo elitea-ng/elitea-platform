@@ -78,11 +78,11 @@ WHERE id IN ('00000000-0000-0000-0000-000001970004', '00000000-0000-0000-0000-00
 	// ADR-0058 E1.18a (#2566): the asker's own people-only post is the
 	// asking user's; Sam's is not.
 	if author, _ := history[3].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != true ||
-		author["record"] != postgresGroupUUID(t, tx, 1970005) {
+		author["record"] != objectids.MessageIDFromTestNumber(1970005).String() {
 		t.Fatalf("asker author marks = %+v", author)
 	}
 	if author, _ := history[2].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != false ||
-		author["record"] != postgresGroupUUID(t, tx, 1970004) {
+		author["record"] != objectids.MessageIDFromTestNumber(1970004).String() {
 		t.Fatalf("Sam's author marks = %+v", author)
 	}
 }
@@ -118,7 +118,7 @@ func TestPostgresAdhocChatHistoryCarriesAPeopleOnlyPost(t *testing.T) {
 		t.Fatalf("history=%s", target.ChatHistoryJson)
 	}
 	if author, _ := history[2].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != true ||
-		author["record"] != postgresGroupUUID(t, tx, 1970014) {
+		author["record"] != objectids.MessageIDFromTestNumber(1970014).String() {
 		t.Fatalf("asker author marks = %+v", author)
 	}
 }

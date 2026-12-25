@@ -30,7 +30,7 @@ import (
 // seedTranscriptCanvasItem writes a `canvas_message` item, its chat_messages_canvas row
 // and one version, and returns the item id and its uuid — the id a client
 // addresses the canvas by.
-func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, orderIndex int, name, canvasType, content, language string) (itemID objectids.ObjectID, itemUUID string) {
+func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID objectids.MessageID, orderIndex int, name, canvasType, content, language string) (itemID objectids.ObjectID, itemUUID string) {
 	t.Helper()
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH item AS (

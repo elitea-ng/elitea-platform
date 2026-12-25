@@ -433,18 +433,18 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 		`DROP SCHEMA IF EXISTS @S@ CASCADE`,
 		`CREATE SCHEMA @S@`,
 		`CREATE TABLE @S@.chat_conversations (id uuid PRIMARY KEY, is_private boolean NOT NULL DEFAULT false, source varchar(64) NOT NULL DEFAULT 'elitea')`,
-		`CREATE TABLE @S@.chat_participants (id serial PRIMARY KEY, entity_name text NOT NULL, entity_meta jsonb NOT NULL)`,
-		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id int NOT NULL)`,
-		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id uuid NOT NULL, task_id varchar(64))`,
+		`CREATE TABLE @S@.chat_participants (id uuid PRIMARY KEY, entity_name text NOT NULL, entity_meta jsonb NOT NULL)`,
+		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id uuid NOT NULL)`,
+		`CREATE TABLE @S@.chat_message_group (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), seq bigserial, conversation_id uuid NOT NULL, task_id varchar(64))`,
 		`INSERT INTO @S@.chat_participants (id, entity_name, entity_meta) VALUES
-		    (1, 'user', '{"id": "00000000-0000-0000-0000-000000000042"}'), (2, 'user', '{"id": "00000000-0000-0000-0000-000000000043"}'), (3, 'application', '{"id": "00000000-0000-0000-0000-000000000007"}'), (4, 'dummy', '{}')`,
+		    ('00000000-0000-0000-0000-000000000001', 'user', '{"id": "00000000-0000-0000-0000-000000000042"}'), ('00000000-0000-0000-0000-000000000002', 'user', '{"id": "00000000-0000-0000-0000-000000000043"}'), ('00000000-0000-0000-0000-000000000003', 'application', '{"id": "00000000-0000-0000-0000-000000000007"}'), ('00000000-0000-0000-0000-000000000004', 'dummy', '{}')`,
 		`INSERT INTO @S@.chat_conversations (id, is_private, source) VALUES
 		    (@C1@, true, 'elitea'),
 		    (@C2@, true, 'elitea'),
 		    (@C3@, false, 'elitea'),
 		    (@C4@, true, 'elitea'),
 		    (@C5@, true, 'mcp')`,
-		`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 1), (@C1@, 3), (@C1@, 4), (@C2@, 1), (@C2@, 2), (@C2@, 3), (@C3@, 1), (@C4@, 2), (@C5@, 1), (@C5@, 3)`,
+		`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000001'), (@C1@, '00000000-0000-0000-0000-000000000003'), (@C1@, '00000000-0000-0000-0000-000000000004'), (@C2@, '00000000-0000-0000-0000-000000000001'), (@C2@, '00000000-0000-0000-0000-000000000002'), (@C2@, '00000000-0000-0000-0000-000000000003'), (@C3@, '00000000-0000-0000-0000-000000000001'), (@C4@, '00000000-0000-0000-0000-000000000002'), (@C5@, '00000000-0000-0000-0000-000000000001'), (@C5@, '00000000-0000-0000-0000-000000000003')`,
 	} {
 		m.exec(t, m.tenant(statement))
 	}
@@ -597,7 +597,7 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed")
 		}
-		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
+		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000002')`))
 		if allowed("bearer") {
 			t.Fatal("still allowed after a second person joined")
 		}
@@ -670,7 +670,7 @@ func TestPostgresVectorClaimTokenSharedWritesAreRefusedInATaintedConversation(t 
 		t.Fatal("a personal WRITE tainted the conversation")
 	}
 	// A refused personal read (the conversation is shared) reads nothing.
-	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
+	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000002')`))
 	if m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {
 		t.Fatal("precondition: refused in a shared conversation")
 	}

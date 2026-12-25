@@ -245,10 +245,10 @@ func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
-	group := func(reply *int, text string) (int, string) {
+	group := func(reply *objectids.MessageID, text string) (objectids.MessageID, string) {
 		t.Helper()
 		var (
-			id   int
+			id   objectids.MessageID
 			uuid string
 		)
 		if err := pool.QueryRow(ctx, tq(`

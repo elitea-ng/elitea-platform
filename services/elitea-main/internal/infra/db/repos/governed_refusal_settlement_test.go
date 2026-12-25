@@ -10,7 +10,6 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type governedRefusalExecutorStub struct {
@@ -23,10 +22,11 @@ type governedRefusalExecutorStub struct {
 func (stub *governedRefusalExecutorStub) ProjectGovernedContinuationRefusal(
 	_ context.Context,
 	params sqlcgen.ProjectGovernedContinuationRefusalParams,
-) (pgtype.UUID, error) {
+) (objectids.MessageID, error) {
 	stub.refusalCalls++
 	stub.refusalParams = params
-	return params.ResponseMessageGroupID, stub.refusalErr
+	id, _ := objectids.FromPG[objectids.MessageID](params.ResponseMessageGroupID)
+	return id, stub.refusalErr
 }
 
 type governedRefusalProjectStoreStub struct {

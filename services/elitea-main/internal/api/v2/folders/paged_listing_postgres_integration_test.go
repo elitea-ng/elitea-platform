@@ -255,11 +255,11 @@ func TestGroupedListingPagesAFolderAndReportsTheRemainder(t *testing.T) {
 	seedFolderFive(t, pool)
 	for _, id := range ids {
 		if _, err := pool.Exec(context.Background(),
-			`UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = 5 WHERE id = $1`, id); err != nil {
+			`UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1`, id); err != nil {
 			t.Fatalf("move conversation %s into the folder: %v", id, err)
 		}
 	}
-	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_folder_bucket"}}
+	folders := []handler.Folder{{ID: "00000000-0000-0000-0000-000000000005", ProjectID: pinnedProjectPath, Name: "autotest_folder_bucket"}}
 
 	listing := readPagedListing(t, pool, folders, "?grouped=true")
 	folder := bucketNamed(t, listing.Folders, "autotest_folder_bucket")
@@ -271,7 +271,7 @@ func TestGroupedListingPagesAFolderAndReportsTheRemainder(t *testing.T) {
 		t.Errorf("date_groups=%d, want 0 — every conversation sits in the folder", len(listing.DateGroups))
 	}
 
-	page := readPagedPage(t, pool, folders, fmt.Sprintf("?grouped=true&folder_id=5&limit=10&offset=%d", folder.Offset))
+	page := readPagedPage(t, pool, folders, fmt.Sprintf("?grouped=true&folder_id=00000000-0000-0000-0000-000000000005&limit=10&offset=%d", folder.Offset))
 	if page.Total != 14 || len(page.Conversations) != 4 {
 		t.Fatalf("the folder's second page: total=%d rows=%d, want 14/4", page.Total, len(page.Conversations))
 	}
@@ -394,7 +394,7 @@ func TestGroupedListingLeavesOutToolkitRunConversations(t *testing.T) {
 // three items were disabled even for the folder's own creator.
 func TestGroupedListingNamesEachFoldersOwner(t *testing.T) {
 	pool := newPinnedListingPool(t)
-	folders := []handler.Folder{{ID: "5", ProjectID: pinnedProjectPath, Name: "autotest_owned_folder", OwnerID: "00000000-0000-0000-0000-000000000007"}}
+	folders := []handler.Folder{{ID: "00000000-0000-0000-0000-000000000005", ProjectID: pinnedProjectPath, Name: "autotest_owned_folder", OwnerID: "00000000-0000-0000-0000-000000000007"}}
 
 	var listing struct {
 		Folders []struct {

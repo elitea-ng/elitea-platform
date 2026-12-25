@@ -418,7 +418,7 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
     INSERT INTO chat_message_group (
         id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
     , created_at) VALUES (
-        '80000000-0000-4000-8000-000000000039', 20, '10000000-0000-4000-8000-000000000031', 21, '{}'::jsonb, false
+        '80000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000020', '10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000021', '{}'::jsonb, false
     , now() AT TIME ZONE 'UTC')
     RETURNING id
 ), message_item AS (
@@ -1160,9 +1160,9 @@ WHERE id = $1`, response); err != nil {
 	}
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_message_trace_step (
-    id, message_group_id, kind, run_id, is_error, has_visible_content
+    message_group_id, kind, run_id, is_error, has_visible_content
 )
-SELECT 1, id, 'tool_call', 'discarded-run', FALSE, TRUE
+SELECT id, 'tool_call', 'discarded-run', FALSE, TRUE
 FROM chat_message_group
 WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
@@ -1190,7 +1190,7 @@ WHERE id = $1`, response); err != nil {
 	laterAnswer := mustCurrentPGUUID(t, "40000000-0000-4000-8000-000000000032")
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_message_group (id, author_participant_id, conversation_id, reply_to_id, meta, created_at, is_streaming)
-SELECT $2, 21, question.conversation_id, question.id, '{}'::jsonb,
+SELECT $2, '00000000-0000-0000-0000-000000000021', question.conversation_id, question.id, '{}'::jsonb,
        now() AT TIME ZONE 'UTC', FALSE
 FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, laterAnswer); err != nil {
 		t.Fatal(err)
@@ -1491,7 +1491,7 @@ WITH paused AS (
 INSERT INTO chat_message_trace_step (
     id, message_group_id, kind, run_id, tool_name, step_type, text, attrs
 )
-SELECT 51, paused.id, 'hitl', 'run-hitl-1', 'configurations:delete_branch',
+SELECT '00000000-0000-0000-0000-000000000051', paused.id, 'hitl', 'run-hitl-1', 'configurations:delete_branch',
        'agent_hitl_interrupt', 'Approval required',
        '{"interrupt_id":"interrupt-root-1"}'::jsonb
 FROM paused`, responseID, questionID); err != nil {

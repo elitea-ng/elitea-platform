@@ -155,7 +155,7 @@ func carvePostgresResponseIntoCanvas(
 	versions ...string,
 ) {
 	t.Helper()
-	var groupID int32
+	var groupID objectids.MessageID
 	if err := tx.QueryRow(t.Context(),
 		`SELECT id FROM chat_message_group WHERE uuid = $1`, responseID,
 	).Scan(&groupID); err != nil {
@@ -172,9 +172,9 @@ WHERE id IN (SELECT id FROM chat_message_items WHERE message_group_id = $1);
 	); err != nil {
 		t.Fatal(err)
 	}
-	var canvasID int32
+	var canvasID objectids.ObjectID
 	if err := tx.QueryRow(t.Context(), `
-INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'canvas_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
 RETURNING id`, groupID).Scan(&canvasID); err != nil {
 		t.Fatal(err)

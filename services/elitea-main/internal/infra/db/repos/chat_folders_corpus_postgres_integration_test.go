@@ -56,7 +56,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -160,7 +159,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 		// The FK has no ON DELETE, so a bare DELETE of a folder that still
 		// holds a conversation is refused rather than taking the conversation
 		// (or silently orphaning it) with the folder.
-		_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID)
+		_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::uuid`, folder.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("bare folder delete error = %v, want foreign_key_violation (23503)", err)
@@ -293,13 +292,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 	fileUnder := func(t *testing.T, conversationID, folderID string) {
 		t.Helper()
-		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::int WHERE id = $2::uuid`, folderID, conversationID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::uuid WHERE id = $2::uuid`, folderID, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	folderOf := func(t *testing.T, conversationID string) *int {
+	folderOf := func(t *testing.T, conversationID string) *objectids.FolderID {
 		t.Helper()
-		var id *int
+		var id *objectids.FolderID
 		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -352,7 +351,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 			t.Fatalf("delete of another user's folder = %v, want 404", err)
 		}
-		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+		if got := folderOf(t, inOthers.ID); got == nil || got.String() != othersFolder.ID {
 			t.Fatalf("a refused delete moved a conversation: folder_id %v", got)
 		}
 
@@ -361,13 +360,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		}
 		for _, id := range []string{mine.ID, theirs.ID} {
 			if got := folderOf(t, id); got != nil {
-				t.Fatalf("conversation %s still filed under %d", id, *got)
+				t.Fatalf("conversation %s still filed under %s", id, *got)
 			}
 		}
-		if got := folderOf(t, inKept.ID); got == nil || strconv.Itoa(*got) != kept.ID {
+		if got := folderOf(t, inKept.ID); got == nil || got.String() != kept.ID {
 			t.Fatalf("a conversation of another folder was unfiled: folder_id %v", got)
 		}
-		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+		if got := folderOf(t, inOthers.ID); got == nil || got.String() != othersFolder.ID {
 			t.Fatalf("another user's folder lost its conversation: folder_id %v", got)
 		}
 		listed, err := foldersRepo.List(ctx, chatFoldersCorpusProject)
@@ -398,7 +397,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::int`, folder.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::uuid`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		pinned := true
@@ -445,7 +444,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		// A meta that is not a JSON object reads as `{}` and takes a pin, and
 		// does not fail the listing of every other folder (review of #3729).
 		for _, odd := range []string{`[]`, `"x"`, `null`} {
-			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::int`, odd, folder.ID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::uuid`, odd, folder.ID); err != nil {
 				t.Fatal(err)
 			}
 			if meta := listedMeta(); len(meta) != 0 {
@@ -497,7 +496,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 			t.Fatalf("delete of a folder another table names = %v, want 409", err)
 		}
 		// The transaction rolled back: the conversation is still filed.
-		if got := folderOf(t, conv.ID); got == nil || strconv.Itoa(*got) != folder.ID {
+		if got := folderOf(t, conv.ID); got == nil || got.String() != folder.ID {
 			t.Fatalf("a refused delete unfiled a conversation: folder_id %v", got)
 		}
 	})
