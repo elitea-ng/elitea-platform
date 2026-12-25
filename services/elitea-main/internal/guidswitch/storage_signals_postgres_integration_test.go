@@ -23,7 +23,7 @@ INSERT INTO elitea_runtime.security_signal_reviews (signal_id, project_id, state
 INSERT INTO elitea_runtime.security_signal_notification_routes (name, min_severity, min_confidence, project_ids, recipient_kind, recipient_user_ids, channels)
   VALUES ('route-a', 'high', 'medium', '{1}', 'users', '{1,2}', '{bell}'), ('route-b', 'low', 'low', '{}', 'users', '{2}', '{bell}');
 INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
-  VALUES ('k1', now(), now(), '1', 1, 'a', gen_random_uuid(), now(), now()), ('k2', now(), now(), '1', 1, 'b', gen_random_uuid(), now(), now());
+  VALUES ('k1', now(), now() + interval '1 hour', '1', 1, 'a', gen_random_uuid(), now(), now()), ('k2', now(), now() + interval '1 hour', '1', 1, 'b', gen_random_uuid(), now(), now());
 INSERT INTO elitea_runtime.security_signal_references (reference, window_id, created_at) VALUES (gen_random_uuid(), 2, now());
 INSERT INTO centry.connector_requests (project_id, target_kind, target, toolkit_type, requested_by) VALUES
   (1, 'mcp_url', 'https://one.example/mcp', 'mcp', 1), (1, 'mcp_url', 'https://two.example/mcp', 'mcp', 2);
@@ -113,9 +113,9 @@ func TestSwitchRemovesAWorkforceProposalOfADeletedAgent(t *testing.T) {
 	pool := realDatabase(t)
 	exec(t, pool, realRows)
 	exec(t, pool, `
-INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, rationale, evidence_digest)
-VALUES (1, 1, 'dismiss', 'watch', 'person', 'kept', repeat('a', 64)),
-       (1, 987654, 'dismiss', 'watch', 'person', 'of an agent that is gone', repeat('b', 64));`)
+INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, proposed_by_user_id, rationale, evidence_digest)
+VALUES (1, 1, 'dismiss', 'watch', 'person', 1, 'kept', repeat('a', 64)),
+       (1, 987654, 'dismiss', 'retire', 'person', 1, 'of an agent that is gone', repeat('b', 64));`)
 	apps := column(t, pool, `SELECT uuid::text FROM p_1.applications ORDER BY id`)
 
 	runCore(t, pool, 2)

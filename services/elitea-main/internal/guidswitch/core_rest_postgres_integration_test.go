@@ -223,7 +223,7 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	// The rows of the real catalogue hold a suspended webhook's note as well as the three of this test.
 	require.Equal(t, 4, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
 		"the notifications of the project (project, event, meta): %v",
-		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, uuid`))
+		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, seq`))
 
 	// A key of a toolkit, a run of a project that is gone, a child of the code platform.
 	key := "toolkit:" + project1 + ":" + tool1p1
