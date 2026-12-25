@@ -271,7 +271,7 @@ describe('AgentToolsPanel', () => {
         HttpResponse.json({
           grants: [
             {
-              id: 5, caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: '00000007-0000-4000-8001-000000000000', edge_kind: 'agent_tool', callee_version_id: '00000070-0000-4000-8001-000000000000', state: 'stale', legacy: false, governed: false, origin: 'attach',
+              id: '00000005-0000-4000-8001-000000000000', caller_application_id: '00000042-0000-4000-8001-000000000000', callee_application_id: '00000007-0000-4000-8001-000000000000', edge_kind: 'agent_tool', callee_version_id: '00000070-0000-4000-8001-000000000000', state: 'stale', legacy: false, governed: false, origin: 'attach',
               digest: 'a', requested_digest: 'b', items: [], requested_items: [], omitted: [], created_at: '2026-11-17T10:00:00Z', updated_at: '2026-11-17T10:00:00Z',
             },
           ],

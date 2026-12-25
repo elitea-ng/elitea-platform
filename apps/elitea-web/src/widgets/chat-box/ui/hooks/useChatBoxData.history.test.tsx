@@ -47,7 +47,7 @@ function params(participants: unknown[], messageGroups: MessageGroupWire[]): Use
     messageGroups,
     activeParticipant: undefined,
     projectId: '00000019-0000-4000-8001-000000000000',
-    userId: '9',
+    userId: '00000009-0000-4000-8001-000000000000',
     userName: 'Reader',
     userAvatar: undefined,
     isAgentsPage: false,

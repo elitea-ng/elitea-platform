@@ -121,7 +121,7 @@ describe('tool-picker hooks', () => {
     server.use(
       http.get(`${BASE}/elitea_core/tool/prompt_lib/${PROJECT_ID}/00000015-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          id: 15,
+          id: '00000015-0000-4000-8001-000000000000',
           type: 'github',
           name: 'GitHub Prod',
           settings: { selected_tools: ['list_issues'] },
@@ -129,9 +129,9 @@ describe('tool-picker hooks', () => {
       ),
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          id: 77,
+          id: '00000077-0000-4000-8001-000000000000',
           name: 'SwarmAgent',
-          version_details: { id: 1, meta: { internal_tools: ['swarm'] } },
+          version_details: { id: '00000001-0000-4000-8001-000000000000', meta: { internal_tools: ['swarm'] } },
         }),
       ),
     );

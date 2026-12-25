@@ -22,13 +22,13 @@ interface ListOptions {
 
 function mockList({ rows = [memoryEntry({ status: 'pending' })], manager = true, onQuery }: ListOptions = {}): void {
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Ann' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Ann' })),
     http.get(LIST, ({ request }) => {
       onQuery?.(new URL(request.url).searchParams);
       return HttpResponse.json({
         rows,
         total: rows.length,
-        people: [{ id: 3, name: 'Ann' }],
+        people: [{ id: '00000003-0000-4000-8001-000000000000', name: 'Ann' }],
         can_manage: manager,
         can_delete: manager,
         can_approve: manager,

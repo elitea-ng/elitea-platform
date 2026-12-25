@@ -404,7 +404,7 @@ describe('usePipelineEditorHandle', () => {
   it('deleteAllRunNodes forwards to the ref', () => {
     const editorPanelRef = makeRef();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop: vi.fn() }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: '00000005-0000-4000-8001-000000000000', stopRunOnNodeStop: vi.fn() }),
     );
     result.current.deleteAllRunNodes();
     expect(editorPanelRef.current.deleteAllRunNodes).toHaveBeenCalledTimes(1);
@@ -414,7 +414,7 @@ describe('usePipelineEditorHandle', () => {
     const editorPanelRef = makeRef();
     const stopRunOnNodeStop = vi.fn();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: '00000005-0000-4000-8001-000000000000', stopRunOnNodeStop }),
     );
     result.current.onStopRun(true);
     expect(editorPanelRef.current.onStopRun).toHaveBeenCalledTimes(1);
@@ -425,7 +425,7 @@ describe('usePipelineEditorHandle', () => {
     const editorPanelRef = makeRef();
     const stopRunOnNodeStop = vi.fn();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: '00000005-0000-4000-8001-000000000000', stopRunOnNodeStop }),
     );
     result.current.onStopRun(false);
     expect(editorPanelRef.current.onStopRun).not.toHaveBeenCalled();
@@ -435,7 +435,7 @@ describe('usePipelineEditorHandle', () => {
   it('onStopRun(false) does not throw when stopRunOnNodeStop is undefined', () => {
     const editorPanelRef = makeRef();
     const { result } = renderHookWithProviders(() =>
-      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: 5, stopRunOnNodeStop: undefined }),
+      usePipelineEditorHandle({ editorPanelRef, pipelineId: '00000005-0000-4000-8001-000000000000', activeParticipantId: '00000005-0000-4000-8001-000000000000', stopRunOnNodeStop: undefined }),
     );
     expect(() => result.current.onStopRun(false)).not.toThrow();
   });

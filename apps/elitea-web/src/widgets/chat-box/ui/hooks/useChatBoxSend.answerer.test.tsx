@@ -96,18 +96,18 @@ it('attributes the answer to the agent a message addressed, not to the composer 
   expect(bodies[0]).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000' });
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   agentStart();
-  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('901'));
+  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('00000901-0000-4000-8001-000000000000'));
 });
 
 it('regenerates with the agent the question went to, and attributes the new answer to it', async () => {
   mount();
   await act(async () => {
-    await live.send?.regenerateStreamedExecution({ messageId: RESPONSE, questionId: 'q-1', question: 'hi A', participantId: '901' });
+    await live.send?.regenerateStreamedExecution({ messageId: RESPONSE, questionId: 'q-1', question: 'hi A', participantId: '00000901-0000-4000-8001-000000000000' });
   });
   expect(bodies[0]).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000' });
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   agentStart();
-  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('901'));
+  await waitFor(() => expect(live.history.find((message) => message.id === RESPONSE)?.participantId).toBe('00000901-0000-4000-8001-000000000000'));
 });
 
 it('regenerates with the composer target when the question names no participant', async () => {

@@ -51,14 +51,14 @@ function policy(overrides: Partial<AgentWorkforcePolicy> = {}): AgentWorkforcePo
 
 function action(overrides: Partial<AgentAutomaticAction> = {}): AgentAutomaticAction {
   return {
-    id: 12,
+    id: '00000012-0000-4000-8001-000000000000',
     project_id: '00000007-0000-4000-8001-000000000000',
     application_id: '00000041-0000-4000-8001-000000000000',
     application_name: 'Triage',
     kind: 'auto_hire',
     rule: 'auto_hire',
     stage: null,
-    proposal_id: 3,
+    proposal_id: '00000003-0000-4000-8001-000000000000',
     status: 'applied',
     due_at: '2026-11-23T10:00:00Z',
     evidence: {},
@@ -180,9 +180,9 @@ describe('WorkforcePolicyPanel', () => {
   it('still offers Keep, but not Undo, once the undo window closed', async () => {
     const record = mock(policy(), [action({ can_undo: false })]);
     renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
-    await userEvent.click(await screen.findByTestId('agent-workforce-action-keep-12'));
+    await userEvent.click(await screen.findByTestId('agent-workforce-action-keep-00000012-0000-4000-8001-000000000000'));
     await waitFor(() => expect(record.decided).toContain('12:keep'));
-    expect(screen.queryByTestId('agent-workforce-action-undo-12')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('is read-only for a caller who is not an agent manager', async () => {
@@ -191,19 +191,19 @@ describe('WorkforcePolicyPanel', () => {
     const hire = await screen.findByTestId('agent-workforce-policy-auto-hire');
     expect((hire.querySelector('input') as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByTestId('agent-workforce-policy-save')).not.toBeInTheDocument();
-    await screen.findByTestId('agent-workforce-action-12');
-    expect(screen.queryByTestId('agent-workforce-action-undo-12')).not.toBeInTheDocument();
+    await screen.findByTestId('agent-workforce-action-00000012-0000-4000-8001-000000000000');
+    expect(screen.queryByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('undoes an automatic hire and shows the server refusal of an objection', async () => {
-    const record = mock(policy(), [action(), action({ id: 13, kind: 'auto_dismiss', rule: 'unused', stage: 'retire', status: 'pending', can_undo: false, can_object: true })]);
+    const record = mock(policy(), [action(), action({ id: '00000013-0000-4000-8001-000000000000', kind: 'auto_dismiss', rule: 'unused', stage: 'retire', status: 'pending', can_undo: false, can_object: true })]);
     renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
-    await userEvent.click(await screen.findByTestId('agent-workforce-action-undo-12'));
+    await userEvent.click(await screen.findByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000'));
     await waitFor(() => expect(record.decided).toContain('12:undo'));
-    expect(screen.queryByTestId('agent-workforce-action-object-12')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('agent-workforce-action-keep-13')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('agent-workforce-action-object-13'));
-    expect(await screen.findByTestId('agent-workforce-action-error-13')).toHaveTextContent('The grace period is over.');
+    expect(screen.queryByTestId('agent-workforce-action-object-00000012-0000-4000-8001-000000000000')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-workforce-action-keep-00000013-0000-4000-8001-000000000000')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('agent-workforce-action-object-00000013-0000-4000-8001-000000000000'));
+    expect(await screen.findByTestId('agent-workforce-action-error-00000013-0000-4000-8001-000000000000')).toHaveTextContent('The grace period is over.');
   });
 });
 

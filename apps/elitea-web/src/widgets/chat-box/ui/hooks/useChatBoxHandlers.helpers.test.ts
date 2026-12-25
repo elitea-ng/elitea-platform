@@ -241,10 +241,10 @@ describe('resolveConversationForSend', () => {
   });
 
   it('creates conversation when uuid absent', async () => {
-    const deps = { createConversation: vi.fn().mockResolvedValue({ id: 1, uuid: 'new-uuid' }) } as unknown as ChatBoxHandlerDeps;
+    const deps = { createConversation: vi.fn().mockResolvedValue({ id: '00000001-0000-4000-8001-000000000000', uuid: 'new-uuid' }) } as unknown as ChatBoxHandlerDeps;
     const result = await resolveConversationForSend(deps, 'hello');
     expect(result.uuid).toBe('new-uuid');
-    expect(result.createdConversation).toEqual({ id: 1, uuid: 'new-uuid' });
+    expect(result.createdConversation).toEqual({ id: '00000001-0000-4000-8001-000000000000', uuid: 'new-uuid' });
   });
 
   it('returns empty when createConversation is not provided', async () => {

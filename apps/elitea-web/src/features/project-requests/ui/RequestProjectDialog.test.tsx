@@ -63,7 +63,7 @@ describe('RequestProjectDialog — history', () => {
               rejection_comment: null,
               created_at: '2026-01-01T00:00:00Z',
               updated_at: '2026-01-01T00:00:00Z',
-              created_project_id: 42,
+              created_project_id: '00000042-0000-4000-8001-000000000000',
             },
             {
               id: '00000002-0000-4000-8001-000000000000',

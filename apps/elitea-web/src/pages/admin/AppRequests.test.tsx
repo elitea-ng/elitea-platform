@@ -122,7 +122,7 @@ const REQUESTS: AppRequestFixture[] = [
 
 let listBody: () => Response = () =>
   HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
-let decisionBody: () => Response = () => HttpResponse.json({ id: 501 });
+let decisionBody: () => Response = () => HttpResponse.json({ id: '00000501-0000-4000-8001-000000000000' });
 
 function useAppRequestHandlers(): void {
   server.use(
@@ -171,7 +171,7 @@ async function waitForQueue(): Promise<void> {
 beforeEach(() => {
   recorded = [];
   listBody = () => HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
-  decisionBody = () => HttpResponse.json({ id: 501 });
+  decisionBody = () => HttpResponse.json({ id: '00000501-0000-4000-8001-000000000000' });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   useAppRequestHandlers();
 });
@@ -357,7 +357,7 @@ describe('AdminAppRequests — the decision', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
 
     const body = writes()[0]!.body as Record<string, unknown>;
-    expect(body['id']).toBe(501);
+    expect(body['id']).toBe('00000501-0000-4000-8001-000000000000');
     expect(body['status']).toBe('approved');
     // The server refuses a body carrying any of these with a 400, because the
     // moderator may not rewrite what was asked. Sending them would turn every
@@ -377,7 +377,7 @@ describe('AdminAppRequests — the decision', () => {
 
   it('asks before approving a project request, and says what it creates', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
@@ -390,12 +390,12 @@ describe('AdminAppRequests — the decision', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Approve and create project' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]!.body).toMatchObject({ id: 505, status: 'approved' });
+    expect(writes()[0]!.body).toMatchObject({ id: '00000505-0000-4000-8001-000000000000', status: 'approved' });
   });
 
   it('cancelling the project request confirmation sends nothing', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
@@ -453,7 +453,7 @@ describe('AdminAppRequests — the decision', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const body = writes()[0]!.body as Record<string, unknown>;
     expect(body).toEqual({
-      id: 501,
+      id: '00000501-0000-4000-8001-000000000000',
       status: 'rejected',
       rejection_comment: 'Not licensed for this tenant.',
     });

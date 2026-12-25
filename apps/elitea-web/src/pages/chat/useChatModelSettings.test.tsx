@@ -57,7 +57,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -123,7 +123,7 @@ describe('useChatModelSettings', () => {
     };
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000', onError }),
       { wrapper },
     );
 
@@ -148,7 +148,7 @@ describe('useChatModelSettings', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -174,7 +174,7 @@ describe('useChatModelSettings', () => {
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: {} }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -193,7 +193,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -221,7 +221,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -230,7 +230,7 @@ describe('useChatModelSettings', () => {
 
     const freshReasoning = { isNew: true };
     const { result: freshResult } = renderHook(
-      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
     await waitFor(() => expect(freshResult.current.settings).not.toHaveProperty('temperature'));
@@ -257,7 +257,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -287,7 +287,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -320,7 +320,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -352,7 +352,7 @@ describe('useChatModelSettings', () => {
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -378,7 +378,7 @@ describe('useChatModelSettings', () => {
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: null } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -396,7 +396,7 @@ describe('useChatModelSettings', () => {
       participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -420,7 +420,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000', onError }),
       { wrapper },
     );
 

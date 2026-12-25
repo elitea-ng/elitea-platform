@@ -87,7 +87,7 @@ function useAdminUserHandlers(): void {
     http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(ROLE_MATRIX_BODY)),
     http.put('*/admin/user_suspend/administration/*', async ({ request }) => {
       recorded.push({ method: 'PUT', url: request.url, body: await request.json() });
-      return HttpResponse.json({ id: 11, suspended: true });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', suspended: true });
     }),
     // The activity drawer's four reads. Empty, because what this file asserts
     // about the drawer is that it OPENS for the right row — the rows it then
@@ -176,7 +176,7 @@ describe('Admin › Users', () => {
     expect(request.method).toBe('PUT');
     // The id is in the PATH, mirroring the legacy
     // `user_suspend/<mode>/<user_id>`.
-    expect(request.url).toContain('/admin/user_suspend/administration/11');
+    expect(request.url).toContain('/admin/user_suspend/administration/00000011-0000-4000-8001-000000000000');
     expect(request.body).toEqual({ suspended: true, reason_code: 'offboarding', reason: 'ticket 42' });
   });
 
@@ -192,7 +192,7 @@ describe('Admin › Users', () => {
     // against a field that does not exist, so it could only ever send `true` —
     // its unsuspend control was incapable of unsuspending anyone.
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/12');
+    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/00000012-0000-4000-8001-000000000000');
   });
 
   // ADR-0059 decision 5: the reserved break-glass account is shown on Access
@@ -380,7 +380,7 @@ describe('Admin › Users', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.method).toBe('POST');
-    expect(writes()[0]!.body).toEqual({ action: 'delete', users: [{ id: 11 }], reason_code: 'offboarding', reason: '' });
+    expect(writes()[0]!.body).toEqual({ action: 'delete', users: [{ id: '00000011-0000-4000-8001-000000000000' }], reason_code: 'offboarding', reason: '' });
   });
 
   it('surfaces a refused write instead of swallowing it', async () => {

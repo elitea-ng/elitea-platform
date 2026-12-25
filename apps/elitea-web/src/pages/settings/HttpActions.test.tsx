@@ -22,7 +22,7 @@ const NAMES_PATH = `${BASE}/httpactions/prompt_lib/:projectID/rule-names`;
 const CONFIGURATIONS_PATH = `${BASE}/configurations/configurations/:project_id`;
 
 const RULE = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   revision: 3,
   name: 'crm.lookup',
   origin: 'https://crm.example.com',
@@ -122,7 +122,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [RULE]));
     mount();
 
-    const row = await screen.findByTestId('http-action-rule-row-11');
+    const row = await screen.findByTestId('http-action-rule-row-00000011-0000-4000-8001-000000000000');
     expect(within(row).getByText('crm.lookup')).toBeInTheDocument();
     expect(within(row).getByText('GET')).toBeInTheDocument();
     expect(within(row).getByText('https://crm.example.com/customers/{customer_id}')).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [RULE]));
     mount();
 
-    fireEvent.click(await screen.findByTestId('http-action-rule-edit-11'));
+    fireEvent.click(await screen.findByTestId('http-action-rule-edit-00000011-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('http-action-rule-form-dialog');
     expect(within(dialog).getByTestId('http-action-rule-form-name').querySelector('input')).toHaveValue('crm.lookup');
     setText(dialog, 'http-action-rule-form-tool', 'lookup_v2');
@@ -182,7 +182,7 @@ describe('HttpActionsContent — manage', () => {
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '11' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000011-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toEqual({
       name: 'crm.lookup',
       origin: 'https://crm.example.com',
@@ -203,13 +203,13 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [RULE]));
     mount();
 
-    const toggle = await screen.findByTestId('http-action-rule-enabled-toggle-11');
+    const toggle = await screen.findByTestId('http-action-rule-enabled-toggle-00000011-0000-4000-8001-000000000000');
     fireEvent.click(within(toggle).getByRole('switch'));
 
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '11' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000011-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toMatchObject({ name: 'crm.lookup', tool: 'lookup', enabled: false, revision: 3 });
   });
 
@@ -232,7 +232,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [RULE], () => HttpResponse.json({ error: conflict }, { status: 409 })));
     mount();
 
-    fireEvent.click(await screen.findByTestId('http-action-rule-edit-11'));
+    fireEvent.click(await screen.findByTestId('http-action-rule-edit-00000011-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('http-action-rule-form-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 

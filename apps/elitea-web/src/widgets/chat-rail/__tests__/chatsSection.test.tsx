@@ -90,7 +90,7 @@ beforeEach(() => {
   forked = [];
   server.use(
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.chat.folders.get', enabled: true }])),
-    http.get('*/social/author', () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     // The server leaves an archived conversation out of the listing.
     http.get('*/elitea_core/folder/prompt_lib/:projectId', () => {
       listingReads += 1;
@@ -230,7 +230,7 @@ describe('ChatsSection', () => {
   it('tells the person when a folder cannot be deleted, and keeps the folder (issue 3702)', async () => {
     server.use(
       http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
-        HttpResponse.json({ ...LISTING, folders: [{ id: 'f1', name: 'Alpha', owner_id: '00000003-0000-4000-8001-000000000000', conversations: [row('79', 'In a folder', { folder_id: 1 })], total: 1, offset: 1 }], total_folders: 1 }),
+        HttpResponse.json({ ...LISTING, folders: [{ id: 'f1', name: 'Alpha', owner_id: '00000003-0000-4000-8001-000000000000', conversations: [row('79', 'In a folder', { folder_id: '00000001-0000-4000-8001-000000000000' })], total: 1, offset: 1 }], total_folders: 1 }),
       ),
       http.delete('*/elitea_core/folder/prompt_lib/:projectId/:folderId', () => HttpResponse.json({ error: 'the folder could not be deleted' }, { status: 409 })),
     );
@@ -308,7 +308,7 @@ describe('ChatsSection', () => {
         HttpResponse.json([{ name: 'models.chat.folders.get', enabled: true }, { name: 'models.teams.create', enabled: true }])),
       http.post('*/elitea_core/agent_team_from_conversation/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
         saved = { id: String(params['conversationId']), body: await request.json() };
-        return HttpResponse.json({ id: 3, project_id: '00000042-0000-4000-8001-000000000000', name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
+        return HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Crew', description: '', floor_policy: 'addressed', lead_position: 0, members: [] }, { status: 201 });
       }),
     );
     mount();

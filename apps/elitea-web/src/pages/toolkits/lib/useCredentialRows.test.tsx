@@ -198,11 +198,11 @@ describe('useCredentialRows', () => {
       '00000001-0000-4000-8001-000000000000': {
         ...EMPTY,
         items: [
-          { id: 1, type: 'github' },
+          { id: '00000001-0000-4000-8001-000000000000', type: 'github' },
           { id: '00000002-0000-4000-8001-000000000000', type: 'github', elitea_title: '   ' },
           // A title carried in `data` instead of at the top level. The
           // baseline reads both, in this order.
-          { id: 3, type: 'github', data: { title: 'from data' } },
+          { id: '00000003-0000-4000-8001-000000000000', type: 'github', data: { title: 'from data' } },
         ],
       },
     });
@@ -253,7 +253,7 @@ describe('useCredentialRows', () => {
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
     const hrefs = state.current?.rows.map((row) => row.credentialUrl);
-    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/1', '/credentials/all/2', '/credentials/all/3']);
+    expect(hrefs?.slice(0, 3)).toEqual(['/credentials/all/00000001-0000-4000-8001-000000000000', '/credentials/all/00000002-0000-4000-8001-000000000000', '/credentials/all/00000003-0000-4000-8001-000000000000']);
     expect(hrefs?.join(' ')).not.toContain('github.example');
     // Another project's row cannot be opened from this project's editor.
     expect(hrefs?.[3]).toBeUndefined();
@@ -265,7 +265,7 @@ describe('useCredentialRows', () => {
     const state = renderCredentialRows(params({ onlyPublic: true }), undefined, '/app');
     await waitFor(() => expect(state.current?.hasFetchedData).toBe(true));
 
-    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/1');
+    expect(state.current?.rows[0]?.credentialUrl).toBe('/app/credentials/all/00000001-0000-4000-8001-000000000000');
   });
 
   it('reports no data at all, and issues no request, without a project', async () => {

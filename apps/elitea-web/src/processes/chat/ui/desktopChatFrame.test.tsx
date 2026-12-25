@@ -40,7 +40,7 @@ function handlers() {
   const at = new Date().toISOString();
   return [
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT}`, () => HttpResponse.json([{ name: PERMISSIONS.chat.folders.get, enabled: true }])),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Ada', avatar: '', personal_project_id: PROJECT })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, () =>
       HttpResponse.json({
         pinned: { conversations: [] },
@@ -61,7 +61,7 @@ function handlers() {
     http.get(`${BASE}/configurations/models/${PROJECT}`, () => HttpResponse.json({ items: [{ id: 'model-1', name: 'model-1', project_id: PROJECT, default: true }] })),
     http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
     http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
-    http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/:id`, () => HttpResponse.json({ id: 5, name: 'Coder', description: '', versions: [] })),
+    http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/:id`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', description: '', versions: [] })),
   ];
 }
 

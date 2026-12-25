@@ -42,8 +42,8 @@ const USERS_BODY = {
 
 const PROJECTS_BODY = {
   rows: [
-    { id: 7, name: 'alpha-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
-    { id: 8, name: 'beta-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
+    { id: '00000007-0000-4000-8001-000000000000', name: 'alpha-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
+    { id: '00000008-0000-4000-8001-000000000000', name: 'beta-team', owner_id: '00000011-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active', suspended: false, create_success: true, is_personal: false },
   ],
   total: 2,
   counts: { team: 2, personal: 0 },
@@ -51,9 +51,9 @@ const PROJECTS_BODY = {
 
 /** The plain array `/admin/roles/administration/{id}` answers. */
 const ROLES_BODY = [
-  { id: 1, name: 'admin' },
-  { id: 2, name: 'editor' },
-  { id: 3, name: 'viewer' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'admin' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'editor' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'viewer' },
 ];
 
 let posted: unknown[] = [];

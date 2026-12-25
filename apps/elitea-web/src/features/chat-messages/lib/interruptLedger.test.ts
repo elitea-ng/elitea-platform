@@ -110,7 +110,7 @@ describe('a delegated sign-in card (FU-250)', () => {
     expect(older && cardToInterrupt(older).toolkit_id).toBeUndefined();
     // An old number names no toolkit: such a card stays skip-only.
     const raw = delegatedAuthToolkitCard();
-    const numbered = readInterruptCard({ ...raw, display: { ...(raw['display'] as Record<string, unknown>), toolkit_id: 17 } });
+    const numbered = readInterruptCard({ ...raw, display: { ...(raw['display'] as Record<string, unknown>), toolkit_id: '00000017-0000-4000-8001-000000000000' } });
     expect(numbered && cardToInterrupt(numbered).toolkit_id).toBeUndefined();
   });
 });

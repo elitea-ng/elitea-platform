@@ -110,7 +110,7 @@ function captureCreates(bodies: unknown[]): void {
   server.use(
     http.post('*/admin/gateway/platform_models', async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ id: 12 }, { status: 201 });
+      return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
   );
 }
@@ -239,7 +239,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -276,7 +276,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -324,7 +324,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -372,7 +372,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -416,7 +416,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -470,7 +470,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -530,7 +530,7 @@ describe('PlatformModelsPanel — deletion', () => {
 
     await confirmDangerousAction(userEvent.setup(), 'gpt-4o', { code: 'correction' });
     await waitFor(() => {
-      expect(deletes).toEqual(['11']);
+      expect(deletes).toEqual(['00000011-0000-4000-8001-000000000000']);
     });
     expect(codes).toEqual(['correction']);
   });
@@ -552,7 +552,7 @@ describe('PlatformModelsPanel — deletion', () => {
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('platform default');
     expect(impact).toHaveTextContent('own default of 3 projects');
-    expect(reads).toEqual(['11']);
+    expect(reads).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
   it('says the impact is unknown when the count fails', async () => {
@@ -690,7 +690,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -716,7 +716,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);

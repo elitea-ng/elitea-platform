@@ -191,10 +191,10 @@ describe('useChatBoxInvite', () => {
     rerender({ projectId: 'team-10', conversationId: undefined, hasMessages: false, isAgentsPage: false, editorTest: undefined });
     await waitFor(() => expect(result.current.menu).toBeDefined());
     expect(result.current.menu?.count).toBe(0);
-    act(() => result.current.wrapCreated(created)({ id: 78 }));
+    act(() => result.current.wrapCreated(created)({ id: '00000078-0000-4000-8001-000000000000' }));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
     expect(added).toEqual([]);
-    expect(created).toHaveBeenCalledWith({ id: 78 });
+    expect(created).toHaveBeenCalledWith({ id: '00000078-0000-4000-8001-000000000000' });
   });
 
   it('attaches the people waiting even though the first message is already on screen when the chat is created (issue 3910)', async () => {

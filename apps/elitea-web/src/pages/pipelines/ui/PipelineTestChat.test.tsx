@@ -33,7 +33,7 @@ const IDENTITY = {
   agentType: 'pipeline',
 };
 
-const USER = { id: '6', name: 'E2E Chat Driver', avatar: '' };
+const USER = { id: '00000006-0000-4000-8001-000000000000', name: 'E2E Chat Driver', avatar: '' };
 
 interface ParticipantRow {
   readonly entity_name?: string;
@@ -51,7 +51,7 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
       counter.creates += 1;posted.push(body.participants);
       expect(body.source).toBe('editor_test');expect(body.meta.is_hidden).toBe(true);
       return HttpResponse.json({id:'00000501-0000-4000-8001-000000000000',uuid:'00000000-0000-4000-8000-000000000abc',name:'My Pipeline',source:'editor_test',is_private:true,
-        meta:{is_hidden:true,editor_test:{revision:1,actor_id:'6',project_id:'00000009-0000-4000-8001-000000000000',application_id:'00000042-0000-4000-8001-000000000000',application_version_id:'00000007-0000-4000-8001-000000000000'}},
+        meta:{is_hidden:true,editor_test:{revision:1,actor_id:'00000006-0000-4000-8001-000000000000',project_id:'00000009-0000-4000-8001-000000000000',application_id:'00000042-0000-4000-8001-000000000000',application_version_id:'00000007-0000-4000-8001-000000000000'}},
         participants:[{id:'900',entity_name:'user',entity_meta:{id:'00000006-0000-4000-8001-000000000000'}},{id:'901',entity_name:'application',entity_meta:{id:'00000042-0000-4000-8001-000000000000',project_id:'00000009-0000-4000-8001-000000000000'},entity_settings:{version_id:'00000007-0000-4000-8001-000000000000',agent_type:'pipeline'}}]});
     }),
     http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
@@ -60,7 +60,7 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
     }),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
       HttpResponse.json({
-        id: 501,
+        id: '00000501-0000-4000-8001-000000000000',
         uuid: '00000000-0000-4000-8000-000000000abc',
         name: 'My Pipeline',
         participants: [
@@ -310,14 +310,14 @@ describe('PipelineTestChat', () => {
       ),
       http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
         HttpResponse.json({
-          id: 501,
+          id: '00000501-0000-4000-8001-000000000000',
           uuid: '00000000-0000-4000-8000-000000000abc',
           name: 'My Pipeline',
           source: 'editor_test',
           is_private: true,
           meta: {
             is_hidden: true,
-            editor_test: { revision: 1, actor_id: '6', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' },
+            editor_test: { revision: 1, actor_id: '00000006-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' },
           },
           participants: [
             { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },

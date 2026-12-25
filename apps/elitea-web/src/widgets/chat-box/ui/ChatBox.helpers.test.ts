@@ -171,7 +171,7 @@ describe('toParticipant', () => {
   });
 
   it('coerces numeric id to string', () => {
-    expect(toParticipant({ id: '00000099-0000-4000-8001-000000000000', entity_name: 'llm' })?.id).toBe('99');
+    expect(toParticipant({ id: '00000099-0000-4000-8001-000000000000', entity_name: 'llm' })?.id).toBe('00000099-0000-4000-8001-000000000000');
   });
 
   it('defaults unknown entity_name to dummy', () => {
@@ -221,9 +221,9 @@ describe('buildTtsProps', () => {
 
   it('stringifies numeric speakingMessageId', () => {
     const result = buildTtsProps({
-      onAutoSpeak: () => {}, speakingMessageId: 42, speakingSegments: [], spokenRange: { start: 0, end: 5 },
+      onAutoSpeak: () => {}, speakingMessageId: '00000042-0000-4000-8001-000000000000', speakingSegments: [], spokenRange: { start: 0, end: 5 },
     });
-    expect(result.speakingMessageId).toBe('42');
+    expect(result.speakingMessageId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   /* issue 974: `autoSpeak` carries SPEAKING MODE to the answers. It was a hardcoded

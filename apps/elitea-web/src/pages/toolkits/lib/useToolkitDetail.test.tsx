@@ -91,7 +91,7 @@ describe('useToolkitDetail', () => {
   });
 
   it('does not fetch while projectId or toolkitId is undefined', () => {
-    const { result } = renderHook(() => useToolkitDetail(undefined, '1'), { wrapper });
+    const { result } = renderHook(() => useToolkitDetail(undefined, '00000001-0000-4000-8001-000000000000'), { wrapper });
     expect(result.current.isFetching).toBe(false);
     expect(result.current.detail).toBeUndefined();
     expect(result.current.isMissing).toBe(false);

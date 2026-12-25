@@ -37,7 +37,7 @@ interface Served {
 function serve(rows: unknown[]): Served {
   const served: Served = { read: [] };
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
     http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
     http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/:id`, ({ params }) => {
       served.read.push(String(params['id']));
@@ -131,7 +131,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('shows nothing for other kinds of notification', async () => {
-    serve([{ id: 9, event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '00000077-0000-4000-8001-000000000000' } }]);
+    serve([{ id: '00000009-0000-4000-8001-000000000000', event_type: 'rates', created_at: '2026-10-15T10:00:00Z', is_seen: false, meta: { conversation_id: '00000077-0000-4000-8001-000000000000' } }]);
     mount();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('reclaim-request-toast')).toBeNull();

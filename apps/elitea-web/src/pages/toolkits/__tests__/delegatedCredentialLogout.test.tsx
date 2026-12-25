@@ -131,6 +131,6 @@ describe('credential-scoped toolkit logout through the mounted editor', () => {
   });
 
   it('never substitutes a numeric id for a missing authorization UUID', () => {
-    expect(delegatedCredentialKey({ id: '27', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBeUndefined();
+    expect(delegatedCredentialKey({ id: '00000027-0000-4000-8001-000000000000', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBeUndefined();
   });
 });

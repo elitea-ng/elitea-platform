@@ -27,7 +27,7 @@ interface Row {
  * (matching `./StateVariableTable.tsx`'s own real usage shape).
  */
 function TestGrid(): React.ReactElement {
-  const [rows, setRows] = useState<Row[]>([{ id: 1, type: 'str' }]);
+  const [rows, setRows] = useState<Row[]>([{ id: '00000001-0000-4000-8001-000000000000', type: 'str' }]);
 
   const columns: GridColDef<Row>[] = [
     {

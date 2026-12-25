@@ -206,7 +206,7 @@ describe('normaliseApplicationVersionDetail', () => {
       variables: [{ name: 'X', value: null }, { value: 'no-name' }],
     });
     expect(result.tags).toEqual([{ name: null, data: undefined }]);
-    expect(result.tools).toEqual([{ id: 1 }]);
+    expect(result.tools).toEqual([{ id: '00000001-0000-4000-8001-000000000000' }]);
     expect(result.variables).toEqual([{ name: 'X', value: null }, { value: 'no-name' }]);
   });
 });

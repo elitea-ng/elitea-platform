@@ -93,7 +93,7 @@ function canvasItem(options: { uuid: string; name: string; type: string; languag
       canvas_content: options.content,
       code_language: options.language,
       editors: [],
-      latest_version: { id: 5, canvas_content: options.content, code_language: options.language, created_at: '2026-09-08T10:00:06Z' },
+      latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: options.content, code_language: options.language, created_at: '2026-09-08T10:00:06Z' },
     },
   };
 }
@@ -203,7 +203,7 @@ function chatHandlers() {
       // where the words were. Nothing is spliced client-side; the next read is
       // what the block comes from.
       answerItems = [canvasItem({ uuid: CODE_CANVAS_UUID, name: 'Edit code', type: 'code', language: 'markdown', content: SELECTED })];
-      return HttpResponse.json({ uuid: CODE_CANVAS_UUID, id: 9102, canvas_content: SELECTED });
+      return HttpResponse.json({ uuid: CODE_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', canvas_content: SELECTED });
     }),
     http.post(`${BASE}/elitea_core/canvas/prompt_lib/:projectId/:canvasId/presence`, () =>
       HttpResponse.json({
@@ -580,7 +580,7 @@ describe('the chat route: "Open as document" opens an editor with a way out, and
         // The route's real shape: the uuid at the top, the content nested
         // under `latest_version` — so the opener must not depend on a
         // top-level `canvas_content`.
-        return HttpResponse.json({ uuid: DOCUMENT_CANVAS_UUID, id: 9102, latest_version: { canvas_content: ANSWER_TEXT } });
+        return HttpResponse.json({ uuid: DOCUMENT_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', latest_version: { canvas_content: ANSWER_TEXT } });
       }),
     );
     const eventSources = installTestEventSource();

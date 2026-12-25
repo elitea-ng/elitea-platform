@@ -89,8 +89,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         content: '',
         created_at: '2026-12-04T10:00:00Z',
         timestamp: '2026-12-04T10:00:02Z',
-        traceStepId: 901,
-        traceMessageGroupId: 44,
+        traceStepId: '00000901-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000044-0000-4000-8001-000000000000',
       },
     ]);
 
@@ -626,8 +626,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
           status: 'complete',
           created_at: at,
           timestamp: at,
-          traceStepId: 777,
-          traceMessageGroupId: 55,
+          traceStepId: '00000777-0000-4000-8001-000000000000',
+          traceMessageGroupId: '00000055-0000-4000-8001-000000000000',
           parent_agent_name: 'ArtifactAgent',
           parent_agent_call_id: 'call-aa',
           parent_agent_path: [{ name: 'ArtifactAgent', call_id: 'call-aa' }],
@@ -674,11 +674,11 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const requestedGroupIds: string[] = [];
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/103', ({ request }) => {
+      http.get('*/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/00000103-0000-4000-8001-000000000000', ({ request }) => {
         const url = new URL(request.url);
         requestedGroupIds.push(url.searchParams.get('message_group_id') ?? '');
         return HttpResponse.json({
-          id: 103,
+          id: '00000103-0000-4000-8001-000000000000',
           message_group_id: '00000024-0000-4000-8001-000000000000',
           kind: 'tool_call',
           tool_name: 'run_skill_script',
@@ -699,8 +699,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 101,
-        traceMessageGroupId: 24,
+        traceStepId: '00000101-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         toolMeta: { display_target: 'w3a-multi-artifact-skill', loaded_skill: 'w3a-multi-artifact-skill' },
       },
       {
@@ -710,8 +710,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 102,
-        traceMessageGroupId: 24,
+        traceStepId: '00000102-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         toolMeta: { display_target: 'references/guide.md', loaded_skill: 'w3a-multi-artifact-skill' },
       },
       {
@@ -722,8 +722,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         isError: true,
         created_at: at,
         timestamp: at,
-        traceStepId: 103,
-        traceMessageGroupId: 24,
+        traceStepId: '00000103-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         toolMeta: { display_target: 'scripts/generate_artifacts.py', loaded_skill: 'w3a-multi-artifact-skill' },
       },
       {
@@ -733,8 +733,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 104,
-        traceMessageGroupId: 24,
+        traceStepId: '00000104-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         toolMeta: { display_target: 'architecture/payments.md' },
       },
       {
@@ -744,8 +744,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 105,
-        traceMessageGroupId: 24,
+        traceStepId: '00000105-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         toolMeta: { display_target: 'w3a-saved-analyst-openai', agent_type: 'application' },
       },
       {
@@ -755,8 +755,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 106,
-        traceMessageGroupId: 24,
+        traceStepId: '00000106-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         parent_agent_name: 'ReleasePipeline',
         parent_agent_call_id: 'call-rel-1',
         parent_agent_path: [{ name: 'ReleasePipeline', call_id: 'call-rel-1' }],
@@ -769,8 +769,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         status: 'complete',
         created_at: at,
         timestamp: at,
-        traceStepId: 107,
-        traceMessageGroupId: 24,
+        traceStepId: '00000107-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000024-0000-4000-8001-000000000000',
         parent_agent_name: 'SecurityAgent',
         parent_agent_call_id: 'call-sec-1',
         parent_agent_path: [{ name: 'SecurityAgent', call_id: 'call-sec-1' }],
@@ -814,7 +814,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await user.click(failedRow);
     const failedCard = failedRow.closest('[data-testid="chat-tool-action"]') as HTMLElement;
     await user.click(within(failedCard).getByTestId('chat-tool-action-view-details'));
-    await waitFor(() => expect(requestedGroupIds).toEqual(['24']));
+    await waitFor(() => expect(requestedGroupIds).toEqual(['00000024-0000-4000-8001-000000000000']));
     expect(await screen.findByText(/output_artifact_upload_failed/)).toBeVisible();
   });
 
@@ -1080,10 +1080,10 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const [built] = buildToolActions(
       [],
-      [{ tool_run_id: 'lc-1', tool_name: 'launch_capability', tool_inputs: { kind: 'agent', id: 99 } }],
+      [{ tool_run_id: 'lc-1', tool_name: 'launch_capability', tool_inputs: { kind: 'agent', id: '00000099-0000-4000-8001-000000000000' } }],
       '2026-12-07T10:00:00Z',
       undefined,
-      { id: 'p-1', meta: { tools: [{ id: '99', name: 'Compliance Auditor' }] } } as unknown as Parameters<typeof buildToolActions>[4],
+      { id: 'p-1', meta: { tools: [{ id: '00000099-0000-4000-8001-000000000000', name: 'Compliance Auditor' }] } } as unknown as Parameters<typeof buildToolActions>[4],
     );
     expect(built?.toolMeta?.['display_target']).toBe('Compliance Auditor');
   });
@@ -1210,8 +1210,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const actions = asActions([
       {
         id: 'trace-11',
-        traceStepId: 11,
-        traceMessageGroupId: 20,
+        traceStepId: '00000011-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000020-0000-4000-8001-000000000000',
         type: 'thinking_step',
         name: 'thinking_step',
         status: 'complete',
@@ -1233,8 +1233,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       },
       {
         id: 'trace-29',
-        traceStepId: 29,
-        traceMessageGroupId: 20,
+        traceStepId: '00000029-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000020-0000-4000-8001-000000000000',
         type: 'thinking_step',
         name: 'thinking_step',
         status: 'complete',

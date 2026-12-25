@@ -85,7 +85,7 @@ function installRoutes(pending?: Promise<void>, participantPending?: Promise<voi
         return HttpResponse.json({
           task_id: `run-${admitted.length}`,
           response_message_id: "20000000-0000-4000-8000-000000000001",
-          events_url: `/api/v2/executions/9/run-${admitted.length}/events`,
+          events_url: `/api/v2/executions/00000009-0000-4000-8001-000000000000/run-${admitted.length}/events`,
         });
       },
     ),

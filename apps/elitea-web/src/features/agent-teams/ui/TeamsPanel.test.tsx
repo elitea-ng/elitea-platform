@@ -34,7 +34,7 @@ function Panel(props: Partial<TeamsPanelProps> & Pick<TeamsPanelProps, 'onStarte
 }
 
 const TEAM_ROW = {
-  id: 3,
+  id: '00000003-0000-4000-8001-000000000000',
   project_id: '00000001-0000-4000-8001-000000000000',
   name: 'Release crew',
   description: 'Writes the notes',
@@ -69,24 +69,24 @@ describe('TeamsPanel', () => {
     grant('models.teams.list');
     server.use(http.get(TEAMS, () => HttpResponse.json({ rows: [TEAM_ROW], total: 1 })));
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    expect(await screen.findByTestId('agent-team-name-3')).toHaveTextContent('Release crew');
+    expect(await screen.findByTestId('agent-team-name-00000003-0000-4000-8001-000000000000')).toHaveTextContent('Release crew');
     // The lead leads the stack, with its badge; the full list is one disclosure away.
-    const faces = screen.getByTestId('agent-team-avatars-3');
+    const faces = screen.getByTestId('agent-team-avatars-00000003-0000-4000-8001-000000000000');
     expect(faces.firstElementChild).toHaveAttribute('data-testid', 'agent-team-lead-avatar');
     expect(screen.getByTestId('agent-team-lead-badge')).toBeInTheDocument();
-    const toggle = screen.getByTestId('agent-team-members-toggle-3');
+    const toggle = screen.getByTestId('agent-team-members-toggle-00000003-0000-4000-8001-000000000000');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Mira (lead)')).toBeInTheDocument();
     expect(screen.getByText('CI Doctor')).toBeInTheDocument();
-    expect(screen.getByTestId('agent-team-start-3')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-team-start-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-teams-create')).not.toBeInTheDocument();
     // Export stays in the overflow menu; Edit and Delete are not offered without their permissions.
-    await userEvent.click(screen.getByTestId('agent-team-menu-3'));
-    expect(await screen.findByTestId('agent-team-export-3')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-team-edit-3')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('agent-team-delete-3')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('agent-team-menu-00000003-0000-4000-8001-000000000000'));
+    expect(await screen.findByTestId('agent-team-export-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-team-edit-00000003-0000-4000-8001-000000000000')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-team-delete-00000003-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   // #1847 / #1955: past one page the list says how many there are and loads the rest by keyset.
@@ -151,7 +151,7 @@ describe('TeamsPanel', () => {
     grant('models.teams.list');
     server.use(http.get(TEAMS, () => HttpResponse.json({ rows: [TEAM_ROW], total: 1 })));
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    await screen.findByTestId('agent-team-name-3');
+    await screen.findByTestId('agent-team-name-00000003-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('agent-teams-more')).not.toBeInTheDocument();
   });
 
@@ -167,9 +167,9 @@ describe('TeamsPanel', () => {
     );
     const onStarted = vi.fn();
     renderWithQueryAndTheme(<Panel onStarted={onStarted} />);
-    await userEvent.click(await screen.findByTestId('agent-team-start-3'));
+    await userEvent.click(await screen.findByTestId('agent-team-start-00000003-0000-4000-8001-000000000000'));
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: '77' })));
-    expect(started).toBe('3');
+    expect(started).toBe('00000003-0000-4000-8001-000000000000');
   });
 
   it('shows a refused start in the server\'s words', async () => {
@@ -179,7 +179,7 @@ describe('TeamsPanel', () => {
       http.post(START, () => HttpResponse.json({ error: 'agent 2 of the team does not exist or is not available to you', code: 'team_member_unavailable', position: 2 }, { status: 422 })),
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    await userEvent.click(await screen.findByTestId('agent-team-start-3'));
+    await userEvent.click(await screen.findByTestId('agent-team-start-00000003-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-teams-start-error')).toHaveTextContent('agent 2 of the team');
   });
 
@@ -194,8 +194,8 @@ describe('TeamsPanel', () => {
       }),
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    await userEvent.click(await screen.findByTestId('agent-team-menu-3'));
-    await userEvent.click(await screen.findByTestId('agent-team-delete-3'));
+    await userEvent.click(await screen.findByTestId('agent-team-menu-00000003-0000-4000-8001-000000000000'));
+    await userEvent.click(await screen.findByTestId('agent-team-delete-00000003-0000-4000-8001-000000000000'));
     // Nothing is deleted until the confirmation says so.
     expect(deleted).toBe(false);
     await userEvent.click(await screen.findByRole('button', { name: /delete|confirm/i }));
@@ -240,7 +240,7 @@ describe('TeamsPanel', () => {
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} renderMemberAvatar={(avatar) => <span data-testid="live-avatar-probe">{avatar.iconUrl}</span>} />);
     expect(await screen.findByTestId('live-avatar-probe')).toHaveTextContent('/media/mira.png');
     expect(screen.getAllByTestId('live-avatar-probe')).toHaveLength(1);
-    const monograms = within(screen.getByTestId('agent-team-avatars-3')).getAllByTestId('monogram');
+    const monograms = within(screen.getByTestId('agent-team-avatars-00000003-0000-4000-8001-000000000000')).getAllByTestId('monogram');
     expect(monograms.map((monogram) => monogram.textContent)).toEqual(['CD', 'E']);
   });
 
@@ -268,22 +268,22 @@ describe('TeamsPanel', () => {
       }),
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    await userEvent.click(await screen.findByTestId('agent-team-menu-3'));
-    await userEvent.click(await screen.findByTestId('agent-team-publish-3'));
+    await userEvent.click(await screen.findByTestId('agent-team-menu-00000003-0000-4000-8001-000000000000'));
+    await userEvent.click(await screen.findByTestId('agent-team-publish-00000003-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-teams-publish-error')).toHaveTextContent(
       'Publish these agents to the Marketplace first: CI Doctor.',
     );
-    expect(published).toBe('3');
+    expect(published).toBe('00000003-0000-4000-8001-000000000000');
   });
 
   it('offers no Publish without the publish permission', async () => {
     grant('models.teams.list');
     server.use(http.get(TEAMS, () => HttpResponse.json({ rows: [TEAM_ROW], total: 1 })));
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    expect(await screen.findByTestId('agent-team-name-3')).toBeInTheDocument();
-    await userEvent.click(screen.getByTestId('agent-team-menu-3'));
-    expect(await screen.findByTestId('agent-team-export-3')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-team-publish-3')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('agent-team-name-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('agent-team-menu-00000003-0000-4000-8001-000000000000'));
+    expect(await screen.findByTestId('agent-team-export-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-team-publish-00000003-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 });
 

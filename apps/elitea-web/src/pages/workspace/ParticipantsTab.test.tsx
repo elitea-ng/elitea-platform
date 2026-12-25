@@ -35,7 +35,7 @@ function serve(participants: readonly unknown[], meta: Record<string, unknown> =
   const calls: Calls = { meta: [], settings: [], deleted: [], order: [] };
   server.use(
     http.get(`${BASE}/auth/permissions/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Agent', versions: [] })),
     http.get(`${BASE}/elitea_core/tool/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Jira', type: 'jira', settings: {} })),
     http.get(DETAILS, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix the build', source: 'local_work', meta, participants })),
@@ -182,7 +182,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     mount();
     await openMenu(11);
     fireEvent.click(await screen.findByTestId('participant-run-cloud'));
-    await waitFor(() => expect(calls.settings).toEqual([{ id: '11', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
+    await waitFor(() => expect(calls.settings).toEqual([{ id: '00000011-0000-4000-8001-000000000000', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
   });
 
   it('clears the lead before it removes the lead from the thread', async () => {
@@ -190,7 +190,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     mount();
     await openMenu(11);
     fireEvent.click(await screen.findByTestId('participant-remove'));
-    await waitFor(() => expect(calls.deleted).toEqual(['11']));
+    await waitFor(() => expect(calls.deleted).toEqual(['00000011-0000-4000-8001-000000000000']));
     expect(calls.order).toEqual(['meta', 'delete']);
     expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25 } });
   });

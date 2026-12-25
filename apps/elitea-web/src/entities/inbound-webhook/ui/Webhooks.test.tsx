@@ -227,7 +227,7 @@ describe('create', () => {
           body: {
             error: 'connections refused',
             code: 'webhook_connections_refused',
-            connections: [{ tool_id: 5, toolkit_type: 'github', reason: 'sign_in_needed', message: 'x' }],
+            connections: [{ tool_id: '00000005-0000-4000-8001-000000000000', toolkit_type: 'github', reason: 'sign_in_needed', message: 'x' }],
           },
         },
       },

@@ -28,7 +28,7 @@ describe('AskUserAnswerSummary', () => {
     const loader = vi.fn<TraceStepLoader>();
     wrap(
       <AskUserAnswerSummary
-        toolActions={[{ name: 'ask_user', status: 'complete', toolInputs: QUESTIONS, toolOutputs: OUTPUT, traceStepId: 1, traceMessageGroupId: 2 }]}
+        toolActions={[{ name: 'ask_user', status: 'complete', toolInputs: QUESTIONS, toolOutputs: OUTPUT, traceStepId: '00000001-0000-4000-8001-000000000000', traceMessageGroupId: '00000002-0000-4000-8001-000000000000' }]}
       />,
       loader,
     );
@@ -42,7 +42,7 @@ describe('AskUserAnswerSummary', () => {
   it('fetches a reloaded step that carries no inline data', async () => {
     const loader = vi.fn<TraceStepLoader>().mockResolvedValue({ toolInputs: QUESTIONS, output: OUTPUT });
     wrap(
-      <AskUserAnswerSummary toolActions={[{ name: 'ask_user', status: 'complete', traceStepId: 7, traceMessageGroupId: 9 }]} />,
+      <AskUserAnswerSummary toolActions={[{ name: 'ask_user', status: 'complete', traceStepId: '00000007-0000-4000-8001-000000000000', traceMessageGroupId: '00000009-0000-4000-8001-000000000000' }]} />,
       loader,
     );
 

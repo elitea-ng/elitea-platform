@@ -27,7 +27,7 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
   it('preserves code_lifecycle_v1, code_result_v1, pipeline_node_v1, fanout_summary_v1, and pipeline_state_v1 across F5 reload', () => {
     const grouped = groupTraceStepsByMessageGroup([
       {
-        id: 101,
+        id: '00000101-0000-4000-8001-000000000000',
         message_group_id: '00000042-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'transform_items / execution',
@@ -61,10 +61,10 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
           writers: { answer: 'Printer' },
         },
       },
-      message_items: [{ id: 1, item_details: { content: 'Done' } }],
+      message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'Done' } }],
     };
 
-    const steps = grouped.get('42')!;
+    const steps = grouped.get('00000042-0000-4000-8001-000000000000')!;
     const actions = buildToolActions([], steps.toolCalls, '2026-12-08T10:00:00Z', undefined, undefined);
     expect(actions[0]?.toolMeta?.['node_type']).toBe('code');
     expect(actions[0]?.toolMeta?.['language']).toBe('python');
@@ -182,8 +182,8 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     // Reload preserves lazy traceStepId & key count when list response omits tool_output, and infers isPipeline from root actions
     const persisted = persistedPipelineFields(undefined, [
       {
-        traceStepId: 77,
-        traceMessageGroupId: 42,
+        traceStepId: '00000077-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000042-0000-4000-8001-000000000000',
         toolMeta: {
           node_type: 'pipeline_state',
           pipeline_state_v1: { revision: 1, keys: ['summary', 'messages'], internal_keys: ['messages'], truncated: false },
@@ -192,7 +192,7 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     ]);
     expect(persisted.isPipeline).toBe(true);
     expect(persisted.pipelineState).toBeUndefined();
-    expect(persisted.pipelineStateMeta).toMatchObject({ traceStepId: 77, traceMessageGroupId: 42, keys: ['summary', 'messages'] });
+    expect(persisted.pipelineStateMeta).toMatchObject({ traceStepId: '00000077-0000-4000-8001-000000000000', traceMessageGroupId: '00000042-0000-4000-8001-000000000000', keys: ['summary', 'messages'] });
     expect(visibleStateKeyCount(persisted.pipelineState, persisted.pipelineStateMeta)).toBe(1);
 
     // Prototype safety & strict byte cap before JSON.parse
@@ -377,8 +377,8 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
         {
           parent_agent_call_id: 'call-pipe-9',
           parent_agent_path: childPath,
-          traceStepId: 77,
-          traceMessageGroupId: 901,
+          traceStepId: '00000077-0000-4000-8001-000000000000',
+          traceMessageGroupId: '00000901-0000-4000-8001-000000000000',
           toolMeta: {
             node_type: 'pipeline_state',
             parent_agent_call_id: 'call-pipe-9',
@@ -402,8 +402,8 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
         internalKeys: [],
         truncated: false,
         writers: { answer: 'Printer', score: 'code_1' },
-        traceStepId: 77,
-        traceMessageGroupId: 901,
+        traceStepId: '00000077-0000-4000-8001-000000000000',
+        traceMessageGroupId: '00000901-0000-4000-8001-000000000000',
       },
     });
     const reloadedMsg: ChatMessage = {
@@ -431,7 +431,7 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     expect(childRun).toMatchObject({
       isPipeline: true,
       pipelineStateWriters: { answer: 'Printer', score: 'code_1' },
-      pipelineStateMeta: { traceStepId: 77, traceMessageGroupId: 901 },
+      pipelineStateMeta: { traceStepId: '00000077-0000-4000-8001-000000000000', traceMessageGroupId: '00000901-0000-4000-8001-000000000000' },
     });
   });
 

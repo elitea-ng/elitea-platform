@@ -287,7 +287,7 @@ describe('Admin › Home', () => {
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', 'security-signals', ...BREAK_GLASS_QUEUES]);
     // The page itself stays in its view: reading it is still open.
-    expect(screen.getByTestId('admin-home-view-agents')).toHaveAttribute('data-pages', '7');
+    expect(screen.getByTestId('admin-home-view-agents')).toHaveAttribute('data-pages', '00000007-0000-4000-8001-000000000000');
   }, testTimeout(30_000));
 
   // Issue 4616: the line "Some pages need another role" and "First steps".

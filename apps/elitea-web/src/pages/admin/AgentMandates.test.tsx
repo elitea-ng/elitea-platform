@@ -115,7 +115,7 @@ describe('AdminAgentMandates', () => {
     setField('agent-mandate-starts', '');
     // A mandate for a user must name the user.
     expect(send).toBeDisabled();
-    setField('agent-mandate-user', '41');
+    setField('agent-mandate-user', '00000041-0000-4000-8001-000000000000');
     expect(send).toBeEnabled();
     await userEvent.click(send);
     await waitFor(() => expect(writes).toHaveLength(1));

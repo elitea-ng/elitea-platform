@@ -55,7 +55,7 @@ describe('skipped capabilities notice', () => {
 
   it('is restored from the persisted message after a reload', () => {
     const [restored] = convertMessagesToChatHistory([{
-      id: 1, uuid: base.id, role: 'assistant', content: 'Done.', is_streaming: false, created_at: '',
+      id: '00000001-0000-4000-8001-000000000000', uuid: base.id, role: 'assistant', content: 'Done.', is_streaming: false, created_at: '',
       meta: { skipped_capabilities: { items: skipped } },
     } as MessageGroupWire]);
     renderWithTheme(<ApplicationAnswer answer={restored!} messageId={base.id} />);

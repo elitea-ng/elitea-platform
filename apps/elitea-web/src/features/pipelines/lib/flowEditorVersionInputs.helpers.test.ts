@@ -35,9 +35,9 @@ describe('toPipelineToolEntries', () => {
   });
 
   it('maps a VersionToolRef-shaped entry using its top-level fields (numeric id -> string)', () => {
-    const entry = only(toPipelineToolEntries([{ id: 42, type: 'toolkit', name: 'search', entity_type: 'toolkit', selected_tools: ['a', 'b'] }]));
+    const entry = only(toPipelineToolEntries([{ id: '00000042-0000-4000-8001-000000000000', type: 'toolkit', name: 'search', entity_type: 'toolkit', selected_tools: ['a', 'b'] }]));
     expect(entry).toEqual({
-      id: '42',
+      id: '00000042-0000-4000-8001-000000000000',
       type: 'toolkit',
       name: 'search',
       agent_type: 'toolkit',
@@ -48,7 +48,7 @@ describe('toPipelineToolEntries', () => {
   it('reads toolkit_name/description/agent_type/meta.mcp/tools off the opaque config blob when absent at the top level', () => {
     const entry = only(toPipelineToolEntries([
       {
-        id: 1,
+        id: '00000001-0000-4000-8001-000000000000',
         config: {
           toolkit_name: 'GitHub',
           description: 'GitHub toolkit',
@@ -68,7 +68,7 @@ describe('toPipelineToolEntries', () => {
   it('falls back to the settings blob when config is absent, and prefers top-level fields over either blob', () => {
     const entry = only(toPipelineToolEntries([
       {
-        id: 2,
+        id: '00000002-0000-4000-8001-000000000000',
         toolkit_name: 'top-level-name',
         settings: { toolkit_name: 'blob-name', selected_tools: ['x'] },
       },
@@ -78,7 +78,7 @@ describe('toPipelineToolEntries', () => {
   });
 
   it('falls back to entity_type for agent_type when neither blob nor top-level agent_type is present', () => {
-    const entry = only(toPipelineToolEntries([{ id: 3, entity_type: 'application' }]));
+    const entry = only(toPipelineToolEntries([{ id: '00000003-0000-4000-8001-000000000000', entity_type: 'application' }]));
     expect(entry.agent_type).toBe('application');
   });
 
@@ -89,41 +89,41 @@ describe('toPipelineToolEntries', () => {
   });
 
   it('ignores non-object entries and non-string/non-array garbage in the blob without throwing', () => {
-    const entries = toPipelineToolEntries([null, 'not-an-object', 42, { id: 5, config: { toolkit_name: 123, tools: 'not-an-array', meta: 'not-an-object' } }]);
+    const entries = toPipelineToolEntries([null, 'not-an-object', 42, { id: '00000005-0000-4000-8001-000000000000', config: { toolkit_name: 123, tools: 'not-an-array', meta: 'not-an-object' } }]);
     expect(entries).toHaveLength(4);
-    expect(entries[3]).toEqual({ id: '5' });
+    expect(entries[3]).toEqual({ id: '00000005-0000-4000-8001-000000000000' });
   });
 
   it('falls back to the toolkit\'s own selected_tools when the mapping selection is the empty default (#2003)', () => {
     // `entity_tool_mapping.selected_tools` defaults to `[]`; the runtime treats that as "no narrowing".
-    const entry = only(toPipelineToolEntries([{ id: 7, type: 'github', name: 'gh', selected_tools: [], config: { selected_tools: ['create_issue', 'list_issues'] } }]));
+    const entry = only(toPipelineToolEntries([{ id: '00000007-0000-4000-8001-000000000000', type: 'github', name: 'gh', selected_tools: [], config: { selected_tools: ['create_issue', 'list_issues'] } }]));
     expect(entry.settings).toEqual({ selected_tools: ['create_issue', 'list_issues'] });
   });
 
   it('lets a non-empty mapping selection narrow the toolkit\'s own list', () => {
-    const entry = only(toPipelineToolEntries([{ id: 7, type: 'github', selected_tools: ['list_issues'], config: { selected_tools: ['create_issue', 'list_issues'] } }]));
+    const entry = only(toPipelineToolEntries([{ id: '00000007-0000-4000-8001-000000000000', type: 'github', selected_tools: ['list_issues'], config: { selected_tools: ['create_issue', 'list_issues'] } }]));
     expect(entry.settings).toEqual({ selected_tools: ['list_issues'] });
   });
 
   it('filters non-string entries out of selected_tools/tools arrays', () => {
-    const entry = only(toPipelineToolEntries([{ id: 6, selected_tools: ['a', 42, null, 'b'], config: { tools: ['x', 7, { name: 'y' }] } }]));
+    const entry = only(toPipelineToolEntries([{ id: '00000006-0000-4000-8001-000000000000', selected_tools: ['a', 42, null, 'b'], config: { tools: ['x', 7, { name: 'y' }] } }]));
     expect(entry.settings).toEqual({ selected_tools: ['a', 'b'] });
     expect(entry.tools).toEqual(['x', { name: 'y' }]);
   });
 
   it('preserves boolean online and positive numeric application_id / application_version_id, ignoring invalid values (a negative number, empty text)', () => {
     const mcpEntry = only(toPipelineToolEntries([
-      { id: 10, type: 'mcp', name: 'OfflineMCP', online: false },
+      { id: '00000010-0000-4000-8001-000000000000', type: 'mcp', name: 'OfflineMCP', online: false },
     ]));
     expect(mcpEntry.online).toBe(false);
 
     const agentEntry = only(toPipelineToolEntries([
-      { id: 11, type: 'application', name: 'Researcher', settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
+      { id: '00000011-0000-4000-8001-000000000000', type: 'application', name: 'Researcher', settings: { application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
     ]));
     expect(agentEntry.settings).toEqual({ application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' });
 
     const invalidEntry = only(toPipelineToolEntries([
-      { id: 12, online: 'yes', settings: { application_id: -1, application_version_id: '' } },
+      { id: '00000012-0000-4000-8001-000000000000', online: 'yes', settings: { application_id: -1, application_version_id: '' } },
     ]));
     expect(invalidEntry.online).toBeUndefined();
     expect(invalidEntry.settings).toBeUndefined();

@@ -131,7 +131,7 @@ describe('buildSwitchVersionInput', () => {
     const input = buildSwitchVersionInput(
       'p1',
       { id: '00000007-0000-4000-8001-000000000000', chat_history: [] },
-      { id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} },
+      { id: '00000009-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} },
       { id: '00000005-0000-4000-8001-000000000000', variables: [{ name: 'x' }], llm_settings: { model_name: 'gpt' }, meta: { icon_meta: { a: 1 } } },
     );
     expect(input).toMatchObject({

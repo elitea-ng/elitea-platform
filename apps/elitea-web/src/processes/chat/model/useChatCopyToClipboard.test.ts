@@ -5,10 +5,10 @@ import { useChatCopyToClipboard } from './useChatCopyToClipboard';
 import type { CopyableChatMessage } from './useChatCopyToClipboard';
 
 const HISTORY: readonly CopyableChatMessage[] = [
-  { id: 1, content: 'plain text' },
+  { id: '00000001-0000-4000-8001-000000000000', content: 'plain text' },
   { id: '00000002-0000-4000-8001-000000000000', message_items: [{ content: 'first' }, { item_details: { content: 'second' } }, { content: '' }] },
-  { id: 3, exception: { message: 'boom' } },
-  { id: 4 },
+  { id: '00000003-0000-4000-8001-000000000000', exception: { message: 'boom' } },
+  { id: '00000004-0000-4000-8001-000000000000' },
   { id: '00000005-0000-4000-8001-000000000000', message_items: [{ content: '', item_details: { content: 'fallback text' } }] },
 ];
 

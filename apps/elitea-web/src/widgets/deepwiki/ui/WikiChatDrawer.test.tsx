@@ -276,7 +276,7 @@ describe('the drawer', () => {
             data: {
               message: JSON.stringify({
                 event: 'todo_update',
-                data: { items: [{ id: 1, title: 'Read the README', status: 'pending' }] },
+                data: { items: [{ id: '00000001-0000-4000-8001-000000000000', title: 'Read the README', status: 'pending' }] },
               }),
             },
           },

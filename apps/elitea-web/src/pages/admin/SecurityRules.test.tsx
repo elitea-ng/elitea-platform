@@ -122,7 +122,7 @@ describe('the Security signals rules tab', () => {
   it('saves an edit as the whole override, keeping what the tab does not edit', async () => {
     const bound: SecuritySignalRule = {
       ...TUNED,
-      override: { ...TUNED.override!, notify_route_id: 4, responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } } },
+      override: { ...TUNED.override!, notify_route_id: '00000004-0000-4000-8001-000000000000', responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } } },
     };
     const sent = serveRules([SPREAD, bound]);
     await openRules();
@@ -140,7 +140,7 @@ describe('the Security signals rules tab', () => {
         window_seconds: 7200,
         min_confidence: null,
         params: null,
-        notify_route_id: 4,
+        notify_route_id: '00000004-0000-4000-8001-000000000000',
         responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } },
       },
     });

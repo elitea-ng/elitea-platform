@@ -18,7 +18,7 @@ function figures(tokens: number, cost: number) {
 
 function analytics(overrides: Record<string, unknown> = {}) {
   return {
-    run_id: '9', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000',
+    run_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000', status: 'finished', created_by: '00000001-0000-4000-8001-000000000000',
     created_at: '2026-11-02T00:00:00Z', available: true,
     totals: figures(1000, 0.5), agent: figures(800, 0.4), judge: figures(200, 0.1),
     ...overrides,
@@ -52,11 +52,11 @@ function mockHistory(options: { readonly previous?: boolean } = {}): void {
     // The previous run is a server-side query: nearest older scored run, one row.
     http.get(`${BASE}/elitea_core/eval_runs/prompt_lib/:projectId`, ({ request }) => {
       previousQueries.push(new URL(request.url).searchParams);
-      const rows = options.previous === false ? [] : [run('1', { headline_score: 50 })];
+      const rows = options.previous === false ? [] : [run('00000001-0000-4000-8001-000000000000', { headline_score: 50 })];
       return HttpResponse.json({ rows, total: rows.length });
     }),
     http.get(`${BASE}/elitea_core/eval_results/prompt_lib/:projectId/:runId`, ({ params }) =>
-      HttpResponse.json(scorecard(run(String(params['runId']), { headline_score: 50 }), [row('1', 'a', 40, 2000), row('1', 'b', 60, 3000)])),
+      HttpResponse.json(scorecard(run(String(params['runId']), { headline_score: 50 }), [row('00000001-0000-4000-8001-000000000000', 'a', 40, 2000), row('00000001-0000-4000-8001-000000000000', 'b', 60, 3000)])),
     ),
   );
 }

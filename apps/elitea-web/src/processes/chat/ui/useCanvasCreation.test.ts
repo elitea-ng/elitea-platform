@@ -22,11 +22,11 @@ describe('findGroup', () => {
   ];
 
   it('matches on the uuid the transcript names a group by', () => {
-    expect(findGroup(groups, 'group-answer-1')?.id).toBe(901);
+    expect(findGroup(groups, 'group-answer-1')?.id).toBe('00000901-0000-4000-8001-000000000000');
   });
 
   it('also matches on the row id, for a read that states no uuid', () => {
-    expect(findGroup(groups, '901')?.id).toBe(901);
+    expect(findGroup(groups, '00000901-0000-4000-8001-000000000000')?.id).toBe('00000901-0000-4000-8001-000000000000');
   });
 
   it('answers nothing rather than the first group when the id is unknown', () => {

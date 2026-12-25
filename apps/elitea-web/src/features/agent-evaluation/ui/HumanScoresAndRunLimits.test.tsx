@@ -105,7 +105,7 @@ describe('human scores on the scorecard', () => {
         sent = await request.json();
         return HttpResponse.json(
           {
-            human_score: { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: 3 },
+            human_score: { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000003-0000-4000-8001-000000000000' },
             result: { ...pendingResult(), status: 'ok', native_score: 4, normalized_score: 75 },
             headline_score: 75,
           },
@@ -153,8 +153,8 @@ describe('human scores on the scorecard', () => {
     mockReads({
       results: [{ ...pendingResult(), status: 'ok', native_score: 4, normalized_score: 75, verdict: { score: 4, scored_by: 'human' } }],
       scores: [
-        { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 3, normalized_score: 50, note: 'first', reviewer_id: 3 },
-        { id: '2', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: 4 },
+        { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 3, normalized_score: 50, note: 'first', reviewer_id: '00000003-0000-4000-8001-000000000000' },
+        { id: '2', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000004-0000-4000-8001-000000000000' },
       ],
     });
     renderView();
@@ -182,7 +182,7 @@ describe('human scores on the scorecard', () => {
   it('shows the score but no control to someone who may only read', async () => {
     mockPermissions(READ);
     mockReads({
-      scores: [{ id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: '', reviewer_id: 3 }],
+      scores: [{ id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: '', reviewer_id: '00000003-0000-4000-8001-000000000000' }],
     });
     renderView();
 
@@ -212,7 +212,7 @@ describe('human scores on the scorecard', () => {
 
 describe('run limits', () => {
   const suite = {
-    id: '4',
+    id: '00000004-0000-4000-8001-000000000000',
     name: 'Cheap',
     token_limit_per_case: 2000,
     cost_limit_per_case: null,
@@ -301,7 +301,7 @@ describe('run limits', () => {
         HttpResponse.json({
           rows: [
             {
-              id: '3', name: 'Helpfulness', description: '', tier: 'project', application_id: null,
+              id: '00000003-0000-4000-8001-000000000000', name: 'Helpfulness', description: '', tier: 'project', application_id: null,
               allowed_engines: ['ai'], scale_type: 'ordinal', scale_min: 1, scale_max: 5, polarity: 'higher_better',
               default_weight: 1, default_target: null, default_target_operator: '', code: '', return_contract: '',
             },
@@ -319,7 +319,7 @@ describe('run limits', () => {
     );
     renderView();
 
-    await userEvent.click(await screen.findByTestId('run-dimension-3'));
+    await userEvent.click(await screen.findByTestId('run-dimension-00000003-0000-4000-8001-000000000000'));
     const selects = screen.getAllByRole('combobox');
     await userEvent.click(selects[0] as HTMLElement);
     await userEvent.click(await screen.findByRole('option', { name: 'Support' }));
@@ -328,7 +328,7 @@ describe('run limits', () => {
     await userEvent.click(screen.getByTestId('run-start'));
 
     await waitFor(() =>
-      expect(sent).toMatchObject({ dataset_id: '5', dimension_ids: ['3'], suite_id: '4' }),
+      expect(sent).toMatchObject({ dataset_id: '5', dimension_ids: ['00000003-0000-4000-8001-000000000000'], suite_id: '00000004-0000-4000-8001-000000000000' }),
     );
   });
 
@@ -350,7 +350,7 @@ describe('run limits', () => {
         HttpResponse.json({
           rows: [
             {
-              id: '3', name: 'Helpfulness', description: '', tier: 'project', application_id: null,
+              id: '00000003-0000-4000-8001-000000000000', name: 'Helpfulness', description: '', tier: 'project', application_id: null,
               allowed_engines: ['ai'], scale_type: 'ordinal', scale_min: 1, scale_max: 5, polarity: 'higher_better',
               default_weight: 1, default_target: null, default_target_operator: '', code: '', return_contract: '',
             },
@@ -372,7 +372,7 @@ describe('run limits', () => {
     );
     renderView();
 
-    await userEvent.click(await screen.findByTestId('run-dimension-3'));
+    await userEvent.click(await screen.findByTestId('run-dimension-00000003-0000-4000-8001-000000000000'));
     await userEvent.click(screen.getAllByRole('combobox')[0] as HTMLElement);
     await userEvent.click(await screen.findByRole('option', { name: 'Support' }));
     await userEvent.click(screen.getAllByRole('combobox')[1] as HTMLElement);

@@ -237,7 +237,7 @@ describe('buildStartBody', () => {
     // is answered 422.
     expect(body).toBeDefined();
     expect(Object.hasOwn(body ?? {}, 'llm_settings')).toBe(false);
-    expect(body?.['participant_id']).toBe(42);
+    expect(body?.['participant_id']).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('carries the unattended grant when unattended mode is on, on both contracts (ADR-0045)', () => {
@@ -301,7 +301,7 @@ describe('buildStartBody', () => {
   it('encodes project_id as a number, which the route decodes into int64', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000007-0000-4000-8001-000000000000' });
     expect(body?.['project_id']).toBe('00000001-0000-4000-8001-000000000000');
-    expect(body?.['participant_id']).toBe(7);
+    expect(body?.['participant_id']).toBe('00000007-0000-4000-8001-000000000000');
   });
 
   /*
@@ -404,7 +404,7 @@ describe('buildRegenerateBody', () => {
       participantId: '00000042-0000-4000-8001-000000000000',
     });
 
-    expect(body?.['participant_id']).toBe(42);
+    expect(body?.['participant_id']).toBe('00000042-0000-4000-8001-000000000000');
     expect(Object.hasOwn((body?.['payload'] as object | undefined) ?? {}, 'llm_settings')).toBe(false);
   });
 

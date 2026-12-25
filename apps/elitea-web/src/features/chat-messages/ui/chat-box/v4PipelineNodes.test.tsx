@@ -273,16 +273,16 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     //    reloaded Code node lazily hydrates resultPreview from trace detail without overwriting toolOutputs with errorMessage
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/201', () =>
-        HttpResponse.json({ id: 201, message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/00000201-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000201-0000-4000-8001-000000000000', message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
       ),
-      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/202', () =>
-        HttpResponse.json({ id: 202, message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/00000202-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000202-0000-4000-8001-000000000000', message_group_id: '00000009-0000-4000-8001-000000000000', kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
       ),
     );
     const grouped = groupTraceStepsByMessageGroup([
       {
-        id: 201,
+        id: '00000201-0000-4000-8001-000000000000',
         message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'thinking_step',
         model_name: 'gpt-4.1',
@@ -291,7 +291,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         attrs: { has_thinking: true, response_metadata: { metadata: { node_type: 'llm', langgraph_node: 'PlanNode' } } },
       },
       {
-        id: 202,
+        id: '00000202-0000-4000-8001-000000000000',
         message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'Calc',
@@ -300,7 +300,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         attrs: { node_type: 'code', code_result_v1: { revision: 1, node_id: 'Calc', language: 'python', status: 'completed', output_keys: ['answer'] } },
       },
       {
-        id: 203,
+        id: '00000203-0000-4000-8001-000000000000',
         message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'Pipe / state',
@@ -309,7 +309,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         attrs: { node_type: 'pipeline_state', pipeline_state_v1: { revision: 1, keys: ['answer'], internal_keys: [], truncated: false } },
       },
       {
-        id: 204,
+        id: '00000204-0000-4000-8001-000000000000',
         message_group_id: '00000009-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'ParallelContainer',
@@ -318,7 +318,7 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         attrs: { node_type: 'parallel', fanout_summary_v1: { kind: 'parallel', node: 'ParallelContainer', total: 2, completed: 2 } },
       },
     ]);
-    const actions = buildToolActions(grouped.get('9')!.thinkingSteps, grouped.get('9')!.toolCalls, AT, undefined, undefined);
+    const actions = buildToolActions(grouped.get('00000009-0000-4000-8001-000000000000')!.thinkingSteps, grouped.get('00000009-0000-4000-8001-000000000000')!.toolCalls, AT, undefined, undefined);
     const lazyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
       <QueryClientProvider client={lazyClient}>

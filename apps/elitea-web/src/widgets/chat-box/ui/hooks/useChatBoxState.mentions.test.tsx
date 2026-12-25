@@ -26,7 +26,7 @@ function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
 
 function useMainMentions(participants: readonly unknown[], waitingPeople?: readonly Readonly<Record<string, unknown>>[]) {
   return useChatBoxState({
-    activeParticipant: undefined, participants: toParticipants(participants), userId: '2',
+    activeParticipant: undefined, participants: toParticipants(participants), userId: '00000002-0000-4000-8001-000000000000',
     conversationStarters: [], isAgentsPage: false, chatInput: { current: null },
     projectId: '00000001-0000-4000-8001-000000000000', activeParticipantVersions: undefined, waitingPeople,
   });
@@ -49,12 +49,12 @@ describe('user mentions from Main numeric participant identities', () => {
 
     expect(result.current.hasOtherUsers).toBe(true);
     expect(result.current.users.map(({ id, name, userId }) => ({ id, name, userId }))).toEqual([
-      { id: '13', name: 'E2E Admin', userId: '3' },
+      { id: '00000013-0000-4000-8001-000000000000', name: 'E2E Admin', userId: '00000003-0000-4000-8001-000000000000' },
       { id: '@everyone', name: 'Everyone', userId: undefined },
     ]);
 
     rerender({ participants: structuredClone(MAIN_PARTICIPANTS) });
-    expect(result.current.users.map((user) => user.id)).toEqual(['13', '@everyone']);
+    expect(result.current.users.map((user) => user.id)).toEqual(['00000013-0000-4000-8001-000000000000', '@everyone']);
   });
 
   it('keeps the mention dropdown disabled for a numeric self identity alone', () => {
@@ -82,8 +82,8 @@ describe('user mentions from Main numeric participant identities', () => {
 
     expect(result.current.hasOtherUsers).toBe(true);
     expect(result.current.users.map(({ name, userId }) => ({ name, userId }))).toEqual([
-      { name: 'Ada', userId: '3' },
-      { name: 'no-name@example.test', userId: '9' },
+      { name: 'Ada', userId: '00000003-0000-4000-8001-000000000000' },
+      { name: 'no-name@example.test', userId: '00000009-0000-4000-8001-000000000000' },
       { name: 'Everyone', userId: undefined },
     ]);
   });

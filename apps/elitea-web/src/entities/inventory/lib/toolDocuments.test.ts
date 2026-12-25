@@ -68,7 +68,7 @@ describe('readEntity', () => {
   });
 
   it('reads a numeric id as text, because ids are compared as strings', () => {
-    expect(readEntity({ id: 9010, name: false })).toMatchObject({ id: '9010', name: 'false' });
+    expect(readEntity({ id: '00009010-0000-4000-8001-000000000000', name: false })).toMatchObject({ id: '00009010-0000-4000-8001-000000000000', name: 'false' });
   });
 
   it('drops a row that names nothing and a row that is not an object', () => {

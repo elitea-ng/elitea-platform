@@ -24,7 +24,7 @@ const chat = (id: string, name: string, hours: number, activity?: ChatActivity) 
   id,
   name,
   is_private: true,
-  author_id: 3,
+  author_id: '00000003-0000-4000-8001-000000000000',
   updated_at: hoursAgo(hours),
   created_at: hoursAgo(hours),
   // Client contract 1.12: the row's activity status.
@@ -59,8 +59,8 @@ const GROUPED_CHATS = {
 const ARCHIVED_CHATS = {
   total: 2,
   rows: [
-    { id: guid(61), name: 'Old sprint retro', created_at: hoursAgo(400), updated_at: hoursAgo(300), duration: -1, message_groups_count: 4, is_pinned: false, is_archived: true, archived_by: { id: 4, name: 'Ana Ruiz' }, archived_at: hoursAgo(5) },
-    { id: guid(62), name: 'Spike: socket.io removal', created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 9, is_pinned: false, is_archived: true, archived_by: { id: 3, name: 'Me' }, archived_at: hoursAgo(50) },
+    { id: guid(61), name: 'Old sprint retro', created_at: hoursAgo(400), updated_at: hoursAgo(300), duration: -1, message_groups_count: 4, is_pinned: false, is_archived: true, archived_by: { id: '00000004-0000-4000-8001-000000000000', name: 'Ana Ruiz' }, archived_at: hoursAgo(5) },
+    { id: guid(62), name: 'Spike: socket.io removal', created_at: hoursAgo(900), updated_at: hoursAgo(800), duration: -1, message_groups_count: 9, is_pinned: false, is_archived: true, archived_by: { id: '00000003-0000-4000-8001-000000000000', name: 'Me' }, archived_at: hoursAgo(50) },
   ],
 };
 
@@ -69,9 +69,9 @@ const HARNESS_CONVERSATION = {
   id: guid(72),
   name: 'quick overview',
   participants: [
-    { id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Coder' } },
-    { id: 4, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Reviewer' } },
-    { id: 7, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } },
+    { id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Coder' } },
+    { id: '00000004-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'openai' }, meta: { name: 'Reviewer' } },
+    { id: '00000007-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' }, meta: { name: 'Me' } },
   ],
 };
 
@@ -106,14 +106,14 @@ const API: [string, RegExp, unknown][] = [
     { id: guid(5), name: 'Coder', description: '', versions: [{ id: guid(9), name: 'base', status: 'published', agent_type: 'openai' }] },
   ],
   ['POST', /\/elitea_core\/conversations\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, { id: '00000077-0000-4000-8001-000000000000', name: 'quick overview' }],
-  ['GET', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { id: '00000072-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000072', name: 'quick overview', participants: [{ id: 3, entity_name: 'application', name: 'Coder', meta: {} }] }],
+  ['GET', /\/elitea_core\/conversation\/prompt_lib\/00000042-0000-4000-8001-000000000000\/[0-9a-f-]{36}$/, { id: '00000072-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000072', name: 'quick overview', participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', name: 'Coder', meta: {} }] }],
   ['POST', /\/elitea_core\/continue_predict\/prompt_lib\/00000042-0000-4000-8001-000000000000\/c0ffee00-0000-4000-8000-000000000072$/, { events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
   // The cloud copy's messages (`&cloud`), and the start route a message to it goes through.
   ['GET', /\/elitea_core\/messages\/prompt_lib\/00000042-0000-4000-8001-000000000000\/00000072-0000-4000-8001-000000000000$/, { items: [{ id: 'm1', uid: 'm1', role: 'user', content: 'Give me a quick overview of the repo', conversation_id: '00000072-0000-4000-8001-000000000000', created_at: '2026-10-20T08:00:00Z' }, { id: 'm2', uid: 'm2', role: 'assistant', content: 'The repository is a **Go monorepo** with the desktop app in `apps/elitea-desktop`.', conversation_id: '00000072-0000-4000-8001-000000000000', created_at: '2026-10-20T08:00:05Z' }], total: 2, page: 1, page_size: 100, total_pages: 1 }],
   ['POST', /\/elitea_core\/messages\/prompt_lib\/00000042-0000-4000-8001-000000000000\/c0ffee00-0000-4000-8000-000000000072$/, { task_id: 'exec-1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/exec-1/events', response_message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44' }],
   ['GET', /\/elitea_core\/conversations\/prompt_lib\/00000042-0000-4000-8001-000000000000/, { rows: [], total: 0 }],
   ['POST', /\/elitea_core\/participants\//, []],
-  ['GET', /\/social\/author/, { id: 3, name: 'Alex K', email: 'alex@example.com' }],
+  ['GET', /\/social\/author/, { id: '00000003-0000-4000-8001-000000000000', name: 'Alex K', email: 'alex@example.com' }],
   ['GET', /\/auth\/permissions\/prompt_lib\/00000042-0000-4000-8001-000000000000$/, ['get', 'create', 'update', 'delete'].map((verb) => ({ name: `models.chat.folders.${verb}`, enabled: true }))],
 ];
 

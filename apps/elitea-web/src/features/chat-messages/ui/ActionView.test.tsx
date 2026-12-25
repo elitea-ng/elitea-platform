@@ -174,8 +174,8 @@ describe('ActionView', () => {
             status: 'error',
             isError: true,
             toolInputs: { path: 'missing.txt' },
-            traceStepId: 7,
-            traceMessageGroupId: 77,
+            traceStepId: '00000007-0000-4000-8001-000000000000',
+            traceMessageGroupId: '00000077-0000-4000-8001-000000000000',
           }}
         />
       </TraceStepDetailContext>,

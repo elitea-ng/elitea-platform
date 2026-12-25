@@ -154,7 +154,7 @@ function buildPersistedTranscript(authorUserId: string | undefined): readonly Ch
       sent_to_id: '00000229-0000-4000-8001-000000000000',
       content: 'my own question',
       created_at: '2026-08-29T10:00:00Z',
-      message_items: [{ id: 1, item_details: { content: 'my own question' } }],
+      message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'my own question' } }],
     },
     { id: '00001070-0000-4000-8001-000000000000', uuid: 'a-uuid', author_participant_id: '00000229-0000-4000-8001-000000000000', reply_to_id: '00001069-0000-4000-8001-000000000000', content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
   ] as unknown as MessageGroupWire[];
@@ -453,10 +453,10 @@ describe('ChatMessageList persisted assistant attribution', () => {
     Element.prototype.scrollIntoView = vi.fn();
     const participants = [
       { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Pipeline Alpha' } },
-      { id: '136', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
+      { id: '00000136-0000-4000-8001-000000000000', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
     ] as unknown as readonly MessageParticipantWire[];
     const messages = [
-      { id: '00000001-0000-4000-8001-000000000000', uuid: 'alpha', role: 'assistant', author_participant_id: '135', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
+      { id: '00000001-0000-4000-8001-000000000000', uuid: 'alpha', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
       { id: '00000002-0000-4000-8001-000000000000', uuid: 'beta', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
     ] as unknown as readonly MessageGroupWire[];
     const history = convertMessagesToChatHistory(messages, participants);

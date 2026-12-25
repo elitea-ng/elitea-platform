@@ -13,14 +13,14 @@ import type { FilterableToolRef } from './useFilterAddedItems';
 const TOOLS: readonly FilterableToolRef[] = [
   { id: 'gh-1', type: 'github' },
   { id: 'tk-2', type: 'custom' },
-  { id: 5, type: 'application', settings: { application_id: 'agent-9' } },
-  { id: 6, type: 'application', settings: { application_id: 'pipe-3' } },
-  { id: 7, type: 'application', settings: {} }, // no application_id -- must be dropped, not crash
+  { id: '00000005-0000-4000-8001-000000000000', type: 'application', settings: { application_id: 'agent-9' } },
+  { id: '00000006-0000-4000-8001-000000000000', type: 'application', settings: { application_id: 'pipe-3' } },
+  { id: '00000007-0000-4000-8001-000000000000', type: 'application', settings: {} }, // no application_id -- must be dropped, not crash
 ];
 
 describe('addedToolkitIds (pure)', () => {
   it('collects ids of every non-agent/pipeline-typed tool', () => {
-    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
+    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2', '00000005-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000']));
   });
 
   it('drops undefined/null/empty-string ids', () => {
@@ -43,7 +43,7 @@ describe('addedApplicationToolIds (pure)', () => {
   });
 
   it('skips application-typed tools with no application_id', () => {
-    expect(addedApplicationToolIds([{ id: 1, type: 'application', settings: {} }])).toEqual(new Set());
+    expect(addedApplicationToolIds([{ id: '00000001-0000-4000-8001-000000000000', type: 'application', settings: {} }])).toEqual(new Set());
   });
 });
 
@@ -80,7 +80,7 @@ describe('useFilterAddedItems (hook)', () => {
   it('exposes the three id sets and matching filter functions', () => {
     const { result } = renderHook(() => useFilterAddedItems(TOOLS));
 
-    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
+    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2', '00000005-0000-4000-8001-000000000000', '00000006-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000']));
     expect(result.current.addedAgentIds).toEqual(new Set(['agent-9', 'pipe-3']));
     expect(result.current.addedPipelineIds).toBe(result.current.addedAgentIds);
 

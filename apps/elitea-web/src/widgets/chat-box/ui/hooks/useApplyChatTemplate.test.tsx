@@ -19,7 +19,7 @@ const BASE = '/api/v2';
 const LIST = `${BASE}/elitea_core/chat_templates/prompt_lib/00000002-0000-4000-8001-000000000000/templates`;
 
 const defaultTemplate = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   name: 'Support',
   is_default: true,
   participants: [{ kind: 'agent', id: '0000000b-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Triage' }],
@@ -61,7 +61,7 @@ describe('useApplyChatTemplate', () => {
         listReads += 1;
         return listStatus === 200 ? HttpResponse.json({ items: templates, total: templates.length, limit: 5 }) : HttpResponse.json({ error: 'x' }, { status: listStatus });
       }),
-      http.get(`${BASE}/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/0000000b-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '0000000b-0000-4000-8001-000000000000', name: 'Triage', version_details: { id: 5 } })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/0000000b-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '0000000b-0000-4000-8001-000000000000', name: 'Triage', version_details: { id: '00000005-0000-4000-8001-000000000000' } })),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000002-0000-4000-8001-000000000000/0000004d-0000-4000-8001-000000000000`, async ({ request }) => {
         if (addStatus !== 200) return HttpResponse.json({ error: 'forbidden' }, { status: addStatus });
         const body = (await request.json()) as { entity_name: string; entity_meta: { id: string } }[];
@@ -80,7 +80,7 @@ describe('useApplyChatTemplate', () => {
     await waitFor(() => expect(onConversationCreated).toHaveBeenCalledTimes(1));
     expect(click.consume).toHaveBeenCalledTimes(1);
     expect(added).toHaveLength(1);
-    expect(onConversationCreated.mock.calls[0]?.[0]).toMatchObject({ id: '0000004d-0000-4000-8001-000000000000', activeParticipantId: '501' });
+    expect(onConversationCreated.mock.calls[0]?.[0]).toMatchObject({ id: '0000004d-0000-4000-8001-000000000000', activeParticipantId: '00000501-0000-4000-8001-000000000000' });
   });
 
   it('does nothing without the click\'s request: a chat made any other way is untouched, and nothing is read', async () => {

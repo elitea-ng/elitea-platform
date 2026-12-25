@@ -101,7 +101,7 @@ const CANVAS_ITEM = {
     canvas_content: CANVAS_DOCUMENT,
     code_language: 'python',
     editors: [],
-    latest_version: { id: 5, canvas_content: CANVAS_DOCUMENT, code_language: 'python', created_at: '2026-09-08T10:00:06Z' },
+    latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: CANVAS_DOCUMENT, code_language: 'python', created_at: '2026-09-08T10:00:06Z' },
   },
 };
 

@@ -229,7 +229,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     const user = userEvent.setup();
     const restoredSteps: TraceStepRow[] = [
       {
-        id: 201,
+        id: '00000201-0000-4000-8001-000000000000',
         message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
@@ -245,7 +245,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 202,
+        id: '00000202-0000-4000-8001-000000000000',
         message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
@@ -262,7 +262,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 203,
+        id: '00000203-0000-4000-8001-000000000000',
         message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-code-branch / result',
@@ -291,7 +291,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 204,
+        id: '00000204-0000-4000-8001-000000000000',
         message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-analyst',
@@ -308,7 +308,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 205,
+        id: '00000205-0000-4000-8001-000000000000',
         message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'reverse',
@@ -339,10 +339,10 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     const codeBranch = runs.find((r) => r.name === 'empty-code-branch');
     const emptyAnalyst = runs.find((r) => r.name === 'empty-analyst');
     expect(analyst?.brief).toBe('');
-    expect(analyst?.briefTraceStep).toEqual({ traceStepId: 202, traceMessageGroupId: 80 });
+    expect(analyst?.briefTraceStep).toEqual({ traceStepId: '00000202-0000-4000-8001-000000000000', traceMessageGroupId: '00000080-0000-4000-8001-000000000000' });
     expect(codeBranch?.brief).toBe('');
     expect(codeBranch?.briefTraceStep).toBeUndefined();
-    expect(emptyAnalyst?.briefTraceStep).toEqual({ traceStepId: 204, traceMessageGroupId: 80 });
+    expect(emptyAnalyst?.briefTraceStep).toEqual({ traceStepId: '00000204-0000-4000-8001-000000000000', traceMessageGroupId: '00000080-0000-4000-8001-000000000000' });
 
     const loader = vi.fn<TraceStepLoader>(async (stepId) => {
       if (stepId === 202) return { toolInputs: { task: '<script>x</script>Inspect Gold table' }, output: '' };

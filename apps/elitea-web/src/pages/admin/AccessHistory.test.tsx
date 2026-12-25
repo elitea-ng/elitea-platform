@@ -162,7 +162,7 @@ describe('Access history', () => {
 
       // A holder who is in no loaded entry is a choice too.
       await choose(user, 'Person', 'Hana Holder');
-      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('23'));
+      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('00000023-0000-4000-8001-000000000000'));
       expect(screen.getByRole('button', { name: 'Show all entries' })).toBe(
         screen.getByTestId('access-history-show-all'),
       );
@@ -177,7 +177,7 @@ describe('Access history', () => {
       // Whole days in the viewer's time zone; `to` is the day after the last one.
       expect(last.get('from')).toBe(new Date(2026, 10, 20).toISOString());
       expect(last.get('to')).toBe(new Date(2026, 10, 25).toISOString());
-      expect(last.get('user_id')).toBe('23');
+      expect(last.get('user_id')).toBe('00000023-0000-4000-8001-000000000000');
 
       const showAll = screen.getByRole('button', { name: 'Show all entries' });
       showAll.focus();
@@ -254,7 +254,7 @@ describe('Access history', () => {
   it(
     'keeps a row for a kind this build does not know, and the way to older entries',
     async () => {
-      const later = { kind: 'access_review', id: 7, occurred_at: '2026-11-25T10:00:00Z' };
+      const later = { kind: 'access_review', id: '00000007-0000-4000-8001-000000000000', occurred_at: '2026-11-25T10:00:00Z' };
       serveHistory(() => ({
         total: 2,
         next_cursor: 'next-1',

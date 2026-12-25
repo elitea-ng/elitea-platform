@@ -35,7 +35,7 @@ describe('useConversationLead', () => {
       http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, async ({ request }) => {
         const body = await request.json();
         bodies.push(body);
-        return HttpResponse.json({ id: 5, name: 'Conversation', meta: (body as { meta?: unknown }).meta });
+        return HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Conversation', meta: (body as { meta?: unknown }).meta });
       }),
     );
     const meta = { steps_limit: 25, internal_tools: ['planner'] };
@@ -47,11 +47,11 @@ describe('useConversationLead', () => {
 
     await act(async () => { await result.current.setLead(13); });
     expect(bodies[0]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } } });
-    expect(result.current.leadParticipantId).toBe(13);
+    expect(result.current.leadParticipantId).toBe('00000013-0000-4000-8001-000000000000');
 
     const withLead = { ...meta, floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } };
     rerender({ current: withLead });
-    expect(result.current.leadParticipantId).toBe(13);
+    expect(result.current.leadParticipantId).toBe('00000013-0000-4000-8001-000000000000');
 
     await act(async () => { await result.current.setLead(0); });
     expect(bodies[1]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'] } });

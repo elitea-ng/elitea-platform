@@ -17,7 +17,7 @@ const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000013-0000-4000-
 
 function grant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
-    id: 5,
+    id: '00000005-0000-4000-8001-000000000000',
     caller_application_id: '00000042-0000-4000-8001-000000000000',
     callee_application_id: '00000007-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',

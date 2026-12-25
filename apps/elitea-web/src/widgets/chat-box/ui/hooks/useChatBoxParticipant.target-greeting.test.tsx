@@ -44,7 +44,7 @@ beforeEach(() => {
   server.use(
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000285-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
-        id: 285,
+        id: '00000285-0000-4000-8001-000000000000',
         name: 'Greeter',
         versions: [{ id: '00000164-0000-4000-8001-000000000000', name: 'base' }],
         version_details: { id: '00000164-0000-4000-8001-000000000000', welcome_message: 'Hi from the greeter', conversation_starters: STARTERS, meta: {} },

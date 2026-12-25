@@ -15,14 +15,14 @@ const pending: ChatMessage = { id: MESSAGE_ID, role: 'assistant', name: 'Agent',
 describe('the answer participant', () => {
   it('stamps the participant of the run on its answer', () => {
     const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: '00000004-0000-4000-8001-000000000000', addressed_to: [] }, CONTEXT);
-    expect(next[0]?.authorParticipantId).toBe(4);
+    expect(next[0]?.authorParticipantId).toBe('00000004-0000-4000-8001-000000000000');
     expect(next[0]?.content).toBe('Hi');
   });
 
   it('keeps the same array when the participant is already stamped or absent', () => {
     const stamped = [{ ...pending, authorParticipantId: '00000004-0000-4000-8001-000000000000' }];
     const frame = { type: 'agent_tool_start', message_id: MESSAGE_ID, participant_id: '00000004-0000-4000-8001-000000000000', response_metadata: { tool_run_id: 'r1', tool_name: 'x' } } as const;
-    expect(applyChatStreamFrame(stamped, frame, CONTEXT)[0]?.authorParticipantId).toBe(4);
+    expect(applyChatStreamFrame(stamped, frame, CONTEXT)[0]?.authorParticipantId).toBe('00000004-0000-4000-8001-000000000000');
     const unnamed = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi' }, CONTEXT);
     expect(unnamed[0]?.authorParticipantId).toBeUndefined();
   });
@@ -51,7 +51,7 @@ describe('the answer participant', () => {
   ] as unknown as ChatStreamContext['participants'];
 
   it('names the agent that answers, not the one the composer has selected (issue 3931)', () => {
-    const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: '00000005-0000-4000-8001-000000000000' }, { ...CONTEXT, participantId: '4', participants: TEAM });
+    const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: '00000005-0000-4000-8001-000000000000' }, { ...CONTEXT, participantId: '00000004-0000-4000-8001-000000000000', participants: TEAM });
     expect(next[0]).toMatchObject({ authorParticipantId: '00000005-0000-4000-8001-000000000000', authorName: 'The Scribe', authorRole: 'Writer', authorApplicationId: '00000042-0000-4000-8001-000000000000' });
   });
 
@@ -66,7 +66,7 @@ describe('the answer participant', () => {
   });
 
   it('names a new answer from the participant the turn went to, and the frame corrects it (issue 3931)', () => {
-    const context = { ...CONTEXT, participantId: '5', participants: TEAM };
+    const context = { ...CONTEXT, participantId: '00000005-0000-4000-8001-000000000000', participants: TEAM };
     const created = applyChatStreamFrame([], { type: 'agent_start', message_id: MESSAGE_ID }, context);
     expect(created[0]).toMatchObject({ authorName: 'The Scribe' });
     // The memory key of an agent comes only from the participant that the stream names.
@@ -77,13 +77,13 @@ describe('the answer participant', () => {
   });
 
   it('names a refused turn after the participant it went to (issue 3931)', () => {
-    const [refused] = recordStreamFailure([], 'refused', { ...CONTEXT, participantId: '5', participants: TEAM });
+    const [refused] = recordStreamFailure([], 'refused', { ...CONTEXT, participantId: '00000005-0000-4000-8001-000000000000', participants: TEAM });
     expect(refused?.authorName).toBe('The Scribe');
   });
 
   it('leaves a model answer to the caption of the conversation', () => {
     const next = applyChatStreamFrame([pending], { type: 'agent_llm_chunk', message_id: MESSAGE_ID, content: 'Hi', participant_id: '00000006-0000-4000-8001-000000000000' }, { ...CONTEXT, participants: TEAM });
-    expect(next[0]?.authorParticipantId).toBe(6);
+    expect(next[0]?.authorParticipantId).toBe('00000006-0000-4000-8001-000000000000');
     expect(next[0]).not.toHaveProperty('authorName');
   });
 });

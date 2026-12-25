@@ -25,7 +25,7 @@ const LISTING = getListSecuritySignalRoutesResponseMock();
 const [DEFAULT] = LISTING.routes as [SecuritySignalRoute];
 const AUDITORS: SecuritySignalRoute = {
   ...DEFAULT,
-  id: 7,
+  id: '00000007-0000-4000-8001-000000000000',
   name: 'Security auditors, access',
   is_default: false,
   min_severity: 'medium',
@@ -51,7 +51,7 @@ function serveRoutes(routes: readonly SecuritySignalRoute[]): Sent[] {
     http.get(ROUTES, () => HttpResponse.json({ routes, floor_types: LISTING.floor_types })),
     http.post(ROUTES, async ({ request }) => {
       await record(request);
-      return HttpResponse.json({ ...AUDITORS, id: 9 }, { status: 201 });
+      return HttpResponse.json({ ...AUDITORS, id: '00000009-0000-4000-8001-000000000000' }, { status: 201 });
     }),
     http.put(`${ROUTES}/:routeId`, async ({ request }) => {
       await record(request);
@@ -104,7 +104,7 @@ describe('the notification routes editor', () => {
     expect(screen.getByTestId('security-route-row-1')).toHaveTextContent('Default security route');
     expect(screen.getByTestId('security-route-row-1')).toHaveTextContent('Holders of security.signals.view');
     expect(screen.queryByTestId('security-route-delete-1')).toBeNull();
-    expect(screen.getByTestId('security-route-delete-7')).toBeInTheDocument();
+    expect(screen.getByTestId('security-route-delete-00000007-0000-4000-8001-000000000000')).toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('refuses a change to the default route that would leave a floor type unrouted, and sends nothing', async () => {
@@ -188,19 +188,19 @@ describe('the notification routes editor', () => {
   it('warns that narrowing a route raises route_narrowed, and that deleting one raises route_removed', async () => {
     const sent = serveRoutes([DEFAULT, AUDITORS]);
     await openRoutes();
-    fireEvent.click(screen.getByTestId('security-route-edit-7'));
+    fireEvent.click(screen.getByTestId('security-route-edit-00000007-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('security-route-form');
     fireEvent.click(screen.getByTestId('security-route-channel-email-digest'));
     expect(within(dialog).getByTestId('security-route-weakening')).toHaveAttribute('data-kind', 'route_narrowed');
     fireEvent.click(confirmOf(dialog, 'Cancel'));
     await waitFor(() => expect(screen.queryByTestId('security-route-form')).toBeNull());
 
-    fireEvent.click(screen.getByTestId('security-route-delete-7'));
+    fireEvent.click(screen.getByTestId('security-route-delete-00000007-0000-4000-8001-000000000000'));
     const confirm = await screen.findByTestId('security-route-delete-dialog');
     expect(confirm).toHaveTextContent('route_removed');
     fireEvent.click(confirmOf(confirm, 'Delete'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/admin/security_signal_routes/7' });
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/admin/security_signal_routes/00000007-0000-4000-8001-000000000000' });
   }, testTimeout(30_000));
 
   it('shows a reader the routes without a control', async () => {
@@ -209,7 +209,7 @@ describe('the notification routes editor', () => {
     const routes = await openRoutes();
     expect(within(routes).queryByTestId('security-route-new')).toBeNull();
     expect(within(routes).queryByTestId('security-route-edit-1')).toBeNull();
-    expect(within(routes).queryByTestId('security-route-delete-7')).toBeNull();
+    expect(within(routes).queryByTestId('security-route-delete-00000007-0000-4000-8001-000000000000')).toBeNull();
   }, testTimeout(30_000));
 
   it('says the routes could not be read, never that there are none', async () => {

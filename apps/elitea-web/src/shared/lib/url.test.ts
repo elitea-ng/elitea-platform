@@ -52,7 +52,7 @@ describe('replacePathParams', () => {
   });
 
   it('coerces numeric param values to strings', () => {
-    expect(replacePathParams('/items/:id', { id: 42 })).toBe('/items/42');
+    expect(replacePathParams('/items/:id', { id: '00000042-0000-4000-8001-000000000000' })).toBe('/items/42');
   });
 
   it('leaves unmatched :key tokens untouched', () => {

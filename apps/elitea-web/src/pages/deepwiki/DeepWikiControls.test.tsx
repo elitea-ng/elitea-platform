@@ -38,7 +38,7 @@ const PROJECT_ID = '00000007-0000-4000-8001-000000000000';
 const TOOLKIT_ID = '00000042-0000-4000-8001-000000000000';
 const IDENTITY: RepositoryIdentity = { repository: 'acme/notes-service', branch: null };
 const SETTINGS: ToolkitSettings = { repository: 'acme/notes-service', branch: 'main' };
-const TOOLKIT = { id: 42, name: 'Notes wiki', type: 'wikis', settings: SETTINGS };
+const TOOLKIT = { id: '00000042-0000-4000-8001-000000000000', name: 'Notes wiki', type: 'wikis', settings: SETTINGS };
 
 const MAIN: WikiManifest = {
   wiki_id: 'acme--notes-service--main',
@@ -179,7 +179,7 @@ describe('DeepWiki header controls', () => {
     const user = userEvent.setup();
     server.use(
       http.put(`${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`, async ({ request }) =>
-        HttpResponse.json({ ...((await request.json()) as Record<string, unknown>), id: 42 }),
+        HttpResponse.json({ ...((await request.json()) as Record<string, unknown>), id: '00000042-0000-4000-8001-000000000000' }),
       ),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

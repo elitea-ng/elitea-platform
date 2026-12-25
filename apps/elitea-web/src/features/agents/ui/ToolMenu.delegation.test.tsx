@@ -50,7 +50,7 @@ function preview(overrides: Partial<DelegationPreview> = {}): DelegationPreview 
 
 function pendingGrant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
-    id: 5,
+    id: '00000005-0000-4000-8001-000000000000',
     caller_application_id: '00000042-0000-4000-8001-000000000000',
     callee_application_id: '00000007-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
@@ -180,7 +180,7 @@ describe('ToolMenu attach review', () => {
 
     await waitFor(() => expect(changed).toBe(1));
     expect(calls.relations).toBe(1);
-    expect(calls.approvals).toEqual([{ grantId: '5', body: undefined }]);
+    expect(calls.approvals).toEqual([{ grantId: '00000005-0000-4000-8001-000000000000', body: undefined }]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

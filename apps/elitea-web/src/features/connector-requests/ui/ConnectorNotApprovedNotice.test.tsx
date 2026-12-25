@@ -26,7 +26,7 @@ beforeEach(() => {
     http.post(`${BASE}/elitea_core/connector_requests/prompt_lib/:projectId`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       created.push(body);
-      return HttpResponse.json({ id: 42, state: 'submitted', ...body }, { status: 201 });
+      return HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', state: 'submitted', ...body }, { status: 201 });
     }),
   );
 });

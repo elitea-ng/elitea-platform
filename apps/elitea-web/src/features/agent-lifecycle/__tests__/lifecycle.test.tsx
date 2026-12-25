@@ -852,7 +852,7 @@ describe('import', () => {
     server.use(
       http.post(`${BASE}/elitea_core/team_import/prompt_lib/:projectId`, async ({ request }) => {
         record(request, await request.json());
-        return HttpResponse.json({ team: { id: 1 }, result: {}, errors: {} }, { status: 201 });
+        return HttpResponse.json({ team: { id: '00000001-0000-4000-8001-000000000000' }, result: {}, errors: {} }, { status: 201 });
       }),
     );
     const user = userEvent.setup({ applyAccept: false });

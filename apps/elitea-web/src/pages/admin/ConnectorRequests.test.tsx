@@ -19,7 +19,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const ROW: ConnectorRequest = {
-  id: 5,
+  id: '00000005-0000-4000-8001-000000000000',
   project_id: '00000012-0000-4000-8001-000000000000',
   target_kind: 'toolkit_type',
   target: 'jira',
@@ -67,7 +67,7 @@ beforeEach(() => {
       return HttpResponse.json({
         created: 2,
         skipped: 1,
-        requests: [{ ...ROW, id: 9, origin: 'inventory', requested_by: null, created_by: '00000012-0000-4000-8001-000000000000' }],
+        requests: [{ ...ROW, id: '00000009-0000-4000-8001-000000000000', origin: 'inventory', requested_by: null, created_by: '00000012-0000-4000-8001-000000000000' }],
         skipped_connectors: [{ target_kind: 'toolkit_type', target: 'github', reason: 'covered' }],
         failed: [{ target_kind: 'custom_mcp', target: 'https://odd.example/mcp', reason: 'a target is required' }],
       });
@@ -99,7 +99,7 @@ afterEach(() => {
 describe('AdminConnectorRequests', () => {
   it('lists the submitted requests with what an approver judges', async () => {
     renderAdminRoute(<AdminConnectorRequests />);
-    const row = await screen.findByTestId('connector-request-row-5');
+    const row = await screen.findByTestId('connector-request-row-00000005-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent('jira');
     expect(row).toHaveTextContent('Alice');
     expect(row).toHaveTextContent('search_issues · read');
@@ -133,22 +133,22 @@ describe('AdminConnectorRequests', () => {
       ),
     );
     renderAdminRoute(<AdminConnectorRequests />);
-    expect(await screen.findByTestId('connector-request-row-5')).toHaveTextContent('Connectors in use (created by Bob)');
+    expect(await screen.findByTestId('connector-request-row-00000005-0000-4000-8001-000000000000')).toHaveTextContent('Connectors in use (created by Bob)');
   });
 
   it('approves with an optional reason', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConnectorRequests />);
-    await user.click(await screen.findByTestId('connector-request-approve-5'));
+    await user.click(await screen.findByTestId('connector-request-approve-00000005-0000-4000-8001-000000000000'));
     await user.click(screen.getByTestId('connector-request-confirm'));
     await waitFor(() => expect(decisions).toHaveLength(1));
-    expect(decisions[0]).toEqual({ path: '/api/v2/admin/connector_requests/5/approve', body: {} });
+    expect(decisions[0]).toEqual({ path: '/api/v2/admin/connector_requests/00000005-0000-4000-8001-000000000000/approve', body: {} });
   });
 
   it('needs a reason to reject and shows the server’s refusal', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminConnectorRequests />);
-    await user.click(await screen.findByTestId('connector-request-reject-5'));
+    await user.click(await screen.findByTestId('connector-request-reject-00000005-0000-4000-8001-000000000000'));
     const confirm = screen.getByTestId('connector-request-confirm');
     expect(confirm).toBeDisabled();
     await user.type(screen.getByTestId('connector-request-reason'), 'Not needed');
@@ -164,10 +164,10 @@ describe('view only', () => {
   it('disables the writes at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'connector-requests');
     renderAdminRoute(<AdminConnectorRequests />);
-    await screen.findByTestId('connector-request-row-5');
+    await screen.findByTestId('connector-request-row-00000005-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
-    await waitFor(() => expect(screen.getByTestId('connector-request-approve-5')).toBeDisabled());
-    expect(screen.getByTestId('connector-request-reject-5')).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('connector-request-approve-00000005-0000-4000-8001-000000000000')).toBeDisabled());
+    expect(screen.getByTestId('connector-request-reject-00000005-0000-4000-8001-000000000000')).toBeDisabled();
     expect(screen.getByTestId('connector-inventory-create')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
   });

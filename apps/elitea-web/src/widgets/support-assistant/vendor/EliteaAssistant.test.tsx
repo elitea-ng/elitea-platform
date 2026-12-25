@@ -60,7 +60,7 @@ function useHistoryOf(items: { uuid: string; name: string }[], conversations: Re
 }
 
 const conversationRow = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   is_private: true,
   author_id: '00000001-0000-4000-8001-000000000000',
   created_at: '2026-01-01T00:00:00Z',

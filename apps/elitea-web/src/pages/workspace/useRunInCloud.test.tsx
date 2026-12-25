@@ -65,7 +65,7 @@ describe('useRunInCloud', () => {
   function serve(executionStatus = 200): { created: unknown[]; participants: unknown[]; executions: { url: string; body: unknown }[] } {
     const calls = { created: [] as unknown[], participants: [] as unknown[], executions: [] as { url: string; body: unknown }[] };
     server.use(
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.created.push(await request.json());
         return HttpResponse.json({ id: '00000088-0000-4000-8001-000000000000', uuid: UUID, name: 'ship it' });
@@ -161,7 +161,7 @@ describe('pipelineComposerBinding', () => {
 
 describe('useRunInCloud canRun', () => {
   it('needs a signed-in user and a project, not the local session', async () => {
-    server.use(http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })));
+    server.use(http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })));
     const seen: { projectId: string; canRun: boolean; ready: boolean }[] = [];
     function Probe({ projectId }: { projectId: string }): null {
       const cloud = useRunInCloud(projectId, selection());

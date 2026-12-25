@@ -42,7 +42,7 @@ describe('useEditPipelineConfigurationTabBridge', () => {
     expect(details?.agent_type).toBe('pipeline');
     expect(details?.instructions).toBe('entry_point: Printer_1\n');
     expect(details?.conversation_starters).toEqual(['Hi there']);
-    expect(details?.meta?.icon_meta).toEqual({ id: 9 });
+    expect(details?.meta?.icon_meta).toEqual({ id: '00000009-0000-4000-8001-000000000000' });
     expect(details?.meta?.internal_tools).toEqual(['attachments']);
   });
 
@@ -79,7 +79,7 @@ describe('useEditPipelineConfigurationTabBridge', () => {
 
     expect(result.current.bridge.versionDetails?.meta?.internal_tools).toEqual([]);
     // Merged, not replaced, so an unrelated key survives.
-    expect(result.current.bridge.versionDetails?.meta?.icon_meta).toEqual({ id: 9 });
+    expect(result.current.bridge.versionDetails?.meta?.icon_meta).toEqual({ id: '00000009-0000-4000-8001-000000000000' });
   });
 
   /**

@@ -4,8 +4,8 @@ import { normalizeCredential, normalizeCredentialPage } from './normalizeCredent
 
 describe('normalizeCredential', () => {
   it('preserves the authorization UUID separately from the row id', () => {
-    expect(normalizeCredential({ id: 27, uuid: 'credential-uuid', type: 'openapi' }))
-      .toEqual({ id: '27', uuid: 'credential-uuid', type: 'openapi' });
+    expect(normalizeCredential({ id: '00000027-0000-4000-8001-000000000000', uuid: 'credential-uuid', type: 'openapi' }))
+      .toEqual({ id: '00000027-0000-4000-8001-000000000000', uuid: 'credential-uuid', type: 'openapi' });
   });
   it('maps every wire field to its camelCase entity counterpart', () => {
     const result = normalizeCredential({
@@ -35,8 +35,8 @@ describe('normalizeCredential', () => {
   });
 
   it('falls back to id when uid is absent', () => {
-    const result = normalizeCredential({ id: 9, type: 'azure' });
-    expect(result.id).toBe('9');
+    const result = normalizeCredential({ id: '00000009-0000-4000-8001-000000000000', type: 'azure' });
+    expect(result.id).toBe('00000009-0000-4000-8001-000000000000');
     expect(result.uid).toBeUndefined();
   });
 

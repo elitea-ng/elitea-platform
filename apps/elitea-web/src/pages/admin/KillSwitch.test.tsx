@@ -18,7 +18,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const ROW: ExecutionSuspensionRow = {
-  id: 12,
+  id: '00000012-0000-4000-8001-000000000000',
   scope: 'agent',
   project_id: '00000007-0000-4000-8001-000000000000',
   application_id: '00000031-0000-4000-8001-000000000000',
@@ -37,7 +37,7 @@ const ROW: ExecutionSuspensionRow = {
 
 const BREAKER_ROW: ExecutionSuspensionRow = {
   ...ROW,
-  id: 14,
+  id: '00000014-0000-4000-8001-000000000000',
   actor_id: 0,
   source: 'breaker',
   resume_requires: 'two_person',
@@ -61,7 +61,7 @@ beforeEach(() => {
     http.post('*/admin/execution_suspensions', async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       creates.push(body);
-      const created = { ...ROW, id: 13, scope: String(body['scope']), project_id: null, application_id: null };
+      const created = { ...ROW, id: '00000013-0000-4000-8001-000000000000', scope: String(body['scope']), project_id: null, application_id: null };
       rows = [created, ...rows];
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -94,7 +94,7 @@ describe('AdminKillSwitch', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
-    const row = await screen.findByTestId('kill-switch-row-12');
+    const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent(`Project ${G(7)}, agent ${G(31)}`);
     expect(row).toHaveTextContent('Any administrator');
     await user.click(within(row).getByRole('button', { name: 'Resume' }));
@@ -110,7 +110,7 @@ describe('AdminKillSwitch', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
-    await user.click(within(await screen.findByTestId('kill-switch-row-12')).getByRole('button', { name: 'Resume' }));
+    await user.click(within(await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000')).getByRole('button', { name: 'Resume' }));
     expect(await screen.findByText(/does not let you resume it/)).toBeInTheDocument();
   });
 
@@ -119,8 +119,8 @@ describe('AdminKillSwitch', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
 
-    const row = await screen.findByTestId('kill-switch-row-14');
-    const reason = within(row).getByTestId('kill-switch-breaker-14');
+    const row = await screen.findByTestId('kill-switch-row-00000014-0000-4000-8001-000000000000');
+    const reason = within(row).getByTestId('kill-switch-breaker-00000014-0000-4000-8001-000000000000');
     expect(reason).toHaveTextContent('Circuit breaker');
     expect(reason).toHaveTextContent('Error rate: 55 % (limit 50 %)');
     await user.click(within(row).getByRole('button', { name: 'Resume' }));
@@ -128,7 +128,7 @@ describe('AdminKillSwitch', () => {
     expect(await screen.findByTestId('kill-switch-info')).toHaveTextContent(
       'A different platform administrator must resume this suspension',
     );
-    expect(await screen.findByTestId('kill-switch-approved-14')).toHaveTextContent('Approved by user 3');
+    expect(await screen.findByTestId('kill-switch-approved-00000014-0000-4000-8001-000000000000')).toHaveTextContent('Approved by user 3');
   });
 });
 
@@ -173,7 +173,7 @@ describe('suspensionBody', () => {
   it('says what each scope does to the runs in flight', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
-    await screen.findByTestId('kill-switch-row-12');
+    await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
 
     await user.click(screen.getByTestId('kill-switch-open'));
     expect(screen.getByTestId('kill-switch-effect')).toHaveTextContent('its runs in flight are cancelled');
@@ -188,7 +188,7 @@ describe('suspensionBody', () => {
   it('sends the platform stop through the dialog only after STOP', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
-    await screen.findByTestId('kill-switch-row-12');
+    await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
 
     await user.click(screen.getByTestId('kill-switch-open'));
     await user.click(screen.getByRole('combobox', { name: 'Scope' }));
@@ -220,7 +220,7 @@ describe('view only', () => {
   it('disables the writes at the read level and keeps the listing', async () => {
     serveConsoleLevel('read', 'kill-switch');
     renderAdminRoute(<AdminKillSwitch refetchInterval={false} />);
-    const row = await screen.findByTestId('kill-switch-row-12');
+    const row = await screen.findByTestId('kill-switch-row-00000012-0000-4000-8001-000000000000');
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('kill-switch-open')).toBeDisabled());
     expect(within(row).getByRole('button', { name: 'Resume' })).toBeDisabled();

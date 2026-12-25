@@ -20,7 +20,7 @@ const T = testTimeout(30_000);
 
 const CALLER = 11;
 const KIM = { user_id: '00000031-0000-4000-8001-000000000000', name: 'Kim Models', email: 'kim@example.com', suspended: false };
-const BINDING = { id: 7, display_name: 'LLM Managers' };
+const BINDING = { id: '00000007-0000-4000-8001-000000000000', display_name: 'LLM Managers' };
 
 let alsoDirect = false;
 let posted: Record<string, unknown>[] = [];

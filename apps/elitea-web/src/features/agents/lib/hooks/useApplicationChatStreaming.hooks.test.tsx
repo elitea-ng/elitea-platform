@@ -9,11 +9,11 @@ import type { ChatConversation, ChatConversationAdapter, ChatHistoryMessage } fr
 import type { UseApplicationChatStreamingParams } from './useApplicationChatStreaming.hooks';
 import { useApplicationChatStreaming } from './useApplicationChatStreaming.hooks';
 
-const applicationParticipant: Participant = { id: '1', entityName: 'application' };
+const applicationParticipant: Participant = { id: '00000001-0000-4000-8001-000000000000', entityName: 'application' };
 
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
-    createConversation: vi.fn().mockResolvedValue({ data: { id: 1, uuid: 'u1', participants: [] } }),
+    createConversation: vi.fn().mockResolvedValue({ data: { id: '00000001-0000-4000-8001-000000000000', uuid: 'u1', participants: [] } }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
     stopChatTask: vi.fn().mockResolvedValue(undefined),
@@ -40,7 +40,7 @@ function baseParams(
     applicationVersionDetails: { welcome_message: 'Hi there' },
     applicationParticipant,
     activeConversation: { id: '00000005-0000-4000-8001-000000000000', chat_history: chatHistory },
-    activeParticipantId: '1',
+    activeParticipantId: '00000001-0000-4000-8001-000000000000',
     chatHistoryRef,
     setChatHistory,
     setActiveConversation: vi.fn(),
@@ -368,7 +368,7 @@ describe('useApplicationChatStreaming — onDeleteAllMessages', () => {
       is_private: true,
       source: 'agent',
       participants: [applicationParticipant],
-      chat_history: [expect.objectContaining({ content: 'Hi there', participant_id: '1' })],
+      chat_history: [expect.objectContaining({ content: 'Hi there', participant_id: '00000001-0000-4000-8001-000000000000' })],
       isNew: true,
       isApplicationChat: true,
     });

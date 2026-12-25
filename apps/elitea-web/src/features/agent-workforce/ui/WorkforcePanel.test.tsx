@@ -15,7 +15,7 @@ const ROOT = `${BASE}/elitea_core/agent_workforce/prompt_lib/:projectId`;
 
 function mock(agent = workforceAgent({ scorecard: scorecard() }), proposals = [workforceProposal()]): void {
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 4, name: 'Ann' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000004-0000-4000-8001-000000000000', name: 'Ann' })),
     http.get(`${ROOT}/agents/:applicationId`, () => HttpResponse.json(agent)),
     http.get(`${ROOT}/agents/:applicationId/scorecards`, () => HttpResponse.json({ rows: [scorecard()], total: 1 })),
     http.get(`${ROOT}/agents/:applicationId/impact`, () =>

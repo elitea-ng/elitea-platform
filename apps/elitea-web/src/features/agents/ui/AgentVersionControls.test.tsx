@@ -297,7 +297,7 @@ function serveInUse(): void {
         items: [],
         in_use: true,
         referencing_parents: [{ application_id: '00000077-0000-4000-8001-000000000000', version_id: '00000005-0000-4000-8001-000000000000', application_name: 'Parent Agent', version_name: 'prod' }],
-        replacement_versions: [{ id: 1, name: 'base', created_at: '2026-01-01T12:00:00Z' }],
+        replacement_versions: [{ id: '00000001-0000-4000-8001-000000000000', name: 'base', created_at: '2026-01-01T12:00:00Z' }],
       }),
     ),
   );

@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe('Toolkits with a folder open', () => {
   it('counts and lists only the folder, and an empty folder says so instead of offering to create a toolkit', async () => {
-    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', ['00000011-0000-4000-8001-000000000000']), folder('2', [])] })));
+    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('00000001-0000-4000-8001-000000000000', ['00000011-0000-4000-8001-000000000000']), folder('2', [])] })));
     const { router } = renderAt('/toolkits/all?entity_folder=1', <Toolkits />);
     await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(1));
     expect(screen.getByText('Alpha')).toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('Toolkits with a folder open', () => {
   });
 
   it('drops a stale folder id and shows everything', async () => {
-    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('1', ['00000011-0000-4000-8001-000000000000'])] })));
+    server.use(http.get(FOLDERS, () => HttpResponse.json({ items: [folder('00000001-0000-4000-8001-000000000000', ['00000011-0000-4000-8001-000000000000'])] })));
     const { router } = renderAt('/toolkits/all?entity_folder=99', <Toolkits />);
     await waitFor(() => expect(screen.getAllByTestId('toolkit-card')).toHaveLength(2));
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty('entity_folder', '99'));

@@ -9,7 +9,7 @@ describe('filtersToParams', () => {
 
   it('maps every filter to its query parameter', () => {
     const params = filtersToParams(
-      { query: '  short  ', kind: 'fact', status: 'pending', personId: '12', source: 'person', from: '2026-11-01', to: '2026-11-03' },
+      { query: '  short  ', kind: 'fact', status: 'pending', personId: '00000012-0000-4000-8001-000000000000', source: 'person', from: '2026-11-01', to: '2026-11-03' },
       100,
       200,
     );

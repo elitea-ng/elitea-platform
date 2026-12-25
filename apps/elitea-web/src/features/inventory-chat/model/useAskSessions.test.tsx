@@ -280,7 +280,7 @@ describe('useAskSessions', () => {
 
   it('does not adopt a stored conversation that has no key to continue it under', async () => {
     server.use(
-      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: 100, meta: {} }] })),
+      http.get(LIST_ROUTE, () => HttpResponse.json({ total: 1, rows: [{ ...STORED_ROW!, id: '00000100-0000-4000-8001-000000000000', meta: {} }] })),
     );
     serveTranscript();
     const { result } = render();

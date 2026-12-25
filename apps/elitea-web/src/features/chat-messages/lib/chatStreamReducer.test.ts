@@ -1488,7 +1488,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
       // stamping the participant id here made a live question unmatchable by
       // its own author, which reads on screen as its edit and delete controls
       // silently disappearing.
-      userId: '6',
+      userId: '00000006-0000-4000-8001-000000000000',
       participantId: 'p-agent',
       sentTo: PARTICIPANTS[1],
     });
@@ -1531,8 +1531,8 @@ describe('applyChatStreamFrame — chat_user_message', () => {
 
   it('resolves a NUMERIC frame id against STRING participant ids', () => {
     const stringRoster = [
-      { id: '1', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
-      { id: '2', meta: { user_name: 'Support Agent' } },
+      { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
+      { id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } },
     ];
     const history = applyChatStreamFrame(
       [],
@@ -1542,7 +1542,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
 
     expect.soft(history[0]?.name).toBe('Alice');
     expect.soft(history[0]?.avatar).toBe('alice.png');
-    expect.soft(history[0]?.userId).toBe('6');
+    expect.soft(history[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
     expect.soft(history[0]?.sentTo).toBe(stringRoster[1]);
   });
 
@@ -1551,17 +1551,17 @@ describe('applyChatStreamFrame — chat_user_message', () => {
     // `MessageParticipantWire.id: string` does not describe — hence the cast.
     const numericRoster = [
       { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
-      { id: 2, meta: { user_name: 'Support Agent' } },
+      { id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } },
     ] as unknown as NonNullable<ChatStreamContext['participants']>;
     const history = applyChatStreamFrame(
       [],
-      echo({ author_participant_id: '1', sent_to_id: '2' }),
+      echo({ author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' }),
       { ...CONTEXT, participants: numericRoster },
     );
 
     expect.soft(history[0]?.name).toBe('Alice');
     expect.soft(history[0]?.avatar).toBe('alice.png');
-    expect.soft(history[0]?.userId).toBe('6');
+    expect.soft(history[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
     expect.soft(history[0]?.sentTo).toBe(numericRoster[1]);
   });
 
@@ -1610,7 +1610,7 @@ describe('applyChatStreamFrame — chat_user_message', () => {
   });
 
   it('carries the message items through', () => {
-    const items = [{ id: 2 }, { id: 1 }] as unknown as ChatMessage['messageItems'];
+    const items = [{ id: '00000002-0000-4000-8001-000000000000' }, { id: '00000001-0000-4000-8001-000000000000' }] as unknown as ChatMessage['messageItems'];
     const history = applyChatStreamFrame([], echo({ message_items: items }), ECHO_CONTEXT);
     expect(history[0]?.messageItems).toBe(items);
   });

@@ -13,7 +13,7 @@ const VERSION = {
   agent_type: 'pipeline',
   welcome_message: 'stored hello',
   variables: [{ name: 'x', value: '1' }],
-  tags: [{ id: 4, name: 'sales', data: null }],
+  tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
   llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
   meta: { step_limit: 40, internal_tools: ['attachments'], notes: 'stored note' },
 } as unknown as ApplicationVersionDetail;
@@ -31,7 +31,7 @@ describe('useEditPipelineVersionFields', () => {
       // ceiling named" — the read is strict so a half-built profile can never
       // reach the worker.
       llmSettings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 },
-      tags: [{ id: 4, name: 'sales', data: null }],
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
       notes: 'stored note',
     });
     expect(result.current.isDirty).toBe(false);

@@ -73,7 +73,7 @@ describe('useLoadToolkits', () => {
     expect(box.current?.data).toHaveLength(1);
     expect(box.current?.data?.[0]).toMatchObject({ id: 'tk-1', label: 'GitHub' });
     expect(box.current?.totalCount).toBe(1);
-    expect(box.current?.tagList).toEqual([{ id: 1, name: 'GitHub', data: { type: 'github' } }]);
+    expect(box.current?.tagList).toEqual([{ id: '00000001-0000-4000-8001-000000000000', name: 'GitHub', data: { type: 'github' } }]);
   });
 
   it('reports hasMore true only while there is a further page beyond the current one', async () => {
@@ -111,8 +111,8 @@ describe('useLoadToolkits', () => {
     const { box } = renderLoadToolkits({ page: 0, pageSize: 20, isMCP: true }, 'proj-1');
     await waitFor(() => expect(box.current?.isToolkitsFetching).toBe(false));
     expect(box.current?.tagList).toEqual([
-      { id: 1, name: 'Local', data: { type: 'local' } },
-      { id: 2, name: 'Remote', data: { type: 'mcp' } },
+      { id: '00000001-0000-4000-8001-000000000000', name: 'Local', data: { type: 'local' } },
+      { id: '00000002-0000-4000-8001-000000000000', name: 'Remote', data: { type: 'mcp' } },
     ]);
   });
 
@@ -161,7 +161,7 @@ describe('useLoadToolkits', () => {
     // An empty-string `metadata.label` must NOT render as a blank tag —
     // it must fall through to the computed `providerDisplayName` name, same
     // as a missing label would.
-    expect(box.current?.tagList).toEqual([{ id: 1, name: 'Github', data: { type: 'github' } }]);
+    expect(box.current?.tagList).toEqual([{ id: '00000001-0000-4000-8001-000000000000', name: 'Github', data: { type: 'github' } }]);
   });
 
   it('falls through to the full project-wide tag list when authorId is an empty string, not just when it is undefined (R5 regression guard)', async () => {
@@ -181,7 +181,7 @@ describe('useLoadToolkits', () => {
     // project-wide tag list (id 1, from buildProjectWideTagList), NOT the
     // smaller per-page row-derived list (which would carry the row tag's own
     // id, 'github').
-    expect(box.current?.tagList).toEqual([{ id: 1, name: 'GitHub', data: { type: 'github' } }]);
+    expect(box.current?.tagList).toEqual([{ id: '00000001-0000-4000-8001-000000000000', name: 'GitHub', data: { type: 'github' } }]);
   });
 
   it('does not fetch while no project is selected', async () => {

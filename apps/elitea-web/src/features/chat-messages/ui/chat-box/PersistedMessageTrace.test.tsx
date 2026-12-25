@@ -12,13 +12,13 @@ beforeEach(() => configureGeneratedClient({ baseUrl: '/api/v2' }));
 afterEach(() => resetGeneratedClient());
 it('fetches heavy output only when its step opens and keeps the message identity', async () => {
   let requests = 0;
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/7279', ({ request }) => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/00007279-0000-4000-8001-000000000000', ({ request }) => {
     requests++;
-    expect(new URL(request.url).searchParams.get('message_group_id')).toBe('5820');
-    return HttpResponse.json({ id: 7279, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: 'persisted issue 11148', is_error: false });
+    expect(new URL(request.url).searchParams.get('message_group_id')).toBe('00005820-0000-4000-8001-000000000000');
+    return HttpResponse.json({ id: '00007279-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: 'persisted issue 11148', is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false, steps: [{ id: 7279, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'get_issues', is_error: false }] }} /></QueryClientProvider>);
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false, steps: [{ id: '00007279-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'get_issues', is_error: false }] }} /></QueryClientProvider>);
   const user = userEvent.setup();
   expect(requests).toBe(0);
   // One step: opening "Execution details" shows it straight away, no second fold.
@@ -32,7 +32,7 @@ it('preserves the incomplete generation label stored in trace display metadata',
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{
     projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false,
-    steps: [{ id: 7280, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'thinking_step', model_name: 'model',
+    steps: [{ id: '00007280-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'thinking_step', model_name: 'model',
       parent_agent_name: 'Child', is_error: false,
       attrs: { response_metadata: { tool_name: 'Incomplete response' } } }],
   }} /></QueryClientProvider>);
@@ -48,8 +48,8 @@ it('folds each of several steps, fetching only the one opened', async () => {
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false, steps: [
-    { id: 1, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'first', is_error: false },
-    { id: 2, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'second', is_error: false },
+    { id: '00000001-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'first', is_error: false },
+    { id: '00000002-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'second', is_error: false },
   ] }} /></QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Execution details' }));
@@ -61,15 +61,15 @@ it('folds each of several steps, fetching only the one opened', async () => {
 
 it('shows a Retry button when loading a step fails and refetches on click', async () => {
   let requests = 0;
-  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/7281', () => {
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/00007281-0000-4000-8001-000000000000', () => {
     requests++;
     if (requests === 1) return new HttpResponse(null, { status: 500 });
-    return HttpResponse.json({ id: 7281, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: 'recovered output', is_error: false });
+    return HttpResponse.json({ id: '00007281-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: 'recovered output', is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{
     projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false,
-    steps: [{ id: 7281, message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'retry_tool', is_error: false }],
+    steps: [{ id: '00007281-0000-4000-8001-000000000000', message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'retry_tool', is_error: false }],
   }} /></QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Execution details' }));

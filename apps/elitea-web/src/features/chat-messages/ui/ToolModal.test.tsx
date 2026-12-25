@@ -171,7 +171,7 @@ describe('resolveToolModalLanguage', () => {
  * is allowed to make, and the three cases in which it must make none.
  */
 describe('ToolModal on a restored trace pin', () => {
-  const restored = { name: 'mock_tool_status', traceStepId: 11, traceMessageGroupId: 1121 } as const;
+  const restored = { name: 'mock_tool_status', traceStepId: '00000011-0000-4000-8001-000000000000', traceMessageGroupId: '00001121-0000-4000-8001-000000000000' } as const;
 
   function renderUnderLoader(
     load: (stepId: string, groupId: string) => Promise<{ toolInputs: unknown; output: string }>,

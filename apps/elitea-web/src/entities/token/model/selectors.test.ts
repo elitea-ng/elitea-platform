@@ -191,7 +191,7 @@ describe('tokenMintRefusal', () => {
       code: 'token_mint_wider_than_caller',
       projectId: GUID,
     });
-    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: 5 }))?.projectId).toBeNull();
+    expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: '00000005-0000-4000-8001-000000000000' }))?.projectId).toBeNull();
     expect(tokenMintRefusal(nested('token_mint_wider_than_caller', { project_id: null }))?.projectId).toBeNull();
   });
 

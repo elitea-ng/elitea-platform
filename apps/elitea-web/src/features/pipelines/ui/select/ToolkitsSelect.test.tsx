@@ -25,7 +25,7 @@ beforeEach(() => {
         return HttpResponse.json({ rows: [], total: 0 });
       }
       return HttpResponse.json({
-        rows: [{ id: 1, type: 'github', name: 'github', toolkit_name: 'github' }],
+        rows: [{ id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'github', toolkit_name: 'github' }],
         total: 1,
       });
     }),

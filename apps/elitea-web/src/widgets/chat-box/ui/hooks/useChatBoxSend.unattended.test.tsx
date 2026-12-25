@@ -97,7 +97,7 @@ describe('useChatBoxSend pipeline unattended guard', () => {
       });
     });
     expect(bodies).toHaveLength(1);
-    expect(bodies[0]?.['participant_id']).toBe(43);
+    expect(bodies[0]?.['participant_id']).toBe('00000043-0000-4000-8001-000000000000');
     expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
   });
 
@@ -170,7 +170,7 @@ describe('useChatBoxSend pipeline unattended guard', () => {
         payload: { question: '#Pipe go', question_id: 'q-4', addressedTo: ['00000046-0000-4000-8001-000000000000'] },
       });
     });
-    expect(bodies[0]?.['participant_id']).toBe(46);
+    expect(bodies[0]?.['participant_id']).toBe('00000046-0000-4000-8001-000000000000');
     expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
 
     // 2. Detail response missing agent_type -> fails closed (omits unattended).
@@ -181,7 +181,7 @@ describe('useChatBoxSend pipeline unattended guard', () => {
         payload: { question: '#Unknown go', question_id: 'q-5', addressedTo: ['00000048-0000-4000-8001-000000000000'] },
       });
     });
-    expect(bodies[0]?.['participant_id']).toBe(48);
+    expect(bodies[0]?.['participant_id']).toBe('00000048-0000-4000-8001-000000000000');
     expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
 
     // 3. Failed lookup -> fails closed (omits unattended).
@@ -192,7 +192,7 @@ describe('useChatBoxSend pipeline unattended guard', () => {
         payload: { question: '#Broken go', question_id: 'q-6', addressedTo: ['00000049-0000-4000-8001-000000000000'] },
       });
     });
-    expect(bodies[0]?.['participant_id']).toBe(49);
+    expect(bodies[0]?.['participant_id']).toBe('00000049-0000-4000-8001-000000000000');
     expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
 
     // 4. Confirmed classic agent via fetched details -> includes unattended.
@@ -203,7 +203,7 @@ describe('useChatBoxSend pipeline unattended guard', () => {
         payload: { question: '#Agent go', question_id: 'q-7', addressedTo: ['00000047-0000-4000-8001-000000000000'] },
       });
     });
-    expect(bodies[0]?.['participant_id']).toBe(47);
+    expect(bodies[0]?.['participant_id']).toBe('00000047-0000-4000-8001-000000000000');
     expect(bodies[0]?.['unattended']).toEqual(GRANT);
   });
 });

@@ -12,17 +12,17 @@ import { NotificationMessage } from './NotificationMessage';
 
 /** The row exactly as the server writes it (issue 3705): ids and the sender, no `message`. */
 const MENTION_WIRE: Record<string, unknown> = {
-  id: 441,
+  id: '00000441-0000-4000-8001-000000000000',
   event_type: 'chat_user_mentioned',
   created_at: '2026-12-14T16:06:00Z',
   is_seen: false,
   project_id: '00000021-0000-4000-8001-000000000000',
   meta: {
-    sender: { id: 39, name: 'Alice Smith' },
+    sender: { id: '00000039-0000-4000-8001-000000000000', name: 'Alice Smith' },
     conversation_id: '32b97ce2-0a7d-4c3e-9b1a-2d4e6f8a0b1c',
     message_id: 'e12379d6-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
     project_id: '00000021-0000-4000-8001-000000000000',
-    sender_user_id: 39,
+    sender_user_id: '00000039-0000-4000-8001-000000000000',
   },
 };
 
@@ -74,7 +74,7 @@ describe('the bell row of a chat_user_mentioned notification (issue 3705)', () =
   });
 
   it('says "You were mentioned" with no link when the row has no sender and no conversation', async () => {
-    mount(normalizeNotification(wire({ project_id: undefined, meta: { sender: { id: 39, name: '  ' } } })));
+    mount(normalizeNotification(wire({ project_id: undefined, meta: { sender: { id: '00000039-0000-4000-8001-000000000000', name: '  ' } } })));
     expect(await screen.findByTestId('mention-message')).toHaveTextContent('You were mentioned');
     expect(screen.queryByRole('button')).toBeNull();
   });

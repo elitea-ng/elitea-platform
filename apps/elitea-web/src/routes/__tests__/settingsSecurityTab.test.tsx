@@ -40,7 +40,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const auth: AuthContext = {
-  getUser: () => ({ id: '1', personal_project_id: '00000001-0000-4000-8001-000000000000' }),
+  getUser: () => ({ id: '00000001-0000-4000-8001-000000000000', personal_project_id: '00000001-0000-4000-8001-000000000000' }),
   getSelectedProjectId: () => undefined,
 };
 

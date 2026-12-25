@@ -34,7 +34,7 @@ describe('model selection with the Main catalogue wire shape', () => {
     })));
 
     const { result } = renderHook(() => {
-      const llm = useChatModelSettings({ activeConversation: FRESH_CONVERSATION, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation: FRESH_CONVERSATION, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'E2E-MOCK-MODEL' }, setSelectedModel: vi.fn(), llm,
       });
@@ -74,7 +74,7 @@ describe('model selection with the Main catalogue wire shape', () => {
       ],
     };
     const { result, rerender } = renderHook(({ conversation }) => {
-      const llm = useChatModelSettings({ activeConversation: conversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation: conversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'default-model' }, setSelectedModel: vi.fn(), llm,
       });
@@ -128,7 +128,7 @@ describe('model selection with the Main catalogue wire shape', () => {
       ],
     };
     const { result } = renderHook(() => {
-      const llm = useChatModelSettings({ activeConversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000' }, setSelectedModel: vi.fn(), llm,
       });

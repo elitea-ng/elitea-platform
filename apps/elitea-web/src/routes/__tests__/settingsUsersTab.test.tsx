@@ -45,13 +45,13 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
  * genuine personal project belonging to somebody else's account.
  */
 const PROJECTS = [
-  { id: 1, name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true },
-  { id: 7, name: 'project_user_7', owner_id: '00000007-0000-4000-8001-000000000000', suspended: false, create_success: true },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'project_user_00000007-0000-4000-8001-000000000000', owner_id: '00000007-0000-4000-8001-000000000000', suspended: false, create_success: true },
 ];
 
 function authFor(personalProjectId: string): AuthContext {
   return {
-    getUser: () => ({ id: '1', personal_project_id: personalProjectId }),
+    getUser: () => ({ id: '00000001-0000-4000-8001-000000000000', personal_project_id: personalProjectId }),
     getSelectedProjectId: () => undefined,
   };
 }
@@ -93,8 +93,8 @@ afterEach(() => {
 
 describe('Settings › the Users tab and the personal-project gate', () => {
   it('keeps Users reachable in a SHARED project the server named as personal', async () => {
-    useSelectedProjectStore.setState({ project: { id: '1', name: 'Default Project' } });
-    const router = mountUsersTab(authFor('1'));
+    useSelectedProjectStore.setState({ project: { id: '00000001-0000-4000-8001-000000000000', name: 'Default Project' } });
+    const router = mountUsersTab(authFor('00000001-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Users' })).toBeInTheDocument();
@@ -118,8 +118,8 @@ describe('Settings › the Users tab and the personal-project gate', () => {
    * `queryByRole(...)` alone would pass against a gate that never fires.
    */
   it('still hides Users, and redirects away, in a real personal project', async () => {
-    useSelectedProjectStore.setState({ project: { id: '7', name: 'Private' } });
-    const router = mountUsersTab(authFor('7'));
+    useSelectedProjectStore.setState({ project: { id: '00000007-0000-4000-8001-000000000000', name: 'Private' } });
+    const router = mountUsersTab(authFor('00000007-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/settings/project-general');

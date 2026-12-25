@@ -23,7 +23,7 @@ function text(content: unknown) {
 function serveGroups(groups: readonly unknown[] | undefined): void {
   server.use(
     http.get(DETAIL_ROUTE, () =>
-      HttpResponse.json(groups === undefined ? { id: 1 } : { id: 1, message_groups: groups }),
+      HttpResponse.json(groups === undefined ? { id: '00000001-0000-4000-8001-000000000000' } : { id: '00000001-0000-4000-8001-000000000000', message_groups: groups }),
     ),
   );
 }
@@ -62,16 +62,16 @@ describe('listAskConversations', () => {
         HttpResponse.json({
           total: 3,
           rows: [
-            { id: 5, name: 'Who refunds?', updated_at: '2026-12-16T10:00:00Z', meta: { chat_key: 'key-a' } },
-            { id: 6, name: 12, meta: { chat_key: 99 } },
+            { id: '00000005-0000-4000-8001-000000000000', name: 'Who refunds?', updated_at: '2026-12-16T10:00:00Z', meta: { chat_key: 'key-a' } },
+            { id: '00000006-0000-4000-8001-000000000000', name: 12, meta: { chat_key: 99 } },
             { name: null },
           ],
         }),
       ),
     );
     await expect(listAskConversations('7', '42')).resolves.toEqual([
-      { id: '5', name: 'Who refunds?', updatedAt: '2026-12-16T10:00:00Z', chatKey: 'key-a', resumable: true },
-      { id: '6', name: '', updatedAt: undefined, chatKey: undefined, resumable: false },
+      { id: '00000005-0000-4000-8001-000000000000', name: 'Who refunds?', updatedAt: '2026-12-16T10:00:00Z', chatKey: 'key-a', resumable: true },
+      { id: '00000006-0000-4000-8001-000000000000', name: '', updatedAt: undefined, chatKey: undefined, resumable: false },
       { id: '', name: '', updatedAt: undefined, chatKey: undefined, resumable: false },
     ]);
   });
@@ -83,7 +83,7 @@ describe('loadAskTranscript', () => {
     server.use(
       http.get(DETAIL_ROUTE, ({ request }) => {
         queries.push(new URL(request.url).searchParams);
-        return HttpResponse.json({ id: 1, message_groups: [] });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', message_groups: [] });
       }),
     );
     await expect(loadAskTranscript('7', '100')).resolves.toEqual([]);
@@ -107,7 +107,7 @@ describe('loadAskTranscript', () => {
     // Newest first, as the route answers.
     serveGroups([
       { id: '00000004-0000-4000-8001-000000000000', reply_to_id: '00000003-0000-4000-8001-000000000000', message_items: [text(42)] },
-      { id: 3 },
+      { id: '00000003-0000-4000-8001-000000000000' },
       { id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'attachment' }, text('The refund service.')] },
       { id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message' }, text('Who refunds?')] },
     ]);

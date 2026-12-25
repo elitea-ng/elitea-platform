@@ -562,7 +562,7 @@ describe('ApplicationAnswer regenerate with a canvas (#1098)', () => {
       canvas_content: 'What the user wrote.',
       code_language: 'document',
       editors: [],
-      latest_version: { id: 5, canvas_content: 'What the user wrote.', code_language: 'document', created_at: '2026-11-01T10:00:00Z' },
+      latest_version: { id: '00000005-0000-4000-8001-000000000000', canvas_content: 'What the user wrote.', code_language: 'document', created_at: '2026-11-01T10:00:00Z' },
     },
   };
 

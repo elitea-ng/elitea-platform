@@ -38,7 +38,7 @@ beforeEach(() => {
   pageReads = [];
   server.use(
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.chat.folders.get', enabled: true }])),
-    http.get('*/social/author', () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get(`${BASE}/elitea_core/folder/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
       const url = new URL(request.url);
       if (url.searchParams.has('date_group') || url.searchParams.has('folder_id')) {
@@ -119,7 +119,7 @@ describe('useConversationRail', () => {
     await waitFor(() => expect(result.current.dateGroups).toHaveLength(1));
 
     act(() => result.current.loadMoreInGroup('Today'));
-    await waitFor(() => expect(result.current.dateGroups[0]?.conversations.map((c) => c.id)).toEqual(['2', '3']));
+    await waitFor(() => expect(result.current.dateGroups[0]?.conversations.map((c) => c.id)).toEqual(['2', '00000003-0000-4000-8001-000000000000']));
     expect(pageReads.map((url) => url.searchParams.get('offset'))).toEqual(['2', '0']);
     expect(result.current.hasMore(result.current.dateGroups[0]!)).toBe(false);
   });

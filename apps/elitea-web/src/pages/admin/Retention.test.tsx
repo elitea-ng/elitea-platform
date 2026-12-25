@@ -49,7 +49,7 @@ const POLICIES: RetentionPolicy[] = [
 ];
 
 const HOLD: LegalHold = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   scope: 'user',
   project_id: null,
   agent_id: null,
@@ -83,7 +83,7 @@ beforeEach(() => {
     http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [HOLD] })),
     http.post('*/admin/legal_holds', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
-      return HttpResponse.json({ ...HOLD, id: 12 }, { status: 201 });
+      return HttpResponse.json({ ...HOLD, id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
     http.post('*/admin/legal_holds/:id/release', async ({ request }) => {
       recorded.push({ method: 'POST', url: request.url, body: await request.json() });
@@ -195,7 +195,7 @@ describe('AdminRetention - legal holds', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
-    await screen.findByTestId('admin-legal-hold-11');
+    await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     await user.click(screen.getByRole('button', { name: 'Place a legal hold' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('combobox'));
@@ -212,7 +212,7 @@ describe('AdminRetention - legal holds', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
-    const row = await screen.findByTestId('admin-legal-hold-11');
+    const row = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(within(row).getByText('User 42')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Release' }));
     const dialog = await screen.findByRole('dialog');
@@ -242,7 +242,7 @@ describe('AdminRetention - view only', () => {
     expect(enabledWriteControls()).toEqual([]);
 
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
-    const hold = await screen.findByTestId('admin-legal-hold-11');
+    const hold = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeDisabled();
     expect(within(hold).getByRole('button', { name: 'Release' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Active holds only' })).toBeEnabled();
@@ -263,7 +263,7 @@ describe('AdminRetention - one permission of two', () => {
     expect(screen.getByRole('button', { name: 'Set override' })).toBeDisabled();
 
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
-    const hold = await screen.findByTestId('admin-legal-hold-11');
+    const hold = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeEnabled();
     expect(within(hold).getByRole('button', { name: 'Release' })).toBeEnabled();
   });

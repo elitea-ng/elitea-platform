@@ -299,7 +299,7 @@ describe('WorkspaceSessionPage', () => {
         }),
       ),
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         createdConversations.push(await request.json());
         return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
@@ -561,7 +561,7 @@ describe('WorkspaceSessionPage', () => {
               message_groups_count: 2,
               is_pinned: false,
               is_archived: false,
-              forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000', message_id: 2, message_uuid: 'a1' },
+              forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000', message_id: '00000002-0000-4000-8001-000000000000', message_uuid: 'a1' },
               forked_messages: { q1: 'q1-copy', a1: 'a1-copy' },
             },
             { status: 201 },
@@ -1212,7 +1212,7 @@ describe('WorkspaceSessionPage', () => {
         http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000051-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 }),
         ),
-        http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+        http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
         http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
       );
@@ -1815,7 +1815,7 @@ describe('WorkspaceSessionPage', () => {
       await user.type(input, '/last');
       const menu = await screen.findByTestId('workspace-command-menu');
       await waitFor(() => expect(within(menu).getAllByRole('option').map((o) => o.getAttribute('aria-label'))).toEqual(['/last-page']));
-      expect(pages).toEqual(['1', '2']);
+      expect(pages).toEqual(['1', '00000002-0000-4000-8001-000000000000']);
       // /help labels a project skill as the project's, beside the agent's of the same id.
       await user.clear(input);
       await user.type(input, '/help{Enter}');

@@ -10,23 +10,23 @@ describe('participant identity wire fields', () => {
       meta: { user_name: 'E2E Admin' },
     });
 
-    expect(participant?.entityMeta).toEqual({ id: '3', projectId: '00000001-0000-4000-8001-000000000000' });
+    expect(participant?.entityMeta).toEqual({ id: '00000003-0000-4000-8001-000000000000', projectId: '00000001-0000-4000-8001-000000000000' });
     expect(participant?.meta?.userName).toBe('E2E Admin');
   });
 
   it('retains string identities and names exactly', () => {
     const participant = toParticipant({
-      id: '13', entity_name: 'user',
+      id: '00000013-0000-4000-8001-000000000000', entity_name: 'user',
       entity_meta: { id: '003', project_id: 'project-uuid', name: 'Exact name' },
     });
 
     expect(participant?.entityMeta).toEqual({ id: '003', projectId: 'project-uuid', name: 'Exact name' });
   });
 
-  it.each([NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, 3.5, true, null, ['3']])(
+  it.each([NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, 3.5, true, null, ['00000003-0000-4000-8001-000000000000']])(
     'refuses nonidentity primitives and unsafe numeric identity %j', (identity) => {
       const participant = toParticipant({
-        id: '13', entity_name: 'user', entity_meta: { id: identity, project_id: identity },
+        id: '00000013-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: identity, project_id: identity },
       });
 
       expect(participant?.entityMeta).toEqual({});
@@ -37,7 +37,7 @@ describe('participant identity wire fields', () => {
     const toString = vi.fn(() => '3');
     const identity = { toString };
     const participant = toParticipant({
-      id: '13', entity_name: 'user', entity_meta: { id: identity, project_id: identity, name: identity },
+      id: '00000013-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: identity, project_id: identity, name: identity },
     });
 
     expect(participant?.entityMeta).toEqual({});

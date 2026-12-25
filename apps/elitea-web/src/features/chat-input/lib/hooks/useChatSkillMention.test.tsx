@@ -366,7 +366,7 @@ describe('useChatSkillMention', () => {
         server.use(
           http.get(`${BASE}/elitea_core/conversation_skills/prompt_lib/proj-1/00000055-0000-4000-8001-000000000000`, () =>
             HttpResponse.json({
-              rows: [{ id: 1, kind: 'skill', skill_id: '00000007-0000-4000-8001-000000000000', name: 'Pinned hidden', description: '', available: true, trust: { foreign: false, state: 'trusted' }, pinned_by: '00000001-0000-4000-8001-000000000000', pinned_at: '2026-12-15T00:00:00Z' }],
+              rows: [{ id: '00000001-0000-4000-8001-000000000000', kind: 'skill', skill_id: '00000007-0000-4000-8001-000000000000', name: 'Pinned hidden', description: '', available: true, trust: { foreign: false, state: 'trusted' }, pinned_by: '00000001-0000-4000-8001-000000000000', pinned_at: '2026-12-15T00:00:00Z' }],
               total: 1,
               max: 5,
               model_skills: true,

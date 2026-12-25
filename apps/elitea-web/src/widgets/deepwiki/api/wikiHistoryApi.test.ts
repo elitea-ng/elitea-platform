@@ -76,7 +76,7 @@ describe('listWikiConversations', () => {
   it('reports a conversation with no key rather than inventing one', async () => {
     server.use(
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, () =>
-        HttpResponse.json({ total: 1, rows: [{ id: 12, name: 'no key', meta: {} }] }),
+        HttpResponse.json({ total: 1, rows: [{ id: '00000012-0000-4000-8001-000000000000', name: 'no key', meta: {} }] }),
       ),
     );
 

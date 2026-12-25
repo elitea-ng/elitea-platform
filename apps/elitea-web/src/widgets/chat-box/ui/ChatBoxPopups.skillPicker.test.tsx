@@ -92,7 +92,7 @@ describe('an "@" query with a space (issue 4079)', () => {
     const onClose = vi.fn();
     const both = (atQuery: string): ChatBoxPopupsProps => {
       const base = mention(atQuery, onClose);
-      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '2', name: 'Ana' }] } };
+      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '00000002-0000-4000-8001-000000000000', name: 'Ana' }] } };
     };
     const { rerender } = renderWithTheme(<ChatBoxPopups {...both('@ana')} />);
     expect(onClose).not.toHaveBeenCalled();

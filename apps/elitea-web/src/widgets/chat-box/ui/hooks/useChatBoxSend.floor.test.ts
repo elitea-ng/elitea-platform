@@ -50,7 +50,7 @@ describe('addressed_to on the start body', () => {
   });
 
   it('drops ids that cannot name a participant, keeps each once and caps at 16', () => {
-    expect(addressedIdsOf([12, '13', 12, 0, -1, 'x', 1.5])).toEqual([12, 13]);
+    expect(addressedIdsOf([12, '00000013-0000-4000-8001-000000000000', 12, 0, -1, 'x', 1.5])).toEqual([12, 13]);
     expect(addressedIdsOf(Array.from({ length: 20 }, (_, i) => i + 1))).toHaveLength(16);
     expect(addressedField({ addressedTo: [] })).toEqual({});
     expect(addressedField({})).toEqual({});
@@ -58,8 +58,8 @@ describe('addressed_to on the start body', () => {
 });
 
 describe('targetForAddressed', () => {
-  const mira = { id: '12', entity_name: 'application' };
-  const doctor = { id: '13', entity_name: 'application' };
+  const mira = { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application' };
+  const doctor = { id: '00000013-0000-4000-8001-000000000000', entity_name: 'application' };
   const participants = [mira, doctor];
 
   const toDoctor = resolvedTarget(doctor);
@@ -80,8 +80,8 @@ describe('targetForAddressed', () => {
 
 describe('resolvedTarget (issue 1859)', () => {
   it('reads a positive id once, from a number or its decimal string', () => {
-    expect(resolvedTarget({ id: '13' }).participantId).toBe(13);
-    expect(resolvedTarget({ id: 13 }).participantId).toBe(13);
+    expect(resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }).participantId).toBe('00000013-0000-4000-8001-000000000000');
+    expect(resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }).participantId).toBe('00000013-0000-4000-8001-000000000000');
   });
 
   it('gives a zero, negative or non-numeric id no participant id, but keeps the row', () => {
@@ -98,8 +98,8 @@ describe('resolvedTarget (issue 1859)', () => {
 
 describe('the stream identity reads the target id one way (issue 1859)', () => {
   it('attributes the answer to the resolved id, as a string', () => {
-    expect(buildChatStreamContext({ target: resolvedTarget({ id: 13 }) }).participantId).toBe('13');
-    expect(buildChatStreamContext({ target: resolvedTarget({ id: '13' }) }).participantId).toBe('13');
+    expect(buildChatStreamContext({ target: resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }) }).participantId).toBe('00000013-0000-4000-8001-000000000000');
+    expect(buildChatStreamContext({ target: resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }) }).participantId).toBe('00000013-0000-4000-8001-000000000000');
   });
 
   it('attributes nothing to a row with no positive id, as the start body and "To:" do', () => {

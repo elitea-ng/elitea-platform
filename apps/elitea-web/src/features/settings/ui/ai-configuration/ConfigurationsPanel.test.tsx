@@ -267,9 +267,9 @@ describe('ConfigurationsPanel connection health', () => {
       http.post(`${BASE}/configurations/check_stored_connections/${PROJECT_ID}`, async ({ request }) => {
         sentBody = await request.text();
         return HttpResponse.json([
-          { id: '1', success: true },
-          { id: '2', success: false, message: 'invalid api key' },
-          { id: '3', success: false, unsupported: true },
+          { id: '00000001-0000-4000-8001-000000000000', success: true },
+          { id: '00000002-0000-4000-8001-000000000000', success: false, message: 'invalid api key' },
+          { id: '00000003-0000-4000-8001-000000000000', success: false, unsupported: true },
         ]);
       }),
     );
@@ -279,18 +279,18 @@ describe('ConfigurationsPanel connection health', () => {
     // Nothing has been checked on mount — this is the whole reason the button
     // exists, and an auto-firing panel would be N provider round trips per
     // page view.
-    expect((await screen.findByTestId('configuration-health-dot-1')).getAttribute('data-health')).toBe('unchecked');
+    expect((await screen.findByTestId('configuration-health-dot-00000001-0000-4000-8001-000000000000')).getAttribute('data-health')).toBe('unchecked');
     expect(sentBody).toBe('');
 
     await userEvent.click(screen.getByTestId('check-connections'));
 
-    await waitFor(() => expect(screen.getByTestId('configuration-health-dot-1').getAttribute('data-health')).toBe('ok'));
-    expect(screen.getByTestId('configuration-health-dot-2').getAttribute('data-health')).toBe('failed');
-    expect(screen.getByTestId('configuration-health-dot-3').getAttribute('data-health')).toBe('unsupported');
+    await waitFor(() => expect(screen.getByTestId('configuration-health-dot-00000001-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('ok'));
+    expect(screen.getByTestId('configuration-health-dot-00000002-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('failed');
+    expect(screen.getByTestId('configuration-health-dot-00000003-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('unsupported');
     // The failure's own words, not a generic string, are what the dot carries.
-    expect(screen.getByTestId('configuration-health-dot-2')).toHaveAttribute('aria-label', 'invalid api key');
+    expect(screen.getByTestId('configuration-health-dot-00000002-0000-4000-8001-000000000000')).toHaveAttribute('aria-label', 'invalid api key');
     // Ids only: no `data`, no api_key, nothing that could be a secret.
-    expect(JSON.parse(sentBody)).toEqual({ configuration_ids: ['1', '2', '3'] });
+    expect(JSON.parse(sentBody)).toEqual({ configuration_ids: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000'] });
   });
 
   it('a batch that fails leaves the dots UNCHECKED and says so once, instead of painting the project red', async () => {
@@ -311,8 +311,8 @@ describe('ConfigurationsPanel connection health', () => {
     // them failed — which is what the legacy panel did — reports a healthy
     // project as broken; the reason belongs beside the button that started it.
     expect(await screen.findByText('The connection check could not be run.')).toBeInTheDocument();
-    expect(screen.getByTestId('configuration-health-dot-1').getAttribute('data-health')).toBe('unchecked');
-    expect(screen.getByTestId('configuration-health-dot-2').getAttribute('data-health')).toBe('unchecked');
+    expect(screen.getByTestId('configuration-health-dot-00000001-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('unchecked');
+    expect(screen.getByTestId('configuration-health-dot-00000002-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('unchecked');
   });
 
   it('re-validating one card repaints it from the status_ok the route returns', async () => {
@@ -322,7 +322,7 @@ describe('ConfigurationsPanel connection health', () => {
     mockModels();
     let revalidateBody = '';
     server.use(
-      http.post(`${BASE}/configurations/revalidate/${PROJECT_ID}/1`, async ({ request }) => {
+      http.post(`${BASE}/configurations/revalidate/${PROJECT_ID}/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
         revalidateBody = await request.text();
         return HttpResponse.json({
           id: '00000001-0000-4000-8001-000000000000',
@@ -341,10 +341,10 @@ describe('ConfigurationsPanel connection health', () => {
     // thing that can replace it with the row's real status.
     expect(await screen.findByText(/OK/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByTestId('configuration-revalidate-1'));
+    await userEvent.click(screen.getByTestId('configuration-revalidate-00000001-0000-4000-8001-000000000000'));
 
-    await waitFor(() => expect(screen.getByTestId('configuration-health-dot-1').getAttribute('data-health')).toBe('failed'));
-    expect(screen.getByTestId('configuration-health-dot-1')).toHaveAttribute('aria-label', 'secret openai_key is missing from the vault');
+    await waitFor(() => expect(screen.getByTestId('configuration-health-dot-00000001-0000-4000-8001-000000000000').getAttribute('data-health')).toBe('failed'));
+    expect(screen.getByTestId('configuration-health-dot-00000001-0000-4000-8001-000000000000')).toHaveAttribute('aria-label', 'secret openai_key is missing from the vault');
     expect(screen.getByText(/Not usable/)).toBeInTheDocument();
     // Re-deriving admission needs nothing from the client.
     expect(revalidateBody).toBe('');
@@ -502,7 +502,7 @@ describe('ConfigurationsPanel reveal (?reveal=) opens the saved row\'s section',
               configurationsBySection={{ llm: [LLM_CONFIG], embedding: [EMBEDDING_CONFIG], ai_credentials: [AI_CREDENTIAL_CONFIG] }}
               projectId={PROJECT_ID}
               isLoading={false}
-              revealConfigurationId="42"
+              revealConfigurationId='00000042-0000-4000-8001-000000000000'
             />
           </ThemeProvider>
         </QueryClientProvider>

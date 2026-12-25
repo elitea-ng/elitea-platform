@@ -119,7 +119,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         const body = await request.json() as Record<string, unknown>;
         participantsBody = body['participants'];
-        return HttpResponse.json({ id: 776, uuid: CONVERSATION_UUID, name: 'hello' });
+        return HttpResponse.json({ id: '00000776-0000-4000-8001-000000000000', uuid: CONVERSATION_UUID, name: 'hello' });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000007-0000-4000-8001-000000000000/00000776-0000-4000-8001-000000000000`, () => {
         redundantParticipantWrites += 1;
@@ -138,7 +138,7 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
       isAgentsPage: false,
       target: resolvedTarget({ id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' }),
       participants: [{ id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' }],
-      userId: '5',
+      userId: '00000005-0000-4000-8001-000000000000',
       llmSettings: selectedSettings,
       model: { name: 'vllm/CONTINUATION-REPAIR-FIXTURE' },
     };
@@ -177,12 +177,12 @@ describe('useChatBoxSend — the flow editor’s run-event feed', () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       participantsBody = (await request.json() as Record<string, unknown>)['participants'];
-      return HttpResponse.json({ id: 776, uuid: CONVERSATION_UUID, name: 'hello' });
+      return HttpResponse.json({ id: '00000776-0000-4000-8001-000000000000', uuid: CONVERSATION_UUID, name: 'hello' });
     }));
     const { api, Probe } = harness({ isAgentsPage, model }, true);
     render(withQueryClient(<Probe />));
     await act(async () => {
-      expect(await api.current?.createConversationForSend('hello')).toEqual({ id: 776, uuid: CONVERSATION_UUID });
+      expect(await api.current?.createConversationForSend('hello')).toEqual({ id: '00000776-0000-4000-8001-000000000000', uuid: CONVERSATION_UUID });
     });
     expect(participantsBody).toEqual([]);
     warning.mockRestore();
@@ -319,7 +319,7 @@ describe('internal tools persistence before chat execution', () => {
   });
 
   it('seeds draft tools together with step limit in the conversation creation request', async () => {
-    const createConversation = vi.fn().mockResolvedValue({ id: 17, uuid: CONVERSATION_UUID });
+    const createConversation = vi.fn().mockResolvedValue({ id: '00000017-0000-4000-8001-000000000000', uuid: CONVERSATION_UUID });
     const { api, Probe } = harness({
       getInternalToolsForSend: () => Promise.resolve(['elitea']), llmSettings: { steps_limit: 35 },
       deps: { createConversation, uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },

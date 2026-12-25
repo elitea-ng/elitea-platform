@@ -19,7 +19,7 @@ function run(generation = "original"): EditorTestRun {
     execution_id: generation,
     execution_generation: generation,
     response_message_id: "20000000-0000-4000-8000-000000000001",
-    response_message_group_id: 100,
+    response_message_group_id: '00000100-0000-4000-8001-000000000000',
     trace_available: true,
     question_id: "30000000-0000-4000-8000-000000000001",
     admitted_at: "2026-10-02T15:00:00Z",

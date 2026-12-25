@@ -102,7 +102,7 @@ describe('Admin › Users → Devices', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
 
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
     expect(await within(drawer).findByText('Cy’s phone')).toBeVisible();
     await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Revoke/ })).toBeDisabled());
@@ -113,7 +113,7 @@ describe('Admin › Users → Devices', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
 
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
 
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
     expect(within(drawer).getByText('Cy Client (ID: 12)')).toBeVisible();
@@ -145,7 +145,7 @@ describe('Admin › Users → Devices', () => {
       id: '6f1c2b1e-0000-4000-8000-000000000003',
       device_name: 'Agent on macOS',
       resource: 'https://elitea.example.test/llm',
-      default_project_id: 7,
+      default_project_id: '00000007-0000-4000-8001-000000000000',
       default_project_name: 'Team Alpha',
     };
     const unnamed = { ...model, id: '6f1c2b1e-0000-4000-8000-000000000004', device_name: 'Agent on Linux', default_project_name: null };
@@ -158,7 +158,7 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
 
     const named = await within(drawer).findByTestId(`native-device-row-${model.id}`);
@@ -178,7 +178,7 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
     await user.click(await within(drawer).findByRole('button', { name: 'Revoke Cy’s phone' }));
     await user.click(within(await screen.findByTestId('native-device-revoke-dialog')).getByTestId('native-device-revoke-confirm'));
@@ -222,7 +222,7 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
 
     expect(await within(drawer).findByRole('button', { name: 'Revoke Forgotten tablet' })).toBeVisible();

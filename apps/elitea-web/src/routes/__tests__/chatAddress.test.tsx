@@ -53,8 +53,8 @@ const P5 = '00000005-0000-4000-8001-000000000000';
 const IN_THREE = '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60';
 const IN_FIVE = '5b1d7a90-6c2f-4f11-8d3e-0a9b8c7d6e5f';
 const CHATS = [
-  { project: P3, id: 7, uuid: IN_THREE, name: 'Plan of three' },
-  { project: P5, id: 7, uuid: IN_FIVE, name: 'Plan of five' },
+  { project: P3, id: '00000007-0000-4000-8001-000000000000', uuid: IN_THREE, name: 'Plan of three' },
+  { project: P5, id: '00000007-0000-4000-8001-000000000000', uuid: IN_FIVE, name: 'Plan of five' },
 ];
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -215,8 +215,8 @@ describe('what is not an address', () => {
     // `/${P3}/chat/7abc` is `/3/…` of any page: the project is selected, and this address is what is left.
     ['a chat that only starts with a number', '/chat/7abc'],
     ['a part of a GUID', '/chat/3f2a6c1e'],
-    ['an old number of a chat', '/chat/7'],
-    ['an old number of a project and a chat', '/3/chat/7'],
+    ['an old number of a chat', '/chat/00000007-0000-4000-8001-000000000000'],
+    ['an old number of a project and a chat', '/3/chat/00000007-0000-4000-8001-000000000000'],
   ])('%s is not found', async (_what, path) => {
     open(path, P3);
     expect(await screen.findByTestId('not-found-page', {}, { timeout: 5000 })).toBeVisible();

@@ -14,7 +14,7 @@ import { agentCandidates, agentMentionRanges, agentOfCandidate, canAddressAgents
 const PARTICIPANTS = [
   { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', meta: { user_name: 'Reader' } },
   { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'release-bot' }, persona: { display_name: 'Mira' } },
-  { id: '13', entity_name: 'application', entity_meta: { name: 'CI Doctor' } },
+  { id: '00000013-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'CI Doctor' } },
   { id: '00000014-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { name: 'github' } },
 ];
 
@@ -64,7 +64,7 @@ describe('floorTarget', () => {
 
   it('otherwise names the selected or sticky agent', () => {
     expect(floorTarget({ ...input, meta: {}, target: resolvedTarget(PARTICIPANTS[1]) })?.agent.name).toBe('Mira');
-    expect(floorTarget({ ...input, meta: {}, target: resolvedTarget(resolveTargetParticipant(undefined, PARTICIPANTS, '13')) })?.agent.name).toBe('CI Doctor');
+    expect(floorTarget({ ...input, meta: {}, target: resolvedTarget(resolveTargetParticipant(undefined, PARTICIPANTS, '00000013-0000-4000-8001-000000000000')) })?.agent.name).toBe('CI Doctor');
   });
 
   it('names no one for a target row with no positive id (issue 1859)', () => {

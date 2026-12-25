@@ -209,7 +209,7 @@ describe('AIConfiguration — the ModelConfiguration layer', () => {
       http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
         postedTo = `${String(params['projectId'])}/${String(params['entityId'])}`;
         postedBody = await request.json();
-        return HttpResponse.json({ id: 1, status: 'pending' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
       }),
     );
 

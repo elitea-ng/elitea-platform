@@ -21,7 +21,7 @@ describe('normaliseParticipant', () => {
     });
 
     expect(result).toEqual({
-      id: '42',
+      id: '00000042-0000-4000-8001-000000000000',
       entityName: 'application',
       entityMeta: { id: 'a1', name: 'Agent', projectId: '00000007-0000-4000-8001-000000000000', modelName: 'gpt-4', integrationUid: 'iu-1' },
       meta: { name: 'Agent', userName: 'alice', userAvatar: 'a.png', isContainer: true, mcp: false },
@@ -39,7 +39,7 @@ describe('normaliseParticipant', () => {
 
   it('omits entityMeta/meta/entitySettings entirely when the wire field is null or absent', () => {
     const result = normaliseParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' });
-    expect(result).toEqual({ id: '1', entityName: 'user' });
+    expect(result).toEqual({ id: '00000001-0000-4000-8001-000000000000', entityName: 'user' });
     expect('entityMeta' in result).toBe(false);
     expect('meta' in result).toBe(false);
     expect('entitySettings' in result).toBe(false);
@@ -64,8 +64,8 @@ describe('normaliseParticipants', () => {
       { id: '00000002-0000-4000-8001-000000000000', entity_name: 'toolkit' },
     ]);
     expect(result).toEqual([
-      { id: '1', entityName: 'user' },
-      { id: '2', entityName: 'toolkit' },
+      { id: '00000001-0000-4000-8001-000000000000', entityName: 'user' },
+      { id: '00000002-0000-4000-8001-000000000000', entityName: 'toolkit' },
     ]);
   });
 });

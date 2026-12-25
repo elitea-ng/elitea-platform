@@ -75,11 +75,11 @@ function baseHandlers() {
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json(AVAILABLE)),
     http.post(`${BASE}/configurations/configurations/:projectId`, ({ request }) => {
       writes.push({ method: 'POST', url: request.url });
-      return HttpResponse.json({ id: 99 });
+      return HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000' });
     }),
     http.put(`${BASE}/configurations/configuration/:projectId/:configId`, ({ request }) => {
       writes.push({ method: 'PUT', url: request.url });
-      return HttpResponse.json({ id: 42 });
+      return HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000' });
     }),
   ];
 }
@@ -134,7 +134,7 @@ describe('Environment settings — no duplicate configuration rows', () => {
 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.method).toBe('PUT');
-    expect(writes[0]?.url).toContain(`/configurations/configuration/${PROJECT}/42`);
+    expect(writes[0]?.url).toContain(`/configurations/configuration/${PROJECT}/00000042-0000-4000-8001-000000000000`);
   });
 
   it('writes nothing on a blur the user never typed into', async () => {

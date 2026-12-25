@@ -56,7 +56,7 @@ describe('HandoffBanner', () => {
     server.use(
       http.get(`${BASE}/elitea_core/workspace_handoff/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ state: 'CLOUD_IDLE', epoch: 3, pull_request_credential: null })),
       http.get(`${BASE}/configurations/configurations/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, offset: 0, limit: 200 })),
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '00000042-0000-4000-8001-000000000000' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Alice', personal_project_id: '00000042-0000-4000-8001-000000000000' })),
     );
     mount(handoff({ has_upstream: true }));
     expect(await screen.findByTestId('cloud-pr-credential-button')).toBeInTheDocument();

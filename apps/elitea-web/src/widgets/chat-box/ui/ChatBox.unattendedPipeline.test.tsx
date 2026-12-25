@@ -27,13 +27,13 @@ const GENERATION = '00000000-0000-4000-8000-0000000016b1';
 
 const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT = {
-  id: '901',
+  id: '00000901-0000-4000-8001-000000000000',
   entity_name: 'application',
   entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Classic Agent' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'agent' },
 };
 const PIPELINE = {
-  id: '902',
+  id: '00000902-0000-4000-8001-000000000000',
   entity_name: 'application',
   entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'ETL Pipeline' },
   entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
@@ -108,7 +108,7 @@ function renderChat(participant: Record<string, unknown>) {
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>
@@ -190,7 +190,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000244-0000-4000-8001-000000000000', async () => {
       await gate.wait();
       return HttpResponse.json({
-        id: 244,
+        id: '00000244-0000-4000-8001-000000000000',
         name: currentType === 'pipeline' ? 'Delayed Pipeline' : 'Delayed Agent',
         versions: [{ id: '00000265-0000-4000-8001-000000000000', name: 'base' }],
         version_details: {
@@ -204,7 +204,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
   );
 
   const UNTYPED_TARGET = {
-    id: '903',
+    id: '00000903-0000-4000-8001-000000000000',
     entity_name: 'application',
     entity_meta: { id: '00000244-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Delayed Target' },
     entity_settings: { version_id: '00000265-0000-4000-8001-000000000000' },

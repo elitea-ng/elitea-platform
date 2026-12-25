@@ -34,7 +34,7 @@ const DETAIL: ApplicationReleaseDetail = {
   ...release(2, true, 'v2'),
   definition: {},
   toolkit_pins: [],
-  previous_release_id: 1,
+  previous_release_id: '00000001-0000-4000-8001-000000000000',
   changes: [{ op: 'replace', path: '/instructions', before: 'Be brief.', after: 'Be thorough.' }],
 };
 
@@ -42,7 +42,7 @@ const REVISIONS: VersionRevisionList = {
   total: 2,
   rows: [
     {
-      id: 12,
+      id: '00000012-0000-4000-8001-000000000000',
       revision: 2,
       kind: 'save',
       actor_id: '00000004-0000-4000-8001-000000000000',
@@ -50,7 +50,7 @@ const REVISIONS: VersionRevisionList = {
       snapshot: {},
       diff: [{ op: 'replace', path: '/llm_settings/temperature', before: 0.2, after: 0.7 }],
     },
-    { id: 11, revision: 1, kind: 'baseline', actor_id: '00000004-0000-4000-8001-000000000000', created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
+    { id: '00000011-0000-4000-8001-000000000000', revision: 1, kind: 'baseline', actor_id: '00000004-0000-4000-8001-000000000000', created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
   ],
 };
 
@@ -64,7 +64,7 @@ beforeEach(() => {
       HttpResponse.json({ total: 2, rows: [release(2, true, 'v2'), release(1, false, 'v1')] }),
     ),
     http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/2', () => HttpResponse.json(DETAIL)),
-    http.post('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/1/rollback', async ({ request }) => {
+    http.post('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000/rollback', async ({ request }) => {
       rollbacks.push(await request.json());
       return HttpResponse.json({ from: release(2, false, 'v2'), to: release(1, true, 'v1'), reason: 'regression' });
     }),
@@ -95,7 +95,7 @@ describe('ReleaseHistoryDialog', () => {
     const current = await screen.findByTestId('release-row-2');
     expect(within(current).getByText('Current')).toBeInTheDocument();
     expect(screen.queryByTestId('release-rollback-2')).not.toBeInTheDocument();
-    expect(screen.getByTestId('release-rollback-1')).toBeInTheDocument();
+    expect(screen.getByTestId('release-rollback-00000001-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 
   it("shows a release's changes against the release before it", async () => {
@@ -114,7 +114,7 @@ describe('ReleaseHistoryDialog', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(await screen.findByTestId('release-rollback-1'));
+    await user.click(await screen.findByTestId('release-rollback-00000001-0000-4000-8001-000000000000'));
     await user.type(screen.getByLabelText('Reason (recorded in the audit event)'), 'regression');
     await user.click(screen.getByTestId('release-rollback-confirm'));
 

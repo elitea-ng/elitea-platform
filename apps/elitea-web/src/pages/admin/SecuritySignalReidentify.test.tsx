@@ -143,7 +143,7 @@ describe('Resolve', () => {
     await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
     fireEvent.click(confirmButton(dialog));
     await screen.findByTestId('security-signal-reidentify-answer');
-    expect(calls[0]?.body).toEqual({ signal_id: SIGNAL.signal_id, role: 'actor', reason_code: 'legal_hold', hold_id: 17 });
+    expect(calls[0]?.body).toEqual({ signal_id: SIGNAL.signal_id, role: 'actor', reason_code: 'legal_hold', hold_id: '00000017-0000-4000-8001-000000000000' });
   });
 
   it('does not ask for the hold list without the right to read it', async () => {
@@ -179,7 +179,7 @@ describe('Resolve', () => {
     setActions([SIGNAL_ACTION.reidentify, ADMIN_ACTION.legalHoldManage]);
     const hold = { scope: 'user', project_id: null, agent_id: null, user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter', created_by: '00000001-0000-4000-8001-000000000000', created_at: '2026-12-01T00:00:00Z', released_by: null, released_at: null, release_reason: null, active: true };
     server.use(
-      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: 5 }, { ...hold, id: 6, scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
+      http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [{ ...hold, id: '00000005-0000-4000-8001-000000000000' }, { ...hold, id: '00000006-0000-4000-8001-000000000000', scope: 'project', user_id: null, project_id: '00000003-0000-4000-8001-000000000000' }] })),
     );
     render();
     await openDialog();

@@ -114,8 +114,8 @@ describe('useEditAgent', () => {
     const updater = setActiveParticipant.mock.calls[0]?.[0] as (
       prev: { id: string } | undefined,
     ) => { id: string } | undefined;
-    expect(updater({ id: 1 })).toBe(refreshed as unknown as { id: string });
-    expect(updater({ id: 2 })).toEqual({ id: 2 });
+    expect(updater({ id: '00000001-0000-4000-8001-000000000000' })).toBe(refreshed as unknown as { id: string });
+    expect(updater({ id: '00000002-0000-4000-8001-000000000000' })).toEqual({ id: '00000002-0000-4000-8001-000000000000' });
   });
 
   it('falls back to the participant’s existing version_id when the saved version has none', () => {
@@ -135,13 +135,13 @@ describe('useEditAgent', () => {
     const updater = setActiveParticipant.mock.calls[0]?.[0] as (
       prev: { id: string; entity_settings: { version_id: unknown } } | undefined,
     ) => { entity_settings: { version_id: unknown } } | undefined;
-    const next = updater({ id: 1, entity_settings: { version_id: 'kept-version' } });
+    const next = updater({ id: '00000001-0000-4000-8001-000000000000', entity_settings: { version_id: 'kept-version' } });
     expect(next?.entity_settings.version_id).toBe('kept-version');
   });
 
   it('keeps editingAgent synced to activeParticipant while editing the same agent (not create mode)', () => {
     const blocker = navBlocker(true);
-    const activeParticipant = { id: 1, name: 'v1' };
+    const activeParticipant = { id: '00000001-0000-4000-8001-000000000000', name: 'v1' };
     const { result, rerender } = renderHook(
       (props: UseEditAgentParams) => useEditAgent(props),
       { initialProps: { navBlocker: blocker, activeParticipant } },
@@ -149,7 +149,7 @@ describe('useEditAgent', () => {
 
     result.current.onShowAgentEditor(activeParticipant);
 
-    const updatedParticipant = { id: 1, name: 'v2' };
+    const updatedParticipant = { id: '00000001-0000-4000-8001-000000000000', name: 'v2' };
     rerender({ navBlocker: blocker, activeParticipant: updatedParticipant });
 
     expect(result.current.editingAgent).toEqual(updatedParticipant);

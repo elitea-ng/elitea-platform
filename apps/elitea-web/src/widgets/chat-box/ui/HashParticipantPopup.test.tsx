@@ -48,7 +48,7 @@ describe('HashParticipantPopup (#6774)', () => {
 
   it('stays open after a space while a name matches, and closes when none does (issue 4079)', () => {
     const onClose = vi.fn();
-    participantsState.result = { ...participantsState.result, participants: [{ label: 'Case Converter', participantType: 'application', isPublic: false, data: { id: 11, name: 'Case Converter' } }] };
+    participantsState.result = { ...participantsState.result, participants: [{ label: 'Case Converter', participantType: 'application', isPublic: false, data: { id: '00000011-0000-4000-8001-000000000000', name: 'Case Converter' } }] };
     const { rerender } = render(wrap(<HashParticipantPopup query="#case " projectId={'00000007-0000-4000-8001-000000000000'} onSelect={vi.fn()} onClose={onClose} />));
     expect(participantsState.lastParams).toMatchObject({ query: 'case ' });
     expect(screen.getByText('Case Converter')).toBeInTheDocument();
@@ -64,8 +64,8 @@ describe('HashParticipantPopup (#6774)', () => {
     participantsState.result = {
       ...participantsState.result,
       participants: [
-        { label: 'Reviewer', participantType: 'application', isPublic: false, data: { id: 11, name: 'Reviewer', project_id: '00000007-0000-4000-8001-000000000000' } },
-        { label: 'Release flow', participantType: 'pipeline', isPublic: false, data: { id: 12, name: 'Release flow', project_id: '00000007-0000-4000-8001-000000000000' } },
+        { label: 'Reviewer', participantType: 'application', isPublic: false, data: { id: '00000011-0000-4000-8001-000000000000', name: 'Reviewer', project_id: '00000007-0000-4000-8001-000000000000' } },
+        { label: 'Release flow', participantType: 'pipeline', isPublic: false, data: { id: '00000012-0000-4000-8001-000000000000', name: 'Release flow', project_id: '00000007-0000-4000-8001-000000000000' } },
       ],
     };
     const onSelect = vi.fn();
@@ -74,7 +74,7 @@ describe('HashParticipantPopup (#6774)', () => {
     await userEvent.click(screen.getByText('Release flow'));
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
-      id: '12', name: 'Release flow', participantType: 'pipeline', agent_type: 'pipeline', project_id: '00000007-0000-4000-8001-000000000000',
+      id: '00000012-0000-4000-8001-000000000000', name: 'Release flow', participantType: 'pipeline', agent_type: 'pipeline', project_id: '00000007-0000-4000-8001-000000000000',
     }));
   });
 });

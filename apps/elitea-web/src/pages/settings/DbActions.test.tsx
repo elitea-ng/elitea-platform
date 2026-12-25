@@ -21,7 +21,7 @@ const NAMES_PATH = `${BASE}/dbactions/prompt_lib/:projectID/rule-names`;
 const CONFIGURATIONS_PATH = `${BASE}/configurations/configurations/:project_id`;
 
 const READ_RULE = {
-  id: 21,
+  id: '00000021-0000-4000-8001-000000000000',
   revision: 3,
   name: 'warehouse_pg.read',
   configuration_id: '00000009-0000-4000-8001-000000000000',
@@ -34,7 +34,7 @@ const READ_RULE = {
 };
 
 const WRITE_RULE = {
-  id: 22,
+  id: '00000022-0000-4000-8001-000000000000',
   revision: 2,
   name: 'warehouse_mysql.load',
   configuration_id: '00000010-0000-4000-8001-000000000000',
@@ -127,7 +127,7 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [READ_RULE, WRITE_RULE]));
     mount();
 
-    const readRow = await screen.findByTestId('db-action-rule-row-21');
+    const readRow = await screen.findByTestId('db-action-rule-row-00000021-0000-4000-8001-000000000000');
     expect(within(readRow).getByText('warehouse_pg.read')).toBeInTheDocument();
     expect(within(readRow).getByText('PostgreSQL')).toBeInTheDocument();
     expect(within(readRow).getByText('analytics')).toBeInTheDocument();
@@ -135,7 +135,7 @@ describe('DbActionsContent — manage', () => {
     expect(within(readRow).getByText('—')).toBeInTheDocument();
     expect(within(readRow).getByText('9')).toBeInTheDocument();
 
-    const writeRow = await screen.findByTestId('db-action-rule-row-22');
+    const writeRow = await screen.findByTestId('db-action-rule-row-00000022-0000-4000-8001-000000000000');
     expect(within(writeRow).getByText('warehouse_mysql.load')).toBeInTheDocument();
     expect(within(writeRow).getByText('MySQL')).toBeInTheDocument();
     expect(within(writeRow).getByText('etl_prod')).toBeInTheDocument();
@@ -222,7 +222,7 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [READ_RULE]));
     mount();
 
-    fireEvent.click(await screen.findByTestId('db-action-rule-edit-21'));
+    fireEvent.click(await screen.findByTestId('db-action-rule-edit-00000021-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('db-action-rule-form-dialog');
     setText(dialog, 'db-action-rule-form-database-name', 'analytics_v2');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -230,7 +230,7 @@ describe('DbActionsContent — manage', () => {
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '21' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000021-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_pg.read',
       configuration_id: '00000009-0000-4000-8001-000000000000',
@@ -247,13 +247,13 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [READ_RULE]));
     mount();
 
-    const toggle = await screen.findByTestId('db-action-rule-enabled-toggle-21');
+    const toggle = await screen.findByTestId('db-action-rule-enabled-toggle-00000021-0000-4000-8001-000000000000');
     fireEvent.click(within(toggle).getByRole('switch'));
 
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '21' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000021-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toMatchObject({ name: 'warehouse_pg.read', enabled: false, revision: 3 });
   });
 

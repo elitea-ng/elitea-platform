@@ -47,7 +47,7 @@ function mount(): void {
 }
 
 const activeLink = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   scope: 'all',
   has_password: false,
   created_at: '2026-01-01T00:00:00Z',
@@ -60,7 +60,7 @@ beforeEach(() => {
   resetConfigForTests();
   vi.stubEnv('VITE_SERVER_URL', '/api/v2');
   vi.stubEnv('VITE_BASE_URI', '/app/');
-  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '11');
+  vi.stubEnv('VITE_PUBLIC_PROJECT_ID', '00000011-0000-4000-8001-000000000000');
   configureGeneratedClient({ baseUrl: '/api/v2' });
 });
 
@@ -137,7 +137,7 @@ describe('ShareLinkDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke', hidden: false }));
 
     await waitFor(() => {
-      expect(revokedPath).toContain('/shared_chat_link/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/1');
+      expect(revokedPath).toContain('/shared_chat_link/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000');
     });
   });
 
@@ -201,7 +201,7 @@ describe('ShareLinkDialog', () => {
       http.get(LINKS, () => HttpResponse.json([])),
       http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', ({ request }) => {
         limits.push(new URL(request.url).searchParams.get('limit') ?? '');
-        return HttpResponse.json({ items: [{ id: 1, uuid: 'u', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
+        return HttpResponse.json({ items: [{ id: '00000001-0000-4000-8001-000000000000', uuid: 'u', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
       }),
     );
     mount();
@@ -219,8 +219,8 @@ describe('ShareLinkDialog', () => {
       http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', () =>
         HttpResponse.json({
           items: [
-            { id: 11, uuid: 'u1', content: 'first question', created_at: '2026-08-01 10:00:00' },
-            { id: 12, uuid: 'u2', content: 'second question', created_at: '2026-08-01 10:01:00' },
+            { id: '00000011-0000-4000-8001-000000000000', uuid: 'u1', content: 'first question', created_at: '2026-08-01 10:00:00' },
+            { id: '00000012-0000-4000-8001-000000000000', uuid: 'u2', content: 'second question', created_at: '2026-08-01 10:01:00' },
           ],
           total: 2,
           page: 1,

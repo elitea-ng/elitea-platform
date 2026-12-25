@@ -13,7 +13,7 @@ const SIGNAL = '0b6f3c1e-2a4d-4e8f-9c10-7d5a3b2e1f00';
 
 function row(meta: Record<string, unknown>, projectId?: string): NormalizedNotification {
   return normalizeNotification({
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     event_type: 'security_signal',
     created_at: '2026-12-07T10:00:00Z',
     is_seen: false,

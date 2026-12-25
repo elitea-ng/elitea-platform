@@ -35,11 +35,11 @@ beforeEach(() => {
     http.get('*/auth/permissions/prompt_lib/:projectId', () => HttpResponse.json([{ name: 'models.applications.application.update', enabled: true }])),
     http.get('*/elitea_core/version/prompt_lib/:projectId/:applicationId/:versionId', ({ request }) => {
       requests.push(new URL(request.url).pathname);
-      return HttpResponse.json({ id: 3, application_id: '00000009-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'nodes: []' });
+      return HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'nodes: []' });
     }),
     http.get('*/elitea_core/public_application/prompt_lib/:applicationId', ({ request }) => {
       requests.push(new URL(request.url).pathname);
-      return HttpResponse.json({ id: 9, version_details: { id: 3, name: 'latest', status: 'published', instructions: 'nodes: []' } });
+      return HttpResponse.json({ id: '00000009-0000-4000-8001-000000000000', version_details: { id: '00000003-0000-4000-8001-000000000000', name: 'latest', status: 'published', instructions: 'nodes: []' } });
     }),
   );
 });

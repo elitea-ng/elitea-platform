@@ -9,14 +9,14 @@ import type { MessageGroupWire } from '@/entities/message/lib/wire';
 import { ApplicationAnswer } from './ApplicationAnswer';
 
 const response = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-const binding = nodeRecoveryBinding(response, '1', receipt)!;
+const binding = nodeRecoveryBinding(response, '00000001-0000-4000-8001-000000000000', receipt)!;
 const answer: ChatMessage = { id: response, role: 'assistant', name: 'Pipeline', content: '', createdAt: '',
   executionGeneration: '1', isStreaming: true, isLoading: false, nodeRecoveryRequired: binding };
 
 describe('paused recovery answer', () => {
   it('displays an exact active persisted receipt after history conversion', () => {
     const restored = convertMessagesToChatHistory([{
-      id: 1, uuid: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
+      id: '00000001-0000-4000-8001-000000000000', uuid: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
       meta: { execution_generation: '1', node_recovery_required_v1: receipt },
     } as MessageGroupWire]);
     const restoredAnswer = restored[0];

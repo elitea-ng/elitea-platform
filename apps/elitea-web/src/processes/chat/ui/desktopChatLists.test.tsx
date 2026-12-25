@@ -85,7 +85,7 @@ function handlers() {
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT}`, () =>
       HttpResponse.json(PERMITTED.map((name) => ({ name, enabled: true }))),
     ),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Ada', avatar: '', personal_project_id: PROJECT })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, () => HttpResponse.json(listing())),
     http.post(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, async ({ request }) => {
       const body = (await request.json()) as { name: string };
@@ -273,7 +273,7 @@ describe('the desktop chat: the title row and the selection', { timeout: testTim
 describe('the desktop chat: a message moves the chat to Today', { timeout: testTimeout(30_000) }, () => {
   it('moves a conversation from an older group to the top of Today when a message is sent', async () => {
     conversations = [
-      { id: 40, name: 'Fresh chat', folderId: null },
+      { id: '00000040-0000-4000-8001-000000000000', name: 'Fresh chat', folderId: null },
       { id: EXISTING, name: 'Release notes', folderId: null, group: 'This month' },
     ];
     const user = userEvent.setup();

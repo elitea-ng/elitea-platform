@@ -35,10 +35,10 @@ function serveToolkits(rows: Record<string, unknown>) {
 describe('fetchWikiToolkit', () => {
   it('reads the repository off the wiki toolkit when it names no code toolkit', async () => {
     serveToolkits({
-      '42': { id: 42, name: 'Wikis', type: 'wikis', settings: { repository: 'acme/notes' } },
+      '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', name: 'Wikis', type: 'wikis', settings: { repository: 'acme/notes' } },
     });
 
-    const context = await fetchWikiToolkit('7', '42');
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
     expect(context.identity?.repository).toBe('acme/notes');
     expect(context.settings).toMatchObject({ repository: 'acme/notes' });
   });
@@ -48,12 +48,12 @@ describe('fetchWikiToolkit', () => {
     // Not following it filters the wiki list against the wrong repository,
     // which renders as "you have no wikis" rather than as an error.
     const seen = serveToolkits({
-      '42': { id: 42, type: 'wikis', settings: { code_toolkit: 9, llm_model: 'gpt-5' } },
-      '9': { id: 9, type: 'github', settings: { repository: 'acme/service', branch: 'main' } },
+      '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: { code_toolkit: 9, llm_model: 'gpt-5' } },
+      '00000009-0000-4000-8001-000000000000': { id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: { repository: 'acme/service', branch: 'main' } },
     });
 
-    const context = await fetchWikiToolkit('7', '42');
-    expect(seen).toEqual(['42', '9']);
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
+    expect(seen).toEqual(['00000042-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000']);
     expect(context.identity?.repository).toBe('acme/service');
     // The WIKI toolkit's settings are what comes back, not the code toolkit's:
     // llm_model and max_tokens belong to the wiki and drive every invocation.
@@ -64,10 +64,10 @@ describe('fetchWikiToolkit', () => {
     // The legacy bundle warns and carries on (DeepWikiApp.jsx:793-810). A
     // deleted code toolkit must not take the whole screen down with it.
     serveToolkits({
-      '42': { id: 42, type: 'wikis', settings: { code_toolkit: 404, repository: 'acme/fallback' } },
+      '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: { code_toolkit: 404, repository: 'acme/fallback' } },
     });
 
-    const context = await fetchWikiToolkit('7', '42');
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
     expect(context.identity?.repository).toBe('acme/fallback');
   });
 
@@ -79,13 +79,13 @@ describe('fetchWikiToolkit', () => {
     // object here sends a request with no llm_model, which the provider refuses
     // with a message about a field the user did set.
     serveToolkits({
-      '42': {
-        id: 42,
+      '00000042-0000-4000-8001-000000000000': {
+        id: '00000042-0000-4000-8001-000000000000',
         type: 'wikis',
         toolkit_config: { repository: 'acme/cfg', llm_model: 'gpt-5' },
       },
     });
-    const context = await fetchWikiToolkit('7', '42');
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
     expect(context.settings).toMatchObject({ repository: 'acme/cfg', llm_model: 'gpt-5' });
     expect(context.identity?.repository).toBe('acme/cfg');
   });
@@ -94,8 +94,8 @@ describe('fetchWikiToolkit', () => {
     // A toolkit that names no repository is a real state — a wiki configured
     // but not yet pointed anywhere — and the browser shows every wiki in the
     // bucket for it rather than an error.
-    serveToolkits({ '42': { id: 42, type: 'wikis', settings: {} } });
-    const context = await fetchWikiToolkit('7', '42');
+    serveToolkits({ '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: {} } });
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
     expect(context.identity).toBeNull();
   });
 
@@ -105,10 +105,10 @@ describe('fetchWikiToolkit', () => {
     // endpoint.
     server.use(
       http.get(TOOLKIT_ROUTE, () =>
-        HttpResponse.json({ id: 42, type: 'wikis', settings: { repository: 'acme/env' } }),
+        HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: { repository: 'acme/env' } }),
       ),
     );
-    const context = await fetchWikiToolkit('7', '42');
+    const context = await fetchWikiToolkit('7', '00000042-0000-4000-8001-000000000000');
     expect(context.identity?.repository).toBe('acme/env');
   });
 });
@@ -123,9 +123,9 @@ describe('listWikiToolkits', () => {
       http.get(LIST_ROUTE, () =>
         HttpResponse.json({
           rows: [
-            { id: 1, type: 'github', name: 'Code' },
-            { id: 42, type: 'wikis', name: 'Service wiki' },
-            { id: 43, type: 'Wikis', name: 'Docs wiki' },
+            { id: '00000001-0000-4000-8001-000000000000', type: 'github', name: 'Code' },
+            { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', name: 'Service wiki' },
+            { id: '00000043-0000-4000-8001-000000000000', type: 'Wikis', name: 'Docs wiki' },
           ],
           total: 3,
         }),
@@ -135,8 +135,8 @@ describe('listWikiToolkits', () => {
     // The type match is case-insensitive: the descriptor spells the toolkit
     // `Wikis` and the SPI path spells it `wikis`, so both reach storage.
     await expect(listWikiToolkits('7')).resolves.toEqual([
-      { id: '42', name: 'Service wiki' },
-      { id: '43', name: 'Docs wiki' },
+      { id: '00000042-0000-4000-8001-000000000000', name: 'Service wiki' },
+      { id: '00000043-0000-4000-8001-000000000000', name: 'Docs wiki' },
     ]);
   });
 
@@ -144,9 +144,9 @@ describe('listWikiToolkits', () => {
     // The id is the toolkit's address. Hiding a row over a missing label makes
     // a wiki unreachable.
     server.use(
-      http.get(LIST_ROUTE, () => HttpResponse.json({ rows: [{ id: 42, type: 'wikis' }] })),
+      http.get(LIST_ROUTE, () => HttpResponse.json({ rows: [{ id: '00000042-0000-4000-8001-000000000000', type: 'wikis' }] })),
     );
-    await expect(listWikiToolkits('7')).resolves.toEqual([{ id: '42', name: '42' }]);
+    await expect(listWikiToolkits('7')).resolves.toEqual([{ id: '00000042-0000-4000-8001-000000000000', name: '42' }]);
   });
 
   it('drops a row with no id, which has no address to offer', async () => {

@@ -33,7 +33,7 @@ const ROW: AgentRegistryRecord = {
   out_of_scope_use: '',
   data_classes: ['customer_pii'],
   certification_state: 'certified',
-  certified_release_id: 9,
+  certified_release_id: '00000009-0000-4000-8001-000000000000',
   certified_at: '2026-10-29T09:00:00Z',
   recertify_by: '2027-04-27T09:00:00Z',
   state_reason: '',
@@ -95,7 +95,7 @@ describe('AdminAgentRegistry', () => {
     await screen.findByTestId('agent-registry-row-00000012-0000-4000-8001-000000000000-00000031-0000-4000-8001-000000000000');
     await user.type(screen.getByTestId('agent-registry-filter-owner'), '4');
     await user.type(screen.getByTestId('agent-registry-filter-project'), 'x');
-    await waitFor(() => expect(queries.at(-1)?.get('owner_id')).toBe('4'));
+    await waitFor(() => expect(queries.at(-1)?.get('owner_id')).toBe('00000004-0000-4000-8001-000000000000'));
     expect(queries.at(-1)?.has('project_id')).toBe(false);
   });
 

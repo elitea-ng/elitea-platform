@@ -38,7 +38,7 @@ function settings(overrides: Partial<AgentHeartbeatSettings> = {}): AgentHeartbe
       acts_per_day: 4,
       spend_per_day_usd: 2,
     },
-    release: { release_id: 5, version_id: '00000042-0000-4000-8001-000000000000', mode: 'heartbeat', interval: '1h0m0s', act_target: 'home_thread', goal_count: 1 },
+    release: { release_id: '00000005-0000-4000-8001-000000000000', version_id: '00000042-0000-4000-8001-000000000000', mode: 'heartbeat', interval: '1h0m0s', act_target: 'home_thread', goal_count: 1 },
     ...overrides,
   };
 }
@@ -58,15 +58,15 @@ describe('HeartbeatPanel', () => {
       http.get(SETTINGS, () => HttpResponse.json(settings())),
       http.put(SETTINGS, async ({ request }) => {
         saved = await request.json();
-        return HttpResponse.json(settings({ configured: true, enabled: true, owner_user_id: 11 }));
+        return HttpResponse.json(settings({ configured: true, enabled: true, owner_user_id: '00000011-0000-4000-8001-000000000000' }));
       }),
       http.get(HISTORY, () =>
         HttpResponse.json({
           total: 1,
           rows: [
             {
-              id: 1, wake_id: 'w', woke_at: '2026-11-09T14:00:00Z', outcome: 'act_degraded', reason_code: 'mandate_required',
-              reason: 'The build failed.', release_id: 5, digest_sha256: null, triage_spend_usd: 0, execution_id: null,
+              id: '00000001-0000-4000-8001-000000000000', wake_id: 'w', woke_at: '2026-11-09T14:00:00Z', outcome: 'act_degraded', reason_code: 'mandate_required',
+              reason: 'The build failed.', release_id: '00000005-0000-4000-8001-000000000000', digest_sha256: null, triage_spend_usd: 0, execution_id: null,
               conversation_uuid: null, paused_until: null,
             },
           ],
@@ -99,7 +99,7 @@ describe('HeartbeatPanel', () => {
 
   it('shows the server refusal of a mandate', async () => {
     server.use(
-      http.get(SETTINGS, () => HttpResponse.json(settings({ configured: true, enabled: true, owner_user_id: 11 }))),
+      http.get(SETTINGS, () => HttpResponse.json(settings({ configured: true, enabled: true, owner_user_id: '00000011-0000-4000-8001-000000000000' }))),
       http.put(SETTINGS, () =>
         HttpResponse.json(
           { error: 'The mandate must be a delegated mandate of the heartbeat owner.', code: 'proactivity_mandate_not_owner' },

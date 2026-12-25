@@ -97,8 +97,8 @@ describe('useAddEntityParticipant on a chat with no conversation', () => {
     expect(posted?.[0]?.entity_name).toBe('application');
     expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
     expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }); });
-    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
+    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '00000101-0000-4000-8001-000000000000', entityName: 'application' });
   });
 
   it('lets the row be picked again after a selection that settled without adding anything', async () => {
@@ -248,8 +248,8 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     const [posted] = addedBodies as { entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> }[][];
     expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
     expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }); });
-    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
+    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '00000101-0000-4000-8001-000000000000', entityName: 'application' });
   });
 
   // Issue 3537 (owner decision 2026-12-11): in a chat with messages the created agent still asks "Share history
@@ -273,7 +273,7 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     act(() => { result.current.shareHistory.onChoose('start'); });
     await waitFor(() => { expect(addedBodies).toHaveLength(1); });
     await waitFor(() => { expect(onChangeParticipant).toHaveBeenCalledTimes(1); });
-    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
+    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '00000101-0000-4000-8001-000000000000', entityName: 'application' });
   });
 
   it('stops listening when the chat box unmounts', () => {

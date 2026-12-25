@@ -22,10 +22,10 @@ import { foldTranscript } from './SideTalk';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 const PARTICIPANTS: MessageParticipantWire[] = [
-  { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } },
-  { id: '2', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' } },
-  { id: '3', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
-  { id: '4', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'Scribe' } },
+  { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', kind: 'human', entity_meta: { id: '00000001-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } },
+  { id: '00000002-0000-4000-8001-000000000000', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000041-0000-4000-8001-000000000000', name: 'release-bot' }, persona: { display_name: 'Mira' } },
+  { id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000042-0000-4000-8001-000000000000', name: 'CI Doctor' } },
+  { id: '00000004-0000-4000-8001-000000000000', entity_name: 'application', kind: 'agent', entity_meta: { id: '00000043-0000-4000-8001-000000000000', name: 'Scribe' } },
   { id: '5', entity_name: 'system', kind: 'system', entity_meta: {}, meta: { name: 'turn_taking' } },
 ];
 
@@ -35,18 +35,18 @@ function group(id: string, fields: Partial<MessageGroupWire> & { readonly role: 
     uuid: `00000000-0000-4000-8000-00000000000${id}`,
     content: `row ${id}`,
     created_at: new Date(Date.UTC(2026, 10, 8, 10, 0, id)).toISOString(),
-    ...(fields.role === 'assistant' ? { reply_to_id: '1', question_id: '1' } : {}),
+    ...(fields.role === 'assistant' ? { reply_to_id: '00000001-0000-4000-8001-000000000000', question_id: '00000001-0000-4000-8001-000000000000' } : {}),
     ...fields,
   } as unknown as MessageGroupWire;
 }
 
 const GROUPS: MessageGroupWire[] = [
-  group(1, { role: 'user', author_participant_id: '1', author_kind: 'human', content: '@Mira @CI Doctor is the release ready?' }),
-  group(2, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'Checking with CI Doctor.' }),
-  group(3, { role: 'assistant', author_participant_id: '2', author_kind: 'agent', addressed_to: ['00000003-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
-  group(4, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: ['00000002-0000-4000-8001-000000000000', '00000004-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
+  group(1, { role: 'user', author_participant_id: '00000001-0000-4000-8001-000000000000', author_kind: 'human', content: '@Mira @CI Doctor is the release ready?' }),
+  group(2, { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'Checking with CI Doctor.' }),
+  group(3, { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000003-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
+  group(4, { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000002-0000-4000-8001-000000000000', '00000004-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
   group(5, { role: 'assistant', author_participant_id: '5', author_kind: 'system', cause: 'system', content: 'The agents reached their turn limit for this message.' }),
-  group(6, { role: 'assistant', author_participant_id: '3', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'It is ready.' }),
+  group(6, { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'It is ready.' }),
 ];
 
 function transcript() {
@@ -58,7 +58,7 @@ function renderList(): void {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <ChatMessageList chatHistory={transcript()} userId="1" projectId={'00000001-0000-4000-8001-000000000000'} />
+        <ChatMessageList chatHistory={transcript()} userId='00000001-0000-4000-8001-000000000000' projectId={'00000001-0000-4000-8001-000000000000'} />
       </ThemeProvider>
     </QueryClientProvider>,
   );

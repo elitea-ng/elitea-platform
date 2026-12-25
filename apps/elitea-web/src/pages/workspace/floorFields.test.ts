@@ -87,10 +87,10 @@ describe('threadAgentsOf', () => {
   it('reads a reopened thread’s agents from its participants, a cloud one marked', () => {
     const agents = threadAgentsOf([
       { id: '70', entity_name: 'user', entity_meta: { id: '00000001-0000-4000-8001-000000000000' } },
-      { id: '77', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
-      { id: '88', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' }, meta: { name: 'Reviewer' } },
+      { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } },
+      { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' }, meta: { name: 'Reviewer' } },
       // No version pin: an agent of the thread too, on its default version (#1926).
-      { id: '99', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Lead' } },
+      { id: '00000099-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Lead' } },
       // A pin this client cannot read: not an agent a turn can start on.
       { id: '100', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Broken' }, entity_settings: { version_id: 'x' } },
     ]);
@@ -106,8 +106,8 @@ describe('threadAgentsOf', () => {
 describe('executorFixes', () => {
   const agent = (participantId: string, cloud: boolean): ThreadAgent => ({ participantId, applicationId: `${String(participantId).padStart(8, '0')}-0000-4000-8001-000000000000`, name: `A${participantId}`, versionId: '00000001-0000-4000-8001-000000000000', cloud });
   const participants = [
-    { id: '77', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'openai' } },
-    { id: '88', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', executor: 'cloud' } },
+    { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'openai' } },
+    { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { version_id: '00000001-0000-4000-8001-000000000000', executor: 'cloud' } },
   ];
 
   it('rewrites a kept mapping whose executor the person changed, keeping its other settings', () => {

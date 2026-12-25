@@ -39,7 +39,7 @@ describe('useApplicationToolkits', () => {
   it('keeps only the toolkits of an application type, Wiki and Inventory', async () => {
     server.use(
       getListToolkitInstancesMockHandler(
-        toolkitList(toolkit('1', 'github'), toolkit('2', 'wikis_Wikis'), toolkit('3', 'inventory'), toolkit('4', 'jira')),
+        toolkitList(toolkit('00000001-0000-4000-8001-000000000000', 'github'), toolkit('2', 'wikis_Wikis'), toolkit('3', 'inventory'), toolkit('4', 'jira')),
       ),
     );
     const { result } = renderHookWithRouter(() => useApplicationToolkits(), { projectId: 'proj-1' });

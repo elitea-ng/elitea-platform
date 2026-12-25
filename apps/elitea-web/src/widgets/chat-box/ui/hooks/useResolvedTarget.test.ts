@@ -14,10 +14,10 @@ import { leadParticipantOf, resolvedTarget, targetForAddressed } from './useChat
 import { resolveStartContract } from './useChatBoxSend.helpers';
 import { targetParticipant } from './useResolvedTarget';
 
-const coordinator = { id: '41', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' } };
-const reviewer = { id: '42', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Reviewer' } };
+const coordinator = { id: '00000041-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Dev Coordinator' } };
+const reviewer = { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000008-0000-4000-8001-000000000000', name: 'Reviewer' } };
 const model = { id: '43', entity_name: 'dummy', entity_meta: {} };
-const person = { id: '44', entity_name: 'user', entity_meta: { id: '00000001-0000-4000-8001-000000000000' } };
+const person = { id: '00000044-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000001-0000-4000-8001-000000000000' } };
 const participants = [coordinator, reviewer, person, model];
 const leadMeta = { floor: { policy: 'lead', lead_participant_id: '00000041-0000-4000-8001-000000000000' } };
 const agents = [
@@ -29,17 +29,17 @@ describe('the send target under a lead', () => {
   it('is the lead when nothing is picked, as "To:" says', () => {
     const target = resolvedTarget(targetParticipant(undefined, participants, leadMeta));
     expect(target.participant).toBe(coordinator);
-    expect(target.participantId).toBe(41);
+    expect(target.participantId).toBe('00000041-0000-4000-8001-000000000000');
     expect(resolveStartContract(target.participant)).toBe(conversationApi.contracts.application);
     expect(floorTarget({ agents, meta: leadMeta, target })?.agent.participantId).toBe(target.participantId);
   });
 
   it('is the lead over the sticky agent, which Main would overrule', () => {
-    expect(targetParticipant(undefined, participants, leadMeta, '42')).toBe(coordinator);
+    expect(targetParticipant(undefined, participants, leadMeta, '00000042-0000-4000-8001-000000000000')).toBe(coordinator);
   });
 
   it('routes explicit Switch to model (null) to the dummy model over floor lead and sticky agent', () => {
-    expect(targetParticipant(null, participants, leadMeta, '42')).toBe(model);
+    expect(targetParticipant(null, participants, leadMeta, '00000042-0000-4000-8001-000000000000')).toBe(model);
   });
 
   it('keeps a pick', () => {
@@ -66,8 +66,8 @@ describe('targetParticipant with a normalised pick (issue 3537)', () => {
   it('sends to the picked agent, not to the one the history last addressed', () => {
     const agentA = { id: '00000021-0000-4000-8001-000000000000', entity_name: 'application' };
     const created = { id: '00000022-0000-4000-8001-000000000000', entity_name: 'application' };
-    const pick = { id: '22', entityName: 'application' };
-    expect(targetParticipant(pick, [agentA, created], undefined, '21')).toBe(pick);
+    const pick = { id: '00000022-0000-4000-8001-000000000000', entityName: 'application' };
+    expect(targetParticipant(pick, [agentA, created], undefined, '00000021-0000-4000-8001-000000000000')).toBe(pick);
   });
 });
 

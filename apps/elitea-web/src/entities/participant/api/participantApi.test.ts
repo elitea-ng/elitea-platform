@@ -46,7 +46,7 @@ describe('addParticipantIntoConversation', () => {
     expect(capturedBody).toEqual([{ entity_name: 'application', entity_meta: { id: 'a1', name: 'Agent One' } }]);
     expect(result).toEqual([
       {
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         entityName: 'application',
         entityMeta: { id: 'a1', name: 'Agent One', projectId: '00000007-0000-4000-8001-000000000000' },
       },

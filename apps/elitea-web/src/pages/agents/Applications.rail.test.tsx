@@ -42,13 +42,13 @@ beforeEach(() => {
     getPermissionListMockHandler([]),
     getListTagsMockHandler({
       rows: [
-        { id: 1, name: 'alpha', data: {} },
-        { id: 2, name: 'beta', data: {} },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'alpha', data: {} },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'beta', data: {} },
       ],
       total: 2,
     }),
     getGetSocialTrendingAuthorsMockHandler([{ id: '7', name: 'Grace Hopper', email: 'grace@example.com', avatar: '', likes: 12 }]),
-    getGetAuthorDetailMockHandler({ id: 5, name: 'Ada Lovelace', total_applications: 7, public_applications: 3 }),
+    getGetAuthorDetailMockHandler({ id: '00000005-0000-4000-8001-000000000000', name: 'Ada Lovelace', total_applications: 7, public_applications: 3 }),
   );
 });
 
@@ -96,7 +96,7 @@ describe('Applications Filters tab', () => {
 
   it('shows Trending Authors on the public feed tabs', async () => {
     setConfig('00000001-0000-4000-8001-000000000000');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '00000005-0000-4000-8001-000000000000', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByText('Trending Authors')).toBeInTheDocument();
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('Applications Filters tab', () => {
 
   it('shows the author card with the /agents statistic on a private tab of the personal project', async () => {
     setConfig('00000001-0000-4000-8001-000000000000');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000009-0000-4000-8001-000000000000' } });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '00000005-0000-4000-8001-000000000000', personal_project_id: '00000009-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByTestId('entity-rail-author')).toBeInTheDocument();
     expect(screen.getByTestId('entity-rail-author-total')).toHaveTextContent('Agents:7');
@@ -115,7 +115,7 @@ describe('Applications Filters tab', () => {
 
   it('falls back to Trending Authors when the selected project is NOT the viewer personal project', async () => {
     setConfig('00000001-0000-4000-8001-000000000000');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000003-0000-4000-8001-000000000000' } });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/all', { projectId: '00000009-0000-4000-8001-000000000000', user: { id: '00000005-0000-4000-8001-000000000000', personal_project_id: '00000003-0000-4000-8001-000000000000' } });
 
     expect(await screen.findByText('Trending Authors')).toBeInTheDocument();
     expect(screen.queryByTestId('entity-rail-author')).toBeNull();
@@ -127,7 +127,7 @@ describe('Applications Filters tab', () => {
    */
   it('renders nothing over the page: the filters live in the side panel only', async () => {
     setConfig('00000001-0000-4000-8001-000000000000');
-    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '5', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
+    renderAgentsRoute(<SidePanelHarness><Applications /></SidePanelHarness>, '/agents/latest', { projectId: '00000001-0000-4000-8001-000000000000', user: { id: '00000005-0000-4000-8001-000000000000', personal_project_id: '00000001-0000-4000-8001-000000000000' } });
 
     const filters = await screen.findByTestId('entity-list-filters');
     expect(screen.getByTestId('side-panel-harness')).toContainElement(filters);

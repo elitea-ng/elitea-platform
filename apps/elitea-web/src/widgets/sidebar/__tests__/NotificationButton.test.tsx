@@ -90,7 +90,7 @@ async function renderNotificationButton(options: RenderOptions = {}): Promise<An
  */
 function wireNotification(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     event_type: 'private_project_created',
     created_at: '2026-01-01T00:00:00Z',
     is_seen: false,
@@ -264,7 +264,7 @@ describe('NotificationButton — trigger + unread badge', () => {
         // (pageSize: 5) returns one unseen row so "Mark all as read" is
         // enabled and its mutation has something to invalidate/refetch.
         if (limit === '1') return HttpResponse.json({ rows: [], total: 0 });
-        return HttpResponse.json({ rows: [wireNotification({ id: 1, is_seen: false })], total: 1 });
+        return HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000', is_seen: false })], total: 1 });
       }),
     );
     server.use(http.put(LIST_PATH, () => HttpResponse.json({})));
@@ -304,7 +304,7 @@ describe('NotificationButton — popover', () => {
   it('opens on click, showing up to POPOVER_PAGE_SIZE most-recent-unread rows via NotificationListItem', async () => {
     server.use(
       http.get(LIST_PATH, () =>
-        HttpResponse.json({ rows: [wireNotification({ id: 1 }), wireNotification({ id: 2, is_seen: true })], total: 2 }),
+        HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000' }), wireNotification({ id: '00000002-0000-4000-8001-000000000000', is_seen: true })], total: 2 }),
       ),
     );
     const user = userEvent.setup();

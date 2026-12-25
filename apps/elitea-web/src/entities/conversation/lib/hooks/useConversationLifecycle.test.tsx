@@ -28,13 +28,13 @@ describe('useConversationLifecycle', () => {
   });
 
   it('createConversation POSTs and returns the server response', async () => {
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'New' })));
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'New' })));
     const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
     let created;
     await act(async () => {
       created = await result.current.createConversation({ name: 'New', isPrivate: true });
     });
-    expect(created).toEqual({ id: 1, name: 'New' });
+    expect(created).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'New' });
     expect(result.current.isCreating).toBe(false);
     expect(result.current.createError).toBeUndefined();
   });
@@ -43,7 +43,7 @@ describe('useConversationLifecycle', () => {
     let capturedBody: unknown;
     server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       capturedBody = await request.json();
-      return HttpResponse.json({ id: 777, name: 'New' });
+      return HttpResponse.json({ id: '00000777-0000-4000-8001-000000000000', name: 'New' });
     }));
     const participants = [{
       entity_name: 'dummy', entity_meta: {},
@@ -72,7 +72,7 @@ describe('useConversationLifecycle', () => {
     server.use(
       http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ id: 1, name: 'Renamed' });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Renamed' });
       }),
     );
     const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
@@ -122,7 +122,7 @@ describe('useConversationLifecycle', () => {
 
   it('selectConversation fetches details and marks-selected together', async () => {
     server.use(
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'Conv' })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Conv' })),
       http.post(`${BASE}/elitea_core/select_conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})),
     );
     const { result } = renderHook(() => useConversationLifecycle('00000007-0000-4000-8001-000000000000'));
@@ -130,7 +130,7 @@ describe('useConversationLifecycle', () => {
     await act(async () => {
       details = await result.current.selectConversation({ id: '00000001-0000-4000-8001-000000000000' });
     });
-    expect(details).toEqual({ id: 1, name: 'Conv' });
+    expect(details).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'Conv' });
   });
 
   it('unselectConversation DELETEs the project-scoped selection', async () => {

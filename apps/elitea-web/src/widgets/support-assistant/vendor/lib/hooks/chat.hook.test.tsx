@@ -29,7 +29,7 @@ let registry: TestEventSourceRegistry;
 
 function fakeConversation(uuid: string, overrides: Partial<TConversationListItem> = {}): TConversationListItem {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     uuid,
     name: 'A conversation',
     is_private: true,

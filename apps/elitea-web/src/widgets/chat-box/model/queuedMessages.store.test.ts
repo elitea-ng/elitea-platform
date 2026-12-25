@@ -200,7 +200,7 @@ describe('parsePersistedQueues', () => {
   it('drops rows that are not the shape this store writes', () => {
     const parsed = parsePersistedQueues({
       queues: {
-        good: [{ id: 'a', text: 'kept', queuedAt: 5 }, { id: 7, text: 'dropped' }, null, 'nope'],
+        good: [{ id: 'a', text: 'kept', queuedAt: 5 }, { id: '00000007-0000-4000-8001-000000000000', text: 'dropped' }, null, 'nope'],
         empty: [],
         notAnArray: { id: 'x' },
       },

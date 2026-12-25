@@ -132,7 +132,7 @@ describe('CreateSkill', () => {
       const user = userEvent.setup();
       server.use(
         http.post(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, () =>
-          HttpResponse.json({ id: 42, project_id: 'project-1', name: 'Reviewer', type: 'skill', is_default: false }),
+          HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', project_id: 'project-1', name: 'Reviewer', type: 'skill', is_default: false }),
         ),
       );
       const { router } = renderSkillsRoute(<CreateSkill />, fromAgent);
@@ -142,7 +142,7 @@ describe('CreateSkill', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/00000005-0000-4000-8001-000000000000'));
       const search = new URLSearchParams(router.state.location.searchStr);
-      expect(search.get('newSkillId')).toBe('42');
+      expect(search.get('newSkillId')).toBe('00000042-0000-4000-8001-000000000000');
       expect(search.get('view')).toBe('x');
     });
 
@@ -159,7 +159,7 @@ describe('CreateSkill', () => {
       const user = userEvent.setup();
       server.use(
         http.post(`${BASE}/elitea_core/skills/prompt_lib/:projectId`, () =>
-          HttpResponse.json({ id: 42, project_id: 'project-1', name: 'Reviewer', type: 'skill', is_default: false }),
+          HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', project_id: 'project-1', name: 'Reviewer', type: 'skill', is_default: false }),
         ),
       );
       const { router } = renderSkillsRoute(<CreateSkill />, `/app${fromAgent}`, 'project-1', '/app');

@@ -36,10 +36,10 @@ describe('AgentContextMeter', () => {
         <AgentContextMeter projectId={'00000007-0000-4000-8001-000000000000'} conversationId={'00000042-0000-4000-8001-000000000000'} participantId={'00000006-0000-4000-8001-000000000000'} />
       </>,
     ));
-    const first = await findByTestId('agent-context-meter-5');
+    const first = await findByTestId('agent-context-meter-00000005-0000-4000-8001-000000000000');
     expect(first.dataset.percentage).toBe('91');
     expect(first.textContent).toContain('91%');
-    const second = await findByTestId('agent-context-meter-6');
+    const second = await findByTestId('agent-context-meter-00000006-0000-4000-8001-000000000000');
     expect(second.dataset.idleCompacted).toBe('true');
     expect(second.textContent).toContain('Summarised while idle');
   });

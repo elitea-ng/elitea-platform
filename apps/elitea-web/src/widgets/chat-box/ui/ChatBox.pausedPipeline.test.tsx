@@ -32,9 +32,9 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000003544';
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000035a1';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
+const USER = { id: '00000900-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const PIPELINE = {
-  id: '902',
+  id: '00000902-0000-4000-8001-000000000000',
   entity_name: 'application',
   entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'QA5-pj4-hitl' },
   entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
@@ -79,7 +79,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000144-0000-4000-8001-000000000000', () =>
-      HttpResponse.json({ id: 144, name: 'QA5-pj4-hitl', versions: [{ id: '165', name: 'base' }], version_details: { id: '165', agent_type: 'pipeline', meta: { internal_tools: [] }, tools: [] } }),
+      HttpResponse.json({ id: '00000144-0000-4000-8001-000000000000', name: 'QA5-pj4-hitl', versions: [{ id: '165', name: 'base' }], version_details: { id: '165', agent_type: 'pipeline', meta: { internal_tools: [] }, tools: [] } }),
     ),
     http.delete('*/elitea_core/task/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
       stops.push(String(params['id']));
@@ -110,7 +110,7 @@ function renderChat() {
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={createTestSocketClient()}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>

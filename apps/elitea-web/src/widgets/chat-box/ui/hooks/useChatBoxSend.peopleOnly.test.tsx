@@ -86,7 +86,7 @@ const send = async (payload: Record<string, unknown>) => {
 describe('a message for people alone', () => {
   it('posts the message with the mentions and opens no stream, whatever the sticky target is', async () => {
     mount(AGENT);
-    const outcome = await send({ isSendingToUser: true, userIds: ['11'] });
+    const outcome = await send({ isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000'] });
 
     expect(outcome).toEqual({ started: false, reason: 'posted' });
     expect(requests).toHaveLength(1);
@@ -115,7 +115,7 @@ describe('a message that addresses an agent', () => {
   it('still goes to that agent, with its people in the body, and streams', async () => {
     answer = ACCEPTED;
     mount(OTHER_AGENT);
-    const outcome = await send({ userIds: ['11'], addressedTo: ['00000901-0000-4000-8001-000000000000'] });
+    const outcome = await send({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: ['00000901-0000-4000-8001-000000000000'] });
 
     expect(outcome).toEqual({ started: true });
     expect(requests[0]?.contract).toBe('agent.execute.application.v1');
@@ -137,10 +137,10 @@ describe('a message that addresses an agent', () => {
 
 describe('isPeopleOnlyPayload', () => {
   it('reads the same fields Main decides on', () => {
-    expect(isPeopleOnlyPayload({ userIds: ['11'] })).toBe(true);
+    expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'] })).toBe(true);
     expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: [] })).toBe(true);
     expect(isPeopleOnlyPayload({ isMentioningEveryone: true })).toBe(true);
-    expect(isPeopleOnlyPayload({ userIds: ['11'], addressedTo: ['00000901-0000-4000-8001-000000000000'] })).toBe(false);
+    expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: ['00000901-0000-4000-8001-000000000000'] })).toBe(false);
     expect(isPeopleOnlyPayload({ userIds: ['not-an-id', 0] })).toBe(false);
     expect(isPeopleOnlyPayload({ question: 'hi' })).toBe(false);
   });

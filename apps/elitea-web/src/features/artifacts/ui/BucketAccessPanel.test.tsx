@@ -63,7 +63,7 @@ function seedReads(rows: unknown[]): void {
       HttpResponse.json({
         total: 2,
         rows: [
-          { id: '11', email: 'blocked@example.test', name: 'Blocked Member', roles: [] },
+          { id: '00000011-0000-4000-8001-000000000000', email: 'blocked@example.test', name: 'Blocked Member', roles: [] },
           { id: '12', email: 'free@example.test', name: 'Free Member', roles: [] },
         ],
       })),
@@ -92,7 +92,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
 
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
 
-    expect(await screen.findByTestId('bucket-access-row-11')).toBeInTheDocument();
+    expect(await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(screen.getByText('blocked@example.test')).toBeInTheDocument();
     // The stored `[]` must read as "No access", not as the default. Both are
     // falsy, and the whole point of the mapping layer is that they cannot be
@@ -119,7 +119,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
 
     expect(await screen.findByTestId('bucket-access-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('bucket-access-row-11')).toBeNull();
+    expect(screen.queryByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000')).toBeNull();
   });
 
   // The route REPLACES the member's map, so the request must carry the
@@ -143,7 +143,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read-only' }));
@@ -170,7 +170,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read/write (default)' }));
@@ -193,7 +193,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Remove exception for Blocked Member'));
 
@@ -212,7 +212,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read-only' }));

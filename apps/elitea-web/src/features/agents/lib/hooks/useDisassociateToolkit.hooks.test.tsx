@@ -68,7 +68,7 @@ function toolkitDetachMockHandler(
  */
 const TOOLKIT_TOOL: AgentToolAssociation = { id: 5, tool_id: '00000077-0000-4000-8001-000000000000', type: 'github', name: 'Github' };
 const APPLICATION_TOOL: AgentToolAssociation = {
-  id: 7,
+  id: '00000007-0000-4000-8001-000000000000',
   type: 'application',
   name: 'SubAgent',
   settings: { application_id: 'sub-app-1', application_version_id: 'sub-v-1' },
@@ -238,7 +238,7 @@ describe('useDisassociateToolkit', () => {
 
   it('surfaces an error instead of silently no-oping when the application/version reference is missing', async () => {
     const incompleteTool: AgentToolAssociation = {
-      id: 9,
+      id: '00000009-0000-4000-8001-000000000000',
       type: 'application',
       name: 'IncompleteSubAgent',
       settings: { application_id: 'sub-app-2' },

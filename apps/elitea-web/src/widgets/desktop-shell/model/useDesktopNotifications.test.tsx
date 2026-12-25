@@ -37,7 +37,7 @@ beforeEach(() => {
   installTestEventSource();
   rows = [row(1, 'Earlier run finished')];
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
     http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
   );
 });
@@ -93,8 +93,8 @@ describe('useDesktopNotifications', () => {
   it('names a run_finished row to the host, with its origin and the fixed text for its outcome', async () => {
     const { hook, notices, arrive } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    await arrive({ id: 3, event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { outcome: 'failed', origin: 'cloud', conversation_uuid: 'c-1' } } as unknown as ReturnType<typeof row>);
-    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Run failed', body: 'A run stopped with an error.', about: { id: '3', eventType: 'run_finished', origin: 'cloud' } }]));
+    await arrive({ id: '00000003-0000-4000-8001-000000000000', event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { outcome: 'failed', origin: 'cloud', conversation_uuid: 'c-1' } } as unknown as ReturnType<typeof row>);
+    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Run failed', body: 'A run stopped with an error.', about: { id: '00000003-0000-4000-8001-000000000000', eventType: 'run_finished', origin: 'cloud' } }]));
   });
 
   it('hands a fresh cloud run_finished to the handoff host, notices on or off, and nothing else', async () => {

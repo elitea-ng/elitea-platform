@@ -188,7 +188,7 @@ describe('describeScope', () => {
   });
 
   it('names the scoped projects', () => {
-    expect(describeScope(row({ type: 'rate_limit', data: { scope: { project_ids: [7, 8] } } }))).toContain(
+    expect(describeScope(row({ type: 'rate_limit', data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000', '00000008-0000-4000-8001-000000000000'] } } }))).toContain(
       '7, 8',
     );
   });
@@ -199,7 +199,7 @@ describe('describeScope', () => {
     const described = describeScope(
       row({
         type: 'model_config',
-        data: { scope: { project_ids: [7], providers: ['openai'] } },
+        data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000'], providers: ['openai'] } },
       }),
     );
     expect(described).toContain('→');
@@ -301,7 +301,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
   });
 
   it('never writes throttle ids on another type, whatever the draft carries', () => {
-    const data = draftToData(draft({ type: 'budget', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '11' }));
+    const data = draftToData(draft({ type: 'budget', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '00000011-0000-4000-8001-000000000000' }));
     expect(data.scope).toBeUndefined();
   });
 
@@ -325,7 +325,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
       section: 'governance',
       name: 'agent-cap',
       enabled: true,
-      data: { scope: { project_ids: [7], agent_ids: [3], user_ids: ['00000011-0000-4000-8001-000000000000'] } },
+      data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000'], agent_ids: ['00000003-0000-4000-8001-000000000000'], user_ids: ['00000011-0000-4000-8001-000000000000'] } },
     });
     expect(text).toContain('agents 3');
     expect(text).toContain('users 11');
@@ -334,7 +334,7 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
 
 describe('draftFieldErrors', () => {
   it('accepts a list of positive integers and sends every entry', () => {
-    const valid = draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11' });
+    const valid = draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '00000011-0000-4000-8001-000000000000' });
     expect(draftFieldErrors(valid)).toEqual({});
     expect(draftToData(valid).scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: ['00000011-0000-4000-8001-000000000000'] });
   });
@@ -377,7 +377,7 @@ describe('guardrail rows (ADR-0043 decision 1)', () => {
         type: 'guardrail',
         scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10',
         scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01',
-        scopeUserIds: '11',
+        scopeUserIds: '00000011-0000-4000-8001-000000000000',
         guardrailStage: 'output',
         guardrailDetectors: detectors,
         guardrailTimeoutMs: '500',
@@ -433,7 +433,7 @@ describe('guardrail rows (ADR-0043 decision 1)', () => {
 describe('governance scope ids of the wrong kind (ADR-0068)', () => {
   it('refuses an old number in the project and agent lists, and a GUID in the user list', () => {
     const errors = draftFieldErrors(
-      draft({ type: 'rate_limit', scopeProjectIds: '7', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 4', scopeUserIds: '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73' }),
+      draft({ type: 'rate_limit', scopeProjectIds: '00000007-0000-4000-8001-000000000000', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 4', scopeUserIds: '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73' }),
     );
     expect(errors.scopeProjectIds).toMatch(/GUIDs only.*7/);
     expect(errors.scopeAgentIds).toMatch(/GUIDs only.*4/);
@@ -442,7 +442,7 @@ describe('governance scope ids of the wrong kind (ADR-0068)', () => {
 
   it('accepts GUIDs for projects and agents and whole numbers for users', () => {
     expect(
-      draftFieldErrors(draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '11' })),
+      draftFieldErrors(draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '00000011-0000-4000-8001-000000000000' })),
     ).toEqual({});
   });
 });

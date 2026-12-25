@@ -116,12 +116,12 @@ describe('CopyToProjectButton', () => {
     const onCopied = vi.fn();
     renderWithProviders(<CopyToProjectButton projectId={'00000003-0000-4000-8001-000000000000'} applicationId={'00000041-0000-4000-8001-000000000000'} agentName="Mira" projects={[{ id: '00000009-0000-4000-8001-000000000000', name: 'Team' }]} onCopied={onCopied} />);
     await userEvent.click(screen.getByTestId('agent-copy-to-project'));
-    await userEvent.click(await screen.findByTestId('agent-copy-entry-2'));
+    await userEvent.click(await screen.findByTestId('agent-copy-entry-00000002-0000-4000-8001-000000000000'));
     await userEvent.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(onCopied).toHaveBeenCalledWith('00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000', 1));
     expect(forkedInto).toBe('00000009-0000-4000-8001-000000000000');
     expect(copyPath).toBe('00000009-0000-4000-8001-000000000000/00000090-0000-4000-8001-000000000000');
-    expect(copyBody).toEqual({ source_project_id: '00000003-0000-4000-8001-000000000000', source_application_id: '00000041-0000-4000-8001-000000000000', entry_ids: [2] });
+    expect(copyBody).toEqual({ source_project_id: '00000003-0000-4000-8001-000000000000', source_application_id: '00000041-0000-4000-8001-000000000000', entry_ids: ['00000002-0000-4000-8001-000000000000'] });
   });
 
   it('is not offered without a team project to copy to', () => {

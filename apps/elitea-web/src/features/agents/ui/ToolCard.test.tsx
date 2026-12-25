@@ -134,7 +134,7 @@ describe('ToolCard', () => {
     const { getByText, queryByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 5, type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: '00000001-0000-4000-8001-000000000000' } },
+          tool: { id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: '00000001-0000-4000-8001-000000000000' } },
           versionSelector: { versions: [{ id: '00000001-0000-4000-8001-000000000000', name: 'base' }], onSelectVersion: vi.fn() },
         })}
       />,

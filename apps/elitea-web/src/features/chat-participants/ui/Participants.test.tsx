@@ -78,7 +78,7 @@ describe('Participants — the users row', () => {
   });
 
   it('renders the enriched name from meta.user_name, which only the wire shape spells', async () => {
-    renderRail([userRow('3', 'Bob Builder'), userRow('4', 'Ada Lovelace')]);
+    renderRail([userRow('3', 'Bob Builder'), userRow('00000004-0000-4000-8001-000000000000', 'Ada Lovelace')]);
 
     await waitFor(() => {
       expect(screen.getByTestId('users-section')).toBeTruthy();
@@ -88,14 +88,14 @@ describe('Participants — the users row', () => {
   });
 
   it('lists one user once when two participant rows name the same user', async () => {
-    renderRail([userRow('3', 'Bob Builder'), { ...userRow('3', 'Bob Builder'), id: 999 }]);
+    renderRail([userRow('3', 'Bob Builder'), { ...userRow('3', 'Bob Builder'), id: '00000999-0000-4000-8001-000000000000' }]);
 
     await waitFor(() => expect(screen.getByTestId('users-section')).toBeTruthy());
     expect(screen.getAllByText('Bob Builder')).toHaveLength(1);
   });
 
   it('stacks the users one per line in the desktop inspector', async () => {
-    renderRail([userRow('3', 'Bob Builder'), userRow('4', 'Ada Lovelace')], true);
+    renderRail([userRow('3', 'Bob Builder'), userRow('00000004-0000-4000-8001-000000000000', 'Ada Lovelace')], true);
 
     const section = await screen.findByTestId('users-section');
     expect(getComputedStyle(section.firstElementChild as HTMLElement).flexDirection).toBe('column');

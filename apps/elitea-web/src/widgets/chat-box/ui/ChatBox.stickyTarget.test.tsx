@@ -41,7 +41,7 @@ const GENERATION = '00000000-0000-4000-8000-0000000016b0';
 
 const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT_A = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent A' }, entity_settings: { version_id: '00000164-0000-4000-8001-000000000000' } };
-const AGENT_B = { id: '902', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
+const AGENT_B = { id: '00000902-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Agent B' }, entity_settings: { version_id: '00000165-0000-4000-8001-000000000000' } };
 
 /** A asked first, then B: the history last addressed B. */
 function group(id: string, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {
@@ -51,8 +51,8 @@ function group(id: string, fields: Partial<MessageGroupWire> & { readonly conten
 const HISTORY = [
   group(1, { role: 'user', author_participant_id: '900', sent_to_id: '901', content: 'hi A' }),
   group(2, { role: 'assistant', author_participant_id: '901', reply_to_id: '900', content: 'A here' }),
-  group(3, { role: 'user', author_participant_id: '900', sent_to_id: '902', content: 'hi B' }),
-  group(4, { role: 'assistant', author_participant_id: '902', reply_to_id: '900', content: 'B here' }),
+  group(3, { role: 'user', author_participant_id: '900', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
+  group(4, { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '900', content: 'B here' }),
 ];
 const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
 
@@ -120,7 +120,7 @@ function renderChat(): void {
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             {/* No `participant`: nothing is picked, so the history decides. */}
-            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: CONVERSATION }} user={{ id: '6', name: 'Reader', avatar: '' }}
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: CONVERSATION }} user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }}
               setChatHistory={(next) => { if (typeof next !== 'function') history = next as readonly ChatMessage[]; }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
@@ -177,7 +177,7 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
     registry.emit('execution.node_event', JSON.stringify({ type: 'agent_start', stream_id: UUID, message_id: RESPONSE_ID,
       execution_generation: GENERATION, response_metadata: {}, created_at: '2026-11-09T10:10:00Z' }), '1');
   });
-  await waitFor(() => expect(history.find((message) => message.id === RESPONSE_ID)?.participantId).toBe('902'));
+  await waitFor(() => expect(history.find((message) => message.id === RESPONSE_ID)?.participantId).toBe('00000902-0000-4000-8001-000000000000'));
   // Nothing in the turn (the optimistic question, the streamed answer) moved the gate to A.
   expect(applicationReads).not.toContain('00000143-0000-4000-8001-000000000000');
 }, INTEGRATION_TIMEOUT_MS);
@@ -185,7 +185,7 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
 it('routes explicit null ("Switch to model") to unpinned Orchestrator with Option A badge & toggle', async () => {
   const user = userEvent.setup();
   const requests: { url: string; body: Record<string, unknown> }[] = [];
-  const DUMMY = { id: '903', entity_name: 'dummy' };
+  const DUMMY = { id: '00000903-0000-4000-8001-000000000000', entity_name: 'dummy' };
   const CONVERSATION_WITH_DUMMY = { ...CONVERSATION, participants: [USER, AGENT_A, AGENT_B, DUMMY] };
   server.use(
     http.post(`*/elitea_core/messages/prompt_lib/00000002-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
@@ -205,7 +205,7 @@ it('routes explicit null ("Switch to model") to unpinned Orchestrator with Optio
               projectId={'00000002-0000-4000-8001-000000000000'}
               conversation={{ active: CONVERSATION_WITH_DUMMY }}
               participant={{ active: null }}
-              user={{ id: '6', name: 'Reader', avatar: '' }}
+              user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }}
               setChatHistory={(next) => { if (typeof next !== 'function') history = next as readonly ChatMessage[]; }}
             />
           </ThemeProvider>
@@ -267,7 +267,7 @@ async function moduleRows(user: ReturnType<typeof userEvent.setup>): Promise<{ r
 it('+ > Modules leaves out what the Orchestrator always has, and lists it for the plain model and for an agent (issue 4109)', async () => {
   const user = userEvent.setup();
   const always = ['ask_user', 'pyodide', 'subagents'];
-  const conversation = { ...CONVERSATION, id: '00004109-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '903', entity_name: 'dummy' }] };
+  const conversation = { ...CONVERSATION, id: '00004109-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '00000903-0000-4000-8001-000000000000', entity_name: 'dummy' }] };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const socketClient = createTestSocketClient();
   function Root(): ReactElement {
@@ -278,7 +278,7 @@ it('+ > Modules leaves out what the Orchestrator always has, and lists it for th
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
             <button type="button" onClick={() => setActive(AGENT_A)}>pick agent</button>
             <button type="button" onClick={() => setActive(null)}>pick model</button>
-            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} participant={{ active, onChange: setActive }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} participant={{ active, onChange: setActive }} user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>

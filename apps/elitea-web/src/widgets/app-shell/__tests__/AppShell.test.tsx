@@ -58,7 +58,7 @@ function projectRow(id: string, name: string) {
  * about the substitution has to serve the name the substitution exists for.
  */
 function reservedNamePersonalProjectHandler() {
-  return getListProjectsMockHandler([projectRow(11, 'Public'), projectRow(2, 'project_user_3')]);
+  return getListProjectsMockHandler([projectRow(11, 'Public'), projectRow(2, 'project_user_00000003-0000-4000-8001-000000000000')]);
 }
 
 /**
@@ -87,7 +87,7 @@ function warmQueryClient(): QueryClient {
     headers: new Headers(),
   });
   client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
-    data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_3')],
+    data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_00000003-0000-4000-8001-000000000000')],
     status: 200,
     headers: new Headers(),
   });
@@ -258,7 +258,7 @@ describe('AppShell', () => {
   it('replaces a persisted internal project name with the user-facing name', async () => {
     server.use(reservedNamePersonalProjectHandler(), authorHandler('00000002-0000-4000-8001-000000000000'));
     window.localStorage.setItem('el.project.id', '00000002-0000-4000-8001-000000000000');
-    window.localStorage.setItem('el.project.name', 'project_user_3');
+    window.localStorage.setItem('el.project.name', 'project_user_00000003-0000-4000-8001-000000000000');
     await renderWithNavigation(
       <AppShell>
         <div>page content</div>

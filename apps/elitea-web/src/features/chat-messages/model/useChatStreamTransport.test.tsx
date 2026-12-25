@@ -175,9 +175,9 @@ describe("useChatStreamTransport", () => {
       http.post(`${BASE}/elitea_core/continue_predict/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () =>
         HttpResponse.json({ events_url: EVENTS_URL, response_message_id: RESPONSE_MESSAGE_ID })),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/uuid-1`, () => HttpResponse.json({
-        id: 1, name: 'Review', participants: [], message_groups: [
+        id: '00000001-0000-4000-8001-000000000000', name: 'Review', participants: [], message_groups: [
           { id: '00000002-0000-4000-8001-000000000000', uuid: MESSAGE_ID, role: 'assistant', content: 'Static review', reply_to_id: '00000001-0000-4000-8001-000000000000', created_at: '2026-08-13T00:00:01Z', is_streaming: false },
-          { id: 3, uuid: decisionId, role: 'user', content: '  Change the joke.  ', created_at: '2026-08-13T00:00:02Z' },
+          { id: '00000003-0000-4000-8001-000000000000', uuid: decisionId, role: 'user', content: '  Change the joke.  ', created_at: '2026-08-13T00:00:02Z' },
           { id: '00000004-0000-4000-8001-000000000000', uuid: RESPONSE_MESSAGE_ID, role: 'assistant', reply_to_id: '00000003-0000-4000-8001-000000000000', content: 'Partial server output', created_at: '2026-08-13T00:00:03Z', is_streaming: true },
         ],
       })),
@@ -958,7 +958,7 @@ describe("useChatStreamTransport", () => {
               edge: {
                 caller_id: "00000174-0000-4000-8001-000000000000",
                 caller_name: "P0r refusal",
-                callee_id: 172,
+                callee_id: '00000172-0000-4000-8001-000000000000',
                 callee_name: "new_node",
                 kind: "pipeline_node",
               },
@@ -1617,7 +1617,7 @@ describe("resume after a drop (#329)", () => {
       registry.emit(
         "execution.node_event",
         nodeEvent({ type: "agent_llm_chunk", content: "before " }),
-        "3",
+        '00000003-0000-4000-8001-000000000000',
       );
       registry.fail();
       vi.advanceTimersByTime(1_000);

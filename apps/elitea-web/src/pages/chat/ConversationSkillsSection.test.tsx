@@ -60,7 +60,7 @@ interface Backend {
 function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend {
   const backend: Backend = { pins: [...initial], posted: [], deleted: [], pinStatus: 201, modelSkills: true, settings: [], ...overrides };
   server.use(
-    http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7', name: 'Dana' })),
+    http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'Dana' })),
     http.get(LIST, () => HttpResponse.json({ rows: backend.pins, total: backend.pins.length, max: 5, model_skills: backend.modelSkills })),
     http.put('/api/v2/elitea_core/conversation_skill_settings/prompt_lib/:projectId/:conversationId', async ({ request }) => {
       const body = (await request.json()) as { model_skills: boolean };
@@ -124,7 +124,7 @@ describe('ConversationSkillsSection', () => {
     mockBackend([
       pin(1, 'Triage'),
       pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });
 
@@ -147,7 +147,7 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
       pin(2, 'Forked', { trust: { state: 'untrusted' } }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount();
 
@@ -273,7 +273,7 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     let asked = false;
     server.use(
-      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7' })),
+      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000' })),
       http.get(LIST, () => {
         asked = true;
         return HttpResponse.json({ error: 'not found' }, { status: 404 });
@@ -288,7 +288,7 @@ describe('ConversationSkillsSection', () => {
   it('says so when the list cannot be read', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7' })),
+      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000' })),
       http.get(LIST, () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
     );
     mount();

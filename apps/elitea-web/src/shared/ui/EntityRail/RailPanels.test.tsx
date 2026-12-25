@@ -10,8 +10,8 @@ import { railStatForKind, resolveRailStat } from './lib/railStatistics';
 
 describe('RailTagsPanelView', () => {
   const tags = [
-    { id: 1, name: 'alpha' },
-    { id: 2, name: 'beta' },
+    { id: '00000001-0000-4000-8001-000000000000', name: 'alpha' },
+    { id: '00000002-0000-4000-8001-000000000000', name: 'beta' },
   ];
 
   it('sorts the selected chip to the front and marks it pressed', () => {
@@ -35,7 +35,7 @@ describe('RailTagsPanelView', () => {
     const onToggleTag = vi.fn();
     renderWithTheme(
       <RailTagsPanelView
-        tags={[{ id: 1, name: 'mcp', label: 'Remote' }]}
+        tags={[{ id: '00000001-0000-4000-8001-000000000000', name: 'mcp', label: 'Remote' }]}
         selectedTags={['mcp']}
         onToggleTag={onToggleTag}
         onClearTags={vi.fn()}
@@ -171,7 +171,7 @@ describe('RailTagsPanelView', () => {
         isError={false}
       />,
     );
-    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('1');
+    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('00000001-0000-4000-8001-000000000000');
 
     // The loading state holds ten skeleton chips, so it keeps the slack: the
     // card must not move once while tags load and again when they arrive.
@@ -185,7 +185,7 @@ describe('RailTagsPanelView', () => {
         isError={false}
       />,
     );
-    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('1');
+    expect(getComputedStyle(screen.getByTestId('entity-rail-tags')).flexGrow).toBe('00000001-0000-4000-8001-000000000000');
   });
 });
 
@@ -256,7 +256,7 @@ describe('RailTrendingAuthorsView', () => {
   it('lists the authors under the "Trending Authors" title', () => {
     renderWithTheme(
       <RailTrendingAuthorsView
-        authors={[{ id: '1', name: 'Ada', email: 'ada@example.com' }]}
+        authors={[{ id: '00000001-0000-4000-8001-000000000000', name: 'Ada', email: 'ada@example.com' }]}
         isLoading={false}
         isError={false}
       />,
