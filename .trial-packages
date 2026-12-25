@@ -1,0 +1,12 @@
+./internal/api/v2/indexing
+./internal/api/v2/indextypes
+./internal/api/v2/inventory
+./internal/api/v2/localturns
+./internal/api/v2/mandateattachments
+./internal/api/v2/messagetraces
+./internal/api/v2/microsoftlogin
+./internal/api/v2/microsoftoauthapps
+./internal/api/v2/openapidocs
+./internal/api/v2/pathproject
+./internal/api/v2/predict
+./internal/api/v2/promptcontextreads
