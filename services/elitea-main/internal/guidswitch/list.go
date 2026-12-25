@@ -139,6 +139,10 @@ type Seg struct {
 	Name string
 	Deep bool // "..name": the key at any depth below
 	Each bool // "[*]": every element of an array
+	// WhereKey and WhereValue narrow Each to the objects whose key has that text
+	// ("[*kind=user]"): a list of grantees holds users and groups in one array,
+	// and each kind is a line of its own.
+	WhereKey, WhereValue string
 }
 
 // JSONPath is a path of the list. Key is set for the form "$ (key = NAME)", where
@@ -168,6 +172,14 @@ func ParsePath(text string) (JSONPath, error) {
 		case strings.HasPrefix(rest, "[*]"):
 			path.Segs = append(path.Segs, Seg{Each: true})
 			rest = rest[3:]
+		case strings.HasPrefix(rest, "[*"):
+			end := strings.Index(rest, "]")
+			key, value, found := strings.Cut(rest[2:max(end, 2)], "=")
+			if end < 0 || !found || key == "" || value == "" || strings.ContainsAny(key+value, " \"'*[") {
+				return path, fmt.Errorf("the path %q is not understood", text)
+			}
+			path.Segs = append(path.Segs, Seg{Each: true, WhereKey: key, WhereValue: value})
+			rest = rest[end+1:]
 		case strings.HasPrefix(rest, ".."), strings.HasPrefix(rest, "."):
 			deep := strings.HasPrefix(rest, "..")
 			rest = strings.TrimPrefix(strings.TrimPrefix(rest, "."), ".")
@@ -196,6 +208,8 @@ func (p JSONPath) SQL() string {
 	b.WriteString("$")
 	for _, seg := range p.Segs {
 		switch {
+		case seg.Each && seg.WhereKey != "":
+			b.WriteString(fmt.Sprintf(`[*] ? (@.%s == "%s")`, seg.WhereKey, seg.WhereValue))
 		case seg.Each:
 			b.WriteString("[*]")
 		case seg.Deep:
@@ -219,6 +233,8 @@ func (p JSONPath) String() string {
 	b.WriteString("$")
 	for _, seg := range p.Segs {
 		switch {
+		case seg.Each && seg.WhereKey != "":
+			b.WriteString("[*" + seg.WhereKey + "=" + seg.WhereValue + "]")
 		case seg.Each:
 			b.WriteString("[*]")
 		case seg.Deep:

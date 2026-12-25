@@ -152,7 +152,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 		user int
 		date string
 	}{{alpha.ID, 1, "2026-01-10"}, {alpha.ID, 2, "2026-01-11"}, {beta.ID, 2, "2026-02-10"}, {gamma.ID, 1, "2026-03-10"}} {
-		if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, like.user, like.date); err != nil {
+		if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,$2,$3::timestamp)`, like.id, objectids.UserIDFromTestNumber(uint64(like.user)), like.date); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -152,30 +152,30 @@ func TestElevationLedgerConstraints(t *testing.T) {
 	// The control: the same statement with valid values is accepted, so each
 	// refusal below is the rule it names.
 	for _, values := range []string{
-		`(7, 1041, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '480 minutes', NULL)`,
-		`(7, 1042, 'super_admin', 'sealed', 'identity_outage', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '240 minutes', NULL)`,
-		`(7, 1043, 'admin', 'self', 'recovery', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1041, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '480 minutes', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1042, 'super_admin', 'sealed', 'identity_outage', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '240 minutes', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1043, 'admin', 'self', 'recovery', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
 	} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO elitea_auth.admin_elevations `+columns+` VALUES `+values); err != nil {
 			t.Fatalf("the control row %s was refused: %v", values, err)
 		}
 	}
 	for name, values := range map[string]string{
-		"no session reference":     `(7, 0, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown level":         `(7, 41, 'owner', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown path":          `(7, 41, 'admin', 'manual', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown reason code":   `(7, 41, 'admin', 'approved', 'curiosity', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"a blank reason":           `(7, 41, 'admin', 'approved', 'incident', ' ', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"the own approval":         `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 7, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"approved, no approver":    `(7, 41, 'admin', 'approved', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"self with an approver":    `(7, 41, 'admin', 'self', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"self at super_admin":      `(7, 41, 'super_admin', 'self', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"started undecided":        `(7, 41, NULL, 'approved', 'incident', 'r', 7, NULL, now(), NULL, NULL, now(), now() + interval '1 hour', NULL)`,
-		"a level with no approval": `(7, 41, 'admin', 'approved', 'incident', 'r', 7, NULL, now(), NULL, NULL, NULL, NULL, NULL)`,
-		"no expiry":                `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), NULL, NULL)`,
-		"above the online ceiling": `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '481 minutes', NULL)`,
-		"above the sealed ceiling": `(7, 41, 'admin', 'sealed', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '241 minutes', NULL)`,
-		"inserted reviewed":        `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', 'reviewed')`,
+		"no session reference":     `('00000000-0000-0000-0000-000000000007', 0, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown level":         `('00000000-0000-0000-0000-000000000007', 41, 'owner', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown path":          `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'manual', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown reason code":   `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'curiosity', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"a blank reason":           `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', ' ', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"the own approval":         `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"approved, no approver":    `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"self with an approver":    `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'self', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"self at super_admin":      `('00000000-0000-0000-0000-000000000007', 41, 'super_admin', 'self', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"started undecided":        `('00000000-0000-0000-0000-000000000007', 41, NULL, 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), NULL, NULL, now(), now() + interval '1 hour', NULL)`,
+		"a level with no approval": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), NULL, NULL, NULL, NULL, NULL)`,
+		"no expiry":                `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), NULL, NULL)`,
+		"above the online ceiling": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '481 minutes', NULL)`,
+		"above the sealed ceiling": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'sealed', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '241 minutes', NULL)`,
+		"inserted reviewed":        `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', 'reviewed')`,
 	} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO elitea_auth.admin_elevations `+columns+` VALUES `+values); err == nil {
 			t.Errorf("the ledger accepted %s", name)

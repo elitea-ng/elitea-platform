@@ -146,14 +146,14 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($1, 'base', 'draft', $2, '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
-			app.id, app.owner); err != nil {
+			app.id, objectids.UserIDFromTestNumber(uint64(app.owner))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// 216102 has registry owners: they win over the application's owner.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier, business_owner_id, technical_owner_id)
-VALUES ($3, $4, 'medium', $1, $2)`, grace, ada, pn(1), na(216102)); err != nil {
+VALUES ($3, $4, 'medium', $1, $2)`, objectids.UserIDFromTestNumber(uint64(grace)), objectids.UserIDFromTestNumber(uint64(ada)), pn(1), na(216102)); err != nil {
 		t.Fatal(err)
 	}
 	editors, err := NewDelegationEditors(pool)

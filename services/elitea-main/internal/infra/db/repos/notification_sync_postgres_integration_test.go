@@ -28,7 +28,7 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 		var id int64
 		if err := pool.QueryRow(ctx, `INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 			VALUES (gen_random_uuid(), FALSE, '00000000-0000-0000-0000-000000000001', $1, jsonb_build_object('message', $2::text), 'test', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`,
-			user, message).Scan(&id); err != nil {
+			objectids.UserIDFromTestNumber(uint64(user)), message).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -119,7 +119,7 @@ func TestNotificationBulkDeleteReachesTheDeltaAsTombstones(t *testing.T) {
 	insert := func(user int) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, `INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-			VALUES (gen_random_uuid(), FALSE, '00000000-0000-0000-0000-000000000001', $1, '{}'::jsonb, 'test', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, user).Scan(&id); err != nil {
+			VALUES (gen_random_uuid(), FALSE, '00000000-0000-0000-0000-000000000001', $1, '{}'::jsonb, 'test', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`, objectids.UserIDFromTestNumber(uint64(user))).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		backdate(t, pool, "centry.notifications", id, time.Hour)

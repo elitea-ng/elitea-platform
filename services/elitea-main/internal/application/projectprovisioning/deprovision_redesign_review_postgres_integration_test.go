@@ -95,7 +95,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	// removal of both is observable.
 	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
+VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, objectids.UserIDFromTestNumber(uint64(userID))).Scan(&tokenID); err != nil {
 		t.Fatalf("seed the earlier release's system PAT: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, tokenID, projectID); err != nil {

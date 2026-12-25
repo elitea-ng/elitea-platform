@@ -107,6 +107,10 @@ func newBrowserSessionPoolWith(t *testing.T, corpus fs.FS) *pgxpool.Pool {
 	if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply the shared migrations: %v", err)
 	}
+	// The people of the converted database are GUIDs.
+	if err := dbtest.RetypeIdentityColumns(ctx, pool); err != nil {
+		t.Fatalf("give the person columns their type after the switch: %v", err)
+	}
 	// The naive-clock probe the dbtest template installs, after the last
 	// schema statement: a writer that stores the session-local clock in a
 	// `timestamp` WITHOUT time zone column fails instead of passing unread.

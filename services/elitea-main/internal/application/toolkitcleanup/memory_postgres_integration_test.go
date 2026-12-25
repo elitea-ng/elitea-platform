@@ -12,7 +12,6 @@ package toolkitcleanup_test
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
@@ -44,12 +43,9 @@ func userCall(project uint64, user objectids.UserID) memoryCall {
 	return call
 }
 
-// userRow is the toolkit column of a memory_user row: the user's number in the
-// last eight bytes.
-func userRow(user int64) objectids.ToolkitID {
-	var id objectids.ToolkitID
-	binary.BigEndian.PutUint64(id[8:], uint64(user))
-	return id
+// userRow is the toolkit column of a memory_user row: the user's GUID.
+func userRow(user uint64) objectids.ToolkitID {
+	return objectids.ToolkitID(objectids.UserIDFromTestNumber(user))
 }
 
 // projectOrZero is the project id of a test number, the zero id for 0.

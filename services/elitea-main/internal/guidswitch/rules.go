@@ -117,6 +117,11 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 	pinObject := func(column string) string {
 		return `CASE ` + column + ` WHEN 'configuration' THEN 'configuration' ELSE (` + object(column) + `) END`
 	}
+	// A participant of a chat names an agent, a skill, a toolkit, a configuration or
+	// a person (entity_name = 'user').
+	participantObject := func(column string) string {
+		return `CASE ` + column + ` WHEN 'user' THEN 'user' ELSE (` + object(column) + `) END`
+	}
 	version := func(column string) string {
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent_version' WHEN 'agent' THEN 'agent_version' WHEN 'pipeline' THEN 'agent_version'
  WHEN 'skill' THEN 'skill_version' END`
@@ -124,6 +129,9 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 	// A composed key: the numbers in it are rewritten by a rewriter, so the
 	// column has no kind of its own for a plain number.
 	noKind := `NULL::text`
+	// The key of a personal token is the number of its token. The other kinds of
+	// credential hold composed keys, which the rewriter reads.
+	patToken := `CASE kind WHEN 'pat' THEN 'token' END`
 	noScope := `NULL::bigint`
 
 	rules := Rules{
@@ -168,9 +176,9 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"project project_folder_items.entity_id":     object("entity_kind"),
 			"project builder_changesets.entity_id":       object("entity_type"),
 			"project builder_changesets.version_id":      version("entity_type"),
-			"project chat_participants.entity_meta $.id": object("entity_name"),
+			"project chat_participants.entity_meta $.id": participantObject("entity_name"),
 			// The participant that a chat was started for: its kind is in the same document.
-			"project chat_conversations.meta $.single_participant.entity_meta.id": object(`meta #>> '{single_participant,entity_name}'`),
+			"project chat_conversations.meta $.single_participant.entity_meta.id": participantObject(`meta #>> '{single_participant,entity_name}'`),
 			// What a chat template adds to a new chat. The entity is in the project of
 			// its row (entity_project_id), which is the only project column.
 			"shared elitea_chat.chat_template_participants.entity_id": object("kind"),
@@ -180,10 +188,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 
 			"shared elitea_runtime.external_condition_rate_budgets.credential_key": noKind,
 			"shared elitea_runtime.external_condition_targets.credential_key":      noKind,
-			// The key of a credential: a plain number is a personal token, which keeps
-			// its id, so only the rewriter reads the key.
-			"shared elitea_identity.credential_last_use.credential_id":     noKind,
-			"shared elitea_identity.credential_review_state.credential_id": noKind,
+			// The key of a credential: a plain number is a personal token (kind pat);
+			// the other keys are composed and only the rewriter reads them.
+			"shared elitea_identity.credential_last_use.credential_id":     patToken,
+			"shared elitea_identity.credential_review_state.credential_id": patToken,
 		},
 		TextScoped: map[string]ScopedTextRewriter{
 			"shared elitea_identity.credential_last_use.credential_id":     rewriteCredentialUseKey,

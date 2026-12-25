@@ -195,7 +195,7 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		 SELECT id, 1, project_id, '00000000-0000-0000-0000-000000000001', 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::uuid`,
 		// An approval decision of the project (shared 0315: deleted in the
 		// decision transaction, issue 2484).
-		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
+		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_guid, audit_event_id)
 		 VALUES ($1::uuid, 'exec-al-' || ($1::uuid)::text, 'i-1', 'root', 'decision', 'approved', 'user', '00000000-0000-0000-0000-000000000001', gen_random_uuid())`,
 		// The consent to score agents from chat history and the watch list
 		// (shared 0410, issue 4129): the consent table is append-only, and a
@@ -432,8 +432,8 @@ func TestDeprovisionKeepsHeldApprovalRowsUntilTheHoldIsReleased(t *testing.T) {
 		actor     int64
 	}{{"exec-held-1", 4242}, {"exec-held-2", 4242}, {"exec-free", 4343}} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
-VALUES ($1, $2, 'i-1', 'root', 'decision', 'approved', 'user', $3, gen_random_uuid())`, projectID, row.execution, row.actor); err != nil {
+INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_guid, audit_event_id)
+VALUES ($1, $2, 'i-1', 'root', 'decision', 'approved', 'user', $3, gen_random_uuid())`, projectID, row.execution, objectids.UserIDFromTestNumber(uint64(row.actor))); err != nil {
 			t.Fatal(err)
 		}
 	}

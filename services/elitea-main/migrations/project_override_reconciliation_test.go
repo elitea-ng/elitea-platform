@@ -186,7 +186,7 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, userID int) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, userID); err != nil {
+VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, seededID(pool, userID)); err != nil {
 		t.Fatalf("seed the member: %v", err)
 	}
 }
@@ -197,39 +197,39 @@ VALUES ($1, 'reconciliation@example.com', 'Reconciliation')`, userID); err != ni
 // not already carry that role. shared/0111 gives project 1 the four roles every
 // provisioned project has, so `viewer` and `admin` are already there under ids
 // this fixture did not choose.
-func seedProjectRole(t *testing.T, pool *pgxpool.Pool, roleID int, projectID any, name string) int {
+func seedProjectRole(t *testing.T, pool *pgxpool.Pool, roleID int, projectID any, name string) any {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, $3)
 ON CONFLICT (project_id, name) DO NOTHING`,
-		roleID, projectID, name); err != nil {
+		seededID(pool, roleID), projectID, name); err != nil {
 		t.Fatalf("seed project role %d: %v", roleID, err)
 	}
-	var assigned int
+	var assigned any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
 		projectID, name).Scan(&assigned); err != nil {
 		t.Fatalf("resolve project role %q of project %d: %v", name, projectID, err)
 	}
 	return assigned
 }
 
-func seedOverrideRows(t *testing.T, pool *pgxpool.Pool, projectID any, roleID int, permissions ...string) {
+func seedOverrideRows(t *testing.T, pool *pgxpool.Pool, projectID any, roleID any, permissions ...string) {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
 	for _, permission := range permissions {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ($1, $2, $3)`, projectID, roleID, permission); err != nil {
+VALUES ($1, $2, $3)`, projectID, seededRef(pool, roleID), permission); err != nil {
 			t.Fatalf("seed the per-project grant %q: %v", permission, err)
 		}
 	}
 }
 
-func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID any, roleID int) []string {
+func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID any, roleID any) []string {
 	t.Helper()
 	ctx, cancel := testContext()
 	defer cancel()
@@ -237,7 +237,7 @@ func overrideRowsFor(t *testing.T, pool *pgxpool.Pool, projectID any, roleID int
 SELECT permission
 FROM public.auth_core__project_role_permission
 WHERE project_id = $1 AND role_id = $2
-ORDER BY permission`, projectID, roleID)
+ORDER BY permission`, projectID, seededRef(pool, roleID))
 	if err != nil {
 		t.Fatalf("read the per-project grants: %v", err)
 	}

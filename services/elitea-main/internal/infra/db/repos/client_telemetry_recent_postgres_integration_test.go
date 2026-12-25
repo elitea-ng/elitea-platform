@@ -44,7 +44,7 @@ INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
 SELECT now() - ($2::double precision * interval '1 second') - ((($1 - g)) * interval '1 second'),
        'web', '1.0.0', 'web', 'Error', 'seeded', $3
-  FROM generate_series(1, $1) AS g`, n, age.Seconds(), userID); err != nil {
+  FROM generate_series(1, $1) AS g`, n, age.Seconds(), objectids.UserIDFromTestNumber(uint64(userID))); err != nil {
 		t.Fatalf("seed the window: %v", err)
 	}
 }

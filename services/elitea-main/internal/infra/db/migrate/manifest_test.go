@@ -2024,7 +2024,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// object tables, seq (the internal order) on the tables read by their
 	// number, and guid and lookup_no on the tokens (ADR-0068, issue 4673).
 	// No permission.
-	require.EqualValues(t, 435, Head(shared))
+	//
+	// 436: shared/0436_user_guid_evidence.sql, the GUID of the person beside the
+	// number in the sealed audit and ledger tables, the chain form v6, the
+	// erasure and the legal hold by GUID, and a scope id of 80 characters in the
+	// budget ledger (ADR-0068 Amendment 3, issue 4674). No permission.
+	require.EqualValues(t, 436, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -21,6 +21,39 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
+// anaGUID is the person of the rows that carry the number 7: the map of the
+// switch (elitea_audit.guid_number_map) says so, as it does after an upgrade.
+var anaGUID = mustUserID("4a1a0000-0000-4000-8000-000000000007")
+
+func mustUserID(text string) objectids.UserID {
+	id, err := objectids.ParseUserID(text)
+	if err != nil {
+		panic(err)
+	}
+	return id
+}
+
+// mapPerson writes what the switch writes for one person: the number and the GUID.
+func mapPerson(t *testing.T, pool *pgxpool.Pool, number int64, guid objectids.UserID) {
+	t.Helper()
+	for _, statement := range []string{
+		`CREATE SCHEMA IF NOT EXISTS elitea_audit`,
+		`CREATE TABLE IF NOT EXISTS elitea_audit.guid_number_map (
+    kind text NOT NULL, old_project_number bigint NOT NULL, old_number bigint NOT NULL, guid uuid NOT NULL,
+    old_digest bytea, new_digest bytea, run_id text NOT NULL,
+    PRIMARY KEY (kind, old_project_number, old_number))`,
+	} {
+		if _, err := pool.Exec(context.Background(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_audit.guid_number_map (kind, old_project_number, old_number, guid, run_id)
+VALUES ('user', 0, $1, $2::uuid, 'test') ON CONFLICT DO NOTHING`, number, guid.String()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // applyMigrationFile runs one embedded migration file as the runner would
 // (the runner wraps it in a transaction; a file is valid on its own).
 func applyMigrationFile(t *testing.T, pool *pgxpool.Pool, file string) {
@@ -118,7 +151,7 @@ func TestTheErasureSettingAdmitsOnlyANullEmailOrEntityName(t *testing.T) {
 		`UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = $1`,
 		`UPDATE centry.audit_events SET user_email = NULL, action = 'POST /forged' WHERE id = $1`,
 		`UPDATE centry.audit_events SET entity_name = 'someone else' WHERE id = $1`,
-		`UPDATE centry.audit_events SET user_id = '00000000-0000-0000-0000-000000000008', user_email = NULL WHERE id = $1`,
+		`UPDATE centry.audit_events SET user_id = 8, user_email = NULL WHERE id = $1`,
 	} {
 		if err := underErasure(t, pool, refused, v1); err == nil || !strings.Contains(err.Error(), "erasure path") {
 			t.Fatalf("%s under the erasure setting: err = %v, want a refusal", refused, err)
@@ -173,6 +206,7 @@ UPDATE elitea_runtime.audit_events_chain_erasures SET residual_hash = sha256('':
 func TestAnErasedV1RowIsReportedAsErasedAndTheChainContinues(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
+	mapPerson(t, pool, 7, anaGUID)
 	var erased, after int64
 	chainV1Rows(t, pool, func() {
 		insertPersonRow(t, pool, "POST /before", 3, "keep@example.com", "", 0, "")
@@ -185,7 +219,7 @@ func TestAnErasedV1RowIsReportedAsErasedAndTheChainContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com")
+	result, err := ErasePerson(ctx, tx, anaGUID, "ana@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +282,7 @@ func TestAForgedHashOfTheErasedRowBreaksAtTheNextRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com"); err != nil {
+	if _, err := ErasePerson(ctx, tx, anaGUID, "ana@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -266,6 +300,7 @@ func TestAForgedHashOfTheErasedRowBreaksAtTheNextRow(t *testing.T) {
 func TestAnErasureUnderAUserHoldIsDeferredUntilTheRelease(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
+	mapPerson(t, pool, 7, anaGUID)
 	var row int64
 	chainV1Rows(t, pool, func() {
 		row = insertPersonRow(t, pool, "POST /held", 7, "ana@example.com", "", 0, "")
@@ -282,7 +317,7 @@ RETURNING id`).Scan(&hold); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		result, err := ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(7), "ana@example.com")
+		result, err := ErasePerson(ctx, tx, anaGUID, "ana@example.com")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -297,7 +332,7 @@ RETURNING id`).Scan(&hold); err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		n, err := FinishErasure(ctx, tx, objectids.UserIDFromTestNumber(7))
+		n, err := FinishErasure(ctx, tx, anaGUID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,7 +366,7 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '000000
 		t.Fatalf("finish after the release erased %d rows, email %v", n, emailOf())
 	}
 	var pending int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_events_erasure_pending`).Scan(&pending); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_events_erasure_pending_guid`).Scan(&pending); err != nil {
 		t.Fatal(err)
 	}
 	if pending != 0 {
@@ -413,6 +448,7 @@ func TestTheErasureMatchesWholeAddressesOnly(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	var whole, sentence, list, prefixed, suffixed, otherEmail int64
+	mapPerson(t, pool, 7, anaGUID)
 	chainV1Rows(t, pool, func() {
 		whole = insertPersonRow(t, pool, "POST /whole", 3, "", "invitation", 1, "AL@x.io")
 		sentence = insertPersonRow(t, pool, "POST /sentence", 3, "", "invitation", 2, "invited al@x.io.")
@@ -425,7 +461,7 @@ func TestTheErasureMatchesWholeAddressesOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := ErasePeople(ctx, tx, []Person{{UserID: objectids.UserIDFromTestNumber(7), Email: "al@x.io"}})
+	result, err := ErasePeople(ctx, tx, []Person{{UserID: anaGUID, Email: "al@x.io"}})
 	if err != nil {
 		t.Fatal(err)
 	}

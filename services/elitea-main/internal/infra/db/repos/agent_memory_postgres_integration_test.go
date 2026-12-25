@@ -201,7 +201,7 @@ func TestPostgresNestedAgentMemoryIsolationAndOptOut(t *testing.T) {
 	require.False(t, forgotten)
 
 	// Opt-out on nestedApp blocks about_user writes to nestedApp.
-	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, $2)`, nestedApp, 7)
+	_, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.agent_memory_subject_optouts (application_id, user_id) VALUES ($1, $2)`, nestedApp, objectids.UserIDFromTestNumber(7))
 	require.NoError(t, err)
 	_, err = store.InsertAgentMemory(ctx, run, storage.AgentMemoryWrite{
 		Kind: agentmemory.KindPreference, Content: "prefers yaml", SubjectUserID: objectids.UserIDFromTestNumber(7), Status: agentmemory.StatusPending,

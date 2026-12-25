@@ -266,7 +266,7 @@ SELECT EXISTS (
     FROM public.auth_core__project_user_role AS assignment
     JOIN public.auth_core__project_role AS role ON role.id = assignment.role_id
     WHERE assignment.project_id = $1 AND assignment.user_id = $2 AND role.name = 'admin'
-)`, projectID, adminUserID).Scan(&adminAssigned); err != nil {
+)`, projectID, objectids.UserIDFromTestNumber(uint64(adminUserID))).Scan(&adminAssigned); err != nil {
 		t.Fatalf("check administrator assignment: %v", err)
 	}
 	if !adminAssigned {

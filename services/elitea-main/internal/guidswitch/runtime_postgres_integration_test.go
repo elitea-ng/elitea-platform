@@ -42,6 +42,7 @@ func runtimeDatabases(t *testing.T) (main, agent *pgxpool.Pool, mainName, agentN
 	for _, id := range []int64{1, 2} {
 		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
+	exec(t, main, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	exec(t, main, realRows)
 	// One run that is open (exec-1, from realRows), one that is paused, one that has ended.
 	exec(t, main, `

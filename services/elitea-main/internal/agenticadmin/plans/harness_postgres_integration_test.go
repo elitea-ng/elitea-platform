@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -438,7 +437,7 @@ func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 		h.t.Fatal("the budget alert permission has no row")
 	}
 	scopes := []string{adminaccess.AgentScopeName(row.Area, adminaccess.ScopeRead), adminaccess.AgentScopeName(row.Area, adminaccess.ScopeWrite)}
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := h.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES (NULL, NULL, $1, 'native:test') RETURNING id`, id).Scan(&anchor); err != nil {
 		h.t.Fatal(err)
@@ -452,7 +451,7 @@ func (h *harness) sessionFor(id objectids.UserID, email, client string) person {
 		h.t.Fatal(err)
 	}
 	return person{session: session, Person: steprunner.Person{
-		UserID: id, Email: email, Kind: auth.CredentialKindMCP, TokenID: strconv.FormatInt(anchor, 10), ClientID: client, Scopes: scopes,
+		UserID: id, Email: email, Kind: auth.CredentialKindMCP, TokenID: anchor.String(), ClientID: client, Scopes: scopes,
 	}}
 }
 

@@ -114,7 +114,7 @@ VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 func (f *monitoringFixture) conversation(user int, source string) objectids.ConversationID {
 	var id objectids.ConversationID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, is_private, source, created_at)
-VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, user, source)
+VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, objectids.UserIDFromTestNumber(uint64(user)), source)
 	for _, participant := range []int{f.agent, f.users[user]} {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, id, participant)

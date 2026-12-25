@@ -342,7 +342,7 @@ func setPinUserSuspended(t *testing.T, pool *pgxpool.Pool, user int, suspended b
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, suspended) VALUES ($1, $2)
-ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`, user, suspended); err != nil {
+ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`, objectids.UserIDFromTestNumber(uint64(user)), suspended); err != nil {
 		t.Fatalf("set user %d suspended=%v: %v", user, suspended, err)
 	}
 }

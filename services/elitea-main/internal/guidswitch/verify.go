@@ -112,7 +112,11 @@ func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string) []stri
 			if c.KindExpr != "" {
 				guard = ` AND ` + c.kindSQL() + ` IS NOT NULL`
 			}
-			if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s ~ %s%s`, qualified, ident, digitsSQL, guard)).Scan(&n); err != nil {
+			condition := fmt.Sprintf(`%s ~ %s%s`, ident, digitsSQL, guard)
+			if extra := textNumberForm(c, ident); extra != "" {
+				condition = "(" + condition + ") OR " + extra
+			}
+			if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, condition)).Scan(&n); err != nil {
 				problems = append(problems, fmt.Sprintf("%s.%s: %v", qualified, c.Column, err))
 			} else if n > 0 {
 				problems = append(problems, fmt.Sprintf("%s.%s: a number is left in %d rows", qualified, c.Column, n))
@@ -120,4 +124,21 @@ func verifyTable(ctx context.Context, tx pgx.Tx, t *Table, schema string) []stri
 		}
 	}
 	return problems
+}
+
+// budgetScopeKey is the list key of the member scope of the budget ledger.
+const budgetScopeKey = "shared gateway.llm_budget_accumulators.scope_id"
+
+// textNumberForm is the SQL condition for a number that hides in a text that is
+// not a plain number: a person after its prefix ("user:7" in a column of the
+// text forms of a user), or the user part of a member scope of the budget ledger
+// ("<project>:7"). It is empty for a column that has no such form.
+func textNumberForm(c *Column, ident string) string {
+	switch {
+	case c.Kind == KindUser:
+		return ident + ` ~ '(^|[^0-9a-zA-Z])user:[0-9]{1,19}($|[^0-9a-fA-F-])'`
+	case c.Key() == budgetScopeKey:
+		return ident + ` ~ ':[0-9]{1,19}$'`
+	}
+	return ""
 }

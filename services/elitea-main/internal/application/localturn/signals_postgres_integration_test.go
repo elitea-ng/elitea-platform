@@ -86,7 +86,7 @@ func newDeviceHarness(t *testing.T) *deviceHarness {
 	conversationID := db.SeedChat(t, deviceProject, dbtest.ChatSeed{Name: "device signals", AuthorID: deviceUser})
 	conversation := conversationID.String()
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + deviceUser.String() + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + deviceUser.String() + `"}`}, {"dummy", `{}`},
 	} {
 		var id int
 		if err := pool.QueryRow(ctx, `

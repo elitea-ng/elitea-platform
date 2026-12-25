@@ -6,10 +6,8 @@ import (
 	"strings"
 )
 
-// The kinds of object that are waiting for epic #4672 (ADR-0068: every object has
-// a GUID). They are in the table so that the list can name them and so that the
-// engine knows their shape. Their lines in id_columns.json still say "stays", and
-// the engine does not map or convert them until the story removes Waiting.
+// The identity kinds of epic #4672 (ADR-0068: every object has a GUID), story
+// #4674. They are global: a person, a role or a token has no project.
 const (
 	KindUser        = "user"
 	KindRole        = "role"
@@ -17,6 +15,13 @@ const (
 	KindScope       = "scope"
 	KindGroup       = "group"
 	KindToken       = "token"
+	// The other objects of the same story.
+	KindSCIMClient          = "scim_client"
+	KindSCIMGroupBinding    = "scim_group_binding"
+	KindAttestation         = "attestation"
+	KindIdentityProvider    = "identity_provider"
+	KindNativeAuthorization = "native_authorization"
+	KindLegalHold           = "legal_hold"
 )
 
 // KindSpec says what the engine needs to know about one kind of object. The
@@ -61,9 +66,22 @@ type KindSpec struct {
 	// Optional: the table may be missing from the database (the map step then
 	// skips the kind).
 	Optional bool
+	// GUIDColumn is the column of the primary table that holds the GUID of the
+	// object before the switch. It is "uuid" unless the table has another use of
+	// that name (a personal access token keeps a text column uuid for its signed
+	// form and has the GUID in guid).
+	GUIDColumn string
 	// Waiting names the story that still has to do the kind. A waiting kind is not
 	// mapped and not accepted by a line that moves.
 	Waiting string
+}
+
+// guidColumnOf is the column that holds the GUID of an object of the kind.
+func guidColumnOf(kind string) string {
+	if k, ok := lookupKind(kind); ok && k.GUIDColumn != "" {
+		return k.GUIDColumn
+	}
+	return "uuid"
 }
 
 // kindTable lists the kinds in the order of the map step. The first nine are
@@ -83,13 +101,23 @@ var kindTable = []KindSpec{
 
 	// The identity kinds are global: a user has no project. Story #4674. The tables
 	// of users and roles have no created_at, so "the first user" is read from seq.
-	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, KeepSeq: true, Stable: true, Waiting: "epic #4672, story #4674"},
-	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, KeepSeq: true, Waiting: "epic #4672, story #4674"},
-	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
-	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true, Waiting: "epic #4672, story #4674"},
-	{Name: KindGroup, Global: true, Table: "public.auth_core__group", Shared: true, InMap: true, Optional: true, Waiting: "epic #4672, story #4674"},
-	// An old personal token is found by its number, so the number stays in seq.
-	{Name: KindToken, Global: true, Table: "public.auth_core__token", Shared: true, InMap: true, KeepSeq: true, Waiting: "epic #4672, story #4674"},
+	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, KeepSeq: true, Stable: true, Optional: true},
+	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true, Optional: true},
+	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true, Optional: true},
+	// The groups of projects (centry.project_group) are the live ones; the group
+	// tables of the old authorization schema are dead and have no line in the list.
+	{Name: KindGroup, Global: true, Table: "centry.project_group", Shared: true, InMap: true, Optional: true},
+	// An old personal token is found by its number, which stays in lookup_no (the
+	// number in elitea_pat_<digits>_<secret>) and in seq. Its GUID is in the column
+	// guid: the text column uuid belongs to the signed form of a token.
+	{Name: KindToken, Global: true, Table: "public.auth_core__token", Shared: true, InMap: true, KeepSeq: true, GUIDColumn: "guid", Optional: true},
+	{Name: KindSCIMClient, Global: true, Table: "elitea_auth.scim_clients", Shared: true, InMap: true, Optional: true},
+	{Name: KindSCIMGroupBinding, Global: true, Table: "elitea_auth.scim_group_bindings", Shared: true, InMap: true, Optional: true},
+	{Name: KindAttestation, Global: true, Table: "elitea_lifecycle.attestations", Shared: true, InMap: true, Optional: true},
+	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
+	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
+	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

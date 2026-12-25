@@ -539,7 +539,7 @@ participant AS (
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT conversation.id, participant.id, now() AT TIME ZONE 'UTC'
 FROM conversation, participant`, schema, schema, schema),
-		conversationUUID, actorID, toolkitID.String(), g7Project(uint64(projectID)).String(),
+		conversationUUID, objectids.UserIDFromTestNumber(uint64(actorID)), toolkitID.String(), g7Project(uint64(projectID)).String(),
 	); err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,7 @@ func issueSubjects(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES ($1, $2), ($3, $4)`,
-		heldUserID, heldSurrogate, otherUserID, otherSurrogate); err != nil {
+		objectids.UserIDFromTestNumber(uint64(heldUserID)), heldSurrogate, objectids.UserIDFromTestNumber(uint64(otherUserID)), otherSurrogate); err != nil {
 		t.Fatalf("issue subjects: %v", err)
 	}
 }
@@ -93,7 +93,7 @@ SELECT recorded_at FROM elitea_runtime.security_signals WHERE partition = $1 AND
 
 func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) int64 {
 	t.Helper()
-	// A hold names its project and agent by GUID, its person by number.
+	// A hold names its project and agent by GUID, its person by GUID.
 	var project, agent, user any
 	if projectID != 0 {
 		project = testProjectOf(projectID)
@@ -102,7 +102,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 		agent = objectids.ApplicationIDFromTestNumber(uint64(agentID))
 	}
 	if userID != 0 {
-		user = userID
+		user = objectids.UserIDFromTestNumber(uint64(userID))
 	}
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
@@ -233,7 +233,7 @@ func TestUserHoldPinsTheEpochsOfItsSurrogate(t *testing.T) {
 	}
 
 	// An erasure-pending mapping (E0.7d1) still serves the hold.
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, heldUserID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, objectids.UserIDFromTestNumber(uint64(heldUserID))); err != nil {
 		t.Fatal(err)
 	}
 	if !pinned(t, pool, "31", 2) {
@@ -264,7 +264,7 @@ func TestUserHoldAfterErasurePinsNothing(t *testing.T) {
 	issueSubjects(t, pool)
 	asActor := func(e *Entry) { e.Actor = Actor{Type: "user", ID: heldSurrogate, Role: "subject"} }
 	fillEpochs(t, pool, 34, [][]func(*Entry){{asActor}, {nil}})
-	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, heldUserID); err != nil {
+	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, objectids.UserIDFromTestNumber(uint64(heldUserID))); err != nil {
 		t.Fatal(err)
 	}
 	placeHold(t, pool, "user", 0, 0, heldUserID)

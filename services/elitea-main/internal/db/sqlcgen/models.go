@@ -151,7 +151,7 @@ type AuthCoreUserRole struct {
 type CentryAuditEvent struct {
 	ID              int64              `db:"id" json:"id"`
 	Timestamp       pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID          *objectids.UserID  `db:"user_id" json:"user_id"`
+	UserID          *int64             `db:"user_id" json:"user_id"`
 	UserGuid        *objectids.UserID  `db:"user_guid" json:"user_guid"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
 	ProjectID       *int32             `db:"project_id" json:"project_id"`

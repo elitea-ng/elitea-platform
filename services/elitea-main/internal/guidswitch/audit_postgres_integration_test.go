@@ -107,7 +107,7 @@ func TestTheKeptColumnsAreTheKeepNumberLinesOfTheList(t *testing.T) {
 		}
 	}
 	require.Equal(t, want, got, "a keep-number line of the list that no step claims keeps the helper tables for ever")
-	require.Len(t, got, 9)
+	require.Len(t, got, 17)
 }
 
 func TestTheSwitchClosesTheOldChainsAndTheyVerifyFromEndToEnd(t *testing.T) {
@@ -222,7 +222,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 
 	// Legal holds: the numbers stay, so they still hold the old rows; the GUIDs
 	// come beside them where the object exists.
-	rows, err := pool.Query(ctx, `SELECT reason, project_id, agent_id, project_guid::text, agent_guid::text FROM elitea_runtime.legal_holds ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT reason, project_id, agent_id, project_guid::text, agent_guid::text FROM elitea_runtime.legal_holds ORDER BY reason`)
 	require.NoError(t, err)
 	type hold struct {
 		reason                 string
@@ -279,7 +279,7 @@ func TestRowsOfTheNewAdminChainAreHashedWithTheirProjectGUID(t *testing.T) {
 	require.Nil(t, series.Break)
 	require.True(t, series.Linked)
 	require.EqualValues(t, 3, series.Reports[1].Checked, "the opening row and the two rows after the switch")
-	require.Equal(t, "5", scalar[string](t, pool, `SELECT (centry.audit_event_canonical(e, c.partition_key, c.partition_seq)::jsonb ->> 0) FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain c ON c.audit_id = e.id WHERE e.action = 'GET /new'`)[len("elitea.audit_events.v"):])
+	require.Equal(t, "6", scalar[string](t, pool, `SELECT (centry.audit_event_canonical(e, c.partition_key, c.partition_seq)::jsonb ->> 0) FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain c ON c.audit_id = e.id WHERE e.action = 'GET /new'`)[len("elitea.audit_events.v"):])
 
 	// The GUID is part of the hash: a changed GUID is refused, and so is a number
 	// that is written later.

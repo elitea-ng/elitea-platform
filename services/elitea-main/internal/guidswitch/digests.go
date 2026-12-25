@@ -241,6 +241,7 @@ func (digestsStep) Name() string { return "digests" }
 // which the core leaves to this step because the row is guarded.
 var releaseDefinitionPaths = []struct{ path, kind string }{
 	{"$..application_id", KindAgent},
+	{"$..author_id", KindUser},
 	{"$..configuration_project_id", KindProject},
 	{"$..model_project_id", KindProject},
 	{"$..project_id", KindProject},
@@ -416,10 +417,8 @@ SELECT r.id::text, m.old_id, r.definition::text
 			scopeProject := r.project
 			kind := p.kind
 			w := &rewriter{path: path, onDelete: OnKeepNumber, where: "release " + r.key + " " + p.path, resolve: func(number int64) (string, bool, error) {
-				owner := scopeProject
-				if kind == KindProject {
-					owner = number
-				}
+				spec, _ := lookupKind(kind)
+				owner := mapProjectOf(spec, scopeProject, number)
 				var guid string
 				err := tx.QueryRow(ctx, `SELECT guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = $2 AND old_id = $3`, kind, owner, number).Scan(&guid)
 				if errors.Is(err, pgx.ErrNoRows) {

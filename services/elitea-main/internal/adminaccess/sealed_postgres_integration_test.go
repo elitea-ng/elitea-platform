@@ -272,7 +272,7 @@ func TestSealedCredentialRowsAreNeverDeleted(t *testing.T) {
 		"the level":        `UPDATE elitea_auth.sealed_credentials SET level = 'super_admin' WHERE id = $1`,
 		"the digest":       `UPDATE elitea_auth.sealed_credentials SET verifier_digest = verifier_digest || 'A' WHERE id = $1`,
 		"the expiry":       `UPDATE elitea_auth.sealed_credentials SET expires_at = expires_at - interval '1 day' WHERE id = $1`,
-		"the bound person": `UPDATE elitea_auth.sealed_credentials SET user_id = user_id + 1 WHERE id = $1`,
+		"the bound person": `UPDATE elitea_auth.sealed_credentials SET user_id = gen_random_uuid() WHERE id = $1`,
 	} {
 		if _, err := pool.Exec(ctx, statement, issued.ID); err == nil || !strings.Contains(err.Error(), "keeps its history") {
 			t.Errorf("%s was not refused by the trigger: %v", name, err)

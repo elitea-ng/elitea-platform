@@ -75,8 +75,8 @@ SELECT centry.audit_event_canonical(e, c.partition_key, c.partition_seq)
  WHERE e.action = 'PUT /agent' AND c.partition_key = $1`, nilGUIDPartition).Scan(&canonical); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(canonical, `["elitea.audit_events.v5"`) || !strings.HasSuffix(canonical, `"`+agent.String()+`"]`) {
-		t.Fatalf("canonical = %s, want v5 ending with the entity GUID", canonical)
+	if !strings.HasPrefix(canonical, `["elitea.audit_events.v6"`) || !strings.Contains(canonical, `"`+agent.String()+`"`) {
+		t.Fatalf("canonical = %s, want v6 holding the entity GUID", canonical)
 	}
 	series, err := VerifyChainSeries(ctx, pool, 0, nil)
 	if err != nil || series.Break != nil || !series.Linked || len(series.Reports) != 2 || series.Reports[1].Checked != 2 {
