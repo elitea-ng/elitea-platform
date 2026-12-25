@@ -86,7 +86,7 @@ func (h *Handler) RunWebhookWithSample(w http.ResponseWriter, r *http.Request) {
 	}
 	trigger := hook.asTrigger()
 	if reason := ignoredEventReason(trigger, sample.Event); reason != "" {
-		writeCodedError(w, http.StatusUnprocessableEntity, "webhook_sample_event_ignored", reason)
+		writeCodedError(w, http.StatusUnprocessableEntity, codeSampleEventIgnored, reason)
 		return
 	}
 	body := decodeInboundBody(sample.Body)

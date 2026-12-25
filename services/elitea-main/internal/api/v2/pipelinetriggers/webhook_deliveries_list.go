@@ -9,9 +9,12 @@ package pipelinetriggers
 // last 100 deliveries of the last 30 days.
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -44,34 +47,39 @@ func (h *Handler) ListWebhookDeliveries(w http.ResponseWriter, r *http.Request) 
 	if _, ok := h.seesWebhook(w, r, route, hook); !ok {
 		return
 	}
-	rows, err := h.pool.Query(r.Context(), fmt.Sprintf(`
-SELECT received_at, outcome, http_status, COALESCE(event, ''), COALESCE(sender_delivery_id, ''), body_bytes,
-       COALESCE(execution_id, ''), signature_result, version_id, release_id
-  FROM %s.inbound_webhook_deliveries
- WHERE webhook_id = $1::uuid AND received_at > now() - make_interval(secs => $2)
- ORDER BY received_at DESC, seq DESC
- LIMIT $3`, route.schema), hook.ID.String(), webhookDeliveriesRetention.Seconds(), webhookDeliveriesKept)
+	items, err := h.recentDeliveries(r.Context(), route.schema, hook.ID, webhookDeliveriesKept)
 	if err != nil {
 		h.log().Error("pipelinetriggers: list webhook deliveries", "err", err)
 		writeError(w, http.StatusInternalServerError, "the deliveries could not be read")
 		return
 	}
+	writeJSON(w, http.StatusOK, webhookDeliveryList{Items: items})
+}
+
+// recentDeliveries reads the newest deliveries of a webhook, at most limit,
+// from the last 30 days.
+func (h *Handler) recentDeliveries(
+	ctx context.Context, schema string, id uuid.UUID, limit int,
+) ([]webhookDeliveryView, error) {
+	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
+SELECT received_at, outcome, http_status, COALESCE(event, ''), COALESCE(sender_delivery_id, ''), body_bytes,
+       COALESCE(execution_id, ''), signature_result, version_id, release_id
+  FROM %s.inbound_webhook_deliveries
+ WHERE webhook_id = $1::uuid AND received_at > now() - make_interval(secs => $2)
+ ORDER BY received_at DESC, seq DESC
+ LIMIT $3`, schema), id.String(), webhookDeliveriesRetention.Seconds(), limit)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	list := webhookDeliveryList{Items: []webhookDeliveryView{}}
+	items := []webhookDeliveryView{}
 	for rows.Next() {
 		var item webhookDeliveryView
 		if err := rows.Scan(&item.ReceivedAt, &item.Outcome, &item.HTTPStatus, &item.Event, &item.SenderDeliveryID,
 			&item.BodyBytes, &item.ExecutionID, &item.SignatureResult, &item.VersionID, &item.ReleaseID); err != nil {
-			h.log().Error("pipelinetriggers: read a webhook delivery", "err", err)
-			writeError(w, http.StatusInternalServerError, "the deliveries could not be read")
-			return
+			return nil, err
 		}
-		list.Items = append(list.Items, item)
+		items = append(items, item)
 	}
-	if err := rows.Err(); err != nil {
-		h.log().Error("pipelinetriggers: list webhook deliveries", "err", err)
-		writeError(w, http.StatusInternalServerError, "the deliveries could not be read")
-		return
-	}
-	writeJSON(w, http.StatusOK, list)
+	return items, rows.Err()
 }

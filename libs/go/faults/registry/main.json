@@ -2408,6 +2408,54 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.manage_required",
+      "sentence": "Only a project administrator may do this to a webhook.",
+      "action": "Ask a project administrator.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.owner_change_pending",
+      "sentence": "The webhook already waits for a new owner to accept.",
+      "action": "Cancel the request, or wait for the answer of the new owner.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.no_owner_change_pending",
+      "sentence": "The webhook has no request to change its owner.",
+      "action": "Read the webhook to see its state.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.owner_unchanged",
+      "sentence": "The member is already the owner of the webhook.",
+      "action": "Choose another member.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.new_owner_cannot_run",
+      "sentence": "The chosen member cannot run this agent or pipeline in this project.",
+      "action": "Choose a member who may run it, or give the member the permission.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.sample_event_ignored",
+      "sentence": "The event of the sample is not one the webhook admits.",
+      "action": "Use an event from the filter of the webhook, or change the filter.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

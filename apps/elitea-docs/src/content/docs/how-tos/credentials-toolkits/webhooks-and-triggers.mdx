@@ -248,6 +248,40 @@ A signed delivery that was admitted is remembered for 72 hours, and a copy of it
 
 The run goes through the same admission as a delivery, with the same limits and the same approval action, and it is labelled "Webhook (sample)". It runs as you, and you must be able to run the agent. It never uses the identity of the owner, and it never uses a grant. It is not a delivery: it needs no secret, it writes no row of the delivery list, and it does not touch the replay set.
 
+### Who sees and manages a webhook
+
+A member sees the webhooks they own, and the ones that wait for them to accept. A project administrator holds the permission `models.applications.webhooks.manage` and sees every webhook of the project. The list of an administrator can be narrowed with `owner_id`. A project role that was made with its own permission list needs this permission added by hand.
+
+With the permission an administrator can:
+
+- pause another member's webhook;
+- set the limits of a webhook, also above the platform default and up to the ceiling;
+- change the owner of a webhook, and resume a suspended webhook;
+- cancel a request to change an owner.
+
+An administrator cannot change the name, the filters or the secret of a webhook that is not theirs, and cannot revoke it. The owner of a webhook has no right to give it to another member.
+
+### Change the owner
+
+A webhook runs with the authority of its owner, so nobody gets a webhook without saying yes.
+
+1. An administrator calls `POST inbound_webhooks/{id}:change_owner` with the `owner_id` of a member who may run the agent. The webhook goes to `pending_acceptance`. **It runs for nobody while it waits**, the old owner included. The request does not expire. The list shows how long it has waited.
+2. The new owner reads what they would take: `GET inbound_webhooks/{id}/owner_change` shows the agent or pipeline, the version, the toolkits, the connections of the new owner that do not work, the filters and the last deliveries.
+3. The new owner calls `:accept_owner` or `:decline_owner`. The administrator can call `:cancel_owner_change`.
+
+When the change takes effect, four things happen together:
+
+- every connection of the version is checked for the new owner, and a connection that does not work stops the change;
+- the approval setting goes back to the platform default, which pauses and asks;
+- every grant of the webhook is void;
+- the secret is replaced at once, with no overlap, and shown once to the new owner. The address stays. The sender must get the new secret.
+
+When an administrator makes themself the owner, no acceptance is needed: the change takes effect at once and the answer holds the new secret. An administrator who resumes a suspended webhook of another member does the same.
+
+A decline or a cancel returns the webhook to the state it had, when the former owner can still run the agent. If not, the webhook is suspended. Nothing is replaced. A suspended webhook does not run again when its owner regains access: it must be resumed.
+
+Each step is in the audit log: asked, accepted, declined, cancelled, and the new secret.
+
 ### Before a webhook is made
 
 The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.

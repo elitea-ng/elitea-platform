@@ -71,10 +71,21 @@ func parseLimitChanges(raw []byte, platform platformconfig.WebhookLimits, maySet
 	return changes, ""
 }
 
-// maySetWebhookLimitsUp reports whether the caller may set a limit above the
-// platform default (up to the ceiling). The owner may only lower it.
-func (h *Handler) maySetWebhookLimitsUp(_ *http.Request, _ webhookRoute) bool {
-	return false
+// bodyNamesLimitsOnly reports a body that names only the three limits. It is
+// what an administrator who is not the owner may send.
+func bodyNamesLimitsOnly(raw []byte) bool {
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(raw, &probe) != nil || len(probe) == 0 {
+		return false
+	}
+	for key := range probe {
+		switch key {
+		case "max_in_flight", "max_per_window", "max_waiting_approval":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // parseWebhookLimits reads the limits of a change into changes. It answers

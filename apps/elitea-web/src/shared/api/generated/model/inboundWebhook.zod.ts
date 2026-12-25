@@ -106,6 +106,24 @@ export const InboundWebhook = zod
       .describe(
         "The most runs of this webhook that wait for an approval at the same time. `null` takes the platform default (10). The next run that would wait ends as failed, with a message that says why.\n",
       ),
+    pending_owner_id: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.154. While the state is `pending_acceptance`, the member who must accept to become the owner.\n",
+      ),
+    owner_change_requested_by: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.154. The administrator who asked for the change of owner.",
+      ),
+    owner_change_requested_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Client contract 1.154. When the change of owner was asked for. A request does not expire.",
+      ),
     created_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     rotated_at: zod.iso.datetime({ offset: true }).optional(),

@@ -108,6 +108,13 @@ type webhookRow struct {
 	// The limits this webhook sets for itself (ADR-0069 decision 11); nil
 	// takes the platform default.
 	Limits platformconfig.WebhookOverrides
+	// The request to change the owner, while the webhook is pending_acceptance
+	// (ADR-0069 decision 7a): who must accept, who asked and when, and the
+	// state to go back to on a decline or a cancel. All nil otherwise.
+	PendingOwnerID           *objectids.UserID
+	OwnerChangeRequestedBy   *objectids.UserID
+	OwnerChangeRequestedAt   *time.Time
+	OwnerChangePreviousState *string
 }
 
 const webhookColumns = `id::text, name, description, application_id, version_id, target_kind,
@@ -116,7 +123,8 @@ const webhookColumns = `id::text, name, description, application_id, version_id,
 	event_filter, allow_variable_overrides, mandate_id, on_approval_required,
 	created_by, created_at, rotated_at, revoked_at, last_used_at, last_execution_id,
 	suspended_reason, previous_secret_name, previous_secret_hash, previous_valid_until,
-	max_in_flight, max_per_window, max_waiting_approval`
+	max_in_flight, max_per_window, max_waiting_approval,
+	pending_owner_id, owner_change_requested_by, owner_change_requested_at, owner_change_previous_state`
 
 func scanWebhook(row pgx.Row) (webhookRow, error) {
 	var hook webhookRow
@@ -129,6 +137,7 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 		&hook.CreatedBy, &hook.CreatedAt, &hook.RotatedAt, &hook.RevokedAt, &hook.LastUsedAt, &hook.LastExecutionID,
 		&hook.SuspendedReason, &hook.PreviousSecretName, &hook.PreviousSecretHash, &hook.PreviousValidUntil,
 		&hook.Limits.InFlight, &hook.Limits.PerWindow, &hook.Limits.WaitingApproval,
+		&hook.PendingOwnerID, &hook.OwnerChangeRequestedBy, &hook.OwnerChangeRequestedAt, &hook.OwnerChangePreviousState,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return webhookRow{}, ErrNotFound

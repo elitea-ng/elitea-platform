@@ -190,6 +190,16 @@ export const PERMISSIONS = {
     consent: 'models.applications.evaluation.monitoring.consent',
     analyze: 'models.applications.evaluation.monitoring.analyze',
   },
+  /**
+   * See and manage every webhook of a project (ADR-0069 decision 12, issue
+   * 4554), granted to the project role admin by
+   * `migrations/shared/0438_webhook_manage_permission.sql`: list every
+   * webhook, pause another member's, change an owner, resume a suspended one,
+   * set limits above the platform default, and cancel a request.
+   */
+  webhooks: {
+    manage: 'models.applications.webhooks.manage',
+  },
   /** The analytics reads: usage and cost, by user too. The server gates every analytics route on it. */
   analytics: {
     view: 'models.monitoring.tracing.view',

@@ -205,11 +205,11 @@ func (h *Handler) ListProjectWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.actorID(w, r)
+	filter, ok := h.listFilter(w, r, route)
 	if !ok {
 		return
 	}
-	h.writeWebhookList(w, r, route, objectids.ApplicationVersionID{}, actorID, false)
+	h.writeWebhookList(w, r, route, objectids.ApplicationVersionID{}, filter, false)
 }
 
 // ListVersionWebhooks lists the webhooks of one version.
@@ -222,7 +222,7 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.actorID(w, r)
+	filter, ok := h.listFilter(w, r, route)
 	if !ok {
 		return
 	}
@@ -236,16 +236,16 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return
 	}
-	h.writeWebhookList(w, r, route, versionID, actorID, true)
+	h.writeWebhookList(w, r, route, versionID, filter, true)
 }
 
 func (h *Handler) writeWebhookList(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, mayIncludeRevoked bool,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, filter webhookFilter, mayIncludeRevoked bool,
 ) {
 	// Only the version list declares include_revoked; the project list never
 	// shows a revoked webhook, as its contract says.
 	includeRevoked := mayIncludeRevoked && r.URL.Query().Get("include_revoked") == "true"
-	hooks, truncated, err := h.listWebhooks(r.Context(), route.schema, versionID, ownerID, includeRevoked)
+	hooks, truncated, err := h.listWebhooks(r.Context(), route.schema, versionID, filter, includeRevoked)
 	if err != nil {
 		h.log().Error("pipelinetriggers: list webhooks", "err", err)
 		writeError(w, http.StatusInternalServerError, "the webhooks could not be read")
@@ -261,18 +261,14 @@ func (h *Handler) writeWebhookList(
 
 // GetWebhook reads one webhook.
 func (h *Handler) GetWebhook(w http.ResponseWriter, r *http.Request) {
-	_, hook, ok := h.loadWebhook(w, r)
+	route, hook, ok := h.loadWebhook(w, r)
 	if !ok {
 		return
 	}
-	// A member reads their own webhooks only, as in the lists: the address is
-	// half of the credential.
-	actorID, ok := h.actorID(w, r)
-	if !ok {
-		return
-	}
-	if hook.OwnerID != actorID {
-		writeError(w, http.StatusNotFound, "no such webhook in this project")
+	// A member reads their own webhooks, and the ones that wait for them, as
+	// in the lists; a holder of ManagePermission reads every one. The address
+	// is half of the credential.
+	if _, ok := h.seesWebhook(w, r, route, hook); !ok {
 		return
 	}
 	h.writeWebhook(w, r, http.StatusOK, hook)
@@ -400,7 +396,8 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.ownerWriter(w, r, route, hook); !ok {
+	caller, ok := h.ownerOrManager(w, r, route, hook)
+	if !ok {
 		return
 	}
 	raw, err := readSettingsBody(r)
@@ -408,7 +405,13 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
-	changes, ok := h.parseWebhookChanges(w, r, hook, raw, h.maySetWebhookLimitsUp(r, route))
+	// An administrator who is not the owner sets limits and nothing else.
+	if !caller.isOwner(hook) && !bodyNamesLimitsOnly(raw) {
+		writeCodedError(w, http.StatusForbidden, codeNotOwner,
+			"only the owner of a webhook may change more than its limits")
+		return
+	}
+	changes, ok := h.parseWebhookChanges(w, r, hook, raw, caller.Manages)
 	if !ok {
 		return
 	}
@@ -487,7 +490,7 @@ func (h *Handler) PauseWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.ownerWriter(w, r, route, hook); !ok {
+	if _, ok := h.ownerOrManager(w, r, route, hook); !ok {
 		return
 	}
 	if hook.State == webhookStatePaused {
@@ -510,7 +513,7 @@ func (h *Handler) ResumeWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.ownerWriter(w, r, route, hook)
+	caller, ok := h.ownerOrManager(w, r, route, hook)
 	if !ok {
 		return
 	}
@@ -518,7 +521,17 @@ func (h *Handler) ResumeWebhook(w http.ResponseWriter, r *http.Request) {
 	case webhookStateActive:
 		h.writeWebhook(w, r, http.StatusOK, hook)
 	case webhookStateSuspended:
-		h.resumeSuspended(w, r, route, hook, actorID)
+		if caller.isOwner(hook) {
+			h.resumeSuspended(w, r, route, hook, caller.ID)
+			return
+		}
+		// An administrator resumes another member's suspended webhook as a
+		// change of owner: the owner lost access, so the administrator takes it
+		// (webhook_owner.go), and needs the right to run the agent themself.
+		if _, ok := h.writer(w, r, route); !ok {
+			return
+		}
+		h.takeOwnership(w, r, route, hook, caller.ID, takeOptions{audit: webhookActionOwnerAccepted})
 	default:
 		resumed, err := h.moveWebhookState(r.Context(), route.schema, hook.ID, webhookStatePaused, webhookStateActive)
 		if h.failWebhookWrite(w, err, "resume a webhook") {
@@ -697,4 +710,27 @@ func webhookParam(r *http.Request) string {
 		return id
 	}
 	return chi.URLParam(r, "id")
+}
+
+// listFilter says whose webhooks the caller's list holds: every member's for a
+// holder of ManagePermission, who may narrow it with `owner_id`, and their own
+// and those that wait for them otherwise.
+func (h *Handler) listFilter(w http.ResponseWriter, r *http.Request, route webhookRoute) (webhookFilter, bool) {
+	caller, ok := h.callerOf(w, r, route)
+	if !ok {
+		return webhookFilter{}, false
+	}
+	if !caller.Manages {
+		return webhookFilter{Owner: caller.ID, WithPending: true}, true
+	}
+	text := r.URL.Query().Get("owner_id")
+	if text == "" {
+		return webhookFilter{}, true
+	}
+	owner, valid := objectids.Param[objectids.UserID](text)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "`owner_id` must be the id of a member")
+		return webhookFilter{}, false
+	}
+	return webhookFilter{Owner: owner}, true
 }

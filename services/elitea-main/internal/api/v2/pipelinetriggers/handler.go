@@ -221,6 +221,9 @@ type Handler struct {
 	// before a webhook is made, moved or accepted (webhook_connections.go).
 	// Nil where it is not composed.
 	connections ConnectionChecker
+	// grants voids the grants of a webhook when its owner changes
+	// (webhook_owner.go). Nil until the grant store is composed.
+	grants GrantVoider
 }
 
 // legacyCreateOpen lets the old create route make a NEW trigger. It is false

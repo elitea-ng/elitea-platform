@@ -51,27 +51,35 @@ func (h *Handler) webhookForRoute(
 // so the answer can say that it stopped there.
 const webhookListLimit = 500
 
+// webhookFilter says whose webhooks a list holds. A zero Owner is every owner
+// (a holder of ManagePermission). WithPending adds the webhooks that wait for
+// the owner to accept, which a member sees beside their own.
+type webhookFilter struct {
+	Owner       objectids.UserID
+	WithPending bool
+}
+
 // listWebhooks reads the webhooks of a project, newest first, at most
 // webhookListLimit of them; the second result is true when there were more.
 // A zero `versionID` means every version, a zero `ownerID` every owner.
 func (h *Handler) listWebhooks(
-	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, includeRevoked bool,
+	ctx context.Context, schema string, versionID objectids.ApplicationVersionID, filter webhookFilter, includeRevoked bool,
 ) ([]webhookRow, bool, error) {
 	var versionFilter any
 	if versionID.Valid() {
 		versionFilter = versionID
 	}
 	var ownerFilter any
-	if ownerID.Valid() {
-		ownerFilter = ownerID
+	if filter.Owner.Valid() {
+		ownerFilter = filter.Owner
 	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhooks
  WHERE ($1::uuid IS NULL OR version_id = $1::uuid)
-   AND ($2::uuid IS NULL OR owner_id = $2::uuid)
+   AND ($2::uuid IS NULL OR owner_id = $2::uuid OR ($4 AND pending_owner_id = $2::uuid))
    AND ($3 OR state <> 'revoked')
  ORDER BY created_at DESC, id DESC
- LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerFilter, includeRevoked)
+ LIMIT %d`, webhookColumns, schema, webhookListLimit+1), versionFilter, ownerFilter, includeRevoked, filter.WithPending)
 	if err != nil {
 		if undefinedSchemaOrTable(err) {
 			return nil, false, nil

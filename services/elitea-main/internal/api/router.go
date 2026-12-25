@@ -7226,6 +7226,19 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// handler checks the right to run the agent.
 				r.With(requirePipelineRead).
 					Post("/projects/{projectID}/inbound_webhooks/{id}:run_with_sample", pipelineTriggers.RunWebhookWithSample)
+				// The change of owner (webhook_owner.go): a holder of the manage
+				// permission asks or cancels, the member who was asked answers.
+				// Each handler checks who the caller is.
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:change_owner", pipelineTriggers.ChangeWebhookOwner)
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:accept_owner", pipelineTriggers.AcceptWebhookOwner)
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:decline_owner", pipelineTriggers.DeclineWebhookOwner)
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/inbound_webhooks/{id}:cancel_owner_change", pipelineTriggers.CancelWebhookOwnerChange)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/owner_change", pipelineTriggers.GetWebhookOwnerChange)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)

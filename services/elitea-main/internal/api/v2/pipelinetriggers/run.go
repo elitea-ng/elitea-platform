@@ -221,6 +221,15 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
 func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
+	return holdsPermission(ctx, permissions, projectID, userID, RunPermission)
+}
+
+// holdsPermission resolves whether userID holds permission in projectID, in
+// RunPermissionMode.
+func holdsPermission(
+	ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID,
+	userID objectids.UserID, permission string,
+) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
@@ -230,8 +239,8 @@ func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver
 	if err != nil {
 		return false, err
 	}
-	for _, permission := range resolution.Permissions {
-		if permission == RunPermission {
+	for _, held := range resolution.Permissions {
+		if held == permission {
 			return true, nil
 		}
 	}
