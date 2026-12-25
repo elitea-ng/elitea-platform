@@ -75,8 +75,8 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 					{err: pgx.ErrNoRows},
 					{values: []any{"claim-node-1"}},
 					{values: []any{int64(0), "", []byte{}, []byte{}, int64(0), int64(0), int64(0), int64(0)}},
-					{values: []any{objectids.MessageIDFromTestNumber(17), "claim-node-1", "SUSPENDED", executiondomain.AgentApplicationCapability, false, false}},
-					{values: []any{int64(41)}},
+					{values: []any{int64(17), "claim-node-1", "SUSPENDED", executiondomain.AgentApplicationCapability, false, false}},
+					{values: []any{objectids.MessageIDFromTestNumber(41)}},
 				},
 				execTags: []pgconn.CommandTag{
 					pgconn.NewCommandTag("INSERT 0 1"),

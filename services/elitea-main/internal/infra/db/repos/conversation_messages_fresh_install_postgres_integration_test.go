@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -276,15 +277,17 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 var seqTables = map[string]bool{"chat_message_trace_step": true, "chat_canvas_versions": true}
 
 // afterGUIDSwitch gives the columns that the corpus files make the shape they
-// have after the switch to GUIDs: every id is a uuid, and a table whose order
+// have after the switch to GUIDs: every id is a uuid (the author rows of a
+// canvas version keep their own number), and a table whose order
 // came from its number has seq.
 func afterGUIDSwitch(columns []columnShape, seq bool) []columnShape {
 	if len(columns) == 0 {
 		return columns
 	}
+	joinRow := slices.ContainsFunc(columns, func(c columnShape) bool { return c.Name == "canvas_version_id" })
 	for i, column := range columns {
 		number := column.Type == "integer" || column.Type == "bigint"
-		if number && (column.Name == "id" || strings.HasSuffix(column.Name, "_id")) {
+		if number && (column.Name == "id" && !joinRow || strings.HasSuffix(column.Name, "_id")) {
 			columns[i].Type = "uuid"
 		}
 	}

@@ -138,9 +138,10 @@ func TestAChatOfTheOldNumbersCanBeForkedReadAndShared(t *testing.T) {
 	chat := scalar[string](t, pool, `SELECT uuid::text FROM p_1.chat_conversations WHERE id = 21`)
 	project := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
 
+	reader := scalar[string](t, pool, `SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
+
 	usersRun(t, pool)
 
-	reader := scalar[string](t, pool, `SELECT id::text FROM public.auth_core__user WHERE email = 'one@example.test'`)
 	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: reader, UserID: reader})
 	repo := repos.NewConversationsRepo(pool)
 	transcript := func(id string) []string {

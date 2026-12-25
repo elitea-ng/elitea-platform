@@ -121,7 +121,7 @@ func TestCreateCanvasRoundTripsOnAFreshInstallTenant(t *testing.T) {
 		t.Errorf("canvas_content=%v, want %q", got, seeded[startsAt:endsAt])
 	}
 
-	canvasItemID, _ := canvas["id"].(int)
+	canvasItemID, _ := canvas["id"].(objectids.ObjectID)
 	var storedName, storedType, storedContent string
 	var storedLanguage *string
 	if err := pool.QueryRow(ctx, `

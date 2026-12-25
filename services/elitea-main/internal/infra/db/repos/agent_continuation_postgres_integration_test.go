@@ -720,7 +720,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		tools[0]["id"] != objectids.ToolkitIDFromTestNumber(51).String() || tools[0]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		tools[0]["type"] != "aha" || tools[1]["type"] != "application" ||
 		tools[1]["id"] != nil || tools[1]["name"] != "leaf-agent" ||
-		tools[1]["toolkit_name"] != "leaf-agent" || tools[1]["participant_id"] != float64(30) ||
+		tools[1]["toolkit_name"] != "leaf-agent" || tools[1]["participant_id"] != objectids.ParticipantIDFromTestNumber(30).String() ||
 		tools[1]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		tools[1]["settings"].(map[string]any)["application_id"] != objectids.ApplicationIDFromTestNumber(31).String() ||
 		tools[1]["settings"].(map[string]any)["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
