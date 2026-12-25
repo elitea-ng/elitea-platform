@@ -2035,11 +2035,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and the order columns of the release tables (ADR-0068, issues 4682 and
 	// 4683). No permission.
 	//
-	// 439: shared/0439_execution_delegated_launches.sql, immutable Main-owned
+	// 438: shared/0438_webhook_manage_permission.sql, the permission to see and
+	// manage every webhook of a project, granted to the project role admin
+	// (ADR-0069 decision 12, issue 4554).
+	//
+	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
+	// of private files, the record of destroyed keys and the classes that are
+	// closed to plaintext (ADR-0063, issue 4515). No permission.
+	//
+	// 440: shared/0440_execution_delegated_launches.sql, immutable Main-owned
 	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
 	// backing the orchestrator_launch saved-child scope family (Track D1a).
 	// No permission.
-	require.EqualValues(t, 439, Head(shared))
+	require.EqualValues(t, 440, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2482,7 +2490,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
 	// of index_meta and seq of eval_human_scores and monitoring_turn_results
 	// (ADR-0068, issues 4681 and 4680). No permission.
-	require.EqualValues(t, 276, Head(tenant))
+	//
+	// 277: tenant/0277_inbound_webhook_limits_and_run_version.sql, the limit
+	// of runs that wait for an approval on a webhook, and the version and the
+	// release of each delivery's run (ADR-0069, issue 4557). No permission.
+	//
+	// 278: tenant/0278_inbound_webhook_owner_change.sql, the request to change
+	// the owner of a webhook while it waits for the new owner (ADR-0069
+	// decision 7a, issue 4554). No permission.
+	require.EqualValues(t, 278, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

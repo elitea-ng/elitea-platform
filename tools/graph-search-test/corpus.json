@@ -1,0 +1,1168 @@
+{
+ "repository": "elitea-ng/elitea-platform",
+ "revision": "7b3158ca13876202bc8bfd46eba919d84d7b9f26",
+ "note": "Documents are named, not copied. Read one with: git show <revision>:<path>",
+ "documents": [
+  {
+   "path": "CONTRIBUTING.md",
+   "blob": "ce123cd2dce4794fc9b83429f14e64403667e3c3"
+  },
+  {
+   "path": "README.md",
+   "blob": "73c065a27dbd3f9b17dcd336c4ca7cfa35905c0a"
+  },
+  {
+   "path": "apps/elitea-cli/README.md",
+   "blob": "93dc8963ec8b3ac59b7f2d70112dd5af58b55f7f"
+  },
+  {
+   "path": "apps/elitea-desktop/README.md",
+   "blob": "c2ded86f601e42178a74b99c264c4312e82a8d78"
+  },
+  {
+   "path": "apps/elitea-docs/README.md",
+   "blob": "a49668819ebdbc2aa1b6b1db5caa59f9bc70a1a2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/agentic-administration.mdx",
+   "blob": "d4e5970b5879d0e47e799ff2437c80ad24e8da58"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/app-requests-and-toolkit-types.mdx",
+   "blob": "d6c8070f0515f81fac97ab148737345784754877"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/audit-trail.mdx",
+   "blob": "230eecd7310ab5ceb76c01c58abca0bb7a9a4878"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/authentication.mdx",
+   "blob": "1c5ef233bf6f40ae837e9c17fad88e62f4c1c45f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/brand-apps.mdx",
+   "blob": "858d39adb304d4450d44f67ae63b37837649ee01"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/branding.mdx",
+   "blob": "f00b9cd12bd5663f640097b6295823bfc4b665f4"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/break-glass.mdx",
+   "blob": "fb5ad0b53ed5b7bdc388d09cc41f139d57ff94a5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/budgets-and-governance.mdx",
+   "blob": "7189ec3c3db6a7baf53aa473d49fd79b1ca3fbea"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/agent-lifecycle.mdx",
+   "blob": "7abdbe4fd7d0cafee97920f58a858f128233ef23"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/audit-evidence-and-retention.mdx",
+   "blob": "3842a62a47975fb16c107072a32dfc6ae9dd9d5f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/client-telemetry.mdx",
+   "blob": "59c4d6913adc0c2c1e225fe48f202a00331bd459"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/content-controls.mdx",
+   "blob": "eeb5944abb15834386b0ee5277bf47d1529ba903"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/data-protection.mdx",
+   "blob": "3405a7f9a10f8f6e9e27d1da32c1c90d6cb7b33e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx",
+   "blob": "238bf32afcd9b18db7415f5cc907e705121132bc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/evidence-guide.mdx",
+   "blob": "e13c868754a08687fdba8c0c40017e10d9a2d8a2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/governed-agents.mdx",
+   "blob": "049cf5038636bd2a5f8cc9377b2209b10be4cfcb"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/azure-content-safety.mdx",
+   "blob": "f4bdf332a8f67a177032d6c6da40c0a94d083826"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/bedrock-guardrails.mdx",
+   "blob": "2a0138888c540dff3c83e1835e39958e2ab9ff37"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/llama-guard.mdx",
+   "blob": "310c32ec88b18f1ecc5a00655ad2db5cc55b7ef8"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/model-armor.mdx",
+   "blob": "2cd7d664345f21a638c58dc651771968246d650c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/presidio.mdx",
+   "blob": "b29f610ed3965e1759edf3604a6e78b67451b167"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/guardrail-adapters/prompt-injection.mdx",
+   "blob": "2f1ac2027d5e143ae263893df00292fa5fdda15e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/least-privilege-and-trust.mdx",
+   "blob": "bb6490e72b1f942a43f5e363d8ee05c96c7aaad1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/overview.mdx",
+   "blob": "229d648902812faa0e694de71b742c23695d561a"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/reconstruct-a-run.mdx",
+   "blob": "a66e077b685e83118993eda85ec88e51b74f8ec6"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/runtime-safety.mdx",
+   "blob": "a731e5e5220694a3d31718cd7e5a646e080e50ec"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/security-signals.mdx",
+   "blob": "43f2c7fa24bbf53da876e3f8949edc92fdd5bfc3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/enterprise-controls/shared-responsibility.mdx",
+   "blob": "a1ee1e6b5d80e4bbc5b6343f1d7048b2a8bde1c7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/features-and-configuration.mdx",
+   "blob": "5412934d368a118764a3f46c7399f79964fb57f0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/llm-proxy.mdx",
+   "blob": "f5986bdc0f0db2d18e524974f65d171ea58dc732"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/managed-devices.mdx",
+   "blob": "0feefe14311a0a5dce4647073b28d28cb94ef73e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/microsoft-apps.mdx",
+   "blob": "293f628f3bb908cd145952760ddb9b40d3e4af45"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/overview.mdx",
+   "blob": "82b50679800e5c909727dcdc0166d311758508d7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/projects.mdx",
+   "blob": "032800e432bb55f73baa39ee7afba4af9516bd7c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/emergency-access.mdx",
+   "blob": "631539280b2fcca30d546793e66812322040d5c7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/global-administrator.mdx",
+   "blob": "7677b819db2ecdbae165c185fcd5d02e1b6a1df1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/llm-manager.mdx",
+   "blob": "fafc1ce551e1287510d8ba3dcd3df04ceadbaf51"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/platform-administrator.mdx",
+   "blob": "ec85ddadcefb826c6ebd389cc39380d9ed3d70d1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/project-administrator.mdx",
+   "blob": "fde9577048364b8bf0e17f8faf4e80bb6688b399"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/roles/security-auditor.mdx",
+   "blob": "5ecd39fee9ae010ec8e25d0fa148513d4100e342"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/schedules-and-tasks.mdx",
+   "blob": "d2a76bf2511fcb92a693b33daff674855535be00"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/secrets.mdx",
+   "blob": "9389c026ffd7798a6a19dd5fdd2c14b7be844391"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/admin/users-and-roles.mdx",
+   "blob": "3d5bf55829788866fc819919408f8248e55adda1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/argocd.mdx",
+   "blob": "091d8b9deec63a95872a263af1c22c89a0fa3e57"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/break-glass-runbook.mdx",
+   "blob": "55c909467d0de946fc60fd3c19e0cd5884838f3f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/cloud-browser-kubernetes.mdx",
+   "blob": "9d4adf021a8982287fad71efc21ccb7f070908eb"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/cloud-executor-kubernetes.mdx",
+   "blob": "d53c6b53c87cb16231dffbe9febc939c2e472d0f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/cloud-executor-staging.mdx",
+   "blob": "9c10242b3f507e7c9d3ce64d09fe97ff5ed6ce0b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/code-sandboxes-kubernetes.mdx",
+   "blob": "a2abce72bd2bdbc38ddc6ef0bdc032cd5dc94684"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/configuration.mdx",
+   "blob": "1317d3e90592b59def34bfb86e515c9bd79be6ed"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/credential-governance-runbook.mdx",
+   "blob": "b1ddcb4d1b618c34632b9ac0be63e3749cd82b91"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/credential-governance.mdx",
+   "blob": "b4f50ad7863bdf94b0c7859fbb3dacf0d9d6f341"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/emergency-stop-runbook.mdx",
+   "blob": "2727af881a464b3d59297040758ef00c24acad67"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/from-scratch.mdx",
+   "blob": "3f04838dd6b45d3530e2f72b7708802b433296fb"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/gcp.mdx",
+   "blob": "b7df4f4c0d612915168847fc32d21a86fe2a3462"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/gke-argocd.mdx",
+   "blob": "43b93f48d1de1cea67ec3966f10887a44c8735bc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/guid-upgrade.mdx",
+   "blob": "19eda8b8024867e36677f2bb358a98ed7a501fec"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/hardening-checklist.mdx",
+   "blob": "73e784496aa70515083a08a5358f17f5c0bf95bd"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/helm-install.mdx",
+   "blob": "6577b4ed26b22b9ac58a59b501bd42a48f89b158"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/keyless-providers.mdx",
+   "blob": "ab7eb7d2124c8ba950b7722c6236c4d2ba0d736b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/monitoring.mdx",
+   "blob": "37fe938f3354aa68b6d87798a1ee506db782c48c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/operations-alerts-runbook.mdx",
+   "blob": "9885247419e1bd467c4b5925f7364123b337f801"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/operations.mdx",
+   "blob": "c82437c02d8bc3b897e8d647a1275d6d3c428907"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/overview.mdx",
+   "blob": "d33ce1e23574f4c98fd4452213e6367776145cea"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/scaling.mdx",
+   "blob": "8538f697d4a7c8b299aa9ec9c1b85c78d8999e3e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/security-signals-runbook.mdx",
+   "blob": "8017a5c7555d9cf3574dd094ce44357df4684de0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/upgrade-administrative-roles.mdx",
+   "blob": "b9d9990b8db5d1bbc059d1b7e6fa717529800ced"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx",
+   "blob": "1a34d4d777d4e95b530e0c48bc1ff315df219ae1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/deployment/verify-artifacts.mdx",
+   "blob": "5036d5e5a0cc899029e1f4630e362e1659dd2e3f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/backend.mdx",
+   "blob": "1966460e132bfca8e63524829e7b8dbce3485ea5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/brands.mdx",
+   "blob": "af1ce86fc56c74d8ecf4f75a7044acb7769de49a"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/browser-driver-macos.mdx",
+   "blob": "75b531f86214d407144be30b62bc43b00f4283cd"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/browser-driver-windows-linux.mdx",
+   "blob": "6613dc58e51f42efa4d07c93ccb322b0bf1d5c04"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/browser-session.mdx",
+   "blob": "99a6a10bfd3862d8d7b712138439cc326f2395f9"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/browser-tools.mdx",
+   "blob": "7e5ab88fac23b65205bc6ee59e45aa487c7edd1a"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/build-your-own-brand.mdx",
+   "blob": "10491432e9087a839438fa0bf212c25ad75fedbe"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/desktop-control.mdx",
+   "blob": "f8c0e1466d6670eb2f3280ef321d3753a0d9c9e1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/docs-site.mdx",
+   "blob": "62de1517eb830a158cc048acd9e3c9083c166ecc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/e2e-stack.mdx",
+   "blob": "f404c989f637caba12e1be5f1634638501e11180"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/frontend.mdx",
+   "blob": "c3fd01aaca6db812072fd8ade703758145df1e40"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/kind.mdx",
+   "blob": "69f3d682fe5ac4238dff16cd96c715f2d6a60b1f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/overview.mdx",
+   "blob": "b500b1674e1f5871ad2e41197acb0f9e96d505bb"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/development/standalone-stack.mdx",
+   "blob": "64611a2c0f730cda89776c06b678044260575efc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/chat-quick-start.mdx",
+   "blob": "72b70903506028f1ac2abe3c06a2db7878d9df8b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/configure-ai-provider.mdx",
+   "blob": "39892365d007d2787c3c9e4169abc3cc8b819980"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/connect-toolkits-quick-start.mdx",
+   "blob": "b82ed33fc6fdc8a98b468727dfea2a937a5d69bc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/create-artifact.mdx",
+   "blob": "7392c993340fe4062a09a1bb6ef4990de8cc4aba"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/create-credential.mdx",
+   "blob": "c2cc996416595ad872e01e1ca752e1f3f85c1d1b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/create-personal-access-token.mdx",
+   "blob": "84b4fdf6262fca0e3210cfa64256d695d59d7180"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/create-secret.mdx",
+   "blob": "b2303027c4521c92989443d3001e12459b306599"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/getting-started/install.mdx",
+   "blob": "8c82b52cf75637907b04baeef37041640cbb1d53"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/home/glossary.mdx",
+   "blob": "e879d6c2ddf9ac9b8004894c17ef3ba3a1c482ec"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/home/introduction.mdx",
+   "blob": "85d54dd7e5ebbdceb27ee726dfec905fbc58c7ef"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/home/key-concepts.mdx",
+   "blob": "15f464416fbb8514da8ac706f78d58197aa9e3d0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/home/onboarding-tips.mdx",
+   "blob": "c383f78eb21caea2ba217df5c7ff4ce7302e8727"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/administration/add-an-llm-provider.mdx",
+   "blob": "0df660a6c8250f2c18a5587b967dfe2197adece2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/administration/onboard-a-team.mdx",
+   "blob": "8f3d12a9eb0520c69aeea911889e95d1182f18ef"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/administration/set-up-single-sign-on.mdx",
+   "blob": "32f8e8aea729265da2279d7e14d46bfa28d31a61"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-context-view.mdx",
+   "blob": "c3588959273b5b9d1aa9f9a288366975a562e575"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-heartbeat.mdx",
+   "blob": "984cbc387ec025d7af053ce42d91fbc997788ff6"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-memory.mdx",
+   "blob": "8a523450b005de2662a0c9f9b4608c49b4bad7d0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-proposals.mdx",
+   "blob": "c940a780e209281b01f7b79198ddf62286b2d760"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-teams.mdx",
+   "blob": "41ffa1fcc9617438cf08e9a10b70acb07d55fa14"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-tool-envelope.mdx",
+   "blob": "d2bd2782edede509e6f9baaa7fce7f91cbcbe669"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/agent-workforce.mdx",
+   "blob": "8c959abcd6f99d144b35df0519be348d8cae2406"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/attach-a-specialist-agent.mdx",
+   "blob": "19604313bf48e0131d2370e920466b3f7fb42ac7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/blueprints.mdx",
+   "blob": "113ee2c13afa6f1446aad8eec1b290d449a9fc84"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/build-agent-with-ai.mdx",
+   "blob": "83c8e7cf6f1c54494e903858af1942f70f7ca3f4"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/entity-versioning.mdx",
+   "blob": "e587014160ff62f10830a579b60e51cd48cfc567"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/factory-agents.mdx",
+   "blob": "5fda927adefef2ee16dbebd04bfd9128ed6ea97b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/forking.mdx",
+   "blob": "9e67f4007830dbf6b14cfc71d2be3ebe53197eb2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/import-export.mdx",
+   "blob": "3665dc122d0e58d88f94a0163bc5f5ebf83c3f84"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/publishing.mdx",
+   "blob": "bc964cc50059684cb809d828e93a972e299bf6b6"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/sub-agent-profiles.mdx",
+   "blob": "831c77ac8b3ab4c154c4031b70fdd3a83dd8d964"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/add-teammates-to-conversation.mdx",
+   "blob": "a41c19b2ca56c1e6cf84ce183d373761760f93f3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/attach-files.mdx",
+   "blob": "33f56f408253bccee81357004c1979f3c9885024"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/context-management.mdx",
+   "blob": "e8d106418a112966cf458b3b6f75b8a4a35d98c5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/create-entities-from-chat.mdx",
+   "blob": "247c5000995324fd1f7758159dd91f0cb886c8dd"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-additional-folders.mdx",
+   "blob": "680b61d8b4575e5dac829ac9c88b0ef615caf24d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-approval-rules.mdx",
+   "blob": "c98e8b04aa1c771791afba492ba71ea8e9fe4b69"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-browser-pane.mdx",
+   "blob": "46b744037b194108777d4697118f8352ec702927"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-computer-use.mdx",
+   "blob": "52302a1b02ea28fb36e1ba15d1ae50ba510f269a"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-folders-without-git.mdx",
+   "blob": "1815b82cb4201d9883738d6525ef21502db4ac70"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-full-auto.mdx",
+   "blob": "0ed9f3719de133708a20162fac1dd535dc0f4651"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-multi-agent.mdx",
+   "blob": "8e6359703371efd948d125bd104f9b1c0ef6fcce"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-trusted-folders.mdx",
+   "blob": "b6af69d2d0ded9ca66af1a7aeb355bef8c9f6901"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/elitea-mcp-tools.mdx",
+   "blob": "3b277ab059251071ee0021a7060856ec5b324927"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/how-to-canvas.mdx",
+   "blob": "1044ad09752f8ed480f57171a13ad21bdb8f881f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/how-to-use-chat-functionality.mdx",
+   "blob": "4fd9961fb058ef7d792e95cd428c66ab0df0fec8"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/reasoning-effort.mdx",
+   "blob": "5959fa3fabc73f8a95e6e177dc1a5465713827e5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/sensitive-action-authorization-guardrail.mdx",
+   "blob": "3409273a155a2996f9eeb750b5b3bc528b39f917"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/chat-conversations/use-public-items-from-chat.mdx",
+   "blob": "bd66d0bc762685bce0b2f098b283e06ad5232e6e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/credentials-toolkits/how-to-use-credentials.mdx",
+   "blob": "ee13c17102f8b035aba26f56cc840240958a58e2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/credentials-toolkits/jira-automation-with-elitea.mdx",
+   "blob": "d55010b9b2319989496582251dcbd1d848e10d9b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/credentials-toolkits/test-toolkit-tools.mdx",
+   "blob": "0a49be5bf9b6ee5f33f42b1440b44dee5c6155b8"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/credentials-toolkits/user-specific-credentials.mdx",
+   "blob": "a411f1373d9e9061e592ebbd6b236086261daf0f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/credentials-toolkits/webhooks-and-triggers.mdx",
+   "blob": "4ab889deb58c632b42350a19d4de29af2c84b931"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/entity-management/organizing-entities.mdx",
+   "blob": "10ec0e93e10ec7cac4d3f3db532acf2909b58123"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/desktop-local-index.mdx",
+   "blob": "e35c6c53293bb9a357717dc92a80242c89d55f09"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/index-sources.mdx",
+   "blob": "d2a8202d2f03af020f9a4976592394264b209487"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/indexing-overview.mdx",
+   "blob": "ae708978d06d50188742bf0eb1bdf590d087b5b2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/indexing-tools.mdx",
+   "blob": "5e5dffafa3d6e7a61f36dd803d30ef5c6b970d29"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/schedule-indexing.mdx",
+   "blob": "0b84f38d76b77a33f6106167af9e72dfaeeaae5b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/indexing/using-indexes-tab-interface.mdx",
+   "blob": "6b43be3f6fbb34c644fe6cb217f6533c9bf31af6"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/flow-editor.mdx",
+   "blob": "c50ef38f42aa84fdf926385756161327ae933e4c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/nodes/control-flow-nodes.mdx",
+   "blob": "54746b9aaee3384aa772b4c6c42ccde5ca2d0aa5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/nodes/execution-nodes.mdx",
+   "blob": "55dd9e9c0a488f8076583d304db1abe545c5279d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/nodes/interaction-nodes.mdx",
+   "blob": "86e3083fb141e9d5df886475e1805532d2c7c58e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/nodes/overview.mdx",
+   "blob": "3d88404041c0cce89c5f240f6607ea7ae98afd27"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/overview.mdx",
+   "blob": "665361e6de0d839303c2d8eb5241a171ec4ef255"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/pipeline-runs.mdx",
+   "blob": "84ab25594d2e6d274831e8996dd70d0414ff6616"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/structure.mdx",
+   "blob": "6dce9bd4c2303dbbe54db165e631b1fa59dc8eea"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/how-tos/pipelines/yaml.mdx",
+   "blob": "e85fad20432121226c8df1811cbe4eaf71529ac3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/index.mdx",
+   "blob": "a2003edad52f8292ebee8eea4b2c56edfe984141"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/apps/elitea-cli.mdx",
+   "blob": "79cb98750ccaebda516fcf2b5d8ead08a1268895"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/apps/inventory.mdx",
+   "blob": "02a4cf5bdca0df8355a816dc2321969852faa4ac"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/apps/pi-extension.mdx",
+   "blob": "547145e225c2253d7f06ba883d30c55a9165bf48"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/apps/wikis.mdx",
+   "blob": "8c3bde384f6e6438faa05ba669a2af9dfbab2d70"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/mcp/make-tools-available-by-mcp.mdx",
+   "blob": "5c6e944186d00609bdbfba73530be0beeb6dd7c2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/mcp/mcp-server.mdx",
+   "blob": "3b18e3c9ad17e337f1f4502d8b3d8b1bb067b23b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/mcp/prebuilt-mcp-servers.mdx",
+   "blob": "47c5ecff525bedb88a7c83c6ddd09b85d3d7a6c0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/mcp/remote-mcp.mdx",
+   "blob": "36db8c2ff1f8773d7cbf03080118a0459fcf1371"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/siem/datadog.mdx",
+   "blob": "2c2ad495d30f7d87facd5220cb83477be6e339f0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/siem/elastic.mdx",
+   "blob": "45ad6416e4bb2f7cb8f5cecdbd862da6af0228dc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/siem/google-secops.mdx",
+   "blob": "b5e26ca2db02cdd07e68201a0d51e2a65960d4bf"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/siem/microsoft-sentinel.mdx",
+   "blob": "e2444334a3eca4288d70fd97a30dec845baebafa"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/siem/splunk.mdx",
+   "blob": "93ac3ddbede5c86a390bdd4650d0efd9433d1f87"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/third-party-integrations/api-usage.mdx",
+   "blob": "3d99db3ca9ea4a69dd99299f4899456c9dbfbedd"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/third-party-integrations/microsoft-sign-in.mdx",
+   "blob": "132f2ac3652b1cbfecfe301c3b587423768fcf22"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/ado_boards_toolkit.mdx",
+   "blob": "d82991ad6de95987e0edbdefc8f9395f1a76bf27"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/ado_plans_toolkit.mdx",
+   "blob": "d68f43c7c0840f7604ef44f1d90d2aaef0d4d16d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/ado_repos_toolkit.mdx",
+   "blob": "7d3f03173c10068c1e7db53da1d175c10e49220c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/ado_wiki_toolkit.mdx",
+   "blob": "db578cfaebbee3f5b8b0328011a816c7b286ec78"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/aha_toolkit.mdx",
+   "blob": "a234bba3d079f39f064e9af2784f55f948953394"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/analyse_jira_toolkit.mdx",
+   "blob": "7cf6e974072eeaf4ff8e071cf0b410412fdfd068"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/artifact_toolkit.mdx",
+   "blob": "78d8a5eacf645c360148da0705c54bdbf58c8cbc"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/bitbucket_toolkit.mdx",
+   "blob": "a808c3016d3d9dabcd45859c8d8c1f1a2d3c6209"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/cloud_browser_toolkit.mdx",
+   "blob": "b9bd1760afee50023cda3863c74d002ab657c524"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/confluence_toolkit.mdx",
+   "blob": "798c287ada7aca388821110e7a3493e548e71efd"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/custom_toolkit.mdx",
+   "blob": "87aeec7c54021d8ae5d7dc9ae233e13bb5696504"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/figma_toolkit.mdx",
+   "blob": "12d5b9c27a809671cc8226988e25069a72aac874"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/github_toolkit.mdx",
+   "blob": "ef4e47a74733330f5f3c8dcecd77ae0768f742ce"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/gitlab_org_toolkit.mdx",
+   "blob": "d35119b4a204363d6a1467d3737b1c5186e0f0af"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/gitlab_toolkit.mdx",
+   "blob": "d7e4a0447a1acab0d950bcdc307f7e4a4e2e09d6"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/google_places_toolkit.mdx",
+   "blob": "3bdee498e490eb1edf5690c7cd28e016aa780265"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/imagegen_toolkit.mdx",
+   "blob": "15cac66d551f04b21cb4fa99f420c9de2e5a67e4"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/inventory_search_toolkit.mdx",
+   "blob": "8a7355b295cf7255c697de33c48a18b8ca41941f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/jira_toolkit.mdx",
+   "blob": "b1a0b48769aaf8a245127bf0b734ca083988487f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/memory_toolkit.mdx",
+   "blob": "aa5a47c09fd3a6e383d74657057dfb03b07c43b0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/openapi_toolkit.mdx",
+   "blob": "a2d18871e162ca9fc02d3baeee05c3142fe4a66e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/other-toolkits.mdx",
+   "blob": "752b6570513adc218c123184e793f499c1a9c5e1"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/postman_toolkit.mdx",
+   "blob": "2de4b1077df88eab3af3afb8f2308df334b993e3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/powerpoint_toolkit.mdx",
+   "blob": "6d0443e84fa2bab61aca318b9cc0e1410e6703f7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/qtest_toolkit.mdx",
+   "blob": "a740ae6dffcf8e150d2c656c4ca827d93445e213"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/rally_toolkit.mdx",
+   "blob": "9a6b850c282237b21f7f520d4a511710ae70d8a7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/reportportal_toolkit.mdx",
+   "blob": "d5e9e2b64ce8e78231ffb9e738f4830833052b56"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/salesforce_toolkit.mdx",
+   "blob": "8ab6f2c6270d3528eb1c03a254ec1af15a915543"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/servicenow_toolkit.mdx",
+   "blob": "c96e7b3b82a6d455645e052415a75f878df8b300"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/sharepoint_toolkit.mdx",
+   "blob": "dd1670ca4c3bcbb4954818ddd99d1dc8f696e54f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/slack_toolkit.mdx",
+   "blob": "b222b97553d605534b69f427d8028aa11b70dd25"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/sonar_toolkit.mdx",
+   "blob": "14b6840b30adabf55b3dc0a26dcee3dbeb66b422"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/sql_toolkit.mdx",
+   "blob": "7d8f8121721f0c0c4ebdc057ed3adcc48a0b1d21"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/testio_toolkit.mdx",
+   "blob": "4e0a5e031a254b7a2cfee0a5851e114df300b79d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/testrail_toolkit.mdx",
+   "blob": "ef1512b3968c06debf79caca62d568cb3b3e16f0"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/web_search_toolkit.mdx",
+   "blob": "d76ff33772f36e7915bec737a08125f3debb4c97"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/xray_toolkit.mdx",
+   "blob": "74f8a97df69db5cd0a98da70492c3e37215edc33"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/zephyr_enterprise_toolkit.mdx",
+   "blob": "d74d8dd709587b3355c835bf866578a1663f4d45"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/integrations/toolkits/zephyr_scale_toolkit.mdx",
+   "blob": "dcc71d394d027e24eeec9b9b7bb190eae9c031c4"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/agents.mdx",
+   "blob": "672fd860d2a6cf21e3ff00b0d8561fd66064b2d2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/applications.mdx",
+   "blob": "3ffded03b42138e67e959110979c5d1dc5b0625d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/artifacts.mdx",
+   "blob": "4f0ab5e1a631d27f58c75ee803d09c5d0bc5ea54"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/chat.mdx",
+   "blob": "9c07dcdc5b03ff8635b5a75c2508a4bb5d11c391"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/credentials.mdx",
+   "blob": "8308872fb3bf2ed8c8cbe78fef61996fb351c2b9"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/deepwiki-and-inventory.mdx",
+   "blob": "3a9646666492026134b21f980338c3ac0ce03dbf"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/help-and-support.mdx",
+   "blob": "cd7d52c8a428a8992d49d0d01b97c627999c0147"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/internal-tools.mdx",
+   "blob": "76f47df656d29b1e56359b0c139a5c249d1d1308"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/marketplace.mdx",
+   "blob": "61550499b4a93889c744ff075291c4627ca38b79"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/overview.mdx",
+   "blob": "19b9e191df413358379293e7abedc731beb9a5d5"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/page-layout.mdx",
+   "blob": "d41a44580790d19febf081bbc494e2c3098a10b9"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/pipelines.mdx",
+   "blob": "757dc5ab4accf4b4c37e7b8acaaca12ad55285d7"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/ai-providers.mdx",
+   "blob": "847733b60bf403f86995fa200b8180ad038e3807"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/analytics-and-usage.mdx",
+   "blob": "f7d6fbb35abaf004ca2bcb75893a7a05da65638f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/desktop-account-menu.mdx",
+   "blob": "432147b7c7057371ba6f864d31de891da2761a8c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/memory.mdx",
+   "blob": "f48a77f54c19053362a5efd087a3c2b9d1eb819f"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/monitoring.mdx",
+   "blob": "de9fcd2cab3191eea7e3e80c1229c440608e6dc9"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/notifications.mdx",
+   "blob": "77d6c03c79f402eb30e7c7e30f31d262ae590139"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/personal-settings.mdx",
+   "blob": "a1f4ac0546f094c6fce9c786aac79a8b0fe9c52e"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/personal-tokens.mdx",
+   "blob": "1282ecfcbf7370bf879f5a519b795b94a757b78d"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/project-settings.mdx",
+   "blob": "711131f49b98b442afe6f67de862807afe746d8c"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/settings/settings-overview.mdx",
+   "blob": "30a0fe66870d9fc71a2468370564341758995a55"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/skills.mdx",
+   "blob": "3481ec06d530fcbd62fea6f225ea942600fae074"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/menus/toolkits.mdx",
+   "blob": "6ff4e26d90c90aabab4746ce5a3ee23d4cf48913"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/agent-file-format.mdx",
+   "blob": "fd51c677ebfecc9fda140c8881e3f32804da5ee8"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/audit-event-schema.mdx",
+   "blob": "406a6287b08bc1d3cb4550e938041fd15b356c10"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/object-ids.mdx",
+   "blob": "8bfad3427e8d17031b929e640becf2981922e195"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/pipeline-node-reference.mdx",
+   "blob": "ebcc76735c8324d92d3e43809b85ba81716755e3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/security-signal-types.mdx",
+   "blob": "ff79e41735d1e7ca773523833ea027cc936bf872"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/toolkit-catalogue.mdx",
+   "blob": "37186ded9ac8e9856b257d071d19a59355546aeb"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/reference/untrusted-envelope-grammar.mdx",
+   "blob": "4807a946013a4096a6a80d467431c4a1b2a938a3"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/support/faqs.mdx",
+   "blob": "21389125683ac84f0409a08d92c2b4f2907ce4b2"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/support/troubleshooting.mdx",
+   "blob": "d28ccc7f89c46edbd85c60f0175b70ce0948766b"
+  },
+  {
+   "path": "apps/elitea-docs/src/content/docs/what-is-new.mdx",
+   "blob": "f7d52b8aeb0993cb52e41c4ebff7530a44f1b2b4"
+  },
+  {
+   "path": "apps/elitea-mobile/README.md",
+   "blob": "1da3735a66d0ca9b8a963b0f938825e47afe36dc"
+  },
+  {
+   "path": "apps/elitea-mobile/contract/README.md",
+   "blob": "78eda3ec179e09911f329822d8fdb557c54ad7ae"
+  },
+  {
+   "path": "apps/elitea-mobile/docs/store/README.md",
+   "blob": "4af701317d9da46da0a4ab1cf7148c721b515d51"
+  },
+  {
+   "path": "apps/elitea-web/e2e/live/README.md",
+   "blob": "a2eb0ea4fe2fd34f180d4d52356297d8cf5c43d4"
+  },
+  {
+   "path": "apps/elitea-web/e2e/visual/README.md",
+   "blob": "58a16d45fb401091962f7006adda68a581665f08"
+  },
+  {
+   "path": "apps/elitea-web/src/shared/brand/tokens/README.md",
+   "blob": "5f492fb1da3ff5200a3370a5dd7269cce54320b2"
+  },
+  {
+   "path": "apps/elitea-web/src/shared/i18n/README.md",
+   "blob": "7edbc26490c2a2dd92c1873a71408294b68e242a"
+  },
+  {
+   "path": "brand/assets/icon-pack/README.md",
+   "blob": "d3e06becb7884ae7566e5af879eac33c556eff94"
+  },
+  {
+   "path": "brand/sample/README.md",
+   "blob": "8d2dc0c5f2bf801ff9f92a5d54a1f71f2f4aba56"
+  },
+  {
+   "path": "conformance/provider/README.md",
+   "blob": "7a625cbdf65d523c0adedd6ff13c36762c2b50f0"
+  },
+  {
+   "path": "deploy/README.md",
+   "blob": "07bfbc2800cd03d64dca69ab241feeeadb5fa5d6"
+  },
+  {
+   "path": "deploy/ci-runners/README.md",
+   "blob": "9b0f40426193d635f0ae422be3ccacad28c13fd0"
+  },
+  {
+   "path": "deploy/ci-runners/image/README.md",
+   "blob": "a1834acc87ed5f8aa4b5980703c224e9211b203b"
+  },
+  {
+   "path": "deploy/helm/elitea-sandbox-runtime/README.md",
+   "blob": "7595f9773f89c211910af8906ac2fbe60f5a5816"
+  },
+  {
+   "path": "deploy/helm/elitea/README.md",
+   "blob": "0785afef47760780c29fb493a1c42b6944704c07"
+  },
+  {
+   "path": "deploy/kind/README.md",
+   "blob": "d37c7ca8a3e4b78c8f70d6af893b8d6c15d1c944"
+  },
+  {
+   "path": "deploy/runtime/README.md",
+   "blob": "2a3c735648c354d28c7190f0720d47b4fa3b0b36"
+  },
+  {
+   "path": "docs/ARCHITECTURE.md",
+   "blob": "a3080dbf969796de0aec9f52796e37af81d3e978"
+  },
+  {
+   "path": "docs/UPGRADING.md",
+   "blob": "c93a035bdedc88868f54e5103d2978674805e5f0"
+  },
+  {
+   "path": "docs/client-feature-parity.md",
+   "blob": "e4b00e0ecbf18e6b24734d4dd68df21859433e0a"
+  },
+  {
+   "path": "docs/contributing/adding-types.md",
+   "blob": "9f18be46934b6c1309f0ff816a87bace8e5028f6"
+  },
+  {
+   "path": "docs/contributing/ci.md",
+   "blob": "33b7e3702ec9f98bbe5725cc5acd7037b41b0117"
+  },
+  {
+   "path": "docs/contributing/release-checklist.md",
+   "blob": "d3637bb33dbe4dcc4ab76801c25d5a5e3215e5f8"
+  },
+  {
+   "path": "docs/errors/README.md",
+   "blob": "ebbe9367bfc4a9fcb5db528bb4c4cd6dd37ffa74"
+  },
+  {
+   "path": "docs/runtime-command-bus.md",
+   "blob": "869894d59e57a10dc45ec8a7243498d39c724478"
+  },
+  {
+   "path": "extensions/pi-elitea/README.md",
+   "blob": "fdcc4940a7e0629c23afc4731f50a94ba04ac6de"
+  },
+  {
+   "path": "libs/jsonschema/audit/v1/ocsf/1.1.0/README.md",
+   "blob": "959102cce2a9c9db3fb66ecaf4aa591d25ee68c2"
+  },
+  {
+   "path": "libs/rust/README.md",
+   "blob": "609bd35fc05934e9390b9bf9c1aecbeb2ff29c84"
+  },
+  {
+   "path": "libs/rust/agent-runtime/src/toolkits/families/browser/README.md",
+   "blob": "e23a8230b31afd71e60c2cb23045b0ec4cd24448"
+  },
+  {
+   "path": "libs/rust/agent-runtime/src/toolkits/families/web/README.md",
+   "blob": "59095716223e802a57f7debe74732d7fa9642ad4"
+  },
+  {
+   "path": "libs/rust/local-tools/README.md",
+   "blob": "2d0c01d076c342374b68b17db506db41a06c42a2"
+  },
+  {
+   "path": "libs/ts/client-core/README.md",
+   "blob": "5d49d9983aee04dc8ee535061049dadf96b69924"
+  },
+  {
+   "path": "libs/ts/elitea-client-core/README.md",
+   "blob": "62141953c2fe824c0d86e75f05f902036405d5eb"
+  },
+  {
+   "path": "scripts/acceptance/etl/README.md",
+   "blob": "ded1987b1d5219ba26ae267fdbb4ca199158e868"
+  },
+  {
+   "path": "scripts/eval/adr-0038/README.md",
+   "blob": "d40f7d4c36021cf6d59767682d9d8a49271fbfea"
+  },
+  {
+   "path": "services/elitea-code-runner/adapters/README.md",
+   "blob": "92522bc349f275518fa5d6399f0d828746b254ec"
+  },
+  {
+   "path": "services/elitea-deepwiki-engine/README.md",
+   "blob": "4349191bd0cc8f77d2caddc225bd4850d4b4983a"
+  },
+  {
+   "path": "services/elitea-doc-extractor/README.md",
+   "blob": "f4ced951d15134a63df1ba30d033ce9093e7877f"
+  },
+  {
+   "path": "services/elitea-egress-proxy/README.md",
+   "blob": "93633dd9c21b64aab655001ee08bb43e72c352c3"
+  },
+  {
+   "path": "services/elitea-inventory-engine/README.md",
+   "blob": "04d07134c86f49677b63610bf3d209386c34e644"
+  },
+  {
+   "path": "services/elitea-worker-rust/docs/source-mapping/README.md",
+   "blob": "a2d57abc78e97c0b711a044aae09121a2543667a"
+  }
+ ],
+ "benchmark": {
+  "name": "MuSiQue (answerable, dev set, v1.0)",
+  "licence": "CC BY 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+  "source_url": "https://github.com/StonyBrookNLP/musique",
+  "citation": "Trivedi, Balasubramanian, Khot, Sabharwal. MuSiQue: Multihop Questions via Single-hop Question Composition. TACL 2022. https://arxiv.org/abs/2108.00573",
+  "passages_derive_from": "English Wikipedia (CC BY-SA 3.0 and 4.0)",
+  "file": "benchmark/musique-sample.jsonl"
+ }
+}

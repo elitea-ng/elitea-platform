@@ -1,4 +1,4 @@
--- 0439_execution_delegated_launches.sql — immutable Main-owned receipts for
+-- 0440_execution_delegated_launches.sql — immutable Main-owned receipts for
 -- dynamically admitted Orchestrator Stage 3 delegated launches (Track D1a).
 --
 -- Backs the distinct `orchestrator_launch` saved-child scope family without

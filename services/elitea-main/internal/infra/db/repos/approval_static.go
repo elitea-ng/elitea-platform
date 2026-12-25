@@ -104,13 +104,15 @@ func projectStaticApprovalPause(
 // finalizeStaticApprovalFailure marks a finalized static response as the
 // typed error approval_required_unattended. The caller finalized the message
 // without its static pause, so nothing can continue it.
-func finalizeStaticApprovalFailure(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID) error {
+func finalizeStaticApprovalFailure(
+	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, message string,
+) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET meta = (meta - 'pipeline_static_v1' - 'pipeline_static_tools_v1')
         || jsonb_build_object('is_error', TRUE, 'error', $2::text, 'error_code', $3::text),
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $1`, messageGroupID, approvalFailedMessage, ApprovalRequiredUnattendedCode)
+WHERE id = $1`, messageGroupID, message, ApprovalRequiredUnattendedCode)
 	if err != nil || tag.RowsAffected() != 1 {
 		return fmt.Errorf("end the unattended static pause: %w", terminalWriteError(err))
 	}

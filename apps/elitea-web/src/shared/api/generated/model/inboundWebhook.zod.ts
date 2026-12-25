@@ -85,6 +85,45 @@ export const InboundWebhook = zod
       .describe(
         "The effective setting. `notify_and_wait` is the platform default.",
       ),
+    max_in_flight: zod
+      .int()
+      .min(1)
+      .nullish()
+      .describe(
+        "Client contract 1.154. The most runs of this webhook that may run at the same time. `null` takes the platform default (4). A call over the limit is answered 429 with `Retry-After`. The check reads the transcript of the runs and is not a lock.\n",
+      ),
+    max_per_window: zod
+      .int()
+      .min(1)
+      .nullish()
+      .describe(
+        "The most runs this webhook starts in 10 minutes. `null` takes the platform default (30).\n",
+      ),
+    max_waiting_approval: zod
+      .int()
+      .min(1)
+      .nullish()
+      .describe(
+        "The most runs of this webhook that wait for an approval at the same time. `null` takes the platform default (10). The next run that would wait ends as failed, with a message that says why.\n",
+      ),
+    pending_owner_id: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.154. While the state is `pending_acceptance`, the member who must accept to become the owner.\n",
+      ),
+    owner_change_requested_by: zod
+      .uuid()
+      .optional()
+      .describe(
+        "Client contract 1.154. The administrator who asked for the change of owner.",
+      ),
+    owner_change_requested_at: zod.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe(
+        "Client contract 1.154. When the change of owner was asked for. A request does not expire.",
+      ),
     created_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
     rotated_at: zod.iso.datetime({ offset: true }).optional(),

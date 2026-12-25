@@ -206,7 +206,18 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	if err != nil {
 		return nil, err
 	}
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, catalogueAllowed && orchestratorSkillsAllowed(ctx, request.ActorUserID)))
+	skillsAllowed := catalogueAllowed && orchestratorSkillsAllowed(ctx, request.ActorUserID)
+	if person, _ := cataloguePerson(ctx, request.ActorUserID); skillsAllowed && person != request.ActorUserID {
+		// A mandated run whose holder is someone else: the skills are the
+		// ones the holder can read, as the catalogue of every other turn.
+		// The agents, pipelines and toolkits stay the actor's.
+		held, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, person)
+		if err != nil {
+			return nil, err
+		}
+		entries = withHolderSkills(entries, held)
+	}
+	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
 	if err != nil {
 		return nil, err
 	}
@@ -219,20 +230,38 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	}, nil
 }
 
+// withHolderSkills is the actor's entries with their skills replaced by the
+// skills in holder's, the entries the mandate holder can read.
+func withHolderSkills(actor, holder []CapabilityEntry) []CapabilityEntry {
+	out := make([]CapabilityEntry, 0, len(actor))
+	for _, entry := range actor {
+		if entry.Kind != "skill" {
+			out = append(out, entry)
+		}
+	}
+	for _, entry := range holder {
+		if entry.Kind == "skill" {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+// orchestratorSkillsAllowed decides, once for the index and for the turn's
+// skill catalogue, whether an Orchestrator turn may offer project skills
+// (ADR-0050 amendment 3, decision 4): when the turn has a person to read them
+// as, the holder of the run's mandate or the caller. A mandate with no subject
+// acts for nobody and gets no skill. The index reads the skills as that
+// person (buildOrchestratorConfig), so the index and list_skills never
+// disagree about whose skills a turn sees.
+func orchestratorSkillsAllowed(ctx context.Context, actorUserID objectids.UserID) bool {
+	_, ok := cataloguePerson(ctx, actorUserID)
+	return ok
+}
+
 // catalogueCapabilities applies the skill catalogue's rules to the
 // Orchestrator's capability index: no skill when the conversation turned the
 // catalogue off, and never an untrusted one.
-// orchestratorSkillsAllowed decides, once for the index and for the turn's
-// skill catalogue, whether an Orchestrator turn may offer project skills
-// (ADR-0050 amendment 3, decision 4). The index reads folder access as the
-// actor, so on a mandated run whose holder is someone else neither offers
-// any: the index and list_skills never disagree about whose skills a turn
-// sees. Known gap: such a run gets no skills rather than the holder's.
-func orchestratorSkillsAllowed(ctx context.Context, actorUserID objectids.UserID) bool {
-	person, ok := cataloguePerson(ctx, actorUserID)
-	return ok && person == actorUserID
-}
-
 func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []CapabilityEntry {
 	out := make([]CapabilityEntry, 0, len(entries))
 	for _, entry := range entries {

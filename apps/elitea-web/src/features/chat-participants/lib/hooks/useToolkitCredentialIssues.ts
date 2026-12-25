@@ -1,5 +1,5 @@
 /**
- * #4029: which toolkit participants of this chat name a credential that no
+ * #4029, #4044: which toolkit participants (and the toolkits of agent and pipeline participants) of this chat name a credential that no
  * longer exists, and the sentence the panel shows for each.
  *
  * A toolkit stores its credential choice in its own settings as
@@ -50,6 +50,18 @@ interface Checked {
   readonly lookupProjectId: string;
 }
 
+/**
+ * The settings blobs a participant holds a credential reference in: a toolkit's own, or (#4044) those of the
+ * toolkits an agent or pipeline attaches (`version_details.tools[].settings`, as the agent page reads them).
+ */
+function settingsOf(participant: ToolkitParticipantKeyed): readonly unknown[] {
+  if (participant.entityName === ChatParticipantType.Toolkits) return [participant.details?.['settings']];
+  if (participant.entityName !== ChatParticipantType.Applications && participant.entityName !== ChatParticipantType.Pipelines) return [];
+  const tools = (participant.details?.['version_details'] as { readonly tools?: unknown } | undefined)?.tools;
+  if (!Array.isArray(tools)) return [];
+  return tools.map((tool: unknown) => (typeof tool === 'object' && tool !== null ? (tool as { readonly settings?: unknown }).settings : undefined));
+}
+
 /** @public The references to check, with the project each one must be found in. Pure; exported for its test. */
 export function credentialChecks(
   participants: readonly ToolkitParticipantKeyed[],
@@ -57,12 +69,13 @@ export function credentialChecks(
 ): readonly Checked[] {
   const checks: Checked[] = [];
   for (const participant of participants) {
-    if (participant.entityName !== ChatParticipantType.Toolkits) continue;
-    const reference = readToolkitCredentialReference(participant.details?.['settings']);
-    if (reference === null) continue;
-    const lookupProjectId = reference.isPrivate ? personalProjectId : participant.projectId;
-    if (lookupProjectId === undefined || lookupProjectId === '') continue;
-    checks.push({ key: participant.key, reference, lookupProjectId });
+    for (const settings of settingsOf(participant)) {
+      const reference = readToolkitCredentialReference(settings);
+      if (reference === null) continue;
+      const lookupProjectId = reference.isPrivate ? personalProjectId : participant.projectId;
+      if (lookupProjectId === undefined || lookupProjectId === '') continue;
+      checks.push({ key: participant.key, reference, lookupProjectId });
+    }
   }
   return checks;
 }
@@ -72,7 +85,7 @@ function credentialNotFoundText(title: string): string {
   return t('chat-participants.warning.credentialNotFound', 'Credential {{title}} is not found.', { title });
 }
 
-/** Status key → the reason to show, for every toolkit participant whose credential is gone. */
+/** Status key → the reason to show, for every toolkit, agent or pipeline participant with a toolkit whose credential is gone. */
 export function useToolkitCredentialIssues(
   participants: readonly ToolkitParticipantKeyed[],
 ): ReadonlyMap<string, string> {
@@ -105,7 +118,8 @@ export function useToolkitCredentialIssues(
     const titlesByProject = new Map(projects.map((projectId, index) => [projectId, titles[index]]));
     const issues = new Map<string, string>();
     for (const check of checks) {
-      if (isToolkitCredentialMissing(check.reference, titlesByProject.get(check.lookupProjectId))) {
+      // An agent can attach several toolkits: its row names the first one whose credential is gone.
+      if (!issues.has(check.key) && isToolkitCredentialMissing(check.reference, titlesByProject.get(check.lookupProjectId))) {
         issues.set(check.key, credentialNotFoundText(check.reference.eliteaTitle));
       }
     }
