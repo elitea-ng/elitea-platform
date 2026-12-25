@@ -57,7 +57,7 @@ func managesAgents(r *http.Request, _ string) (bool, error) {
 		return false, nil
 	}
 	switch user.ID {
-	case "7", "11", "12", moderatorUser.String():
+	case "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012", moderatorUser.String():
 		return true, nil
 	}
 	return false, nil

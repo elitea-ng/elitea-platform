@@ -135,7 +135,7 @@ func TestAuthUsersDeleteKeepsHeldNotifications(t *testing.T) {
 	elsewhere := seedNotification(t, pool, projectOf(8), projectHeld, true, `{}`)
 	// One statement per Exec: pgx prepares a statement that carries arguments.
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', '00000000-0000-0000-0000-000000000001')`, held); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case 1', '00000000-0000-0000-0000-000000000001')`, held); err != nil {
 		t.Fatalf("place the user hold: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(), `

@@ -271,7 +271,7 @@ func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 
 	body := decodeBody(t, recorder)
-	require.Equal(t, "7", body["id"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", body["id"])
 	grant, ok := body[schemaProjectGrant].(map[string]any)
 	require.True(t, ok, "the project grant extension is returned on every group")
 	require.Equal(t, otherProject.String(), grant["projectId"])
@@ -316,7 +316,7 @@ func TestAMemberWithNoValueIsRefused(t *testing.T) {
 func TestTheBracketedMemberRemovalEntraSendsIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"remove","path":"members[value eq \"42\"]"}]}`)
+		`{"Operations":[{"op":"remove","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	// The assertion is the STORE CALL. A 200 with no removal is exactly the
@@ -382,7 +382,7 @@ func TestAPatchIsUnderstoodWholeBeforeAnyOfItIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
 		{"op":"replace","path":"displayName","value":"Renamed"},
-		{"op":"replace","path":"members[value eq \"42\"]","value":[]}
+		{"op":"replace","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]","value":[]}
 	]}`)
 
 	require.Equal(t, http.StatusNotImplemented, recorder.Code)
@@ -586,7 +586,7 @@ func TestOnePatchIsAppliedAsOneCallSoItCannotLandByHalves(t *testing.T) {
 
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
 		{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]},
-		{"op":"remove","path":"members[value eq \"43\"]"}
+		{"op":"remove","path":"members[value eq \"00000000-0000-0000-0000-000000000043\"]"}
 	]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -673,7 +673,7 @@ func TestEntraMemberAddThenBracketedRemoveInOneRequest(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
 		{"op":"Add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]},
-		{"op":"Remove","path":"members[value eq \"42\"]"}]}`)
+		{"op":"Remove","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Len(t, directory.groups.applied, 1, "one request, one store call")

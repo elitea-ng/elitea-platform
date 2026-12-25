@@ -20,7 +20,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
@@ -38,9 +37,6 @@ func prepareEscalationFixture(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	prepareUsersWriteFixture(t, pool)
 	// The resolver refuses a project it cannot find, so the project row exists.
-	if _, err := pool.Exec(context.Background(), dbschema.CentryProjectsBaselineSQLCProjection); err != nil {
-		t.Fatalf("apply the centry projects baseline: %v", err)
-	}
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
 			VALUES ('%s', 'escalation', '00000000-0000-0000-0000-000000000001', '{}', true) ON CONFLICT (id) DO NOTHING`, usersWriteProjectID),

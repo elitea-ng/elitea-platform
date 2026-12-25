@@ -144,8 +144,6 @@ func prepareReadGateFixture(t *testing.T, pool *pgxpool.Pool) {
 		// point of the pairing: "admin of a project" must not imply "may read
 		// every account on the platform", and before the gate it did.
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001')`,
-		`SELECT setval('auth_core__user_id_seq', (SELECT MAX(id) FROM public.auth_core__user) + 1, false)`,
-		`SELECT setval('auth_core__role_id_seq', (SELECT MAX(id) FROM public.auth_core__role) + 1, false)`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

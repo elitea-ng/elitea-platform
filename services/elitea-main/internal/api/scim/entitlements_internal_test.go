@@ -78,7 +78,7 @@ func entitlementFixture() *fakeEntitlements {
 			},
 		}},
 		groups: []entitlements.Group{{
-			ID: "project-role-15", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
+			ID: "project-role-00000000-0000-0000-0000-000000000015", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
 			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15),
 			Permissions:  []string{"models.applications.publish.post"},
 			Capabilities: []string{"publish_agents"},
@@ -115,7 +115,7 @@ func serveEntitlementsAs(source EntitlementSource, principal scimclient.Principa
 func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 	paths := []string{
 		"/entitlements/Users", "/entitlements/Users/00000000-0000-0000-0000-000000000101", "/entitlements/Groups",
-		"/entitlements/Groups/project-role-15", "/entitlements/ServiceProviderConfig",
+		"/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015", "/entitlements/ServiceProviderConfig",
 		"/entitlements/ResourceTypes", "/entitlements/Schemas",
 	}
 	unlisted := scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(8), Name: "okta", Method: "bearer"}
@@ -178,8 +178,8 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 	require.Equal(t, []any{
 		map[string]any{"value": "platform-role-00000000-0000-0000-0000-000000000005", "display": "Platform (administration) / admin", "type": "direct",
 			"$ref": "/api/v2/scim/v2/entitlements/Groups/platform-role-00000000-0000-0000-0000-000000000005"},
-		map[string]any{"value": "project-role-15", "display": "project Alpha / admin", "type": "direct",
-			"$ref": "/api/v2/scim/v2/entitlements/Groups/project-role-15"},
+		map[string]any{"value": "project-role-00000000-0000-0000-0000-000000000015", "display": "project Alpha / admin", "type": "direct",
+			"$ref": "/api/v2/scim/v2/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015"},
 	}, user["groups"])
 	require.Equal(t, []any{
 		map[string]any{"value": "platform:administration:admin", "display": "admin on Platform (administration)", "type": "platform"},
@@ -204,7 +204,7 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 
 func TestEntitlementGroupAndLookups(t *testing.T) {
 	source := entitlementFixture()
-	recorder := serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-15")
+	recorder := serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	group := decodeBody(t, recorder)
 	require.Equal(t, "Alpha / admin", group["displayName"])

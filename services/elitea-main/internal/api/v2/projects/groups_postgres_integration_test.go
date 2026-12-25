@@ -427,8 +427,9 @@ func newGroupsPool(t *testing.T) *pgxpool.Pool {
 	// The oldest installations have an association table with no primary key, so
 	// an `ON CONFLICT` in the writes would fail there: the tests keep that shape.
 	if _, err := pool.Exec(context.Background(), `
-ALTER TABLE centry.project_group_association DROP CONSTRAINT IF EXISTS project_group_association_pkey`); err != nil {
-		t.Fatalf("drop the key of the association table: %v", err)
+ALTER TABLE centry.project_group_association DROP CONSTRAINT IF EXISTS project_group_association_pkey;
+TRUNCATE centry.project_group CASCADE`); err != nil {
+		t.Fatalf("prepare the group tables: %v", err)
 	}
 	return pool
 }

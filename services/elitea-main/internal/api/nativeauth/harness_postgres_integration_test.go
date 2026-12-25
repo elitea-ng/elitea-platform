@@ -387,7 +387,7 @@ func (s *stack) whoami(accessToken string) *httptest.ResponseRecorder {
 type familyState struct {
 	revokedAt     *time.Time
 	revokeReason  *string
-	tokenID       *int64
+	tokenID       *objectids.TokenID
 	accessTokens  int
 	refreshTokens int
 }

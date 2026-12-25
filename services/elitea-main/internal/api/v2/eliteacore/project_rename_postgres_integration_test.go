@@ -21,6 +21,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 )
 
 const (
@@ -83,7 +84,7 @@ func TestUpdateProjectInfoRefusesToRenameAPersonalProject(t *testing.T) {
 	pool := newImportCorpusPool(t)
 	seedRenameProjects(t, pool)
 	handler := eliteacore.NewHandler(pool)
-	personalName := fmt.Sprintf("project_user_%d", renameOwner)
+	personalName := personalproject.Name(renameOwner)
 
 	recorder := putProjectInfo(t, handler, renamePersonalProject, `{"name":"x"}`)
 	if recorder.Code != http.StatusConflict || !strings.Contains(recorder.Body.String(), "personal_project_rename") {

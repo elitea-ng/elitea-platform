@@ -334,7 +334,7 @@ func rolesFixtureStatements() []string {
 			('{{support}}', 'a14-support',      '00000000-0000-0000-0000-000000000001', '{}', true),
 			-- A SHARED project whose name matches 'project_user_%' only if the
 			-- underscores are treated as SQL wildcards. It must be synced.
-			('{{wildcard}}', 'projectAuserB-team', 1, '{}', true)`,
+			('{{wildcard}}', 'projectAuserB-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 
 		// Project 5 deliberately gets NO roles: the sync has to create them.
 		`INSERT INTO public.auth_core__project_role (project_id, name)

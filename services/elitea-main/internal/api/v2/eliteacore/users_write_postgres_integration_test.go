@@ -676,9 +676,9 @@ func prepareUsersWriteFixture(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 
 	statements := []string{
-		`INSERT INTO public.auth_core__user (email, name) VALUES
-			('e2e-admin@autotest.local', 'E2E Admin'),
-			('e2e-member@autotest.local', 'E2E Member')`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES
+			('00000000-0000-0000-0000-000000000001', 'e2e-admin@autotest.local', 'E2E Admin'),
+			('00000000-0000-0000-0000-000000000002', 'e2e-member@autotest.local', 'E2E Member')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (project_id, name) VALUES
 			('%s', 'admin'), ('%s', 'editor'), ('%s', 'viewer')`,
 			usersWriteProjectID, usersWriteProjectID, usersWriteProjectID),

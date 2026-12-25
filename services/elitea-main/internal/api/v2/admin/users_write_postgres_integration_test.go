@@ -22,8 +22,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,12 +45,12 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type adminUserRow struct {
-	ID        int     `json:"id"`
-	Name      string  `json:"name"`
-	Email     string  `json:"email"`
-	LastLogin *string `json:"last_login"`
-	Suspended bool    `json:"suspended"`
-	IsAdmin   bool    `json:"is_admin"`
+	ID        objectids.UserID `json:"id"`
+	Name      string           `json:"name"`
+	Email     string           `json:"email"`
+	LastLogin *string          `json:"last_login"`
+	Suspended bool             `json:"suspended"`
+	IsAdmin   bool             `json:"is_admin"`
 	// AdminRoles is every administration role held, sorted by name.
 	AdminRoles []string `json:"admin_roles"`
 }
@@ -330,18 +328,6 @@ func deadLetterRefs(t *testing.T, pool *pgxpool.Pool) []string {
 func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 	pool := newAdminUsersPool(t)
 	prepareAdminUsersFixture(t, pool)
-	// The dead-letter table and its 0310 columns, and the legal holds: the
-	// real migrations.
-	for _, migration := range []string{"0195_retention_policy.sql", "0196_audit_export.sql", "0310_audit_export_dead_letter_retention.sql"} {
-		file := filepath.Join("..", "..", "..", "..", "migrations", "shared", migration)
-		sql, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatalf("read %s: %v", file, err)
-		}
-		if _, err := pool.Exec(context.Background(), string(sql)); err != nil {
-			t.Fatalf("apply %s: %v", file, err)
-		}
-	}
 	const victim = "a14-editor@autotest.local"
 	id := userID(t, pool, victim)
 	uid := id.String()

@@ -53,7 +53,7 @@ func readRoleUseRows(t *testing.T, pool *pgxpool.Pool) []roleUseRow {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	rows, err := pool.Query(ctx, `
-SELECT acting_roles, credential_kind, elevation_id::text, user_id, status_code
+SELECT acting_roles, credential_kind, elevation_id::text, user_guid, status_code
 FROM centry.audit_events ORDER BY id`)
 	if err != nil {
 		t.Fatalf("read the role-use columns: %v", err)
