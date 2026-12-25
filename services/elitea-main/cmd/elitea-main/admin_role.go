@@ -46,7 +46,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -55,6 +54,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -274,29 +274,26 @@ func runAdminRoleWith(
 /* ── the account and the role ──────────────────────────────────────────── */
 
 type adminRoleUser struct {
-	id        int64
+	id        objectids.UserID
 	email     string
 	suspended bool
 }
 
 func (u adminRoleUser) label() string {
-	label := fmt.Sprintf("user %d <%s>", u.id, u.email)
+	label := fmt.Sprintf("user %s <%s>", u.id, u.email)
 	if u.suspended {
 		label += " (suspended)"
 	}
 	return label
 }
 
-// resolveAdminRoleUser finds the one account `user` names: a numeric id, or
+// resolveAdminRoleUser finds the one account `user` names: a user GUID, or
 // an e-mail address compared case-insensitively. Unknown and ambiguous are
 // refused.
 func resolveAdminRoleUser(ctx context.Context, q pgx.Tx, user string) (adminRoleUser, error) {
-	query := `SELECT id, COALESCE(email, ''), suspended FROM public.auth_core__user WHERE lower(email) = lower($1) ORDER BY id LIMIT 2`
+	query := `SELECT id, COALESCE(email, ''), suspended FROM public.auth_core__user WHERE lower(email) = lower($1) ORDER BY seq LIMIT 2`
 	var argument any = user
-	if id, err := strconv.ParseInt(user, 10, 64); err == nil {
-		if id <= 0 {
-			return adminRoleUser{}, usageError("user id %d is not valid", id)
-		}
+	if id, parsed := objectids.Param[objectids.UserID](user); parsed {
 		query, argument = `SELECT id, COALESCE(email, ''), suspended FROM public.auth_core__user WHERE id = $1`, id
 	}
 	rows, err := q.Query(ctx, query, argument)
@@ -317,7 +314,7 @@ func resolveAdminRoleUser(ctx context.Context, q pgx.Tx, user string) (adminRole
 	case 1:
 		return found[0], nil
 	default:
-		return adminRoleUser{}, usageError("%q matches more than one account; give the numeric user id", user)
+		return adminRoleUser{}, usageError("%q matches more than one account; give the user id (a GUID)", user)
 	}
 }
 
@@ -355,7 +352,7 @@ WHERE role.mode = $1 AND role.name = $2`, adminaccess.ModeAdministration, role).
 
 // historyRowID is the id of the history row the change just wrote, in this
 // transaction (under the role-writes lock, so it is the newest of its kind).
-func historyRowID(ctx context.Context, q pgx.Tx, userID int64, role, action string) (int64, error) {
+func historyRowID(ctx context.Context, q pgx.Tx, userID objectids.UserID, role, action string) (int64, error) {
 	var id int64
 	err := q.QueryRow(ctx, `
 SELECT id FROM elitea_auth.admin_role_grants
@@ -389,7 +386,7 @@ func adminRoleGrantTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]s
 	if marker == adminaccess.MarkerUnassignable || (marker == "" && req.role == adminaccess.RoleSystem) {
 		return nil, refusedError("%q is a locked built-in role that is never assigned", req.role)
 	}
-	before, err := adminaccess.UserCentralRoles(ctx, tx, int(user.id), adminaccess.ModeAdministration)
+	before, err := adminaccess.UserCentralRoles(ctx, tx, user.id, adminaccess.ModeAdministration)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +436,7 @@ func adminRoleRevokeTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]
 	if err != nil {
 		return nil, err
 	}
-	before, err := adminaccess.UserCentralRoles(ctx, tx, int(user.id), adminaccess.ModeAdministration)
+	before, err := adminaccess.UserCentralRoles(ctx, tx, user.id, adminaccess.ModeAdministration)
 	if err != nil {
 		return nil, err
 	}
@@ -650,14 +647,14 @@ var adminRoleAccessAppender = func() (securityaudit.Appender, error) {
 // appendOperatorRoleAssignment appends the role_assignment event of a grant
 // or a revoke: before is the person's administration roles read before the
 // change, after is read here, in the same transaction.
-func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID int64, before, fields []string) error {
-	after, err := adminaccess.UserCentralRoles(ctx, tx, int(userID), adminaccess.ModeAdministration)
+func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID objectids.UserID, before, fields []string) error {
+	after, err := adminaccess.UserCentralRoles(ctx, tx, userID, adminaccess.ModeAdministration)
 	if err != nil {
 		return err
 	}
 	return appendOperatorAccessChange(ctx, tx, securityaudit.AdminAccessChanged{
 		SubjectType: "user",
-		SubjectID:   strconv.FormatInt(userID, 10),
+		SubjectID:   userID.String(),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: adminaccess.ModeAdministration,
 			Source: rolegrants.SourceOperator, Before: sortedNames(before), After: sortedNames(after),
@@ -717,9 +714,9 @@ func adminRoleListHolders(ctx context.Context, pool *pgxpool.Pool) ([]string, er
 	rows, err := pool.Query(ctx, `
 SELECT role.name,
        COALESCE(seed.marker, 'custom'),
-       COALESCE(array_agg(account.id ORDER BY account.id) FILTER (WHERE account.id IS NOT NULL), '{}'),
-       COALESCE(array_agg(COALESCE(account.email, '') ORDER BY account.id) FILTER (WHERE account.id IS NOT NULL), '{}'),
-       COALESCE(array_agg(account.suspended ORDER BY account.id) FILTER (WHERE account.id IS NOT NULL), '{}')
+       COALESCE(array_agg(account.id::text ORDER BY account.seq) FILTER (WHERE account.id IS NOT NULL), '{}'),
+       COALESCE(array_agg(COALESCE(account.email, '') ORDER BY account.seq) FILTER (WHERE account.id IS NOT NULL), '{}'),
+       COALESCE(array_agg(account.suspended ORDER BY account.seq) FILTER (WHERE account.id IS NOT NULL), '{}')
 FROM public.auth_core__role role
 LEFT JOIN elitea_auth.admin_role_seeds seed ON seed.role_id = role.id
 LEFT JOIN public.auth_core__user_role assignment ON assignment.role_id = role.id
@@ -735,7 +732,7 @@ ORDER BY role.name`, adminaccess.ModeAdministration)
 	for rows.Next() {
 		var (
 			name, marker string
-			ids          []int64
+			ids          []string
 			emails       []string
 			suspended    []bool
 		)
@@ -744,7 +741,8 @@ ORDER BY role.name`, adminaccess.ModeAdministration)
 		}
 		lines = append(lines, fmt.Sprintf("%s [%s]: %d holder(s)", name, marker, len(ids)))
 		for i, id := range ids {
-			holder := adminRoleUser{id: id, email: emails[i], suspended: suspended[i]}
+			holderID, _ := objectids.Param[objectids.UserID](id)
+			holder := adminRoleUser{id: holderID, email: emails[i], suspended: suspended[i]}
 			lines = append(lines, "  "+holder.label())
 		}
 	}

@@ -135,7 +135,7 @@ func runOIDCRelinkWith(ctx context.Context, args []string, lookup func(string) (
 		plan, err = repos.RelinkOIDCIdentityTx(ctx, tx, req)
 		return err
 	})
-	if plan.UserID != 0 {
+	if plan.UserID.Valid() {
 		printOIDCRelinkPlan(stdout, plan)
 	}
 	switch {

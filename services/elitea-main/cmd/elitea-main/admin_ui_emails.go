@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,7 +31,7 @@ type adminUIEmails struct {
 // a composition problem instead of silently showing the fallback name. The
 // value is a nil *pgxpool.Pool inside a struct field, not inside an interface,
 // so this test is a real one.
-func (e adminUIEmails) UserEmail(ctx context.Context, userID int64) (string, error) {
+func (e adminUIEmails) UserEmail(ctx context.Context, userID objectids.UserID) (string, error) {
 	if e.pool == nil {
 		return "", errors.New("admin ui email lookup has no database pool")
 	}
