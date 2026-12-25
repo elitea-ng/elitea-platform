@@ -379,13 +379,13 @@ func TestModesRefusesSuperAdminEscalation(t *testing.T) {
 /* ── user_invite ───────────────────────────────────────────────────────── */
 
 type inviteResponse struct {
-	OK                  bool   `json:"ok"`
-	ID                  int    `json:"id"`
-	Email               string `json:"email"`
-	Created             bool   `json:"created"`
-	InvitationDelivered bool   `json:"invitation_delivered"`
-	InvitationDelivery  string `json:"invitation_delivery"`
-	Error               string `json:"error"`
+	OK                  bool             `json:"ok"`
+	ID                  objectids.UserID `json:"id"`
+	Email               string           `json:"email"`
+	Created             bool             `json:"created"`
+	InvitationDelivered bool             `json:"invitation_delivered"`
+	InvitationDelivery  string           `json:"invitation_delivery"`
+	Error               string           `json:"error"`
 }
 
 func TestUserInviteCreatesThePlatformUserRecord(t *testing.T) {
@@ -399,7 +399,7 @@ func TestUserInviteCreatesThePlatformUserRecord(t *testing.T) {
 	}
 	var body inviteResponse
 	decodeJSONBody(t, recorder.Body.Bytes(), &body)
-	if !body.OK || !body.Created || body.ID <= 0 {
+	if !body.OK || !body.Created || !body.ID.Valid() {
 		t.Fatalf("invite response = %+v, want ok/created with a real id", body)
 	}
 	if body.Email != address {

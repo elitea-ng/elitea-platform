@@ -100,7 +100,12 @@ func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, objectid
 		}
 		return id
 	}
-	first := newUser("bulk-first@autotest.local", "First")
+	// The first is the person who calls: user 1.
+	first := objectids.UserIDFromTestNumber(1)
+	if _, err := pool.Exec(ctx,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bulk-first@autotest.local', 'First')`, first); err != nil {
+		t.Fatal(err)
+	}
 	second := newUser("bulk-second@autotest.local", "Second")
 	// The service account. Both shapes the resolver refuses are present: the
 	// legacy name prefix AND this platform's own `@centry.user` address.

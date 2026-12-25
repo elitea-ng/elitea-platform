@@ -977,6 +977,8 @@ SELECT count(*) FROM centry.audit_events e WHERE strpos(lower(row_to_json(e)::te
 	return n
 }
 
+// verifyAuditChainSQL verifies the whole audit trail and returns the report of
+// the chain that new rows go to: its opening event, then the rows of the test.
 func verifyAuditChainSQL(t *testing.T, pool *pgxpool.Pool) audit.ChainReport {
 	t.Helper()
 	ctx := context.Background()
@@ -985,11 +987,14 @@ func verifyAuditChainSQL(t *testing.T, pool *pgxpool.Pool) audit.ChainReport {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := audit.VerifyChain(ctx, tx, 0, 0)
+	series, err := audit.VerifyChainSeries(ctx, tx, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return report
+	if !series.Linked || len(series.Reports) != 2 {
+		t.Fatalf("chain series %+v (break %+v), want two linked chains", series, series.Break)
+	}
+	return series.Reports[1]
 }
 
 // Deleting a user leaves no audit row that holds the user's email, including the rows where the user is the target, and
@@ -1025,7 +1030,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	}
 	// The rows themselves stay: the evidence is kept, the address is not.
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events`).Scan(&rows); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events WHERE user_guid IN ($1, $2)`, person, other).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
 	if rows != 7 {
@@ -1034,8 +1039,8 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	// The two target rows and the invitation changed what the chain hashes; the
 	// email of the actor is outside the hash.
 	report := verifyAuditChainSQL(t, pool)
-	if report.Break != nil || report.Erased != 3 || report.Checked != 4 {
-		t.Fatalf("chain after the delete: %+v (break %+v), want 4 checked and 3 erased", report, report.Break)
+	if report.Break != nil || report.Erased != 3 || report.Checked != 5 {
+		t.Fatalf("chain after the delete: %+v (break %+v), want 5 checked (the opening event is one) and 3 erased", report, report.Break)
 	}
 }
 
