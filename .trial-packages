@@ -1,0 +1,5 @@
+-timeout
+40m
+-run
+^Test([E-O]|[Q-Z])
+./internal/infra/db/repos
