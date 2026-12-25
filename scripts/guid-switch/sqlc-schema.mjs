@@ -43,6 +43,10 @@ const GO_TYPES = {
   token: 'TokenID',
   scim_client: 'ScimClientID',
   scim_group_binding: 'ScimGroupID',
+  release: 'ReleaseID',
+  listing: 'ListingID',
+  bucket: 'BucketID',
+  notification: 'NotificationID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
