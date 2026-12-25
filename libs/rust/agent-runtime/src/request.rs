@@ -194,7 +194,7 @@ pub struct SubAgentPolicy {
 /// One agent memory entry Main recalled into a turn (#1826).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecalledMemoryEntry {
-    /// The entry id, a positive decimal number.
+    /// The entry id, a GUID.
     pub entry_id: String,
     /// The entry's text as stored.
     pub content: String,

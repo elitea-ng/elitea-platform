@@ -1783,7 +1783,7 @@ func (x *ContextViewV1) GetBinding() string {
 // One agent memory entry recalled into a turn (#1826).
 type RecalledMemoryEntryV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The entry id, a positive decimal number, as the recall tool gives it
+	// The entry id, a GUID, as the recall tool gives it
 	// (bare: the run's tag is `recalled_memory_tag`).
 	EntryId string `protobuf:"bytes,1,opt,name=entry_id,json=entryId,proto3" json:"entry_id,omitempty"`
 	// The entry's text as stored, at most 2048 bytes.

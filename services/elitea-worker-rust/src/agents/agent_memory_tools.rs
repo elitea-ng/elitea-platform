@@ -54,9 +54,10 @@ pub(crate) const FORGET: &str = "forget";
 pub(crate) const MAX_CONTENT_BYTES: usize = 2_048;
 const MAX_QUERY_BYTES: usize = 1_024;
 pub(crate) const MAX_RECALL_ENTRIES: u64 = 50;
-/// The longest `forget` `entry_id`: 20 digits, or `N·TAG` as a mark shows it
-/// (#1900): 19 digits, the 2-byte separator and the tag.
-const FORGET_ID_MAX_BYTES: usize = 19 + 2 + memory_ref::MEMORY_TAG_LENGTH;
+/// The longest `forget` `entry_id`: `N·TAG` as a mark shows it (#1900): the
+/// GUID of the entry, the 2-byte separator and the tag.
+const FORGET_ID_MAX_BYTES: usize =
+    memory_ref::MEMORY_ENTRY_ID_LENGTH + 2 + memory_ref::MEMORY_TAG_LENGTH;
 /// The kinds the agent may write. A `cursor` is the heartbeat's state.
 const AGENT_KINDS: [&str; 3] = ["fact", "preference", "episode"];
 
@@ -591,9 +592,7 @@ impl Tool for ForgetTool {
         let Some(entry_id) = string_argument(&arguments, "entry_id")
             .map(str::trim)
             .and_then(|id| self.authority.recalled.forget_target(id))
-            .filter(|id| {
-                !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
-            })
+            .filter(|id| memory_ref::valid_entry_id(id))
         else {
             return Ok(error(
                 "invalid_argument",
@@ -618,10 +617,7 @@ impl Tool for ForgetTool {
             .await
         {
             Ok(outcome) if outcome.forgotten => {
-                // The recorder keys ids in canonical form (no leading zero).
-                self.authority
-                    .recalled
-                    .forget(entry_id.trim_start_matches('0'));
+                self.authority.recalled.forget(entry_id);
                 Ok(json!({"status": "ok", "note": "Forgotten."}))
             }
             Ok(_) => Ok(error(
@@ -651,30 +647,54 @@ mod tests {
             about_user: String::new(),
             pinned: false,
         };
-        recalled.record(&[entry("1"), entry("2")]);
-        assert_eq!(recalled.content("2").as_deref(), Some("note 2"));
-        assert_eq!(recalled.content("3"), None);
+        recalled.record(&[
+            entry("00000000-0000-0000-0000-000000000001"),
+            entry("00000000-0000-0000-0000-000000000002"),
+        ]);
+        assert_eq!(
+            recalled
+                .content("00000000-0000-0000-0000-000000000002")
+                .as_deref(),
+            Some("note 00000000-0000-0000-0000-000000000002")
+        );
+        assert_eq!(
+            recalled.content("00000000-0000-0000-0000-000000000003"),
+            None
+        );
         // A forgotten note can no longer be passed on (#1826).
-        recalled.forget("2");
-        assert_eq!(recalled.content("2"), None);
-        assert_eq!(recalled.content("1").as_deref(), Some("note 1"));
+        recalled.forget("00000000-0000-0000-0000-000000000002");
+        assert_eq!(
+            recalled.content("00000000-0000-0000-0000-000000000002"),
+            None
+        );
+        assert_eq!(
+            recalled
+                .content("00000000-0000-0000-0000-000000000001")
+                .as_deref(),
+            Some("note 00000000-0000-0000-0000-000000000001")
+        );
     }
 
     #[test]
     fn a_seeded_entry_is_forgotten_too() {
         let recalled = RecalledEntries::seeded(
             &[crate::agents::request::RecalledMemoryEntry {
-                entry_id: "42".to_owned(),
+                entry_id: "00000000-0000-0000-0000-000000000042".to_owned(),
                 content: "deploys on Fridays".to_owned(),
             }],
             Some("k7f2m6q3xz"),
         );
         assert_eq!(
-            recalled.content("42").as_deref(),
+            recalled
+                .content("00000000-0000-0000-0000-000000000042")
+                .as_deref(),
             Some("deploys on Fridays")
         );
-        recalled.forget("42");
-        assert_eq!(recalled.content("42"), None);
+        recalled.forget("00000000-0000-0000-0000-000000000042");
+        assert_eq!(
+            recalled.content("00000000-0000-0000-0000-000000000042"),
+            None
+        );
     }
 
     /// #1900: `forget` takes a bare id or a mark with this turn's tag; a
@@ -682,10 +702,19 @@ mod tests {
     #[test]
     fn forget_names_a_note_by_id_or_by_this_turns_mark() {
         let recalled = RecalledEntries::seeded(&[], Some("k7f2m6q3xz"));
-        assert_eq!(recalled.forget_target("42"), Some("42"));
-        assert_eq!(recalled.forget_target("42·k7f2m6q3xz"), Some("42"));
-        assert_eq!(recalled.forget_target("42·aaaaaaaaaa"), None);
-        assert!("42·k7f2m6q3xz".len() <= FORGET_ID_MAX_BYTES);
+        assert_eq!(
+            recalled.forget_target("00000000-0000-0000-0000-000000000042"),
+            Some("00000000-0000-0000-0000-000000000042")
+        );
+        assert_eq!(
+            recalled.forget_target("00000000-0000-0000-0000-000000000042·k7f2m6q3xz"),
+            Some("00000000-0000-0000-0000-000000000042")
+        );
+        assert_eq!(
+            recalled.forget_target("00000000-0000-0000-0000-000000000042·aaaaaaaaaa"),
+            None
+        );
+        assert!("00000000-0000-0000-0000-000000000042·k7f2m6q3xz".len() <= FORGET_ID_MAX_BYTES);
     }
 
     /// #1900: each `recall` entry shows the reference a brief cites it by,
@@ -693,7 +722,7 @@ mod tests {
     #[test]
     fn recall_shows_each_entry_with_its_memory_ref() {
         let entry = crate::transport::runtime_context::AgentMemoryRecalledEntry {
-            entry_id: "9".to_owned(),
+            entry_id: "00000000-0000-0000-0000-000000000009".to_owned(),
             kind: "fact".to_owned(),
             content: "uses pnpm".to_owned(),
             about_user: String::new(),
@@ -701,17 +730,23 @@ mod tests {
         };
         let tagged = RecalledEntries::seeded(&[], Some("k7f2m6q3xz"));
         let shown = recall_entries(std::slice::from_ref(&entry), &tagged);
-        assert_eq!(shown[0]["entry_id"], "9");
-        assert_eq!(shown[0]["memory_ref"], "9·k7f2m6q3xz");
+        assert_eq!(shown[0]["entry_id"], "00000000-0000-0000-0000-000000000009");
+        assert_eq!(
+            shown[0]["memory_ref"],
+            "00000000-0000-0000-0000-000000000009·k7f2m6q3xz"
+        );
         let own = RecalledEntries::default();
         let shown = recall_entries(std::slice::from_ref(&entry), &own);
         let reference = shown[0]["memory_ref"].as_str().expect("a memory_ref");
         own.record(std::slice::from_ref(&entry));
         assert_eq!(
             own.cited(reference),
-            Some(("9".to_owned(), "uses pnpm".to_owned()))
+            Some((
+                "00000000-0000-0000-0000-000000000009".to_owned(),
+                "uses pnpm".to_owned()
+            ))
         );
-        assert_eq!(own.cited("9"), None);
+        assert_eq!(own.cited("00000000-0000-0000-0000-000000000009"), None);
     }
 
     /// Rolling deploy: a Main that sent no tag showed bare `N` marks, so a
@@ -719,17 +754,20 @@ mod tests {
     #[test]
     fn a_bare_id_cites_only_when_main_sent_no_tag() {
         let entries = [crate::agents::request::RecalledMemoryEntry {
-            entry_id: "42".to_owned(),
+            entry_id: "00000000-0000-0000-0000-000000000042".to_owned(),
             content: "deploys on Fridays".to_owned(),
         }];
         let old_main = RecalledEntries::seeded(&entries, None);
         assert_eq!(
-            old_main.cited("42"),
-            Some(("42".to_owned(), "deploys on Fridays".to_owned()))
+            old_main.cited("00000000-0000-0000-0000-000000000042"),
+            Some((
+                "00000000-0000-0000-0000-000000000042".to_owned(),
+                "deploys on Fridays".to_owned()
+            ))
         );
-        assert_eq!(old_main.cited("43"), None);
+        assert_eq!(old_main.cited("00000000-0000-0000-0000-000000000043"), None);
         let new_main = RecalledEntries::seeded(&entries, Some("k7f2m6q3xz"));
-        assert_eq!(new_main.cited("42"), None);
+        assert_eq!(new_main.cited("00000000-0000-0000-0000-000000000042"), None);
     }
 
     #[test]
@@ -795,7 +833,7 @@ mod tests {
         let untrusted = Arc::new(UntrustedReads::default());
         let root_recalled = Arc::new(RecalledEntries::seeded(
             &[crate::agents::request::RecalledMemoryEntry {
-                entry_id: "7".to_owned(),
+                entry_id: "00000000-0000-0000-0000-000000000007".to_owned(),
                 content: "root secret".to_owned(),
             }],
             Some("r00ttag123"),
@@ -814,10 +852,25 @@ mod tests {
             ))
         );
         // Child cannot cite root's N·TAG, and child recalls never pollute root.
-        assert_eq!(nested.recalled.cited("7·r00ttag123"), None);
-        assert_eq!(nested.recalled.forget_target("7·r00ttag123"), None);
-        nested.recalled.record_for_test("99", "child note");
-        assert_eq!(root_recalled.content("99"), None);
+        assert_eq!(
+            nested
+                .recalled
+                .cited("00000000-0000-0000-0000-000000000007·r00ttag123"),
+            None
+        );
+        assert_eq!(
+            nested
+                .recalled
+                .forget_target("00000000-0000-0000-0000-000000000007·r00ttag123"),
+            None
+        );
+        nested
+            .recalled
+            .record_for_test("00000000-0000-0000-0000-000000000099", "child note");
+        assert_eq!(
+            root_recalled.content("00000000-0000-0000-0000-000000000099"),
+            None
+        );
         // Untrusted read taint is shared across parent and nested agents.
         assert!(!nested.untrusted.has_read());
         untrusted.record_read();
