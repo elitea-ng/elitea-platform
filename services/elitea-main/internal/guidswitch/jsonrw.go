@@ -248,6 +248,16 @@ func (w *rewriter) leaf(value any) (any, error) {
 		if guidText.MatchString(typed) {
 			return typed, nil
 		}
+		// An empty text names no object. It goes the way of a number without
+		// one, where the list lets such a value be emptied or taken out.
+		if typed == "" && w.onDelete == OnSetEmpty {
+			w.Emptied++
+			return nil, nil
+		}
+		if typed == "" && w.onDelete == OnRemoveElement {
+			w.Removed++
+			return removed, nil
+		}
 		if !digitsText.MatchString(typed) {
 			return nil, fmt.Errorf("%s: %w", w.where, ErrShape)
 		}

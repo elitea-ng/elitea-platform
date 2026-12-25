@@ -137,7 +137,7 @@ func TestEveryColumnThatHoldsTheVersionOfAListingHasARule(t *testing.T) {
 	}
 }
 
-func TestEveryMovingColumnIsSettledExceptTheSignalCounters(t *testing.T) {
+func TestEveryMovingColumnIsSettledExceptTheSignalCountersAndTheGrantSets(t *testing.T) {
 	entries, err := LoadList(platformmigrations.IDColumns)
 	require.NoError(t, err)
 	rules := DefaultRules()
@@ -145,8 +145,8 @@ func TestEveryMovingColumnIsSettledExceptTheSignalCounters(t *testing.T) {
 		if !e.Moves() {
 			continue
 		}
-		if reason := rules.Later[e.Key()]; reason != "" {
-			require.Contains(t, reason, "#4480", "%s is left to a story, and only the counters of the SIEM are", e.Key())
+		if reason := rules.Later[e.Key()]; reason != "" && reason != grantSetsLater {
+			require.Contains(t, reason, "#4480", "%s is left to a story, and only the counters of the SIEM and the grant sets are", e.Key())
 		}
 	}
 }

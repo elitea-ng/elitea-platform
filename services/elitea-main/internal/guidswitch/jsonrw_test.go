@@ -54,6 +54,16 @@ func TestRewriteForms(t *testing.T) {
 	}
 }
 
+func TestAnEmptyTextNamesNoObject(t *testing.T) {
+	w, err := rewriteWith(t, "$.project_id", OnSetEmpty, `{"project_id": ""}`)
+	if err != nil || w != `{"project_id":null}` {
+		t.Fatalf("set-empty: %s, %v", w, err)
+	}
+	if _, err := rewriteWith(t, "$.project_id", OnNone, `{"project_id": ""}`); !errors.Is(err, ErrShape) {
+		t.Fatalf("none: %v, want ErrShape", err)
+	}
+}
+
 func TestRewriteStopsAtNumbersItCannotPlace(t *testing.T) {
 	if _, err := rewriteWith(t, "$.project_id", OnNone, `{"project_id": 99}`); !errors.Is(err, ErrNumberLeft) {
 		t.Fatalf("a number without an object and on_deleted none: %v, want ErrNumberLeft", err)

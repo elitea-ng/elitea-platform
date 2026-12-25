@@ -33,6 +33,18 @@ func (delegationGrantSetsStep) Name() string { return "delegation-grant-sets" }
 
 const toolkitKeyPrefix = "toolkit:"
 
+// grantSetsLater says why the core leaves the keys of the sets to this step.
+const grantSetsLater = "a text toolkit:<number>, and a digest covers the set: the step delegation-grant-sets"
+
+// Converts implements Converter.
+func (delegationGrantSetsStep) Converts() []string {
+	return []string{
+		"project delegation_grants.grant_set $.toolkits[*].key",
+		"project delegation_grants.omitted $[*].toolkit",
+		"project delegation_grants.requested_set $.toolkits[*].key",
+	}
+}
+
 // Units implements Step: one unit for each project.
 func (delegationGrantSetsStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	projects, err := renamedProjects(ctx, env.Pool)

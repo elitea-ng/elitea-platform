@@ -251,7 +251,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared gateway.llm_budget_accumulators.scope_id": RewriteBudgetScopeID,
 		},
 		Later: map[string]string{
-			"shared elitea_runtime.security_signal_counters.group_key": "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
+			"shared elitea_runtime.security_signal_counters.group_key":  "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",
+			"project delegation_grants.grant_set $.toolkits[*].key":     grantSetsLater,
+			"project delegation_grants.omitted $[*].toolkit":            grantSetsLater,
+			"project delegation_grants.requested_set $.toolkits[*].key": grantSetsLater,
 		},
 	}
 	rules = rules.Merge(marketplaceRules())
