@@ -37153,18 +37153,16 @@
                   "memories_deleted": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "max_items": 500
                   },
                   "memories_saved": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "max_items": 500
                   },
