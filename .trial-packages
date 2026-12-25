@@ -1,0 +1,11 @@
+./internal/api/v2/configurations
+./internal/api/v2/dbactions
+./internal/api/v2/httpactions
+./internal/api/v2/mcp
+./internal/api/v2/social
+./internal/api/v2/tags
+./internal/api/v2/pipelinetriggers
+./internal/application/configurations
+./internal/application/dbaction
+./internal/infra/vectorguids
+./internal/runtimecontracts
