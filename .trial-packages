@@ -1,0 +1,10 @@
+./internal/guidswitch
+./internal/audit
+./internal/auth/browsersession
+./internal/scimdirectory
+./internal/infra/db/migrate
+./internal/marketplace
+./internal/nativeauth
+./internal/application/projectprovisioning
+./internal/infra/authsession
+./internal/infra/vaultrotation
