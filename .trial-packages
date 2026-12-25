@@ -1,0 +1,12 @@
+./internal/api/v2/configurations
+./cmd/elitea-main
+./internal/infra/db/repos
+./internal/api
+./internal/api/v2/httpactions
+./internal/api/v2/dbactions
+./internal/application/httpaction
+./internal/application/dbaction
+./internal/application/configurations
+./internal/api/v2/mcp
+./internal/api/v2/eliteacore
+./internal/infra/vectorguids
