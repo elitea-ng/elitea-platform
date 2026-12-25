@@ -31,7 +31,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 function toolkitRow(id: string, name: string): Record<string, unknown> {
   return {
-    id: guid(id + 100),
+    id: id.replace(/^0/, '1'),
     entity_name: 'toolkit',
     entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: 'github' },

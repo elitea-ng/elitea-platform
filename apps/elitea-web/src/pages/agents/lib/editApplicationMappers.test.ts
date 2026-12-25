@@ -315,9 +315,9 @@ describe('toVersionSaveBody', () => {
       llmSettings: undefined,
       tags: [
         { id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null },
-        // A tag the user just typed: `AgentTagEditor` gives it a negative
-        // placeholder id, which must NOT reach the wire (#345).
-        { id: -1712000000000, name: 'fresh', data: null },
+        // A tag the user just typed: `AgentTagEditor` gives it a
+        // placeholder id that is no GUID, which must NOT reach the wire (#345).
+        { id: 'new-fresh', name: 'fresh', data: null },
       ],
       notes: 'Ask the design team before changing the tone.',
       outputContract: null,

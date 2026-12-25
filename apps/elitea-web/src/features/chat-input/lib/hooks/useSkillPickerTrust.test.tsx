@@ -23,19 +23,19 @@ function pin(skillNumber: number, state: 'trusted' | 'untrusted'): ConversationS
   };
 }
 
-function entry(id: string, untrusted?: boolean): ProjectSkillEntry {
+function entry(id: number, untrusted?: boolean): ProjectSkillEntry {
   return { id: sid(id), name: `skill ${String(id)}`, ...(untrusted === undefined ? {} : { untrusted }) };
 }
 
 describe('untrustedSkillIds', () => {
   it("takes a pinned skill's state from its pin and the others from their listing rows", () => {
-    const ids = untrustedSkillIds([pin(1, 'untrusted'), pin(3, 'trusted')], [entry('00000001-0000-4000-8001-000000000000'), entry('00000002-0000-4000-8001-000000000000', true), entry('00000003-0000-4000-8001-000000000000', true), entry('00000004-0000-4000-8001-000000000000', false), entry('00000005-0000-4000-8001-000000000000')]);
+    const ids = untrustedSkillIds([pin(1, 'untrusted'), pin(3, 'trusted')], [entry(1), entry(2, true), entry(3, true), entry(4, false), entry(5)]);
     // 3 is pinned as trusted: the pin answers, not the row. 4 and 5 are not marked.
     expect([...ids].sort()).toEqual([sid(1), sid(2)]);
   });
 
   it('marks nothing for rows that carry no trust state (a server before 1.63)', () => {
-    expect(untrustedSkillIds([], [entry('00000007-0000-4000-8001-000000000000'), entry('00000008-0000-4000-8001-000000000000')]).size).toBe(0);
+    expect(untrustedSkillIds([], [entry(7), entry(8)]).size).toBe(0);
   });
 
   it('ignores a pin of a Marketplace listing, which names no project skill', () => {

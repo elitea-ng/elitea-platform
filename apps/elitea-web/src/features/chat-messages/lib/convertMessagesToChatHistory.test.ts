@@ -22,16 +22,13 @@ describe('isUserMessage', () => {
     expect(isUserMessage('u1', 'p2', ['u1'], undefined, undefined, 'assistant')).toBe(false);
   });
 
-  it('recognises a roster id the row spells the other way round', () => {
-    // The membership tests are strict `includes`. `sentToId` is set in every
-    // case below, so the `(!sentToId && !replyToId)` clause cannot rescue a
-    // missed match — the row is classified as an assistant answer instead.
-    expect.soft(isUserMessage('00000001-0000-4000-8001-000000000000', 2, ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(true);
-    expect.soft(isUserMessage('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', [1], undefined, undefined)).toBe(true);
-    expect.soft(isUserMessage('00000009-0000-4000-8001-000000000000', 1, ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(true);
-    // ...and it must not start matching rows it never matched: an id no
-    // roster entry carries is still not a user message.
-    expect.soft(isUserMessage('00000009-0000-4000-8001-000000000000', 8, ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(false);
+  it('recognises a roster id as author or as recipient', () => {
+    // `sentToId` is set in every case below, so the `(!sentToId && !replyToId)`
+    // clause cannot rescue a missed match: the row would be an assistant answer.
+    expect.soft(isUserMessage('00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(true);
+    expect.soft(isUserMessage('00000009-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000', ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(true);
+    // An id no roster entry carries is still not a user message.
+    expect.soft(isUserMessage('00000009-0000-4000-8001-000000000000', '00000008-0000-4000-8001-000000000000', ['00000001-0000-4000-8001-000000000000'], undefined, undefined)).toBe(false);
   });
 
   it('falls back to the heuristic when no role is stated', () => {

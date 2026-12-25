@@ -35,7 +35,8 @@ export interface ExecutionSuspensionRow {
   readonly application_id: AgentId | null;
   readonly toolkit_type: string | null;
   readonly reason: string;
-  readonly actor_id: string;
+  /** Null is the system: the circuit breaker or the scheduled self-test. */
+  readonly actor_id: string | null;
   readonly source: string;
   readonly resume_requires: string;
   readonly created_at: string;

@@ -88,7 +88,7 @@ class FakeAudioContext {
 /* ── requestAnimationFrame — a manually-driven queue instead of real frame timing ── */
 
 let rafQueue: Map<number, FrameRequestCallback>;
-let rafNextId: string;
+let rafNextId: number;
 
 function stubRaf(): void {
   rafQueue = new Map();
@@ -102,7 +102,7 @@ function stubRaf(): void {
     rafQueue.set(id, cb);
     return id;
   });
-  vi.stubGlobal('cancelAnimationFrame', (id: string): void => {
+  vi.stubGlobal('cancelAnimationFrame', (id: number): void => {
     rafQueue.delete(id);
   });
 }

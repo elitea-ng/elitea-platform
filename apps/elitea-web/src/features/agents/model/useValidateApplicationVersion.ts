@@ -12,7 +12,7 @@ import type { ApplicationVersionDetail as ApplicationVersionDetailWire } from '@
 import type { AgentToolAssociation } from '../lib/types';
 
 import { buildVersionValidationKey, useApplicationsStore, type VersionValidationEntry } from './applicationsStore';
-import { type AgentId, type VersionId } from '@elitea/client-core/ids';
+import { type AgentId, type ToolkitId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`.
@@ -235,10 +235,10 @@ export function useToolsValidationInfo(
     (versionValidationInfo[key] ?? []).forEach((entry) => {
       const loc = (entry as { loc?: readonly unknown[] }).loc;
       const id = loc?.[1];
-      const found = tools.find((tool) => tool.id === id);
+      const found = tools.find((tool) => tool.tool_id === id);
       const msg = (entry as { msg?: unknown }).msg;
-      if ((typeof id === 'string' || typeof id === 'number') && found !== undefined && typeof msg === 'string') {
-        info[String(id)] = msg;
+      if (typeof id === 'string' && found !== undefined && typeof msg === 'string') {
+        info[id] = msg;
       }
     });
     return info;
@@ -251,8 +251,8 @@ export interface UseToolValidationInfoInput {
   readonly applicationId: AgentId | undefined;
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
-  /** The association row's number (`AgentToolAssociation.id`). */
-  readonly toolId: number | undefined;
+  /** The attached toolkit's GUID (`AgentToolAssociation.tool_id`): `loc[1]` of a stored entry. */
+  readonly toolId: ToolkitId | undefined;
 }
 
 /** Port of `useToolValidationInfo` — single-tool read of the same store. */

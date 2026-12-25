@@ -52,6 +52,7 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { BASE_URL } from '../../playwright.config';
 import { readCallerPersonalProjectId } from '../fixtures/api';
 
@@ -113,7 +114,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     // ── malformed: the route serves no such contract ────────────────────
     const badContract = await send(
       conversationUuid,
-      wellFormed(conversationUuid, 1),
+      wellFormed(conversationUuid, testGuid(1)),
       'agent.execute.nonsense.v9',
     );
     expect(badContract.status, `an unknown execution contract answered ${badContract.body}`).toBe(400);
@@ -124,7 +125,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     // so a body without one cannot be admitted at all — and it is refused
     // BEFORE anything is looked up, which is what makes it a 400 and not the
     // 422 below.
-    const noQuestion = { ...wellFormed(conversationUuid, 1) };
+    const noQuestion = { ...wellFormed(conversationUuid, testGuid(1)) };
     delete noQuestion['question_id'];
     const malformed = await send(conversationUuid, noQuestion);
     expect(malformed.status, `a start body with no question id answered ${malformed.body}`).toBe(400);
@@ -132,7 +133,7 @@ test('the message route names a malformed request and an unrunnable turn differe
 
     // ── unrunnable: the conversation does not exist ─────────────────────
     const nowhere = '00000000-0000-4000-8001-000000000000';
-    const unknownConversation = await send(nowhere, wellFormed(nowhere, 1));
+    const unknownConversation = await send(nowhere, wellFormed(nowhere, testGuid(1)));
     expect(
       unknownConversation.status,
       `a turn in a conversation that does not exist answered ${unknownConversation.body}`,
@@ -142,7 +143,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     // ── unrunnable: the participant is in no conversation ───────────────
     // The same refusal, deliberately: the two failures are one unresolved
     // join, and the reason that tells them apart goes to the deployment log.
-    const strangerParticipant = await send(conversationUuid, wellFormed(conversationUuid, 99_999));
+    const strangerParticipant = await send(conversationUuid, wellFormed(conversationUuid, testGuid(99_999)));
     expect(
       strangerParticipant.status,
       `a turn addressed to a participant of no conversation answered ${strangerParticipant.body}`,
@@ -155,7 +156,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     // one the request already earned: a parameter that changed it would be a
     // deadline this route does not implement, silently accepted.
     const withTimeout = await send(conversationUuid, {
-      ...wellFormed(conversationUuid, 99_999),
+      ...wellFormed(conversationUuid, testGuid(99_999)),
       await_task_timeout: -20,
     });
     expect(withTimeout.status, 'an out-of-range wait timeout changed the status').toBe(

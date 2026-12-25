@@ -77,15 +77,15 @@ describe('who answers: mention, pick, lead, one agent, Orchestrator, model', () 
   const all = participants;
   const single = [coordinator, person, model];
   const none = [person, model];
-  it.each<[string, { pick?: unknown; in: readonly unknown[]; meta?: unknown; sticky?: string; addressed?: readonly number[]; orchestratorOn: boolean }, unknown, string]>([
-    ['a mentioned agent answers over the picked one', { pick: coordinator, in: all, addressed: [42], orchestratorOn: true }, reviewer, application],
-    ['a mentioned agent answers over the lead', { in: all, meta: leadMeta, addressed: [42], orchestratorOn: false }, reviewer, application],
-    ['a mentioned agent answers after a switch to the model', { pick: null, in: all, addressed: [42], orchestratorOn: true }, reviewer, application],
+  it.each<[string, { pick?: unknown; in: readonly unknown[]; meta?: unknown; sticky?: string; addressed?: readonly string[]; orchestratorOn: boolean }, unknown, string]>([
+    ['a mentioned agent answers over the picked one', { pick: coordinator, in: all, addressed: ['00000042-0000-4000-8001-000000000000'], orchestratorOn: true }, reviewer, application],
+    ['a mentioned agent answers over the lead', { in: all, meta: leadMeta, addressed: ['00000042-0000-4000-8001-000000000000'], orchestratorOn: false }, reviewer, application],
+    ['a mentioned agent answers after a switch to the model', { pick: null, in: all, addressed: ['00000042-0000-4000-8001-000000000000'], orchestratorOn: true }, reviewer, application],
     ['the picked agent answers with the Orchestrator on', { pick: reviewer, in: all, orchestratorOn: true }, reviewer, application],
     ['the picked agent answers over the lead', { pick: reviewer, in: all, meta: leadMeta, orchestratorOn: true }, reviewer, application],
-    ['the lead answers when nothing is picked', { in: all, meta: leadMeta, sticky: '42', orchestratorOn: true }, coordinator, application],
+    ['the lead answers when nothing is picked', { in: all, meta: leadMeta, sticky: '00000042-0000-4000-8001-000000000000', orchestratorOn: true }, coordinator, application],
     ['the only agent answers itself, not the Orchestrator', { in: single, orchestratorOn: true }, coordinator, application],
-    ['the agent last addressed answers', { in: all, sticky: '42', orchestratorOn: true }, reviewer, application],
+    ['the agent last addressed answers', { in: all, sticky: '00000042-0000-4000-8001-000000000000', orchestratorOn: true }, reviewer, application],
     ['the Orchestrator answers after a switch to the model', { pick: null, in: single, orchestratorOn: true }, model, orchestrator],
     ['the plain model answers with the Orchestrator off', { pick: null, in: single, orchestratorOn: false }, model, adhoc],
     ['the Orchestrator answers with no agent', { in: none, orchestratorOn: true }, undefined, orchestrator],

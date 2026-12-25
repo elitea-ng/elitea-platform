@@ -8,7 +8,7 @@ function refusal(code: string, message: string): Error {
 }
 
 interface Sent {
-  meta: { id: string; method: string; url: string; headers: [string, string][] };
+  meta: { id: number; method: string; url: string; headers: [string, string][] };
   body: string;
   raw: Uint8Array;
 }
@@ -42,10 +42,10 @@ function host(answer: unknown, chunks: string[] = []) {
       return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
     }
     if (command === 'http_read_body') {
-      reads.push((args as { id: string }).id);
+      reads.push((args as { id: number }).id);
       return Promise.resolve(queue.shift() ?? new ArrayBuffer(0));
     }
-    if (command === 'http_cancel') cancels.push((args as { id: string }).id);
+    if (command === 'http_cancel') cancels.push((args as { id: number }).id);
     return Promise.resolve(null);
   });
   return { invoke, sent, reads, cancels };
@@ -203,8 +203,8 @@ describe('createHostFetch', () => {
   it('releases a body whose stream was collected unread, and not one read to its end', async () => {
     // The first stream's eager first pull takes 'x' (a stream fills its queue on creation).
     const h = host(head(), ['x', 'one']);
-    let collect: ((id: string) => void) | undefined;
-    const registered: { target: object; id: string; token: object }[] = [];
+    let collect: ((id: number) => void) | undefined;
+    const registered: { target: object; id: number; token: object }[] = [];
     const unregistered: object[] = [];
     const registry: ReleaseRegistry = {
       register: (target, id, token) => registered.push({ target, id, token }),
@@ -220,7 +220,7 @@ describe('createHostFetch', () => {
     const unread = await fetch('https://h.example/a');
     expect(registered[0]).toMatchObject({ id: 61, target: unread.body });
     // The garbage collector found the stream unreachable:
-    collect?.('00000061-0000-4000-8001-000000000000');
+    collect?.(61);
     expect(h.cancels).toEqual([61]);
 
     const read = await fetch('https://h.example/b');

@@ -15,7 +15,7 @@ export function workforceAgent(overrides: Partial<AgentWorkforceAgent> = {}): Ag
     retired_by: null,
     reinstate_until: null,
     purge_after: null,
-    suspension_id: 0,
+    suspension_id: null,
     suspension_source: '',
     legal_hold: false,
     is_workforce_manager: false,

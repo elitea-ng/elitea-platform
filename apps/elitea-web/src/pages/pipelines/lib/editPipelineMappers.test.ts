@@ -146,7 +146,7 @@ describe('toPipelineVersionSaveBody', () => {
    * rendered from the server response and dropped on save.
    */
   it('always sends tags, and strips the placeholder id a just-typed tag carries', () => {
-    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 0, name: 'new-tag', data: null }] }));
+    const body = toPipelineVersionSaveBody(storedVersion, [], edits({ tags: [{ id: 'new-tag', name: 'new-tag', data: null }] }));
     expect(body.tags).toEqual([{ name: 'new-tag' }]);
 
     // Removing the LAST tag has to reach the wire: `UpdateVersion` reads the

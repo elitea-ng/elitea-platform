@@ -9,6 +9,7 @@ import { convertMessagesToChatHistory } from './convertMessagesToChatHistory';
 import { getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
 import { partitionActionsIntoBlocks } from './subAgentGrouping';
 import type { SubAgentGroupable } from './subAgentGrouping';
+import { guid } from '@/test/guid';
 
 /*
  * The light trace rows fanpar stored for one settled "FP inline mix" turn
@@ -58,12 +59,12 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     const byName = new Map(tiers(answerActions(reference)).map((block) => [block.name, block.actions]));
     const ids = (name: string) => (byName.get(name) ?? []).map((action) => (action as { traceStepId?: string }).traceStepId);
     // The saved pipeline's tier holds its wrapper call and its inner thinking.
-    expect(ids('FP llm reverse')).toEqual([570, 573]);
-    expect(ids('approve_llm')).toEqual([572]);
-    expect(ids('reject_llm')).toEqual([571]);
+    expect(ids('FP llm reverse')).toEqual([guid(570), guid(573)]);
+    expect(ids('approve_llm')).toEqual([guid(572)]);
+    expect(ids('reject_llm')).toEqual([guid(571)]);
     // ask_llm's question (its ask_user call) and every step of its streamed
     // answer, in the converter's own timestamp order.
-    expect([...ids('ask_llm')].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([574, 575, 576, 577, 578]);
+    expect([...ids('ask_llm')].sort()).toEqual([guid(574), guid(575), guid(576), guid(577), guid(578)]);
   });
 
   it('preserves coordinator thinking steps on reload alongside member steps without duplicating', () => {

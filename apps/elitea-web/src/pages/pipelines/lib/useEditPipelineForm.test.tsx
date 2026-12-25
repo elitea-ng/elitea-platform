@@ -153,8 +153,8 @@ describe('useEditPipelineForm', () => {
 
     act(() => {
       result.current.versionFields.setTags([
-        { id: 0, name: 'stored', data: null },
-        { id: -1, name: 'mcp', data: null },
+        { id: 'new-stored', name: 'stored', data: null },
+        { id: 'new-mcp', name: 'mcp', data: null },
       ]);
     });
     act(() => {

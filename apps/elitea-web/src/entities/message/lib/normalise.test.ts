@@ -27,16 +27,14 @@ describe('convertTime', () => {
 });
 
 describe('isParticipant', () => {
-  it('matches across the two id spellings that really coexist on the wire', () => {
-    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
-    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
-    expect(isParticipant('00000007-0000-4000-8001-000000000000', 7)).toBe(true);
+  it('matches the same id', () => {
     expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
   });
 
-  it('does not match two different ids that merely stringify alike-ish', () => {
-    expect(isParticipant('00000007-0000-4000-8001-000000000000', 70)).toBe(false);
-    expect(isParticipant('00000007-0000-4000-8001-000000000000', ' 7')).toBe(false);
+  it('does not match two different ids, nor the old number of an id', () => {
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '7')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', ' 00000007-0000-4000-8001-000000000000')).toBe(false);
   });
 
   it('never matches on undefined, on either side', () => {

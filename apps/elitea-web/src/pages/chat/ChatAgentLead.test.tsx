@@ -29,7 +29,7 @@ beforeEach(() => { configureGeneratedClient({ baseUrl: BASE }); });
 afterEach(() => { resetGeneratedClient(); });
 
 describe('useConversationLead', () => {
-  it('writes the lead into the meta it was given, keeping its other keys, and clears it with 0', async () => {
+  it('writes the lead into the meta it was given, keeping its other keys, and clears it with no id', async () => {
     const bodies: unknown[] = [];
     server.use(
       http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000077-0000-4000-8001-000000000000/00000005-0000-4000-8001-000000000000`, async ({ request }) => {
@@ -43,7 +43,7 @@ describe('useConversationLead', () => {
       ({ current }: { current: Record<string, unknown> }) => useConversationLead({ projectId: '00000077-0000-4000-8001-000000000000', conversationId: '00000005-0000-4000-8001-000000000000', meta: current }),
       { wrapper, initialProps: { current: meta } },
     );
-    expect(result.current.leadParticipantId).toBe(0);
+    expect(result.current.leadParticipantId).toBeUndefined();
 
     await act(async () => { await result.current.setLead('00000013-0000-4000-8001-000000000000'); });
     expect(bodies[0]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } } });
@@ -53,9 +53,9 @@ describe('useConversationLead', () => {
     rerender({ current: withLead });
     expect(result.current.leadParticipantId).toBe('00000013-0000-4000-8001-000000000000');
 
-    await act(async () => { await result.current.setLead(0); });
+    await act(async () => { await result.current.setLead(undefined); });
     expect(bodies[1]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'] } });
-    await waitFor(() => { expect(result.current.leadParticipantId).toBe(0); });
+    await waitFor(() => { expect(result.current.leadParticipantId).toBeUndefined(); });
   });
 });
 
@@ -70,19 +70,19 @@ describe('AgentLeadControl', () => {
   }
 
   it('makes a non-lead agent the lead', () => {
-    const onSetLead = renderControl('00000012-0000-4000-8001-000000000000', 13);
+    const onSetLead = renderControl('00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('participant-lead-badge')).toBeNull();
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     fireEvent.click(screen.getByTestId('participant-lead-make'));
-    expect(onSetLead).toHaveBeenCalledWith(12);
+    expect(onSetLead).toHaveBeenCalledWith('00000012-0000-4000-8001-000000000000');
   });
 
   it('badges the lead and clears it', () => {
-    const onSetLead = renderControl('00000013-0000-4000-8001-000000000000', 13);
+    const onSetLead = renderControl('00000013-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000');
     expect(screen.getByTestId('participant-lead-badge')).toHaveTextContent('Lead');
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     fireEvent.click(screen.getByTestId('participant-lead-clear'));
-    expect(onSetLead).toHaveBeenCalledWith(0);
+    expect(onSetLead).toHaveBeenCalledWith(undefined);
   });
 
   it('opens the agent\'s model in this thread from its menu, only once the conversation exists (#3145)', () => {
@@ -98,7 +98,7 @@ describe('AgentLeadControl', () => {
   });
 
   it('offers no model item without a conversation', () => {
-    renderControl('00000012-0000-4000-8001-000000000000', 13);
+    renderControl('00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000');
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     expect(screen.queryByTestId('participant-model')).toBeNull();
   });

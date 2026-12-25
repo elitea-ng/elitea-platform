@@ -125,7 +125,7 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
   await gotoSettled(page);
 
   await expect(page.getByTestId('notifications-table-row')).toHaveCount(2, { timeout: 20_000 });
-  await page.getByTestId('notification-checkbox-9001').click();
+  await page.getByTestId(`notification-checkbox-${testGuid(9001)}`).click();
 
   const markRead = page.getByRole('button', { name: 'Mark selected as read' });
   await expect(markRead).toBeVisible();
@@ -133,7 +133,7 @@ test('ELITEA-0745: selecting an unread row and marking it read sends the right w
 
   await expect(page.getByRole('alert')).toHaveText('Notifications marked as read');
   expect(state.writes).toEqual([{ ids: [testGuid(9001)], is_seen: true }]);
-  expect(state.rows.find((r) => r.id === 9001)?.is_seen).toBe(true);
+  expect(state.rows.find((r) => r.id === testGuid(9001))?.is_seen).toBe(true);
 
   // The selection is cleared on success — both bulk actions disable again.
   await expect(page.getByRole('button', { name: /^Mark selected as/ })).toBeDisabled();
@@ -149,7 +149,7 @@ test('ELITEA-0741: selecting an already-read row and marking it unread reverts i
   await gotoSettled(page);
 
   await expect(page.getByTestId('notifications-table-row')).toHaveCount(1, { timeout: 20_000 });
-  await page.getByTestId('notification-checkbox-9101').click();
+  await page.getByTestId(`notification-checkbox-${testGuid(9101)}`).click();
 
   // The toggle reads the SELECTION, not a fixed label: a selection that is
   // entirely already-read offers "Mark selected as unread", the reverse of
@@ -160,7 +160,7 @@ test('ELITEA-0741: selecting an already-read row and marking it unread reverts i
 
   await expect(page.getByRole('alert')).toHaveText('Notifications marked as unread');
   expect(state.writes).toEqual([{ ids: [testGuid(9101)], is_seen: false }]);
-  expect(state.rows.find((r) => r.id === 9101)?.is_seen).toBe(false);
+  expect(state.rows.find((r) => r.id === testGuid(9101))?.is_seen).toBe(false);
 });
 
 /* ── ELITEA-0742: "Mark all as read" from the bell popover reaches every unread row, not just the ones on screen ── */

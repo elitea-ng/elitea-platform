@@ -5,7 +5,7 @@ import type { Project } from './types';
 
 const gid = (n: number): string => `0000000${n}-0000-4000-8001-000000000000`;
 
-const project = (id: string, name: string, suspended = false): Project => ({
+const project = (id: number, name: string, suspended = false): Project => ({
   id: gid(id),
   name,
   suspended,
@@ -32,11 +32,11 @@ describe('isPublicProject', () => {
  */
 describe('isSuspendedProject', () => {
   it('is true when the suspended flag is set', () => {
-    expect(isSuspendedProject(project('00000001-0000-4000-8001-000000000000', 'p', true))).toBe(true);
+    expect(isSuspendedProject(project(1, 'p', true))).toBe(true);
   });
 
   it('is false for a project that is not suspended', () => {
-    expect(isSuspendedProject(project('00000001-0000-4000-8001-000000000000', 'p'))).toBe(false);
+    expect(isSuspendedProject(project(1, 'p'))).toBe(false);
   });
 
   it('reads only `suspended`, so an extra wire field cannot flip it', () => {
@@ -49,12 +49,12 @@ describe('isSuspendedProject', () => {
 
 describe('sortProjectsByName', () => {
   it('sorts case-insensitively', () => {
-    const projects = [project('00000001-0000-4000-8001-000000000000', 'zeta'), project('00000002-0000-4000-8001-000000000000', 'Alpha')];
+    const projects = [project(1, 'zeta'), project(2, 'Alpha')];
     expect(sortProjectsByName(projects).map((p) => p.id)).toEqual([gid(2), gid(1)]);
   });
 
   it('does not mutate the input', () => {
-    const projects = [project('00000001-0000-4000-8001-000000000000', 'b'), project('00000002-0000-4000-8001-000000000000', 'a')];
+    const projects = [project(1, 'b'), project(2, 'a')];
     const copy = [...projects];
     sortProjectsByName(projects);
     expect(projects).toEqual(copy);

@@ -67,7 +67,7 @@ function run(index = 0): EditorTestRun {
   };
 }
 function detail(
-  id: string,
+  id: number,
   rows: readonly EditorTestRun[],
   offset = 0,
   hasMore = false,
@@ -139,7 +139,7 @@ describe("editor Test receipt History", () => {
         `/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`,
         ({ request }) => {
           requests.push(request);
-          return HttpResponse.json(detail('00000042-0000-4000-8001-000000000000', rows));
+          return HttpResponse.json(detail(42, rows));
         },
       ),
       http.all("/api/v2/*", ({ request }) => {
@@ -250,7 +250,7 @@ describe("editor Test receipt History", () => {
     };
     server.use(
       http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
-        HttpResponse.json(detail('00000042-0000-4000-8001-000000000000', [completed, active])),
+        HttpResponse.json(detail(42, [completed, active])),
       ),
       http.get(
         `/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`,
@@ -307,7 +307,7 @@ describe("editor Test receipt History", () => {
     delete older.response_message_group_id;
     server.use(
       http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
-        HttpResponse.json(detail('00000042-0000-4000-8001-000000000000', [older])),
+        HttpResponse.json(detail(42, [older])),
       ),
       http.get(`/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`, () => {
         traces++;
@@ -335,7 +335,7 @@ describe("editor Test receipt History", () => {
           const count = offset === 0 ? 50 : 7;
           return HttpResponse.json(
             detail(
-              '00000042-0000-4000-8001-000000000000',
+              42,
               Array.from({ length: count }, (_, i) => run(offset + i)),
               offset,
               offset === 0,
@@ -396,7 +396,7 @@ describe("editor Test receipt History", () => {
     async (changed) => {
       listing();
       const wrong = {
-        ...detail('00000042-0000-4000-8001-000000000000', [run()]),
+        ...detail(42, [run()]),
         meta: { is_hidden: true, editor_test: { ...identity, ...changed } },
       };
       server.use(
@@ -418,7 +418,7 @@ describe("editor Test receipt History", () => {
       listing();
       server.use(
         http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
-          HttpResponse.json({ ...detail('00000042-0000-4000-8001-000000000000', [run()]), is_private: isPrivate }),
+          HttpResponse.json({ ...detail(42, [run()]), is_private: isPrivate }),
         ),
       );
       renderPanel();
@@ -441,10 +441,10 @@ describe("editor Test receipt History", () => {
         initialRequested = true;
         await pending;
         initialReturned = true;
-        return HttpResponse.json(detail('00000042-0000-4000-8001-000000000000', [run(0)]));
+        return HttpResponse.json(detail(42, [run(0)]));
       }),
       http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(43)}`, () =>
-        HttpResponse.json(detail('00000043-0000-4000-8001-000000000000', [run(3)])),
+        HttpResponse.json(detail(43, [run(3)])),
       ),
     );
     renderPanel();
@@ -465,7 +465,7 @@ describe("editor Test receipt History", () => {
     listing();
     server.use(
       http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
-        HttpResponse.json(detail('00000042-0000-4000-8001-000000000000', [run(0)])),
+        HttpResponse.json(detail(42, [run(0)])),
       ),
     );
     renderPanel(
@@ -551,7 +551,7 @@ describe("editor Test receipt History", () => {
     server.use(
       http.get(`/api/v2/elitea_core/conversation/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json({
-          ...detail('00000042-0000-4000-8001-000000000000', [failed, run(0)]),
+          ...detail(42, [failed, run(0)]),
           message_groups: [
             text('00000001-0000-4000-8001-000000000000', run(0).question_id, "user", "first question"),
             text('00000100-0000-4000-8001-000000000000', run(0).response_message_id, "assistant", "first answer"),

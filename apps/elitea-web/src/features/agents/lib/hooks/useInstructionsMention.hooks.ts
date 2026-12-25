@@ -127,11 +127,11 @@ function useMentionableItems(
   const validationKey = useMemo(() => buildVersionValidationKey(projectId, applicationId, versionId), [projectId, applicationId, versionId]);
   const versionValidationInfo = useApplicationsStore((state) => state.versionValidationInfo);
   const toolsValidationInfo = useMemo(() => {
-    const info: Record<string | number, boolean> = {};
+    const info: Record<string, boolean> = {};
     for (const entry of versionValidationInfo[validationKey] ?? []) {
       const loc = entry['loc'];
       const id = Array.isArray(loc) ? (loc as readonly unknown[])[1] : undefined;
-      if (typeof id === 'string' || typeof id === 'number') info[id] = true;
+      if (typeof id === 'string') info[id] = true;
     }
     return info;
   }, [versionValidationInfo, validationKey]);
@@ -158,7 +158,7 @@ function isMentionableTool(
   toolsValidationInfo: Record<string, boolean>,
   isToolLoggedIn: ((tool: MentionableTool) => boolean) | undefined,
 ): boolean {
-  if (toolsValidationInfo[tool.id]) return false;
+  if (tool.tool_id !== undefined && tool.tool_id !== null && toolsValidationInfo[tool.tool_id]) return false;
   if (tool.type === 'mcp') {
     return tool.online === true || !isToolLoggedIn || isToolLoggedIn(tool);
   }

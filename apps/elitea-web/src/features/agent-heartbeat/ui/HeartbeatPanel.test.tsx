@@ -19,7 +19,7 @@ function settings(overrides: Partial<AgentHeartbeatSettings> = {}): AgentHeartbe
     application_id: '00000031-0000-4000-8001-000000000000',
     configured: false,
     enabled: false,
-    owner_user_id: 0,
+    owner_user_id: '',
     mandate_id: null,
     home_conversation_uuid: null,
     release_id: null,

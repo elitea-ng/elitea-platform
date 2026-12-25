@@ -282,10 +282,10 @@ describe('buildStartBody', () => {
   });
 
   it('attaches orchestrator flag on unpinned turns when enabled or explicitly toggled off', () => {
-    const enabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: true });
+    const enabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined, orchestratorEnabled: true });
     expect(enabled?.['orchestrator']).toEqual({ enabled: true });
 
-    const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: false });
+    const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined, orchestratorEnabled: false });
     expect(disabled?.['orchestrator']).toEqual({ enabled: false });
 
     const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: '00000042-0000-4000-8001-000000000000', orchestratorEnabled: true });

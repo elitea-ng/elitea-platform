@@ -36,7 +36,7 @@ function pin(id: string, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
-    skill_id: skillGuid(100 + id),
+    skill_id: id.replace(/^00000/, '00001'),
     name,
     description: '',
     trust: { state: 'trusted' },
@@ -127,7 +127,7 @@ describe('ConversationSkillsSection', () => {
       pin('00000002-0000-4000-8001-000000000000', 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
       pin('00000003-0000-4000-8001-000000000000', 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
-    mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });
+    mount({ personName: (id) => (id === '00000009-0000-4000-8001-000000000000' ? 'Alex' : undefined) });
 
     const section = await screen.findByTestId('conversation-skills');
     expect(await within(section).findByText('Triage')).toBeInTheDocument();

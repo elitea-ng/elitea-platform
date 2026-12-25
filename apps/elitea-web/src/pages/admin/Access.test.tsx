@@ -26,7 +26,7 @@ import { mountAdmin, setActions, setUpAccess, tearDownAccess } from './__tests__
 const T = testTimeout(30_000);
 
 /** The caller is user 11; Lee (21) holds the Security auditor role. */
-const CALLER = 11;
+const CALLER = '00000011-0000-4000-8001-000000000000';
 const LEE = { user_id: '00000021-0000-4000-8001-000000000000', name: 'Lee Ops', email: 'lee@example.com', suspended: false };
 
 let holderRoles: string[] = ['security_auditor'];

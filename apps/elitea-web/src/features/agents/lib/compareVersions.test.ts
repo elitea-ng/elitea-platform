@@ -132,7 +132,7 @@ describe('sortVersionsNewestFirst', () => {
       { id: '00000003-0000-4000-8001-000000000000', created_at: 'not a date' },
     ]);
     expect(sorted[0]?.id).toBe('00000002-0000-4000-8001-000000000000');
-    expect(sorted.map((version) => version.id).slice(1).sort((first, second) => first - second)).toEqual([1, 3]);
+    expect(sorted.map((version) => version.id).slice(1).sort()).toEqual(['00000001-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']);
   });
 
   it('does not mutate the input', () => {

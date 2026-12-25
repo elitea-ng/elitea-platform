@@ -13,6 +13,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { AgentStateAnnouncer, ANNOUNCE_INTERVAL_MS, agentRowViews, announcements, handoffOf, HandoffBaton, type PresenceAgent } from './agentPresence';
 import type { ParticipantRowView } from './ParticipantRowControls';
+import { guid } from '@/test/guid';
 
 const AGENTS: PresenceAgent[] = [
   { participantId: '00000001-0000-4000-8001-000000000000', name: 'Mira', cloud: false },
@@ -21,9 +22,9 @@ const AGENTS: PresenceAgent[] = [
 ];
 
 const STATES: AvatarStates = {
-  1: { state: 'waiting', since: 1_000, activity: { waiting_on: 'agent', peer_participant_id: '00000002-0000-4000-8001-000000000000' } },
-  2: { state: 'working', since: 2_000, activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } },
-  3: { state: 'thinking', since: 1_500 },
+  [guid(1)]: { state: 'waiting', since: 1_000, activity: { waiting_on: 'agent', peer_participant_id: '00000002-0000-4000-8001-000000000000' } },
+  [guid(2)]: { state: 'working', since: 2_000, activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } },
+  [guid(3)]: { state: 'thinking', since: 1_500 },
 };
 
 function mockReducedMotion(reduce: boolean): void {
@@ -54,15 +55,15 @@ describe('agent rows (issue 3067)', () => {
   });
 
   it('animates none under reduced motion, and the labels still change', () => {
-    const before = agentRowViews(AGENTS, STATES, 0, true);
+    const before = agentRowViews(AGENTS, STATES, undefined, true);
     expect(before.every((row) => row.motion === 'still')).toBe(true);
-    const after = agentRowViews(AGENTS, { ...STATES, 2: { state: 'speaking', since: 3_000 } }, 0, true);
+    const after = agentRowViews(AGENTS, { ...STATES, [guid(2)]: { state: 'speaking', since: 3_000 } }, undefined, true);
     expect(after.every((row) => row.motion === 'still')).toBe(true);
     expect(after[1]?.label).toBe('Writing');
   });
 
   it('leaves an agent without any state unlabelled', () => {
-    expect(agentRowViews(AGENTS, {}, 0, false).map((row) => row.label)).toEqual([undefined, undefined, undefined]);
+    expect(agentRowViews(AGENTS, {}, undefined, false).map((row) => row.label)).toEqual([undefined, undefined, undefined]);
   });
 });
 

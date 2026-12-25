@@ -14,6 +14,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { ChatTemplatesSection } from './ChatTemplatesSection';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const LIST = `${BASE}/elitea_core/chat_templates/prompt_lib/7/templates`;
@@ -74,7 +75,7 @@ describe('Settings › General — Chat templates', () => {
   });
 
   it('turns "+ Template" off at five', async () => {
-    held = [1, 2, 3, 4, 5].map((id) => template(id, `T${String(id)}`, id === 1));
+    held = [1, 2, 3, 4, 5].map((id) => template(guid(id), `T${String(id)}`, id === 1));
     mount(true);
     await screen.findByTestId('chat-templates-count');
     expect(screen.getByTestId('chat-template-add')).toBeDisabled();

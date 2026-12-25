@@ -38,7 +38,7 @@ const ROW: ExecutionSuspensionRow = {
 const BREAKER_ROW: ExecutionSuspensionRow = {
   ...ROW,
   id: '00000014-0000-4000-8001-000000000000',
-  actor_id: 0,
+  actor_id: null,
   source: 'breaker',
   resume_requires: 'two_person',
   reason: 'Circuit breaker (error_rate): 11 of the last 20 runs failed (55 %).',
@@ -68,9 +68,9 @@ beforeEach(() => {
     http.post('*/admin/execution_suspensions/:id', ({ params }) => {
       const id = String(params['id']);
       resumes.push(id);
-      if (id === '14:resume') {
+      if (id === '00000014-0000-4000-8001-000000000000:resume') {
         // A system two-person stop: the first approval is recorded (202).
-        const approved = { ...BREAKER_ROW, resume_approved_by: 3, resume_approved_at: '2026-10-29T10:00:00Z' };
+        const approved = { ...BREAKER_ROW, resume_approved_by: '00000003-0000-4000-8001-000000000000', resume_approved_at: '2026-10-29T10:00:00Z' };
         rows = [approved];
         return HttpResponse.json(approved, { status: 202 });
       }

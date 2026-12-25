@@ -18,7 +18,7 @@ const BASE = '/api/v2';
 const APPLICATIONS = `${BASE}/elitea_core/applications/prompt_lib/:projectId`;
 
 const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
-const agent = (id: string, name: string) => ({ id: guid(id), project_id: '00000001-0000-4000-8001-000000000000', name });
+const agent = (id: number, name: string) => ({ id: guid(id), project_id: '00000001-0000-4000-8001-000000000000', name });
 
 beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
@@ -30,8 +30,8 @@ describe('TeamAgentPicker', () => {
       http.get(APPLICATIONS, ({ request }) => {
         const query = new URL(request.url).searchParams.get('query');
         queries.push(query);
-        if (query === 'Zed') return HttpResponse.json({ rows: [agent('00000250-0000-4000-8001-000000000000', 'Zed')], total: 1 });
-        return HttpResponse.json({ rows: [agent('00000001-0000-4000-8001-000000000000', 'Alpha'), agent('00000002-0000-4000-8001-000000000000', 'Beta')], total: 250 });
+        if (query === 'Zed') return HttpResponse.json({ rows: [agent(250, 'Zed')], total: 1 });
+        return HttpResponse.json({ rows: [agent(1, 'Alpha'), agent(2, 'Beta')], total: 250 });
       }),
     );
     const onPick = vi.fn();
@@ -45,7 +45,7 @@ describe('TeamAgentPicker', () => {
   });
 
   it('leaves out an agent already on the team', async () => {
-    server.use(http.get(APPLICATIONS, () => HttpResponse.json({ rows: [agent('00000001-0000-4000-8001-000000000000', 'Alpha'), agent('00000002-0000-4000-8001-000000000000', 'Beta')], total: 2 })));
+    server.use(http.get(APPLICATIONS, () => HttpResponse.json({ rows: [agent(1, 'Alpha'), agent(2, 'Beta')], total: 2 })));
     const draft = { ...draftOf(undefined), members: [{ application_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', version_id: '00000005-0000-4000-8001-000000000000', name: 'Alpha' }] };
     renderWithQueryAndTheme(<TeamAgentPicker projectId={'00000001-0000-4000-8001-000000000000'} draft={draft} disabled={false} onPick={vi.fn()} />);
     await userEvent.click(screen.getByTestId('agent-team-edit-add'));
@@ -55,7 +55,7 @@ describe('TeamAgentPicker', () => {
   });
 
   it('lists two agents of the same name as two rows', async () => {
-    server.use(http.get(APPLICATIONS, () => HttpResponse.json({ rows: [agent('00000001-0000-4000-8001-000000000000', 'Reviewer'), agent('00000002-0000-4000-8001-000000000000', 'Reviewer')], total: 2 })));
+    server.use(http.get(APPLICATIONS, () => HttpResponse.json({ rows: [agent(1, 'Reviewer'), agent(2, 'Reviewer')], total: 2 })));
     renderWithQueryAndTheme(<TeamAgentPicker projectId={'00000001-0000-4000-8001-000000000000'} draft={draftOf(undefined)} disabled={false} onPick={vi.fn()} />);
     await userEvent.click(screen.getByTestId('agent-team-edit-add'));
     expect(await screen.findByTestId(`agent-team-edit-add-${guid(1)}`)).toHaveTextContent('Reviewer');

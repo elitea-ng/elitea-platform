@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { isObjectId } from '@elitea/client-core/ids';
+
 import type { ChatMessage } from '@/features/chat-messages';
 import { ToolActionStatus } from '@/shared/lib/chat';
 import { ROLES } from '@/shared/lib/enums';
@@ -318,7 +320,7 @@ describe('buildOptimisticUserMessage', () => {
     const second = buildOptimisticUserMessage('q2', 'b', undefined, undefined, [{ filepath: '/b/u/b.txt', name: 'b.txt' }]);
     const ids = [...(first.messageItems as unknown as { id: string }[]), ...(second.messageItems as unknown as { id: string }[])].map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.every((id) => id < 0)).toBe(true);
+    expect(ids.some((id) => isObjectId(id)), 'a made-up id never looks like a server id').toBe(false);
   });
 });
 

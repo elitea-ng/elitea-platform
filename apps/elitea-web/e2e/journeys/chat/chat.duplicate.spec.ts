@@ -138,7 +138,7 @@ async function readParticipantSnapshot(request: APIRequestContext, id: string): 
   expect(Array.isArray(body.participants)).toBe(true);
   return body.participants.map(({ id: participantId, entity_name, entity_meta, entity_settings }) => ({
     id: participantId, entity_name, entity_meta, entity_settings,
-  })).sort((left, right) => left.id - right.id);
+  })).sort((left, right) => left.id.localeCompare(right.id));
 }
 
 /* onetest: ELITEA-2616, ELITEA-2619 — Duplicate creates a new, independent conversation; the original is

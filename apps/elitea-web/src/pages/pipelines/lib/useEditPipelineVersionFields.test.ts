@@ -132,10 +132,10 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -1, name: 'new', data: null }]);
+      result.current.setTags([{ id: 'new-1', name: 'new', data: null }]);
     });
 
-    expect(result.current.fields.tags).toEqual([{ id: -1, name: 'new', data: null }]);
+    expect(result.current.fields.tags).toEqual([{ id: 'new-1', name: 'new', data: null }]);
     expect(result.current.isDirty).toBe(true);
   });
 
@@ -148,7 +148,7 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -999, name: 'sales', data: null }]);
+      result.current.setTags([{ id: 'new-999', name: 'sales', data: null }]);
     });
 
     expect(result.current.isDirty).toBe(false);

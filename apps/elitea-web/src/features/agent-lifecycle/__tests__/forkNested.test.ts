@@ -84,11 +84,11 @@ describe('forkEntityWithNested (#2109)', () => {
   it('creates a shared sub-agent once and links it under every agent that nests it', async () => {
     const links: string[] = [];
     let forks = 0;
-    const standIn = (id: string) => ({ name: `N${String(id)}`, type: 'application', settings: { application_id: g(id) } });
+    const standIn = (id: number) => ({ name: `N${String(id)}`, type: 'application', settings: { application_id: g(id) } });
     server.use(
       http.get(`${BASE}/elitea_core/export_import/prompt_lib/:projectId/:entityId`, ({ params }) => {
         const id = Number(String(params['entityId']).slice(0, 8));
-        const nests = id === 20 || id === 30 ? [standIn('00000040-0000-4000-8001-000000000000')] : [];
+        const nests = id === 20 || id === 30 ? [standIn(40)] : [];
         return HttpResponse.json({ ok: true, applications: [{ id: g(id), name: `A${String(id)}`, versions: [] }], toolkits: nests });
       }),
       http.post(`${BASE}/elitea_core/fork/prompt_lib/:projectId`, () => {
@@ -101,7 +101,7 @@ describe('forkEntityWithNested (#2109)', () => {
         return HttpResponse.json({ application_id: '00000001-0000-4000-8001-000000000000', version_id: '00000001-0000-4000-8001-000000000000', has_relation: true });
       }),
     );
-    const diamond = { ...parentDocument, toolkits: [standIn('00000020-0000-4000-8001-000000000000'), standIn('00000030-0000-4000-8001-000000000000')] };
+    const diamond = { ...parentDocument, toolkits: [standIn(20), standIn(30)] };
 
     await forkEntityWithNested(P2, P9, diamond);
 

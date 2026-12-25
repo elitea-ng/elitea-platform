@@ -20,7 +20,7 @@ class ResizeObserverStub {
 
 function baseProps(overrides: Partial<ToolCardProps> = {}): ToolCardProps {
   const tool: AgentToolAssociation = {
-    id: 'tool-1',
+    id: 1,
     type: 'github',
     name: 'GitHub',
     settings: {},
@@ -58,7 +58,7 @@ describe('ToolCard', () => {
     const { getByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'jira', settings: { configuration_title: 'My Jira Config' } },
+          tool: { id: 1, type: 'jira', settings: { configuration_title: 'My Jira Config' } },
         })}
       />,
     );
@@ -119,7 +119,7 @@ describe('ToolCard', () => {
     const { getByTestId, getByRole } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 'tool-1', type: 'artifact', settings: {} },
+          tool: { id: 1, tool_id: 'tool-1', type: 'artifact', settings: {} },
           context: { viewMode: 'Owner', attachmentToolkitId: 'tool-1' },
           disassociate: { onDisassociateTool },
         })}
@@ -134,7 +134,7 @@ describe('ToolCard', () => {
     const { getByText, queryByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: '00000001-0000-4000-8001-000000000000' } },
+          tool: { id: 5, type: 'application', name: 'My Pipeline', agent_type: 'pipeline', settings: { application_version_id: '00000001-0000-4000-8001-000000000000' } },
           versionSelector: { versions: [{ id: '00000001-0000-4000-8001-000000000000', name: 'base' }], onSelectVersion: vi.fn() },
         })}
       />,
@@ -149,7 +149,7 @@ describe('ToolCard', () => {
     const { queryByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'github', name: 'GitHub', description: 'Reads repos', settings: {} },
+          tool: { id: 1, type: 'github', name: 'GitHub', description: 'Reads repos', settings: {} },
         })}
       />,
     );
@@ -161,7 +161,7 @@ describe('ToolCard', () => {
     const { container, getByTestId, getByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 'att', type: 'artifact', settings: {} },
+          tool: { id: 1, tool_id: 'att', type: 'artifact', settings: {} },
           context: { viewMode: 'Owner', attachmentToolkitId: 'att' },
         })}
       />,
@@ -176,7 +176,7 @@ describe('ToolCard', () => {
     const { getByText, queryByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'github', settings: { selected_tools: ['create_issue'] } },
+          tool: { id: 1, type: 'github', settings: { selected_tools: ['create_issue'] } },
           context: { viewMode: 'Owner', blockedToolkitTypes: ['github'] },
         })}
       />,
@@ -192,7 +192,7 @@ describe('ToolCard', () => {
     const { getByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'wikis_query', name: 'Docs wiki', settings: {} },
+          tool: { id: 1, type: 'wikis_query', name: 'Docs wiki', settings: {} },
           context: { viewMode: 'Owner', unavailableReason: reason },
         })}
       />,
@@ -206,7 +206,7 @@ describe('ToolCard', () => {
     const { getByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: { available_tools: ['create_issue', 'list_issues'], selected_tools: ['list_issues'] } },
+          tool: { id: 1, tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: { available_tools: ['create_issue', 'list_issues'], selected_tools: ['list_issues'] } },
         })}
       />,
     );
@@ -227,7 +227,7 @@ describe('ToolCard', () => {
     const { findByText, getByTestId } = renderWithQueryAndTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: {} },
+          tool: { id: 1, tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: {} },
           context: { viewMode: 'Owner', selectedProjectId: 'p1' },
         })}
       />,
@@ -242,7 +242,7 @@ describe('ToolCard', () => {
     const { getByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'github', settings: { selected_tools: ['create_issue', 'delete_issue'] } },
+          tool: { id: 1, type: 'github', settings: { selected_tools: ['create_issue', 'delete_issue'] } },
           toolSelection: { availableTools: ['create_issue'], onSelectedToolsChange: vi.fn() },
         })}
       />,
@@ -279,7 +279,7 @@ describe('ToolCard', () => {
     const { getByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'mcp', name: 'My MCP', settings: { url: 'https://mcp.example.com' } },
+          tool: { id: 1, type: 'mcp', name: 'My MCP', settings: { url: 'https://mcp.example.com' } },
           delegatedAuth: { mcpIsAuthorized: true, mcpLoginSlot: <span>login-slot</span>, mcpLogoutSlot: <span>logout-slot</span> },
         })}
       />,
@@ -292,7 +292,7 @@ describe('ToolCard', () => {
     const { getByText, queryByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'mcp', name: 'My MCP', settings: { url: 'https://mcp.example.com' } },
+          tool: { id: 1, type: 'mcp', name: 'My MCP', settings: { url: 'https://mcp.example.com' } },
           delegatedAuth: { mcpIsAuthorized: false, mcpLoginSlot: <span>login-slot</span>, mcpLogoutSlot: <span>logout-slot</span> },
         })}
       />,
@@ -305,7 +305,7 @@ describe('ToolCard', () => {
     const { queryByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'github', settings: {} },
+          tool: { id: 1, type: 'github', settings: {} },
           delegatedAuth: { sharepointLoginSlot: <span>sp-slot</span>, openApiLoginSlot: <span>oa-slot</span> },
         })}
       />,
@@ -318,7 +318,7 @@ describe('ToolCard', () => {
     const { getByText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'sharepoint', settings: {} },
+          tool: { id: 1, type: 'sharepoint', settings: {} },
           delegatedAuth: { sharepointLoginSlot: <span>sp-slot</span> },
         })}
       />,
@@ -332,7 +332,7 @@ describe('ToolCard', () => {
     const { getByText, getByLabelText } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'custom', settings: {}, variables: [{ name: 'TOKEN', value: 'abc' }] },
+          tool: { id: 1, type: 'custom', settings: {}, variables: [{ name: 'TOKEN', value: 'abc' }] },
           variables: { onChangeVariable },
         })}
       />,
@@ -349,7 +349,7 @@ describe('ToolCard', () => {
     // baseline omits this toggle rather than greying it out). The tool below
     // DOES carry variables, so a gate keyed only on `tool.variables` (the
     // shape this component shipped with) would still render the toggle.
-    const props = baseProps({ tool: { id: 't', type: 'custom', settings: {}, variables: [{ name: 'TOKEN', value: 'abc' }] } });
+    const props = baseProps({ tool: { id: 1, type: 'custom', settings: {}, variables: [{ name: 'TOKEN', value: 'abc' }] } });
     const { variables: _withheld, ...withoutVariables } = props;
     const { queryByText, queryByTestId, queryByLabelText } = renderWithTheme(<ToolCard {...withoutVariables} />);
 
@@ -413,7 +413,7 @@ describe('ToolCard', () => {
     const { getByTestId } = renderWithTheme(
       <ToolCard
         {...baseProps({
-          tool: { id: 't', type: 'application', name: 'Sub Agent', settings: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
+          tool: { id: 1, type: 'application', name: 'Sub Agent', settings: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
           context: { viewMode: 'owner', selectedProjectId: 'proj-1' },
           versionSelector: { versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'v1' }], onSelectVersion: vi.fn() },
         })}

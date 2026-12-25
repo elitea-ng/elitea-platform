@@ -127,7 +127,7 @@ async function createPlatformModel(
   title: string,
   provider: string,
   grant: Record<string, unknown>,
-): Promise<number> {
+): Promise<string> {
   const response = await request.post(MODELS_URL, {
     data: {
       elitea_title: title,

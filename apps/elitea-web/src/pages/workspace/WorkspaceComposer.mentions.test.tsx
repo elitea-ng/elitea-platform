@@ -94,8 +94,8 @@ describe('the "@" menu of a team thread (issue 3056)', () => {
 
 describe('who answers (issue 3056; the footer\'s To chip since #3145)', () => {
   it('names the lead, then the agent the text addresses, and nobody with one agent', () => {
-    expect(toTarget('fix it', AGENTS, LEAD_META, 0)).toEqual({ agent: DOCTOR, isLead: true });
-    expect(toTarget('@Mira fix it', AGENTS, LEAD_META, 0)).toEqual({ agent: MIRA, isLead: false });
+    expect(toTarget('fix it', AGENTS, LEAD_META, undefined)).toEqual({ agent: DOCTOR, isLead: true });
+    expect(toTarget('@Mira fix it', AGENTS, LEAD_META, undefined)).toEqual({ agent: MIRA, isLead: false });
     expect(toTarget('fix it', AGENTS, {}, '00000011-0000-4000-8001-000000000000')).toEqual({ agent: MIRA, isLead: false });
     expect(toTarget('fix it', [MIRA], LEAD_META, '00000011-0000-4000-8001-000000000000')).toBeUndefined();
   });
