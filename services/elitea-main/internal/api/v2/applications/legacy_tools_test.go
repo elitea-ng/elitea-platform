@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // fakeLegacyReader answers the to_regclass probe with table (nil: absent) or
@@ -92,15 +94,19 @@ func TestLegacyApplicationToolsFailedReadIsAnError(t *testing.T) {
 func TestLegacyApplicationToolsReadsAndStampsTheRows(t *testing.T) {
 	table := `"p_00000000000000000000000000000001".application_tools`
 	reader := &fakeLegacyReader{table: &table, rows: [][]any{
-		{"child", "application", `{"application_id": "00000000-0000-4000-8000-000000000009"}`},
-		{"no agent", "application", `{"application_id": 9}`},
+		{"1", "child", "application", `{"application_id": "00000000-0000-4000-8000-000000000009"}`},
+		{"2", "no agent", "application", `{"application_id": 9}`},
+		{"3", "older", "mcp", `{"url": "https://older.example.test/mcp"}`},
 	}}
 	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", map[string]any{"author_id": "00000000-0000-0000-0000-000000000005", "project_id": 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools) != 1 {
-		t.Fatalf("got %d tools, want 1: a row that names no agent has no id", len(tools))
+	if len(tools) != 2 {
+		t.Fatalf("got %d tools, want 2: a sub-agent row that names no agent points at nothing", len(tools))
+	}
+	if other, ok := objectids.Param[objectids.ObjectID](tools[1]["id"].(string)); !ok || !other.Valid() || tools[1]["name"] != "older" {
+		t.Fatalf("a row of another type is shown under an id of its own: %#v", tools[1])
 	}
 	tool := tools[0]
 	settings, _ := tool["settings"].(map[string]any)

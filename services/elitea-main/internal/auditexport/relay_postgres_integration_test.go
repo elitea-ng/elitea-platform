@@ -88,6 +88,7 @@ func newPreSwitchExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newExportPoolFrom(t, preSwitchExportTemplate)
 	retypeExportProjectColumns(t, pool)
+	retypeWindowIDs(t, pool)
 	return pool
 }
 
@@ -145,6 +146,35 @@ DO $$ BEGIN
 END $$`, c.table, c.column, map[string]string{"bigint": "bigint", "bigint[]": "ARRAY"}[c.from], c.to)); err != nil {
 			t.Fatalf("retype %s.%s: %v", c.table, c.column, err)
 		}
+	}
+}
+
+// retypeWindowIDs gives the windows and the references that name them the ids
+// of this release (GUIDs): a window is read back by its id, and the number a
+// catalog before the switch holds does not read as one. The tables of such a
+// catalog are empty or hold nothing a test reads.
+func retypeWindowIDs(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+DO $$ DECLARE c record; BEGIN
+  FOR c IN SELECT conrelid::regclass AS tbl, conname FROM pg_constraint
+            WHERE contype = 'f' AND confrelid = 'elitea_runtime.security_signal_windows'::regclass LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.conname);
+  END LOOP;
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'elitea_runtime'
+        AND table_name = 'security_signal_windows' AND column_name = 'id') = 'bigint' THEN
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id DROP DEFAULT;
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id TYPE uuid USING gen_random_uuid();
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id SET DEFAULT gen_random_uuid();
+  END IF;
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'elitea_runtime'
+        AND table_name = 'security_signal_references' AND column_name = 'window_id') = 'bigint' THEN
+    ALTER TABLE elitea_runtime.security_signal_references ALTER COLUMN window_id TYPE uuid USING NULL;
+  END IF;
+END $$`); err != nil {
+		t.Fatalf("retype the window ids: %v", err)
 	}
 }
 

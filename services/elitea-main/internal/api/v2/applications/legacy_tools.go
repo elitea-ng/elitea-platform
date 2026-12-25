@@ -4,13 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+
 	"log/slog"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
+
+// legacyToolNamespace makes the ids of the legacy rows that name no agent.
+var legacyToolNamespace = uuid.MustParse("3f6c9c1e-5a0b-4c53-9a43-6d2f7e9b8a10")
 
 // legacyToolsReader is what legacyApplicationTools needs: a pgx pool or
 // transaction.
@@ -41,7 +46,7 @@ func legacyApplicationTools(ctx context.Context, q legacyToolsReader, schema, ve
 		return nil, nil
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`
-		SELECT COALESCE(name, ''), COALESCE(type, ''), COALESCE(settings::text, 'null')
+		SELECT id::text, COALESCE(name, ''), COALESCE(type, ''), COALESCE(settings::text, 'null')
 		FROM %s.application_tools
 		WHERE application_version_id::text = $1`, schema), versionID)
 	if err != nil {
@@ -50,21 +55,27 @@ func legacyApplicationTools(ctx context.Context, q legacyToolsReader, schema, ve
 	defer rows.Close()
 	var tools []map[string]any
 	for rows.Next() {
-		var name, toolType, settingsText string
-		if err := rows.Scan(&name, &toolType, &settingsText); err != nil {
+		var rowKey, name, toolType, settingsText string
+		if err := rows.Scan(&rowKey, &name, &toolType, &settingsText); err != nil {
 			return nil, fmt.Errorf("scan legacy application_tools: %w", err)
 		}
 		var settings any
 		if err := json.Unmarshal([]byte(settingsText), &settings); err != nil {
 			return nil, fmt.Errorf("legacy application_tools: settings: %w", err)
 		}
-		// The row is known by the agent it names. The number of the row itself
-		// is not an id of an object.
+		// A sub-agent row is known by the agent it names; one that names no agent
+		// by GUID points at nothing and is not shown. Any other row is not an
+		// object of the platform: it is shown under an id made from its place (the
+		// tenant, the version and the row), the same on every read, so that the
+		// version does not lose a tool it has. No route takes that id.
 		document, _ := settings.(map[string]any)
 		id, _ := document["application_id"].(string)
 		if _, ok := objectids.Param[objectids.ApplicationID](id); !ok {
-			slog.WarnContext(ctx, "a legacy sub-agent row names no agent and is not shown", "schema", schema, "version_id", versionID)
-			continue
+			if toolType == "application" {
+				slog.WarnContext(ctx, "a legacy sub-agent row names no agent and is not shown", "schema", schema, "version_id", versionID)
+				continue
+			}
+			id = uuid.NewSHA1(legacyToolNamespace, []byte(schema+"\x00"+versionID+"\x00"+rowKey)).String()
 		}
 		tool := map[string]any{"id": id, "name": name, "type": toolType, "settings": settings}
 		for key, value := range extra {

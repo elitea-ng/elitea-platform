@@ -238,7 +238,7 @@ VALUES ($1, $2, 'review', 5, $3, 'person', '00000000-0000-0000-0000-000000000012
 	if got := byVersion["feedback"].(map[string]any)["total"].(int); got != 0 {
 		t.Errorf("the first version has %d feedback items, want 0", got)
 	}
-	if got := j.status(j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": 987654})); got != agentworkforce.OutcomeUnknownListing {
+	if got := j.status(j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": objectids.V4FromTestNumber[objectids.ListingID](987654).String()})); got != agentworkforce.OutcomeUnknownListing {
 		t.Errorf("an unknown listing = %q", got)
 	}
 	if got := j.call(j.run, storage.MarketplaceToolListing, map[string]any{"listing_id": j.listingN, "version": objectids.ApplicationVersionIDFromTestNumber(987654).String()}); j.status(got) != agentworkforce.OutcomeUnknownListing {
@@ -584,7 +584,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 
 	// A report that did not originate from the agent's own proposal is refused.
 	url := func(user objectids.UserID, listing objectids.ListingID, body any) (int, map[string]any) {
-		return j.do(j.router(user), http.MethodPost, fmt.Sprintf("/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000003/%d", listing), body)
+		return j.do(j.router(user), http.MethodPost, fmt.Sprintf("/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000003/%s", listing), body)
 	}
 	if status, body := url(objectids.UserIDFromTestNumber(11), j.listingN, map[string]any{"hired_agent_id": app, "agent_id": j.mgr, "outcome": "dismissed", "stage": "retire", "text": "Forged."}); status != http.StatusBadRequest || body["code"] != "proposal_required" {
 		t.Errorf("a caller-chosen agent = %d %v, want 400 proposal_required", status, body)

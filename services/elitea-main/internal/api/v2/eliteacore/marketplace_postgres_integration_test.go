@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -867,7 +866,7 @@ func mustObject[T ~[16]byte](t *testing.T, text string) T {
 // with its public twin id, and returns the listing id.
 func (h *marketplaceHarness) seedSkillListing(name string, sourceEntity, twin int) string {
 	h.t.Helper()
-	var id int64
+	var id objectids.ListingID
 	if err := h.pool.QueryRow(context.Background(), `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name, search_text, publisher_id)
 VALUES ('skill', $5, $1, $2, $3, lower($3), $4) RETURNING id`,
@@ -881,7 +880,7 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name'
 		id, objectids.SkillVersionIDFromTestNumber(uint64(twin)), name); err != nil {
 		h.t.Fatalf("seed a skill listing version: %v", err)
 	}
-	return strconv.FormatInt(id, 10)
+	return id.String()
 }
 
 // skillTwin is the id a skill listing names as its entity, and so the id a
