@@ -295,20 +295,6 @@ func requiredIDArgument(arguments map[string]any, name string) (string, error) {
 	return id.String(), nil
 }
 
-// requiredNumberArgument is the argument of an id that is still a number (a
-// configuration, a notification): a positive integer, as canonical text.
-func requiredNumberArgument(arguments map[string]any, name string) (string, error) {
-	value, present := arguments[name]
-	if !present {
-		return "", fmt.Errorf("%s is required", name)
-	}
-	parsed, err := strconv.ParseInt(strings.TrimSpace(scalarArgument(value)), 10, 64)
-	if err != nil || parsed <= 0 {
-		return "", fmt.Errorf("%s must be a positive integer", name)
-	}
-	return strconv.FormatInt(parsed, 10), nil
-}
-
 func scalarArgument(value any) string {
 	switch typed := value.(type) {
 	case string:

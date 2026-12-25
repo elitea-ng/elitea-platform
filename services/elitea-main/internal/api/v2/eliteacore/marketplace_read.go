@@ -111,7 +111,7 @@ func (h *Handler) MarketplaceSearch(w http.ResponseWriter, r *http.Request) {
 	if raw := values.Get("publisher_id"); raw != "" {
 		parsed, err := objectids.ParseUserID(raw)
 		if err != nil || !parsed.Valid() {
-			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "publisher_id", Message: "must be a positive integer"})
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "publisher_id", Message: "must be an id"})
 			return
 		}
 		params.PublisherID = parsed

@@ -29,7 +29,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -351,15 +350,6 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids
 		return objectids.ProjectID{}, objectids.ApplicationID{}, false
 	}
 	return projectID, applicationID, true
-}
-
-func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, message)
-		return 0, false
-	}
-	return value, true
 }
 
 // callerID is the signed-in user, recorded as the suite's updated_by. The

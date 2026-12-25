@@ -1236,7 +1236,7 @@ func (s *Store) ResolveMember(ctx context.Context, value string) (objectids.User
 		`SELECT DISTINCT account.id, COALESCE(account.email, '')
 		   FROM auth_core__user AS account
 		   LEFT JOIN elitea_auth.scim_users AS scim ON scim.user_id = account.id
-		  WHERE account.id::text = lower($1)
+		  WHERE account.id::text = $1
 		     OR (COALESCE(scim.external_id, '') <> '' AND scim.external_id = $1)
 		     OR lower(COALESCE(account.email, '')) = lower($1)`, value)
 	if err != nil {

@@ -33,7 +33,7 @@ func (s SuiteConfig) Validate() error {
 	seen := map[string]bool{}
 	for _, criterion := range s.Criteria {
 		if _, ok := objectids.Param[objectids.ObjectID](criterion.DimensionID); !ok {
-			return invalid("dimension_id must be a positive integer")
+			return invalid("dimension_id must be an id (a GUID)")
 		}
 		if seen[criterion.DimensionID] {
 			return invalid("dimension %s has more than one criterion", criterion.DimensionID)

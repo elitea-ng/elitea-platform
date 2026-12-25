@@ -127,7 +127,7 @@ type BudgetDeps struct {
 
 const budgetInputSchema = `{"type":"object","properties":{` +
 	`"project_id":{"type":"string","format":"uuid","description":"The GUID of the project whose budget to set."},` +
-	`"user_id":{"type":"integer","minimum":1,"description":"Set the budget of this member inside the project, not the project's own. Needs project_id."},` +
+	`"user_id":{"type":"string","format":"uuid","description":"The GUID of a member. Set the budget of this member inside the project, not the project's own. Needs project_id."},` +
 	`"monthly_limit":{"type":["number","null"],"minimum":0,"description":"The ceiling in USD a month, at most two decimals. null removes the ceiling. Left out, the stored limit stays."},` +
 	`"enabled":{"type":"boolean","description":"false exempts the scope from its limit on purpose. Left out, the stored value stays."},` +
 	`"soft_alert_pct":{"type":"integer","minimum":1,"maximum":100,"description":"The percent of the limit at which the soft alert fires. Left out, the stored value stays."},` +
@@ -179,8 +179,6 @@ type budgetInput struct {
 }
 
 var limitPattern = regexp.MustCompile(`^[0-9]{1,10}(\.[0-9]{1,2})?$`)
-
-const maxID = 2147483647
 
 // badProjectID says that project_id is given and is not the GUID of a project:
 // a number, other text, the nil GUID. The decoder refuses all of them, and the
