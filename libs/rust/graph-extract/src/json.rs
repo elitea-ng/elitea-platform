@@ -68,9 +68,17 @@ fn single_quoted_values(text: &str) -> String {
 
 /// The JSON a model answered — an array, or an object with something in
 /// it — or `None` when nothing repairs it into one.
+///
+/// Text without an opening bracket is not JSON, cut off or not. The repair
+/// would make a list of the parts of a sentence (`Sorry, I cannot do that.`
+/// has two), and the caller would take it for an answer with no records and
+/// not ask again.
 #[must_use]
 pub fn parse_model_json(text: &str) -> Option<Value> {
     let raw = fenced(text);
+    if !raw.contains(['{', '[']) {
+        return None;
+    }
     let value = serde_json::from_str(raw).ok().or_else(|| {
         jsonrepair::repair_to_value(&single_quoted_values(raw), &jsonrepair::Options::default())
             .ok()
