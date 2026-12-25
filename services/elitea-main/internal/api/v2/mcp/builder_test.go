@@ -91,14 +91,9 @@ func (r *rolePermissionResolver) ResolvePermissions(_ context.Context, user auth
 	if projectID != guidText(7) && user.ID != "00000000-0000-0000-0000-000000000077" {
 		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(99), Permissions: nil}, nil
 	}
-	var uid objectids.UserID = objectids.UserIDFromTestNumber(41)
-	switch user.ID {
-	case "42":
-		uid = objectids.UserIDFromTestNumber(42)
-	case "43":
-		uid = objectids.UserIDFromTestNumber(43)
-	case "77":
-		uid = objectids.UserIDFromTestNumber(77)
+	uid, err := objectids.ParseUserID(user.ID)
+	if err != nil {
+		return auth.PermissionResolution{}, err
 	}
 	return auth.PermissionResolution{
 		UserID:      uid,

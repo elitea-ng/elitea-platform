@@ -265,11 +265,11 @@ func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {
 		wantErr    bool
 		wantReader int
 	}{
-		{"owner_allowed", "41", []string{"models.chat.conversation.details"}, 10, false, 1},
-		{"member_with_perm", "42", []string{"models.chat.conversation.details"}, 50, false, 1},
-		{"other_user_no_perm", "43", []string{"models.chat.conversations.list"}, 10, true, 0},
+		{"owner_allowed", "00000000-0000-0000-0000-000000000041", []string{"models.chat.conversation.details"}, 10, false, 1},
+		{"member_with_perm", "00000000-0000-0000-0000-000000000042", []string{"models.chat.conversation.details"}, 50, false, 1},
+		{"other_user_no_perm", "00000000-0000-0000-0000-000000000043", []string{"models.chat.conversations.list"}, 10, true, 0},
 		{"unauthenticated", "", nil, 10, true, 0},
-		{"limit_over_50_rejected", "41", []string{"models.chat.conversation.details"}, 51, true, 0},
+		{"limit_over_50_rejected", "00000000-0000-0000-0000-000000000041", []string{"models.chat.conversation.details"}, 51, true, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

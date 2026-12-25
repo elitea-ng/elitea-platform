@@ -24,7 +24,7 @@ func guardTestRouter(t *testing.T) (*memSkillsRepo, func(tool, args string) (boo
 			"models.applications.skills.update",
 		},
 	}}
-	r := newSkillTestRouterWithAudit(t, repo, NewMemoryBuilderChangesetStore(), &recordingBuilderAudit{}, perms, "41", nil, false)
+	r := newSkillTestRouterWithAudit(t, repo, NewMemoryBuilderChangesetStore(), &recordingBuilderAudit{}, perms, "00000000-0000-0000-0000-000000000041", nil, false)
 	call := func(tool, args string) (bool, map[string]any) {
 		isErr, body := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder", fmt.Sprintf(guardTestCall, tool, args))))
 		return isErr, body
@@ -198,7 +198,7 @@ func TestDirectSkillFileToolsIgnoreTheApplyOnlyPrecondition(t *testing.T) {
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		"00000000-0000-0000-0000-000000000041": {"models.applications.skills.details", "models.applications.skills.update"},
 	}}
-	r := newSkillTestRouter(t, repo, NewMemoryBuilderChangesetStore(), perms, "41", nil)
+	r := newSkillTestRouter(t, repo, NewMemoryBuilderChangesetStore(), perms, "00000000-0000-0000-0000-000000000041", nil)
 	put := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"put_elitea_core_skill_file","arguments":{"skill_id":"00000000-0000-0000-0000-000000000010","path":"references/guide.md","content":"direct","expected_manifest_sha256":"not-the-manifest"}}}`
 	if res := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", put)); res["isError"] == true {
 		t.Fatalf("a direct call must not be refused by an apply-only argument: %+v", res)

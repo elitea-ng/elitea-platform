@@ -108,7 +108,7 @@ func TestInternalSkillCatalogIncludesVersionSelectorsWithoutCreateVersion(t *tes
 func TestInternalSkillListAdmitsLegacyFiltersAndBounds(t *testing.T) {
 	repo := &fakeInternalSkillsRepo{}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListSkills, map[string]any{"ids": guidText(7) + "," + guidText(8) + "," + guidText(7), "tags": "11,12", "author_id": json.Number("73"), "statuses": "published,unknown", "limit": json.Number("25"), "offset": json.Number("3")})
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListSkills, map[string]any{"ids": guidText(7) + "," + guidText(8) + "," + guidText(7), "tags": "11,12", "author_id": "00000000-0000-0000-0000-000000000073", "statuses": "published,unknown", "limit": json.Number("25"), "offset": json.Number("3")})
 	if err != nil || result.status != http.StatusOK {
 		t.Fatalf("list=%s err=%v", result.body, err)
 	}
@@ -116,7 +116,7 @@ func TestInternalSkillListAdmitsLegacyFiltersAndBounds(t *testing.T) {
 	if len(params.IDs) != 2 || len(params.TagIDs) != 2 || params.AuthorID != objectids.UserIDFromTestNumber(73) || len(params.Statuses) != 1 || params.Statuses[0] != "published" || params.Limit != 25 || params.Offset != 3 {
 		t.Fatalf("filters=%+v", params)
 	}
-	for _, arguments := range []map[string]any{{"ids": guidText(1) + ",not-an-id"}, {"ids": "7,8"}, {"ids": guidText(1) + ",00000000-0000-0000-0000-000000000000"}, {"ids": "00000000-0000-0000-0000-00000000000A"}, {"tags": "0"}, {"ids": []any{1}}, {"author_id": json.Number("0")}, {"limit": 1001}, {"offset": 100001}} {
+	for _, arguments := range []map[string]any{{"ids": guidText(1) + ",not-an-id"}, {"ids": "7,8"}, {"ids": guidText(1) + ",00000000-0000-0000-0000-000000000000"}, {"ids": "00000000-0000-0000-0000-00000000000A"}, {"tags": "0"}, {"ids": []any{1}}, {"author_id": json.Number("73")}, {"author_id": "73"}, {"limit": 1001}, {"offset": 100001}} {
 		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListSkills, arguments)
 		if err != nil || result.status != http.StatusBadRequest {
 			t.Fatalf("invalid filters=%v result=%s err=%v", arguments, result.body, err)

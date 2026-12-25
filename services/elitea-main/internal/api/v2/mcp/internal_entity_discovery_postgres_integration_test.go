@@ -40,9 +40,9 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
  INSERT INTO ` + homeSchemaText + `.configuration(uuid,project_id,label,elitea_title,type,section,data, created_at) VALUES (gen_random_uuid(),$1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.entity_folders(id integer PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.social_folder_items(folder_id integer,entity text,entity_id uuid);
- CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.folder_access_overrides(folder_id integer,user_id uuid,access_level text);
  INSERT INTO ` + homeSchemaText + `.social_folder_items(folder_id,entity,entity_id) VALUES (1,'agent',@30);
- INSERT INTO ` + homeSchemaText + `.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,41,'no_access');
+ INSERT INTO ` + homeSchemaText + `.folder_access_overrides(folder_id,user_id,access_level) VALUES (1,'00000000-0000-0000-0000-000000000041','no_access');
  INSERT INTO ` + homeSchemaText + `.social_likes(entity_name,entity_id,user_id, created_at) VALUES ('application',@10,'00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
  `)
 	err := execEach(ctx, pool, withGUIDs(seedSQL), dbtest.DefaultProject)

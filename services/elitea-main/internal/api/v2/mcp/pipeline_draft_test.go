@@ -476,7 +476,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	}
 
 	// Owner creates a draft.
-	isErr, initRes := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	isErr, initRes := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":    "GuardPipe",
 		"trigger": "schedule",
 		"state":   map[string]any{"query": "str"},
@@ -506,7 +506,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	}
 	for _, tc := range badBatches {
 		t.Run(tc.name, func(t *testing.T) {
-			badErr, badMap := callAs("41", nil, "add_or_update_nodes", map[string]any{
+			badErr, badMap := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 				"draft_id":          draftID,
 				"expected_revision": 1,
 				"nodes": []any{
@@ -534,7 +534,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	for i := range over16 {
 		over16[i] = map[string]any{"id": fmt.Sprintf("n_%d", i), "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}
 	}
-	if err17, _ := callAs("41", nil, "add_or_update_nodes", map[string]any{
+	if err17, _ := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": 1, "nodes": over16,
 	}); !err17 {
 		t.Fatal("expected >16 nodes per batch to be refused")
@@ -547,7 +547,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		for j := 0; j < 16; j++ {
 			batch[j] = map[string]any{"id": fmt.Sprintf("node_%03d", b*16+j), "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}
 		}
-		bErr, bRes := callAs("41", nil, "add_or_update_nodes", map[string]any{
+		bErr, bRes := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 			"draft_id": draftID, "expected_revision": rev, "nodes": batch,
 		})
 		if bErr {
@@ -555,7 +555,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		}
 		rev++
 	}
-	if over128Err, _ := callAs("41", nil, "add_or_update_nodes", map[string]any{
+	if over128Err, _ := callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": rev,
 		"nodes": []any{map[string]any{"id": "node_129", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}}},
 	}); !over128Err {
@@ -563,7 +563,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	}
 
 	// 3. Stale expected_revision CAS returns conflict.
-	staleErr, staleRes := callAs("41", nil, "connect_edges", map[string]any{
+	staleErr, staleRes := callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": draftID, "expected_revision": 1, "entry_point": "node_000", "edges": []any{},
 	})
 	if !staleErr || staleRes["status"] != "conflict" {
@@ -572,18 +572,18 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 
 	// 4. YAML alias/anchor bomb & deep nesting amplification checks in validate_pipeline_yaml.
 	aliasBomb := "entry_point: n1\nnodes:\n  - id: n1\n    type: state_modifier\n    template: ok\nstate:\n  a: &a [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n  b: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a, *a]\n  c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b, *b]\n  d: &d [*c, *c, *c, *c, *c, *c, *c, *c, *c, *c]\n  e: &e [*d, *d, *d, *d, *d, *d, *d, *d, *d, *d]\n"
-	_, bombRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": aliasBomb})
+	_, bombRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": aliasBomb})
 	if bombRes["ok"] != false {
 		t.Fatalf("expected YAML alias bomb to fail validation, got %+v", bombRes)
 	}
 	deepYAML := "entry_point: n1\nnodes:\n  - id: n1\n    type: state_modifier\n    template: ok\nstate:\n  x: " + strings.Repeat("[", 70) + "1" + strings.Repeat("]", 70) + "\n"
-	_, deepRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": deepYAML})
+	_, deepRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": deepYAML})
 	if deepRes["ok"] != false {
 		t.Fatalf("expected >64 depth YAML to fail validation, got %+v", deepRes)
 	}
 
 	// 5. CREDENTIALS_VIA_FORM refusal on raw secrets (while {{secret.KEY}} passes).
-	secErr, secRes := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	secErr, secRes := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":        "BadSecretPipe",
 		"description": "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.secretpayload",
 	})
@@ -597,36 +597,36 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		t.Fatal("unauthenticated draft_pipeline_init must fail")
 	}
 	// Foreign project actor (77) refused:
-	if fErr, _ := callAs("77", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); !fErr {
+	if fErr, _ := callAs("00000000-0000-0000-0000-000000000077", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); !fErr {
 		t.Fatal("foreign actor validate_pipeline_yaml must fail")
 	}
 	// Viewer (42) allowed validate_pipeline_yaml(yaml), refused draft_pipeline_init & save_pipeline:
-	if vErr, vRes := callAs("42", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); vErr || vRes["ok"] != true {
+	if vErr, vRes := callAs("00000000-0000-0000-0000-000000000042", nil, "validate_pipeline_yaml", map[string]any{"yaml": "entry_point: a\nnodes:\n  - id: a\n    type: state_modifier\n    template: ok\n"}); vErr || vRes["ok"] != true {
 		t.Fatalf("viewer validate_pipeline_yaml should pass, got isErr=%v %+v", vErr, vRes)
 	}
-	if vErr, _ := callAs("42", nil, "draft_pipeline_init", map[string]any{"name": "ViewerDraft"}); !vErr {
+	if vErr, _ := callAs("00000000-0000-0000-0000-000000000042", nil, "draft_pipeline_init", map[string]any{"name": "ViewerDraft"}); !vErr {
 		t.Fatal("viewer draft_pipeline_init must be refused")
 	}
 	// Other user (43) in same project CANNOT access/mutate owner (41)'s draft (uniform 404):
-	if oErr, oRes := callAs("43", nil, "add_or_update_nodes", map[string]any{
+	if oErr, oRes := callAs("00000000-0000-0000-0000-000000000043", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": draftID, "expected_revision": rev,
 		"nodes": []any{map[string]any{"id": "hijack", "type": "state_modifier", "template": "x"}},
 	}); !oErr || !strings.Contains(fmt.Sprint(oRes), "not found") {
 		t.Fatalf("other user must get uniform not found on owner's draft, got isErr=%v %+v", oErr, oRes)
 	}
 	// OBO Read-only token allows validate_pipeline_yaml, refuses draft_pipeline_init & run_pipeline:
-	if roErr, _ := callAs("41", []string{OBOOpRead}, "validate_pipeline_yaml", map[string]any{"draft_id": draftID}); roErr {
+	if roErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRead}, "validate_pipeline_yaml", map[string]any{"draft_id": draftID}); roErr {
 		t.Fatal("OBO read token should allow validate_pipeline_yaml")
 	}
-	if roErr, _ := callAs("41", []string{OBOOpRead}, "draft_pipeline_init", map[string]any{"name": "X"}); !roErr {
+	if roErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRead}, "draft_pipeline_init", map[string]any{"name": "X"}); !roErr {
 		t.Fatal("OBO read token must refuse draft_pipeline_init")
 	}
 	// OBO Build token refuses run_pipeline (needs run):
-	if bErr, _ := callAs("41", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": guidText(501), "task": "go"}); !bErr {
+	if bErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpBuild}, "run_pipeline", map[string]any{"application_id": guidText(501), "task": "go"}); !bErr {
 		t.Fatal("OBO build-only token must refuse run_pipeline")
 	}
 	// OBO Run-only token refuses save_pipeline (needs build):
-	if rErr, _ := callAs("41", []string{OBOOpRun}, "save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": rev, "mode": "create"}); !rErr {
+	if rErr, _ := callAs("00000000-0000-0000-0000-000000000041", []string{OBOOpRun}, "save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": rev, "mode": "create"}); !rErr {
 		t.Fatal("OBO run-only token must refuse save_pipeline")
 	}
 
@@ -652,25 +652,25 @@ nodes:
     output: [query]
     transition: END
 `
-	if _, comRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": validCommentAndTripleQuote}); comRes["ok"] != true {
+	if _, comRes := callAs("00000000-0000-0000-0000-000000000041", nil, "validate_pipeline_yaml", map[string]any{"yaml": validCommentAndTripleQuote}); comRes["ok"] != true {
 		t.Fatalf("Jinja comment + Python triple-quoted strings should validate cleanly, got %+v", comRes)
 	}
 
 	// 8. W4C-03: save_pipeline refuses overwriting a classic agent in update_draft & new_version modes.
-	_, cInit := callAs("41", nil, "draft_pipeline_init", map[string]any{
+	_, cInit := callAs("00000000-0000-0000-0000-000000000041", nil, "draft_pipeline_init", map[string]any{
 		"name":  "ClassicOverwriteAttempt",
 		"state": map[string]any{"query": "str"},
 	})
 	cDraftID := cInit["draft_id"].(string)
-	_, _ = callAs("41", nil, "add_or_update_nodes", map[string]any{
+	_, _ = callAs("00000000-0000-0000-0000-000000000041", nil, "add_or_update_nodes", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 1,
 		"nodes": []any{map[string]any{"id": "step1", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}, "transition": "END"}},
 	})
-	_, _ = callAs("41", nil, "connect_edges", map[string]any{
+	_, _ = callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 2, "entry_point": "step1", "edges": []any{},
 	})
 	for _, saveMode := range []string{"update_draft", "new_version"} {
-		clErr, clRes := callAs("41", nil, "save_pipeline", map[string]any{
+		clErr, clRes := callAs("00000000-0000-0000-0000-000000000041", nil, "save_pipeline", map[string]any{
 			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": guidText(901), "version_id": guidText(601),
 		})
 		if !clErr || clRes["status"] != "invalid" || !strings.Contains(fmt.Sprint(clRes["message"]), "not pipeline") {
@@ -679,7 +679,7 @@ nodes:
 	}
 
 	// 9. W4C-04: connect_edges refuses raw credential material.
-	ceErr, ceRes := callAs("41", nil, "connect_edges", map[string]any{
+	ceErr, ceRes := callAs("00000000-0000-0000-0000-000000000041", nil, "connect_edges", map[string]any{
 		"draft_id": cDraftID, "expected_revision": 3, "entry_point": "step1",
 		"edges": []any{map[string]any{"from": "step1", "to": "END", "kind": "transition", "route_key": "Authorization: Bearer sk-secret1234567890"}},
 	})

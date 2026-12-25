@@ -93,7 +93,7 @@ func TestRemoteAgentInboundAcceptsAVerifiedAssertion(t *testing.T) {
 	if got, ok := remoteagent.VerifiedFromContext(seen.Context()); !ok || got.JTI != "j-1" {
 		t.Fatalf("verified = %+v, %v", got, ok)
 	}
-	if verifier.audiences[0] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000009/mcp" || verifier.presenter[0] != "token:7" {
+	if verifier.audiences[0] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000009/mcp" || verifier.presenter[0] != "token:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("audience=%v presenter=%v", verifier.audiences, verifier.presenter)
 	}
 	if len(audit.events) != 1 || audit.events[0].Action != remoteagent.ActionAccepted || !audit.events[0].GUIDChain || audit.events[0].ProjectGUID.String() != objectids.ProjectIDFromTestNumber(9).String() ||

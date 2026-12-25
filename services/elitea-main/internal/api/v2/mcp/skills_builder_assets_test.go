@@ -857,7 +857,7 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 		t.Fatalf("OBO build token must be denied delete_elitea_core_skill_file: %+v", res)
 	}
 	// Non-OBO CredentialKindRun caller also DENIED on delete_elitea_core_skill_file.
-	runOnly := newSkillTestRouterWithAudit(t, repo, store, nil, perms, "41", nil, true)
+	runOnly := newSkillTestRouterWithAudit(t, repo, store, nil, perms, "00000000-0000-0000-0000-000000000041", nil, true)
 	if res := resultOf(t, post(t, runOnly, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", deleteCall)); res["isError"] != true {
 		t.Fatalf("CredentialKindRun caller must be denied delete_elitea_core_skill_file: %+v", res)
 	}
@@ -890,7 +890,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 			"models.applications.skills.details",
 		},
 	}}
-	r := newSkillTestRouterWithAudit(t, repo, store, auditRec, perms, "41", nil, false)
+	r := newSkillTestRouterWithAudit(t, repo, store, auditRec, perms, "00000000-0000-0000-0000-000000000041", nil, false)
 
 	// 1. builder_read extracts version_details fields, manifest_sha256, files, and optional file_path.
 	isErr, readBody := decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
@@ -1168,7 +1168,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 		revokedPerms := &rolePermissionResolver{permsByUser: map[string][]string{
 			"00000000-0000-0000-0000-000000000041": {"models.applications.skills.list", "models.applications.skills.details"},
 		}}
-		revokedR := newSkillTestRouter(t, repo, store, revokedPerms, "41", []string{OBOOpBuild})
+		revokedR := newSkillTestRouter(t, repo, store, revokedPerms, "00000000-0000-0000-0000-000000000041", []string{OBOOpBuild})
 		if res := resultOf(t, post(t, revokedR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+obProp["changeset_id"].(string)+`"}}}`,
 		)); res["isError"] != true {
