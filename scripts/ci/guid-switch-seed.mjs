@@ -25,6 +25,8 @@
 
 import { fileURLToPath } from "node:url";
 
+import { kindSeedSql } from "./guid-kind-seed.mjs";
+
 export const DEFAULT_SIZE = Object.freeze({
   projects: 30, // including project 1
   agents: 6, // per project, each with 2 versions
@@ -282,6 +284,8 @@ export function seedSql(size) {
   const parts = ["BEGIN;"];
   for (let n = 1; n <= s.projects; n++) parts.push(projectSql(n, s));
   parts.push(sharedSql(s));
+  // A row of every other kind, in the first two projects, with the same old numbers in both.
+  parts.push(kindSeedSql({ projects: Array.from({ length: s.projects }, (_, i) => i + 1), strict: true, transaction: false }));
   parts.push("COMMIT;");
   return parts.join("\n") + "\n";
 }
