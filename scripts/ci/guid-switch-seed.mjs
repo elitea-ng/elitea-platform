@@ -182,7 +182,7 @@ SELECT 'agent', 2 + (g - 1) % ${P - 1}, 1 + (g - 1) / ${P - 1}, ${A} + g, 'agent
   out.push(
     `INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES
   ('skill', 2, 1, (SELECT max(id) FROM p_1.skills), 'skill listing'),
-  ('team', 2, 1, NULL, 'team listing');`,
+  ('team', 2, (SELECT min(id) FROM elitea_chat.agent_teams WHERE project_id = 2), NULL, 'team listing');`,
   );
   out.push(
     `INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)

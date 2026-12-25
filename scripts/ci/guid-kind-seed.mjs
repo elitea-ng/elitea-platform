@@ -540,12 +540,15 @@ export const SEEDS = [
     kind: "delegation_grant",
     scope: "project",
     rows: (c) => [
+      // The grant is between two agents of the project, and the callee has a version: a grant whose end is gone is dropped by the switch.
+      { helper: true, table: `${c.S}.applications`, values: { name: lit("gsw callee"), owner_id: c.n } },
+      { helper: true, table: `${c.S}.application_versions`, values: { application_id: last(`${c.S}.applications`), name: lit("gsw callee v1"), author_id: 1 } },
       {
         table: `${c.S}.delegation_grants`,
         values: {
           project_id: c.n,
-          caller_entity_id: last(`${c.S}.applications`),
-          callee_entity_id: `${last(`${c.S}.applications`)} + 1`,
+          caller_entity_id: `(SELECT max(id) FROM ${c.S}.applications WHERE id < ${last(`${c.S}.applications`)})`,
+          callee_entity_id: last(`${c.S}.applications`),
           edge_kind: lit("sub_agent"),
           callee_version_id: last(`${c.S}.application_versions`),
           requested_set: "'[]'::jsonb",
