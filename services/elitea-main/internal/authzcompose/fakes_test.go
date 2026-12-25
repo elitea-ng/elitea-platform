@@ -58,7 +58,7 @@ func (f *fakeResolver) ResolvePermissions(_ context.Context, principal auth.User
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
 	id, _ := strconv.ParseInt(principal.UserID, 10, 64)
-	return auth.PermissionResolution{UserID: id, Permissions: f.perms[id]}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(uint64(id)), Permissions: f.perms[id]}, nil
 }
 
 type fakeEntityAccess struct {

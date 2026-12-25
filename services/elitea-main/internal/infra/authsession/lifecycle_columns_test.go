@@ -146,7 +146,7 @@ func TestPostgresStoreRefusesARotationThatChangesThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := completedState(now.Add(time.Hour))
-	somebodyElse := int64(43)
+	somebodyElse := objectids.UserIDFromTestNumber(43)
 	other.UserID = &somebodyElse
 	if _, err := store.RotateAndReplace(context.Background(), id, other); !errors.Is(err, ErrRotationConflict) {
 		t.Fatalf("rotation to another person = %v, want %v", err, ErrRotationConflict)

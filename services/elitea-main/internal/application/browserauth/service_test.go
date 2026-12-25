@@ -414,7 +414,7 @@ func TestCompleteRejectsChangedOriginatingSession(t *testing.T) {
 	correlation := browserflow.ProtocolCorrelation{Nonce: "nonce-1"}
 	begin := beginFlow(t, service, "oidc", correlation)
 	otherProvider := "saml"
-	attackerUserID := int64(99)
+	attackerUserID := objectids.UserIDFromTestNumber(99)
 	sessions.replace(begin.SessionID, sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
 		Done:               true,
@@ -496,19 +496,19 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "expired at exact boundary",
-			state: authenticatedSession("oidc", 42, &now),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), &now),
 			want:  ErrAuthenticationExpired,
 		},
 		{
 			name:          "suspended or inactive",
-			state:         authenticatedSession("oidc", 42, nil),
+			state:         authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate:      func(context.Context, auth.User) (auth.User, error) { return auth.User{}, auth.ErrPrincipalInactive },
 			want:          ErrUnauthenticated,
 			validatorCall: true,
 		},
 		{
 			name:  "validator changes both owner IDs",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.ID = "99"
 				principal.UserID = "99"
@@ -519,7 +519,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes compatibility ID only",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.ID = "99"
 				return principal, nil
@@ -529,7 +529,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes typed user ID only",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.UserID = "99"
 				return principal, nil
@@ -539,7 +539,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator changes auth type casing",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.AuthType = "Session"
 				return principal, nil
@@ -549,7 +549,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator returns token ID",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(_ context.Context, principal auth.User) (auth.User, error) {
 				principal.TokenID = "7"
 				return principal, nil
@@ -559,7 +559,7 @@ func TestAuthorizeFailsClosedForExpiredInactiveOrMismatchedState(t *testing.T) {
 		},
 		{
 			name:  "validator dependency",
-			state: authenticatedSession("oidc", 42, nil),
+			state: authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil),
 			validate: func(context.Context, auth.User) (auth.User, error) {
 				return auth.User{}, errors.New("database unavailable")
 			},
@@ -666,7 +666,7 @@ func TestCancellationIsPreservedAndStopsLaterEffects(t *testing.T) {
 		t.Parallel()
 		now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 		sessions := newMemorySessionStore()
-		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", 42, nil))
+		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -771,7 +771,7 @@ func TestLogoutReturnsExpiredProviderContextWithoutPrincipalValidation(t *testin
 	now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 	expiredAt := now.Add(-time.Minute)
 	sessions := newMemorySessionStore()
-	state := authenticatedSession("saml", 42, &expiredAt)
+	state := authenticatedSession("saml", objectids.UserIDFromTestNumber(42), &expiredAt)
 	state.ProviderAttributes = json.RawMessage(`{"sessionindex":"saml-session-1"}`)
 	id, err := sessions.Create(context.Background(), state)
 	if err != nil {
@@ -851,7 +851,7 @@ func TestDependencyErrorsAreSanitized(t *testing.T) {
 		t.Parallel()
 		now := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 		sessions := newMemorySessionStore()
-		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", 42, nil))
+		id, err := sessions.Create(context.Background(), authenticatedSession("oidc", objectids.UserIDFromTestNumber(42), nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -978,7 +978,7 @@ func incompleteSession(provider string) sessionstate.State {
 	}
 }
 
-func authenticatedSession(provider string, userID int64, expiration *time.Time) sessionstate.State {
+func authenticatedSession(provider string, userID objectids.UserID, expiration *time.Time) sessionstate.State {
 	return sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
 		Done:               true,

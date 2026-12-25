@@ -74,7 +74,7 @@ func (s *memoryStore) Revoke(_ context.Context, id string, revokedAt time.Time) 
 	return nil
 }
 
-func (s *memoryStore) RevokeAllForUser(_ context.Context, userID int64, revokedAt time.Time) (int64, error) {
+func (s *memoryStore) RevokeAllForUser(_ context.Context, userID objectids.UserID, revokedAt time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var count int64

@@ -1008,7 +1008,7 @@ func remainingLifetime(t *testing.T, pool *pgxpool.Pool, id string) time.Duratio
 }
 
 func completedState(expiration time.Time) sessionstate.State {
-	userID := int64(42)
+	userID := objectids.UserIDFromTestNumber(42)
 	provider := "oidc"
 	return sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,
@@ -1072,11 +1072,14 @@ func TestPostgresStoreRunsTheSignInHookInTheSignInTransaction(t *testing.T) {
 	t.Parallel()
 
 	pool := authstatetest.Pool(t, 4)
-	type call struct{ userID, ref int64 }
+	type call struct {
+		userID objectids.UserID
+		ref    int64
+	}
 	var calls []call
 	var refuse error
 	store, err := newPostgresStore(pool, Config{TTL: 30 * time.Minute, PreLoginTTL: 5 * time.Minute,
-		OnSignIn: func(ctx context.Context, tx pgx.Tx, userID, ref int64) error {
+		OnSignIn: func(ctx context.Context, tx pgx.Tx, userID objectids.UserID, ref int64) error {
 			calls = append(calls, call{userID, ref})
 			var rows int
 			// The new row is visible to the hook: it runs inside the rotation.
@@ -1115,7 +1118,7 @@ func TestPostgresStoreRunsTheSignInHookInTheSignInTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 || calls[0].userID != 42 || calls[0].ref != before.Ref || calls[0].ref <= 0 {
+	if len(calls) != 1 || calls[0].userID != objectids.UserIDFromTestNumber(42) || calls[0].ref != before.Ref || calls[0].ref <= 0 {
 		t.Fatalf("sign-in hook calls = %+v, want one for user 42 and ref %d", calls, before.Ref)
 	}
 
