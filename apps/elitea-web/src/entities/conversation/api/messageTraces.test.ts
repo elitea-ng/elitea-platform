@@ -50,7 +50,7 @@ it('uses the conversation id of the message page, not the uuid of the chat route
 
 it('refuses trace enrichment for inconsistent conversation identities', async () => {
   const response = await attachMessageTraces(
-    [{ id: '00005820-0000-4000-8001-000000000000', conversation_id: '00000543-0000-4000-8001-000000000000' }, { id: '5821', conversation_id: '00000544-0000-4000-8001-000000000000' }], '00000002-0000-4000-8001-000000000000', '00000543-0000-4000-8001-000000000000',
+    [{ id: '00005820-0000-4000-8001-000000000000', conversation_id: '00000543-0000-4000-8001-000000000000' }, { id: '00005821-0000-4000-8001-000000000000', conversation_id: '00000544-0000-4000-8001-000000000000' }], '00000002-0000-4000-8001-000000000000', '00000543-0000-4000-8001-000000000000',
   ) as { persisted_trace: { failed: boolean } }[];
   expect(response.every(row => row.persisted_trace.failed)).toBe(true);
 });

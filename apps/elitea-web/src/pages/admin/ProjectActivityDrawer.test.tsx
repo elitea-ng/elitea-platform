@@ -48,7 +48,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 
 function project(id: string, name: string): AdminProjectRow {
   return {
-    id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`,
+    id,
     name,
     owner_id: '00000001-0000-4000-8001-000000000000',
     owner_name: 'Ada Owner',
@@ -223,7 +223,7 @@ describe('Admin › Projects › activity drawer', () => {
     // the switch control is outside the accessibility tree while it is open.
     await user.click(screen.getByRole('button', { name: 'switch', hidden: true }));
 
-    expect(await screen.findByText('borealis (ID: 00000042-0000-4000-8001-000000000000)')).toBeInTheDocument();
+    expect(await screen.findByText('borealis (ID: 00000042…)')).toBeInTheDocument();
     // The reference leaks the view mode, page size and sort between projects.
     expect(screen.getByRole('tab', { name: 'Traces' })).toHaveAttribute('aria-selected', 'true');
   });

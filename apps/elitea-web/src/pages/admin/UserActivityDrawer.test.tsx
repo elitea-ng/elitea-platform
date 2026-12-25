@@ -166,7 +166,7 @@ describe('Admin › Users › activity drawer', () => {
     // differently from the table below it is a lie about the same data.
     await waitFor(() => expect(auditUrls().length).toBeGreaterThanOrEqual(2));
     for (const url of auditUrls()) {
-      expect(url).toContain('user_id=11');
+      expect(url).toContain('user_id=00000011-0000-4000-8001-000000000000');
     }
   });
 
@@ -186,7 +186,7 @@ describe('Admin › Users › activity drawer', () => {
     await waitFor(() =>
       expect(
         auditUrls().some(
-          (url) => url.includes('/elitea_core/audit/administration') && url.includes('user_id=11'),
+          (url) => url.includes('/elitea_core/audit/administration') && url.includes('user_id=00000011-0000-4000-8001-000000000000'),
         ),
       ).toBe(true),
     );
@@ -234,7 +234,7 @@ describe('Admin › Users › activity drawer', () => {
     expect(await screen.findByText('Bo (ID: 00000012…)')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Traces' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() =>
-      expect(auditUrls().some((url) => url.includes('user_id=12'))).toBe(true),
+      expect(auditUrls().some((url) => url.includes('user_id=00000012-0000-4000-8001-000000000000'))).toBe(true),
     );
   });
 
