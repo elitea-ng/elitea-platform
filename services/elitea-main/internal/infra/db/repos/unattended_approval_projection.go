@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -37,6 +38,9 @@ type unattendedApprovalMetadata struct {
 	ToolkitType    string `json:"toolkit_type"`
 	ToolName       string `json:"tool_name"`
 	ArgumentDigest string `json:"argument_digest"`
+	// Target is what the call acted on (a repository, a project), for a tool
+	// that has a target. Optional: the worker sends it when it knows it.
+	Target string `json:"target,omitempty"`
 }
 
 // projectUnattendedApproval writes the ledger row of one grant approval. A
@@ -87,8 +91,31 @@ func projectUnattendedApproval(ctx context.Context, tx sqlExecutor, projectID ob
 	if entry.ResponseMessageID == "" {
 		entry.ResponseMessageID = chain.ResponseMessageID
 	}
-	if _, err := recordApproval(ctx, tx, entry); err != nil {
+	// The grant of an inbound webhook: the row is the one of the webhook
+	// grant, names the webhook and the target of the call, and each use is
+	// counted in the same transaction.
+	webhookGrantID := chain.Grant.WebhookGrantID
+	if webhookGrantID != "" {
+		entry.Reason, entry.GrantID = unattended.ReasonWebhookGrant, webhookGrantID
+		entry.WebhookID, entry.CallTarget = chain.Grant.WebhookID, approval.Target
+	}
+	inserted, err := recordApproval(ctx, tx, entry)
+	if err != nil {
 		return fmt.Errorf("record the grant approval: %w", err)
+	}
+	if webhookGrantID == "" || !inserted {
+		return nil
+	}
+	reached, err := recordWebhookGrantUse(ctx, tx, projectID, webhookGrantID, time.Now())
+	if err != nil {
+		return fmt.Errorf("count the use of a webhook grant: %w", err)
+	}
+	if reached {
+		// The limit of the day is reached: the runs that carry the grant stop,
+		// and the next delivery asks (WebhookGrantStore.AdmitRun).
+		if _, err := tx.Exec(ctx, stopWebhookGrantRunsSQL, []string{webhookGrantID}); err != nil {
+			return fmt.Errorf("stop the runs of a webhook grant at its limit: %w", err)
+		}
 	}
 	return nil
 }

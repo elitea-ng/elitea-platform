@@ -123,6 +123,8 @@ CREATE TABLE IF NOT EXISTS inbound_webhook_grant_usage (
     uses         integer NOT NULL DEFAULT 0,
     -- The owner was told that the limit of this period stopped the grant.
     limit_notified boolean NOT NULL DEFAULT false,
+    -- The owner was told the number of uses of this (finished) day.
+    count_notified boolean NOT NULL DEFAULT false,
     PRIMARY KEY (grant_id, period, period_start),
     CONSTRAINT inbound_webhook_grant_usage_period_check CHECK (period IN ('hour', 'day')),
     CONSTRAINT inbound_webhook_grant_usage_count_check CHECK (runs >= 0 AND uses >= 0)

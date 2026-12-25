@@ -134,12 +134,28 @@ func (h *Handler) webhookGrantFor(
 		// the next delivery to judge.
 		return nil
 	}
+	// The limits. One conditional increment in the database counts the run, so
+	// deliveries that arrive together cannot both take the last place. At a
+	// limit the grant stops for the period, the owner is told once, and the
+	// run asks.
+	admission, err := h.grantStore.AdmitRun(ctx, request.ProjectID, stored)
+	if err != nil {
+		h.log().Error("pipelinetriggers: the limits of a webhook grant could not be checked; the run asks", "err", err)
+		return nil
+	}
+	if !admission.Allowed {
+		if admission.NotifyOwner {
+			h.notifyGrantLimit(ctx, schema, request.ProjectID, stored, admission.Limit)
+		}
+		return nil
+	}
 	tools := make([]unattended.Tool, 0, len(stored.Tools))
 	for _, tool := range stored.Tools {
 		tools = append(tools, unattended.Tool{ToolkitName: tool.ToolkitName, ToolName: tool.ToolName})
 	}
 	return &unattended.WebhookGrant{
 		WebhookID: webhookID.String(), GrantID: stored.ID.String(), VersionID: stored.VersionID, Tools: tools,
+		MaxSpendUSD: admission.SpendLeftUSD,
 	}
 }
 
