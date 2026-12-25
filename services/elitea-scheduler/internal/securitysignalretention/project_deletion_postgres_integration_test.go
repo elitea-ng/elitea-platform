@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY, name text)`); 
 	}
 	// The GUID form of the partitions comes last (the windows' check is from 0296).
 	convertCatalog(t, pool)
+	// The upgrade puts the foreign keys back; the short form of the tests drops them.
+	exec(t, pool, `ALTER TABLE elitea_runtime.security_signal_references
+  ADD FOREIGN KEY (window_id) REFERENCES elitea_runtime.security_signal_windows (id) ON DELETE CASCADE`)
 	return pool
 }
 
