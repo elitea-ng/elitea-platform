@@ -195,6 +195,11 @@ describe('Sidebar', () => {
     expect(screen.getByText('Skills')).toBeInTheDocument();
   });
 
+  it('keeps one step between the edge of the rail and its rows', async () => {
+    await renderSidebar();
+    expect(rulesOf(screen.getByRole('navigation', { name: 'Places' }))).toContain(`padding-inline: ${spacingStep(1)};`);
+  });
+
   it('collapsed: spaces the icons on the spacing scale and paints the current place in the text role', async () => {
     window.localStorage.setItem('el.sidebar.collapsed', '1');
     const { container } = await renderSidebar();
