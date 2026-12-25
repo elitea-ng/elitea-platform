@@ -668,7 +668,7 @@ SELECT `+registryColumns+`, count(*) OVER ()
 FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1)
   AND ($2 = '' OR certification_state = $2)
-  AND ($3::uuid = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR business_owner_id = $3 OR technical_owner_id = $3)
   AND ($4::uuid IS NULL OR tenant_project_id = $4)
 ORDER BY tenant_project_id, application_id
 LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID), limit, offset)
@@ -713,7 +713,7 @@ LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, 
 			if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1) AND ($2 = '' OR certification_state = $2)
-  AND ($3::uuid = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR business_owner_id = $3 OR technical_owner_id = $3)
   AND ($4::uuid IS NULL OR tenant_project_id = $4)`,
 				string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID)).Scan(&total); err != nil {
 				return nil, 0, fmt.Errorf("agent lifecycle: count the registry: %w", err)

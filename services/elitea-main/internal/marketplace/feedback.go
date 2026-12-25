@@ -434,7 +434,7 @@ func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, en
 		who = by
 	}
 	if _, err := db.Exec(ctx, `
-UPDATE elitea_marketplace.installs SET dismissed_at = clock_timestamp(), dismissed_by = $4::bigint, updated_at = clock_timestamp()
+UPDATE elitea_marketplace.installs SET dismissed_at = clock_timestamp(), dismissed_by = $4::uuid, updated_at = clock_timestamp()
 WHERE project_id = $1 AND entity_kind = $2 AND entity_id = $3 AND dismissed_at IS NULL`,
 		projectID, entityKind, entityID, who); err != nil {
 		return fmt.Errorf("marketplace: record the dismissal: %w", err)
@@ -653,7 +653,7 @@ const feedbackFilterSQL = `
 WHERE f.listing_id = $1 AND ($2::uuid IS NULL OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
   AND (f.state = 'visible' OR $4::boolean
        OR (f.kind = 'review' AND f.author_user_id = $5) OR (f.kind <> 'review' AND f.project_id = $6))
-  AND ($7::uuid = 0 OR f.author_user_id = $7)`
+  AND ($7::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR f.author_user_id = $7)`
 
 // ListFeedback reads a page of the listing's items, newest first, with the
 // rating distribution of each version. Hidden items show only to a moderator

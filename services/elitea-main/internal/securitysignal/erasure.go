@@ -442,10 +442,10 @@ func endErasedResponses(ctx context.Context, tx pgx.Tx, userIDs []objectids.User
 var projectSettingsAuthorTables = []struct{ table, clear string }{
 	{"elitea_runtime.security_signal_project_settings", `
 UPDATE elitea_runtime.security_signal_project_settings SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`},
+ WHERE updated_by = ANY($1::uuid[])`},
 	{"elitea_runtime.security_signal_project_content", `
 UPDATE elitea_runtime.security_signal_project_content SET updated_by = NULL
- WHERE updated_by = ANY($1::bigint[])`},
+ WHERE updated_by = ANY($1::uuid[])`},
 }
 
 // clearProjectSettingsAuthors clears the deleted users as authors of the

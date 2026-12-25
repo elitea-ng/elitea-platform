@@ -821,12 +821,12 @@ type ConnectorRequestUser struct {
 
 // UserNames answers the names and emails of users, for the review page. A
 // database without the user table answers none.
-func (s *ConnectorRequests) UserNames(ctx context.Context, ids []int64) (map[int64]ConnectorRequestUser, error) {
-	out := map[int64]ConnectorRequestUser{}
+func (s *ConnectorRequests) UserNames(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]ConnectorRequestUser, error) {
+	out := map[objectids.UserID]ConnectorRequestUser{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, COALESCE(name, ''), COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT id, COALESCE(name, ''), COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, ids)
 	if undefinedTable(err) {
 		return out, nil
 	}
@@ -835,7 +835,7 @@ func (s *ConnectorRequests) UserNames(ctx context.Context, ids []int64) (map[int
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		var user ConnectorRequestUser
 		if err := rows.Scan(&id, &user.Name, &user.Email); err != nil {
 			return out, err

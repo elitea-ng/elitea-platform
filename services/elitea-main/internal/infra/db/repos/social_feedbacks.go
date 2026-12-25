@@ -41,7 +41,7 @@ func insertCurrentSocialFeedbackSQL() string {
 		project_id,
 		created_at
 	)
-	SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
+	SELECT $1::uuid, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
 	WHERE ` + projectaccess.Membership(6, 1) + `
 		AND ` + projectaccess.ProjectExists(6) + `
 	RETURNING id`

@@ -1105,7 +1105,7 @@ func (s *AgentMemory) ListMemory(ctx context.Context, projectID objectids.Projec
 	where := `application_id = $1
   AND ($2::boolean OR subject_user_id IS NULL OR subject_user_id = $3)
   AND ($4 = '' OR kind = $4) AND ($5 = '' OR status = $5)
-  AND ($6::bigint = 0 OR subject_user_id = $6)
+  AND ($6::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR subject_user_id = $6)
   AND ($7 = '' OR content ILIKE '%' || $7 || '%')
   AND ($8 = '' OR written_by_kind = $8)
   AND ($9::timestamptz IS NULL OR created_at >= $9) AND ($10::timestamptz IS NULL OR created_at < $10)`

@@ -128,7 +128,7 @@ func Load(ctx context.Context, q Querier, s string, reader objectids.UserID, ids
 		       latest.at,
 		       COALESCE(last_write.at, c.created_at),
 		       COALESCE(answer.at > COALESCE(r.read_at, %[1]s.chat_conversation_read_baseline()), false)
-		         AND $2::uuid > 0
+		         AND $2::uuid <> '00000000-0000-0000-0000-000000000000'::uuid
 		FROM %[1]s.chat_conversations c
 		LEFT JOIN LATERAL (
 		    SELECT g.is_streaming, %[2]s AS paused, COALESCE(g.updated_at, g.created_at) AS at
