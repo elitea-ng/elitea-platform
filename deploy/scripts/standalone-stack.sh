@@ -1801,6 +1801,16 @@ SQL
       *) fail "the gateway did not answer /healthz: $(printf '%s' "$gw_health" | tr '\n' ' ' | cut -c1-200)" ;;
     esac
 
+    # Live is not ready. After a start the gateway asks elitea-main which project
+    # is the public one, and it opens the gRPC listener only with the answer. A
+    # restart of elitea-main just before this check makes it ask again.
+    for _ in $(seq 1 30); do
+      case "$(curl -sS "${GW_HEALTH_URL%/healthz}/readyz" 2>&1 || true)" in
+        *'waiting for elitea-main to name the public project'*) sleep 1 ;;
+        *) break ;;
+      esac
+    done
+
     # One-off container on the stack's network with deploy/certs mounted. It
     # needs the openssl CLI, which debian:trixie-slim does not ship.
     gw_probe() {
