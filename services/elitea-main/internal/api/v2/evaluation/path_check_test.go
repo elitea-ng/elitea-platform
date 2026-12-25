@@ -342,7 +342,7 @@ func TestPathAllowedRepeatsAgreesWithTheTrajectoryFigures(t *testing.T) {
 		return step
 	}
 	// One retry of a failed call, one redundant call, one call with other arguments.
-	steps := []AgentStep{call("getUser", "a", oid(404)), call("getUser", "a", ""), call("getUser", "a", ""), call("getUser", "b", "")}
+	steps := []AgentStep{call("getUser", "a", "404"), call("getUser", "a", ""), call("getUser", "a", ""), call("getUser", "b", "")}
 	figures := BuildTrajectory(steps, true)
 	if total := figures["retries"].(int) + figures["redundant_calls"].(int); total != 2 || repeatedCalls(steps) != total {
 		t.Fatalf("the rule counts %d repeats, the figures %d", repeatedCalls(steps), total)
