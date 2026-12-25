@@ -31,7 +31,7 @@ function runtime(overrides: Partial<ChatTemplateApplyRuntime> = {}) {
   const value: ChatTemplateApplyRuntime = {
     projectId: '00000002-0000-4000-8001-000000000000',
     // Each agent or pipeline already carries a version, so no detail request is needed.
-    fetchDetails: vi.fn(() => Promise.resolve({ version_details: { id: 5 } })),
+    fetchDetails: vi.fn(() => Promise.resolve({ version_details: { id: '00000005-0000-4000-8001-000000000000' } })),
     addParticipant,
     createConversation,
     pinSkill,

@@ -290,7 +290,7 @@ test('the only integer ids left are rows of a journal and rows with no object of
   const left = decisions.filter((d) => d.decision === 'stay' && /integer/.test(d.type)).map((d) => d.pointer.replace('#/components/schemas/', '').replace('/properties/', '.'));
   assert.deepEqual(left.sort(), [
     'AdministrationAccessReviewExportEntry.id', 'AdministrationCentralOverrideEntry.id', 'AuditChainBreak.row_id', 'AuditExportChainBreak.link_id',
-    'AuditExportChainLink.id', 'AuditSpan.id', 'ChainAcknowledgedBreak.link_id', 'ElevationReviewChange.id', 'ProjectQuota.id', 'VersionToolRef.id',
+    'AuditExportChainLink.id', 'AuditSpan.id', 'ChainAcknowledgedBreak.link_id', 'ElevationReviewChange.id', 'VersionToolRef.id',
   ]);
 });
 

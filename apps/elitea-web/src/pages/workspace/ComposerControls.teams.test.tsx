@@ -58,10 +58,10 @@ describe('the agent chip (#3081)', () => {
   it('follows the thread’s lead once the thread exists', () => {
     const floor = {
       agents: [
-        { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
-        { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
+        { participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
+        { participantId: '00000012-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
       ],
-      meta: { floor: { policy: 'lead', lead_participant_id: 12 } },
+      meta: { floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } },
     };
     const existing = selection({ conversationId: '00000077-0000-4000-8001-000000000000' });
     expect(agentChipLabel(existing, 'fix it', floor)).toBe('To: Reviewer (lead)');
@@ -89,10 +89,10 @@ describe('the agent chip (#3081)', () => {
     const slot: SidePanelSlot = { register: () => () => undefined, targets: new Map(), show };
     const floor = {
       agents: [
-        { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
-        { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
+        { participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false },
+        { participantId: '00000012-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: true },
       ],
-      meta: { floor: { policy: 'lead', lead_participant_id: 12 } },
+      meta: { floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } },
     };
     render(
       <SidePanelSlotProvider value={slot}>
@@ -189,7 +189,7 @@ describe('the Participants tab’s agents panel (#3081)', () => {
   });
 
   it('after the first send lists only the agents added since', () => {
-    const joined = [{ participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false }];
+    const joined = [{ participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false }];
     render(<ThreadAgentsPanel selection={selection({ conversationId: '00000077-0000-4000-8001-000000000000', companions: [reviewer], addCompanion: vi.fn() })} joined={joined} locked={false} />);
     const rows = screen.getAllByTestId('thread-pending-agent');
     expect(rows.map((row) => row.getAttribute('data-agent-id'))).toEqual(['00000006-0000-4000-8001-000000000000']);

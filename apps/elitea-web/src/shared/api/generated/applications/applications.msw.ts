@@ -17153,7 +17153,7 @@ export const getGetProjectQuotaResponseProjectQuotaMock = (
   overrideResponse: Partial<ProjectQuota> = {},
 ): ProjectQuota => ({
   ...{
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     project_id: faker.string.uuid(),
     data_retention_limit: faker.helpers.arrayElement([
       faker.helpers.arrayElement([faker.number.int(), null]),
@@ -17223,7 +17223,7 @@ export const getGetProjectQuotaResponseMock = (): ProjectQuota | boolean =>
 export const getSetProjectQuotaResponseMock = (
   overrideResponse: Partial<Extract<ProjectQuota, object>> = {},
 ): ProjectQuota => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   data_retention_limit: faker.helpers.arrayElement([
     faker.helpers.arrayElement([faker.number.int(), null]),

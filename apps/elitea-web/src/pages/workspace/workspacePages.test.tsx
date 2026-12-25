@@ -32,6 +32,7 @@ import { useSendPrompt } from './useSendPrompt';
 import WorkspaceSessionPage from './WorkspaceSessionPage';
 import WorkspacesPage from './WorkspacesPage';
 import { testTimeout } from '@/test/timeouts';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
@@ -299,7 +300,7 @@ describe('WorkspaceSessionPage', () => {
         }),
       ),
       http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         createdConversations.push(await request.json());
         return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' });
@@ -561,7 +562,7 @@ describe('WorkspaceSessionPage', () => {
               message_groups_count: 2,
               is_pinned: false,
               is_archived: false,
-              forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000', message_id: 2, message_uuid: 'a1' },
+              forked_from: { conversation_id: '00000077-0000-4000-8001-000000000000', message_id: '00000002-0000-4000-8001-000000000000', message_uuid: 'a1' },
               forked_messages: { q1: 'q1-copy', a1: 'a1-copy' },
             },
             { status: 201 },
@@ -866,8 +867,8 @@ describe('WorkspaceSessionPage', () => {
       server.use(
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
           HttpResponse.json([
-            { id: 30, entity_name: 'user', entity_meta: { id: 3 } },
-            { id: 31, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
+            { id: '00000030-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
+            { id: '00000031-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
           ]),
         ),
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'release', participants: [] })),
@@ -896,7 +897,7 @@ describe('WorkspaceSessionPage', () => {
       await user.click(within(offer).getByRole('button', { name: 'Run in cloud' }));
       expect(await screen.findByText('chat page')).toBeInTheDocument();
       expect(executions).toHaveLength(1);
-      expect(executions[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: 31, payload: { user_input: 'release' } });
+      expect(executions[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'release' } });
       expect(ipc.calls.started).toHaveLength(1);
     });
 
@@ -1212,7 +1213,7 @@ describe('WorkspaceSessionPage', () => {
         http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000051-0000-4000-8001-000000000000`, () =>
           HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 }),
         ),
-        http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+        http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
         http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
         http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
       );
@@ -1609,7 +1610,7 @@ describe('WorkspaceSessionPage', () => {
       // The thread once it exists: Coder is its agent.
       server.use(
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
-          HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
+          HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build', participants: [{ id: '00000011-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] }),
         ),
       );
       const input = screen.getByTestId('chat-message-input');
@@ -1800,14 +1801,14 @@ describe('WorkspaceSessionPage', () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: '00000042-0000-4000-8001-000000000000' }] });
       const user = await ready(ipc, [{ id: '00000007-0000-4000-8001-000000000000', name: 'style', description: 'The house style' }]);
       const pages: string[] = [];
-      const row = (id: number, name: string) => ({ id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`, project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
+      const row = (id: string, name: string) => ({ id: `${String(id).padStart(8, '0')}-0000-4000-8001-000000000000`, project_id: '00000042-0000-4000-8001-000000000000', name, type: 'skill', is_default: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' });
       server.use(
         http.get(`${BASE}/elitea_core/skills/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
           const page = new URL(request.url).searchParams.get('page') ?? '1';
           pages.push(page);
           // A full first page, then a short second one holding the skill asked for.
           // bulk-000 shares its id with the agent's "style": the /help rows are keyed by source too.
-          const items = page === '1' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? 7 : 100 + i, `bulk-${String(i).padStart(3, '0')}`)) : [row(300, 'last-page')];
+          const items = page === '1' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? '00000007-0000-4000-8001-000000000000' : guid(100 + i), `bulk-${String(i).padStart(3, '0')}`)) : [row('00000300-0000-4000-8001-000000000000', 'last-page')];
           return HttpResponse.json({ items, total: 101, page: Number(page), page_size: 100, total_pages: 2 });
         }),
       );

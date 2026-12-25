@@ -17,7 +17,7 @@ const DB: DelegationItem = { kind: 'toolkit', name: 'toolkit:00000013-0000-4000-
 
 function grant(overrides: Partial<DelegationGrant> = {}): DelegationGrant {
   return {
-    id: 5,
+    id: '00000005-0000-4000-8001-000000000000',
     caller_application_id: '00000042-0000-4000-8001-000000000000',
     callee_application_id: '00000007-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
@@ -97,7 +97,7 @@ afterEach(() => resetGeneratedClient());
 describe('DelegationGrantStatus', () => {
   it.each([
     ['pending', grant(), 'Delegation not approved'],
-    ['awaiting', grant({ governed: true, change_request_id: 9 }), 'Awaiting approval'],
+    ['awaiting', grant({ governed: true, change_request_id: '00000009-0000-4000-8001-000000000000' }), 'Awaiting approval'],
     ['stale', grant({ state: 'stale' }), 'Needs re-approval'],
     ['approved', grant({ state: 'approved', items: [GIT, GIT_PUSH] }), 'Delegation approved'],
   ])('says %s on the row, with the Review delegation action', (view, value, label) => {
@@ -124,7 +124,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
     const dialog = await screen.findByRole('dialog', { name: 'What Git specialist will be able to use' });
     expect(await within(dialog).findByRole('checkbox', { name: 'Git' })).toBeChecked();
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Toolkit 00000013…' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -134,7 +134,7 @@ describe('DelegationGrantStatus', () => {
 
   it('opens a governed grant read-only: it says a different approver decides and offers no Approve', async () => {
     serve(preview({ governed: true }));
-    renderStatus(grant({ governed: true, change_request_id: 9 }));
+    renderStatus(grant({ governed: true, change_request_id: '00000009-0000-4000-8001-000000000000' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 
@@ -151,7 +151,7 @@ describe('DelegationGrantStatus', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/anything new is left out until it is approved again/)).toBeVisible();
-    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).toBeChecked();
+    expect(await within(dialog).findByRole('checkbox', { name: 'Toolkit 00000013…' })).toBeChecked();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Re-approve' }));
 
     await waitFor(() => expect(seen.approvals).toHaveLength(1));
@@ -165,7 +165,7 @@ describe('DelegationGrantStatus', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review delegation' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 00000013-0000-4000-8001-000000000000' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Toolkit 00000013…' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Re-approve' })).not.toBeInTheDocument();
   });
 

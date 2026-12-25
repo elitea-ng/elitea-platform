@@ -18,7 +18,7 @@ const ResumeSchema = z.object({
   status: z.enum(STATUSES),
   outcome: z.enum(['success', 'failure', 'pending']).nullable().optional(),
   resumed_by: z.enum(['condition', 'timeout', 'person']).optional(),
-  person_id: z.number().int().nullable().optional(),
+  person_id: z.string().nullable().optional(),
   person_name: z.string().max(256).nullable().optional(),
   counts: z.record(z.string(), count).nullable().optional(),
   waited_minutes: count.optional(),

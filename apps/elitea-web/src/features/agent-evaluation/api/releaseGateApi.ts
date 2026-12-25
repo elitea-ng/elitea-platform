@@ -27,7 +27,7 @@ export function useReleaseGateSuites(projectId: string | undefined, applicationI
 export function usePutReleaseGateSuite(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ datasetId, body }: { readonly datasetId: number; readonly body: ReleaseGateSuiteRequest }) =>
+    mutationFn: async ({ datasetId, body }: { readonly datasetId: string; readonly body: ReleaseGateSuiteRequest }) =>
       unwrapBody(await putReleaseGateSuite(projectId ?? '', applicationId ?? '', datasetId, body)) as ReleaseGateSuite,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, projectId, applicationId] }),
   });

@@ -427,7 +427,7 @@ func TestARenameCannotWidenTheCallerThroughTheTemplateFallback(t *testing.T) {
 		// The admin's viewer membership would hide the gain: drop it.
 		fmt.Sprintf(`DELETE FROM public.auth_core__project_user_role assignment
 			USING public.auth_core__project_role role
-			WHERE role.id = assignment.role_id AND role.name = 'viewer' AND assignment.user_id = %s`,
+			WHERE role.id = assignment.role_id AND role.name = 'viewer' AND assignment.user_id = '%s'`,
 			env.ids[escalationAdmin]),
 	} {
 		if _, err := env.pool.Exec(context.Background(), fixtureProjects.Replace(statement)); err != nil {

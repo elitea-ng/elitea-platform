@@ -22,6 +22,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from "@/shared/ui/IdText";
 
 import type { BulkInviteOutcome, BulkInviteResultRow } from './api/adminBulkInviteApi';
 
@@ -77,10 +78,10 @@ export function BulkInviteResults({ results }: BulkInviteResultsProps): ReactNod
                   front of digits as a hex literal (theme-gate), and the word
                   is clearer to an operator anyway. */}
               <TableCell>
-                {result.user_email === '' ? `id ${result.user_id}` : result.user_email}
+                <ShortIds text={result.user_email === '' ? `id ${result.user_id}` : result.user_email} />
               </TableCell>
               <TableCell>
-                {result.project_name === '' ? `id ${result.project_id}` : result.project_name}
+                <ShortIds text={result.project_name === '' ? `id ${result.project_id}` : result.project_name} />
               </TableCell>
               <TableCell>
                 <Chip

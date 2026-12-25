@@ -21,7 +21,7 @@ type Created = { readonly id?: string; readonly uuid?: string };
 
 function screenConversationKey(
   conversationUuid: string | undefined,
-  pendingId: string | number | undefined,
+  pendingId: string | undefined,
   created: Created | undefined,
 ): string | undefined {
   if (conversationUuid !== undefined) return conversationUuid;
@@ -32,7 +32,7 @@ function screenConversationKey(
 
 export function useScreenConversationKey<C extends Created>(
   conversationUuid: string | undefined,
-  pendingId: string | number | undefined,
+  pendingId: string | undefined,
   onCreated: (conversation: C) => void,
 ): { readonly key: string | undefined; readonly createdKey: string | undefined; readonly onCreated: (conversation: C) => void } {
   const [created, setCreated] = useState<Created>();

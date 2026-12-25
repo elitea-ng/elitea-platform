@@ -92,8 +92,8 @@ describe('a member whose saved pipeline runs its own Agent node', () => {
     const transcript = [
       { id: '297', uuid: QUESTION_ID, role: 'user', content: 'fu264 deep member approve', meta: {}, created_at: '2026-11-02 18:31:39' },
       {
-        id: '298', uuid: MESSAGE_ID, role: 'assistant', content: '', meta: {}, created_at: '2026-11-02 18:31:40',
-        persisted_trace: { projectId: '00000118-0000-4000-8001-000000000000', conversationId: '00000047-0000-4000-8001-000000000000', messageGroupId: 298, steps: traceRows, failed: false },
+        id: '00000298-0000-4000-8001-000000000000', uuid: MESSAGE_ID, role: 'assistant', content: '', meta: {}, created_at: '2026-11-02 18:31:40',
+        persisted_trace: { projectId: '00000118-0000-4000-8001-000000000000', conversationId: '00000047-0000-4000-8001-000000000000', messageGroupId: '00000298-0000-4000-8001-000000000000', steps: traceRows, failed: false },
       },
     ] as unknown as MessageGroupWire[];
     const answer = convertMessagesToChatHistory(transcript, [], undefined, listing).find((message) => message.role === 'assistant');

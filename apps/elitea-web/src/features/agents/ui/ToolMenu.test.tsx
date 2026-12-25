@@ -118,7 +118,7 @@ interface FakeToolkitRow {
 
 /** One `elitea_tools` row in the shape `listToolkitInstances` serves. */
 function toolkitRow(row: FakeToolkitRow) {
-  return { description: '', ...row, settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 };
+  return { description: '', ...row, settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' };
 }
 
 /**
@@ -288,8 +288,8 @@ describe('ToolMenu — saved entity', () => {
     server.use(
       getListToolkitInstancesMockHandler({
         rows: [
-          { id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 },
-          { id: 'tk-2', type: 'mcp', name: 'Remote MCP Server', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 },
+          { id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' },
+          { id: 'tk-2', type: 'mcp', name: 'Remote MCP Server', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' },
         ],
         total: 2,
       }),
@@ -314,7 +314,7 @@ describe('ToolMenu — saved entity', () => {
   // #3776: "already attached" is the toolkit's own id (`tool_id`), not the attachment row's `id`.
   it('leaves out exactly the attached toolkits, even when an attachment row id equals another toolkit id', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
-    const toolkit = (id: string, name: string) => ({ id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 });
+    const toolkit = (id: string, name: string) => ({ id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' });
     server.use(
       getListToolkitInstancesMockHandler({
         rows: [toolkit('00000003-0000-4000-8001-000000000000', 'attached-three'), toolkit('103', 'free-one-oh-three'), toolkit('105', 'free-one-oh-five')],
@@ -336,7 +336,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(
       getListToolkitInstancesMockHandler({
-        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }],
+        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }],
         total: 1,
       }),
     );
@@ -364,7 +364,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(
       getListToolkitInstancesMockHandler({
-        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }],
+        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }],
         total: 1,
       }),
     );
@@ -383,7 +383,7 @@ describe('ToolMenu — saved entity', () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     server.use(
       getListToolkitInstancesMockHandler({
-        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: 1 }],
+        rows: [{ id: 'tk-1', type: 'github', name: 'GitHub', description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' }],
         total: 1,
       }),
     );

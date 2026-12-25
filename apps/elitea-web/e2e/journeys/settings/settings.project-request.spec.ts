@@ -96,7 +96,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   await dialog.getByTestId('request-project-submit').click({ timeout: 3_000 });
   const submitWrite = await submitted;
   expect(submitWrite.status(), await submitWrite.text()).toBe(201);
-  const createdRequest = (await submitWrite.json()) as { id: number; status: string; issue_type: string };
+  const createdRequest = (await submitWrite.json()) as { id: string; status: string; issue_type: string };
   expect(createdRequest.issue_type).toBe('Project Request');
   expect(createdRequest.status).toBe('pending');
 
@@ -105,7 +105,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   /* ── the server agrees: the member's own read shows it pending ───────── */
   const mineBeforeDecision = await page.request.get(MINE_URL);
   expect(mineBeforeDecision.status()).toBe(200);
-  const mineBeforeBody = (await mineBeforeDecision.json()) as { rows: { id: number; status: string }[] };
+  const mineBeforeBody = (await mineBeforeDecision.json()) as { rows: { id: string; status: string }[] };
   expect(mineBeforeBody.rows.some((row) => row.id === createdRequest.id && row.status === 'pending')).toBe(true);
 
   /* ── 2. admin: approve it from the SAME App Requests page ───────────── */
@@ -166,7 +166,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
   const mineAfterDecision = await page.request.get(MINE_URL);
   expect(mineAfterDecision.status()).toBe(200);
   const mineAfterBody = (await mineAfterDecision.json()) as {
-    rows: { id: number; status: string; created_project_id?: string }[];
+    rows: { id: string; status: string; created_project_id?: string }[];
   };
   const decidedRow = mineAfterBody.rows.find((row) => row.id === createdRequest.id);
   expect(decidedRow?.status).toBe('approved');

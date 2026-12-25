@@ -49,14 +49,14 @@ export function useApplicationReleases(projectId: string | undefined, applicatio
 export function useApplicationRelease(
   projectId: string | undefined,
   applicationId: AgentId | undefined,
-  releaseId: number | undefined,
+  releaseId: string | undefined,
 ) {
   return useQuery({
     queryKey: [...KEY, projectId, applicationId, 'detail', releaseId],
     enabled: projectId !== undefined && applicationId !== undefined && releaseId !== undefined,
     queryFn: async () =>
       unwrapBody(
-        await getApplicationRelease(projectId ?? '', applicationId ?? '', releaseId ?? 0),
+        await getApplicationRelease(projectId ?? '', applicationId ?? '', releaseId ?? ''),
       ) as ApplicationReleaseDetail,
   });
 }
@@ -83,7 +83,7 @@ export function useVersionRevisions(
 export function useRollbackRelease(projectId: string | undefined, applicationId: AgentId | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ releaseId, reason }: { releaseId: number; reason: string }) =>
+    mutationFn: async ({ releaseId, reason }: { releaseId: string; reason: string }) =>
       unwrapBody(
         await rollbackApplicationRelease(projectId ?? '', applicationId ?? '', releaseId, reason === '' ? {} : { reason }),
       ) as ApplicationReleaseRollback,

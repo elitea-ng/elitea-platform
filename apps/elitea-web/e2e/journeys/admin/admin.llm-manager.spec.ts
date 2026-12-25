@@ -64,14 +64,14 @@ interface ProjectBudget {
 async function sweep(request: APIRequestContext, provider: string, model: string): Promise<void> {
   const models = await request.get(PLATFORM_MODELS_URL);
   if (models.status() === 200) {
-    const items = ((await models.json()) as { items?: { id: number; elitea_title?: string }[] }).items ?? [];
+    const items = ((await models.json()) as { items?: { id: string; elitea_title?: string }[] }).items ?? [];
     for (const row of items) {
       if (row.elitea_title === model) await request.delete(`${PLATFORM_MODELS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
     }
   }
   const providers = await request.get(PROVIDERS_URL);
   if (providers.status() !== 200) return;
-  const items = ((await providers.json()) as { items?: { id: number; elitea_title?: string }[] }).items ?? [];
+  const items = ((await providers.json()) as { items?: { id: string; elitea_title?: string }[] }).items ?? [];
   for (const row of items) {
     if (row.elitea_title === provider) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
   }
@@ -159,7 +159,7 @@ test('the LLM manager adds a provider, adopts a model, sets a budget and saves t
     await confirmDangerousAction(page, providerName);
     const createdResponse = await created;
     expect(createdResponse.status(), 'the server admits the create on llm.catalogue.manage').toBe(201);
-    const providerId = ((await createdResponse.json()) as { id: number }).id;
+    const providerId = ((await createdResponse.json()) as { id: string }).id;
     await expect(page.getByRole('row').filter({ hasText: providerName })).toBeVisible({ timeout: 20_000 });
 
     // 2. Adopt one of its models as a platform model.

@@ -7,7 +7,7 @@ function row(overrides: Partial<AdminProjectRow>): AdminProjectRow {
   return {
     id: '00000001-0000-4000-8001-000000000000',
     name: 'Team Alpha',
-    owner_id: 1,
+    owner_id: '00000001-0000-4000-8001-000000000000',
     owner_name: 'owner',
     admin_names: [],
     status: 'active',

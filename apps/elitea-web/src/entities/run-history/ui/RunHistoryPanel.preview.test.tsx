@@ -24,7 +24,7 @@ function renderPanel(ui: ReactElement): RenderResult {
   return renderWithTheme(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
-function row(id: number, createdAt: string): Record<string, unknown> {
+function row(id: string, createdAt: string): Record<string, unknown> {
   return {
     id,
     name: 'text generator',
@@ -42,9 +42,9 @@ function text(role: string, content: string): Record<string, unknown> {
   return { uuid: `${role}-${content}`, role, message_items: [{ item_type: 'text_message', item_details: { content } }] };
 }
 
-const GROUPS: Record<number, readonly Record<string, unknown>[]> = {
-  1: [text('user', 'Write a haiku about rain'), text('assistant', 'Soft rain on the roof')],
-  2: [text('user', 'Translate this to French'), text('assistant', 'Bonjour')],
+const GROUPS: Record<string, readonly Record<string, unknown>[]> = {
+  '00000001-0000-4000-8001-000000000000': [text('user', 'Write a haiku about rain'), text('assistant', 'Soft rain on the roof')],
+  '00000002-0000-4000-8001-000000000000': [text('user', 'Translate this to French'), text('assistant', 'Bonjour')],
 };
 
 function install(listCalls: URLSearchParams[]): void {
@@ -55,12 +55,12 @@ function install(listCalls: URLSearchParams[]): void {
       listCalls.push(query);
       return HttpResponse.json(
         query.get('hidden') === 'only'
-          ? { total: 1, rows: [row(2, '2026-11-12T17:00:00.000000')] }
-          : { total: 1, rows: [row(1, '2026-11-12T16:30:11.816831')] },
+          ? { total: 1, rows: [row('00000002-0000-4000-8001-000000000000', '2026-11-12T17:00:00.000000')] }
+          : { total: 1, rows: [row('00000001-0000-4000-8001-000000000000', '2026-11-12T16:30:11.816831')] },
       );
     }),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) =>
-      HttpResponse.json({ id: Number(params['id']), name: 'text generator', participants: [], meta: {}, message_groups: GROUPS[Number(params['id'])] ?? [] }),
+      HttpResponse.json({ id: params['id'], name: 'text generator', participants: [], meta: {}, message_groups: GROUPS[String(params['id'])] ?? [] }),
     ),
     getListMessageTracesMockHandler({ total: 0, rows: [] }),
   );

@@ -36,6 +36,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { ConnectorRequest, ConnectorRequestState } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AdminPager } from './AdminPager';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
@@ -250,9 +251,9 @@ function DecisionDialog({ pending, onClose }: { readonly pending: Pending; reado
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
-        {approve
+        <ShortIds text={approve
           ? t('pages.admin.connectorRequests.approveTitle', 'Approve connector request #{{id}}?', { id: row.id })
-          : t('pages.admin.connectorRequests.rejectTitle', 'Reject connector request #{{id}}?', { id: row.id })}
+          : t('pages.admin.connectorRequests.rejectTitle', 'Reject connector request #{{id}}?', { id: row.id })} />
       </DialogTitle>
       <DialogContent>
         <TextField
@@ -297,7 +298,7 @@ function RequestRow({ row, onDecide }: { readonly row: ConnectorRequest; readonl
           <Typography variant="bodySmall" color="text.secondary" sx={wrapSx}>{row.justification}</Typography>
         )}
       </TableCell>
-      <TableCell>{requester(row)}</TableCell>
+      <TableCell><ShortIds text={requester(row)} /></TableCell>
       <TableCell>{scope(row)}</TableCell>
       <TableCell>
         <Box sx={chipsSx}>

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { guid } from '@/test/guid';
 import { addressedTo } from '@elitea/client-core/conversation';
 import { ChatSendRequest } from '@/shared/api/generated/model/chatSendRequest.zod';
 
@@ -18,13 +19,13 @@ const base = {
   llmSettings: undefined,
   modelName: undefined,
   isApplicationTurn: true,
-  participantId: 12,
+  participantId: '00000012-0000-4000-8001-000000000000',
 };
 
 const chosen = [
-  { participantId: 12, name: 'Mira' },
-  { participantId: 13, name: 'CI Doctor' },
-  { participantId: 14, name: 'Scribe' },
+  { participantId: '00000012-0000-4000-8001-000000000000', name: 'Mira' },
+  { participantId: '00000013-0000-4000-8001-000000000000', name: 'CI Doctor' },
+  { participantId: '00000014-0000-4000-8001-000000000000', name: 'Scribe' },
 ];
 
 describe('addressed_to on the start body', () => {
@@ -32,7 +33,7 @@ describe('addressed_to on the start body', () => {
     const text = '@Mira and #CI Doctor, please check the release';
     const payload = buildDefaultMessagePayload({ question: text, questionId: 'q-1', participant: undefined, addressedTo: addressedTo(text, chosen) });
     const body = buildStartBody({ ...base, payload });
-    expect(body?.['addressed_to']).toEqual([12, 13]);
+    expect(body?.['addressed_to']).toEqual(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']);
   });
 
   it('leaves the field out when the message addresses no one', () => {
@@ -43,34 +44,34 @@ describe('addressed_to on the start body', () => {
   });
 
   it('builds a body the generated ChatSendRequest schema accepts', () => {
-    const payload = { question: 'hi @Mira @Scribe', question_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', addressedTo: [12, 14] };
+    const payload = { question: 'hi @Mira @Scribe', question_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', addressedTo: ['00000012-0000-4000-8001-000000000000', '00000014-0000-4000-8001-000000000000'] };
     const body = buildStartBody({ ...base, payload });
     const parsed = ChatSendRequest.safeParse(body);
     expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
   });
 
   it('drops ids that cannot name a participant, keeps each once and caps at 16', () => {
-    expect(addressedIdsOf([12, '13', 12, 0, -1, 'x', 1.5])).toEqual([12, 13]);
-    expect(addressedIdsOf(Array.from({ length: 20 }, (_, i) => i + 1))).toHaveLength(16);
+    expect(addressedIdsOf(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000', 12, '13', 0, -1, 'x', 1.5])).toEqual(['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000']);
+    expect(addressedIdsOf(Array.from({ length: 20 }, (_, i) => guid(i + 1)))).toHaveLength(16);
     expect(addressedField({ addressedTo: [] })).toEqual({});
     expect(addressedField({})).toEqual({});
   });
 });
 
 describe('targetForAddressed', () => {
-  const mira = { id: '12', entity_name: 'application' };
-  const doctor = { id: '13', entity_name: 'application' };
+  const mira = { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application' };
+  const doctor = { id: '00000013-0000-4000-8001-000000000000', entity_name: 'application' };
   const participants = [mira, doctor];
 
   const toDoctor = resolvedTarget(doctor);
 
   it('keeps the composer target when it is one of the addressees', () => {
-    expect(targetForAddressed(toDoctor, participants, [12, 13])).toBe(toDoctor);
+    expect(targetForAddressed(toDoctor, participants, ['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000'])).toBe(toDoctor);
   });
 
   it('sends to the first addressee when the target is not addressed', () => {
-    expect(targetForAddressed(toDoctor, participants, [12])).toEqual({ participant: mira, participantId: 12 });
-    expect(targetForAddressed(NO_TARGET, participants, [13])).toEqual(toDoctor);
+    expect(targetForAddressed(toDoctor, participants, ['00000012-0000-4000-8001-000000000000'])).toEqual({ participant: mira, participantId: '00000012-0000-4000-8001-000000000000' });
+    expect(targetForAddressed(NO_TARGET, participants, ['00000013-0000-4000-8001-000000000000'])).toEqual(toDoctor);
   });
 
   it('keeps the target when nothing is addressed', () => {
@@ -79,13 +80,12 @@ describe('targetForAddressed', () => {
 });
 
 describe('resolvedTarget (issue 1859)', () => {
-  it('reads a positive id once, from a number or its decimal string', () => {
-    expect(resolvedTarget({ id: '13' }).participantId).toBe(13);
-    expect(resolvedTarget({ id: 13 }).participantId).toBe(13);
+  it('reads the GUID of the row', () => {
+    expect(resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }).participantId).toBe('00000013-0000-4000-8001-000000000000');
   });
 
-  it('gives a zero, negative or non-numeric id no participant id, but keeps the row', () => {
-    for (const id of [0, '0', -4, 'abc', '', null, undefined, 1.5]) {
+  it('gives an old number, or text that is no GUID, no participant id, but keeps the row', () => {
+    for (const id of [0, '0', 13, '13', -4, 'abc', '', null, undefined, 1.5]) {
       const row = { id, entity_name: 'application' };
       expect(resolvedTarget(row)).toEqual({ participant: row, participantId: undefined });
     }
@@ -98,8 +98,8 @@ describe('resolvedTarget (issue 1859)', () => {
 
 describe('the stream identity reads the target id one way (issue 1859)', () => {
   it('attributes the answer to the resolved id, as a string', () => {
-    expect(buildChatStreamContext({ target: resolvedTarget({ id: 13 }) }).participantId).toBe('13');
-    expect(buildChatStreamContext({ target: resolvedTarget({ id: '13' }) }).participantId).toBe('13');
+    expect(buildChatStreamContext({ target: resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }) }).participantId).toBe('00000013-0000-4000-8001-000000000000');
+    expect(buildChatStreamContext({ target: resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }) }).participantId).toBe('00000013-0000-4000-8001-000000000000');
   });
 
   it('attributes nothing to a row with no positive id, as the start body and "To:" do', () => {

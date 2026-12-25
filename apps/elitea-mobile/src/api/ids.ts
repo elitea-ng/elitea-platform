@@ -25,6 +25,11 @@ export function parseObjectId(value: unknown): ObjectId | null {
   return isObjectId(value) ? value.toLowerCase() : null;
 }
 
+/** The first 8 characters of an id, for a label of an object that has no name. */
+export function shortId(id: ObjectId): string {
+  return `${id.slice(0, 8)}…`;
+}
+
 /** Schema for an id read from the wire or from saved state: a GUID string, kept in lower case. */
 export const objectIdSchema = z.string().regex(GUID).transform((text) => text.toLowerCase());
 

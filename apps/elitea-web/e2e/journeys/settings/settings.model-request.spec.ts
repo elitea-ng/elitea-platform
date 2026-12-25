@@ -64,7 +64,7 @@ test.afterAll(async () => {
         console.warn(`model-request teardown: cannot read ${entity} (${String(queue.status())})`);
         continue;
       }
-      const body = (await queue.json()) as { rows?: { id: number; status: string }[] };
+      const body = (await queue.json()) as { rows?: { id: string; status: string }[] };
       for (const row of body.rows ?? []) {
         if (row.status !== 'pending') continue;
         const decided = await api.put(`${API_BASE}/admin/moderation_status/administration`, {

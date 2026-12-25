@@ -205,7 +205,7 @@ fn platform(details: Value, withheld: &'static [&'static str]) -> impl Fn(&Req) 
                 "response_message_id": "11111111-2222-4333-8444-555555555555",
                 "conversation_uuid": "99999999-2222-4333-8444-555555555555",
                 "participant_id": guid_text(77), "expires_at": "2026-10-10T00:00:00Z", "created": true,
-                "memory_recall": {"text": "Memory: the user likes tea.", "count": 1, "memory_ids": ["3"]}
+                "memory_recall": {"text": "Memory: the user likes tea.", "count": 1, "memory_ids": ["00000000-0000-0000-0000-000000000003"]}
             });
             // As the platform does with grants on: a start with a grant is
             // the root of a chain.

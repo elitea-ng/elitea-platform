@@ -38,6 +38,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../../fixtures/api';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -52,7 +53,7 @@ async function createArtifactToolkit(request: APIRequestContext, name: string): 
     data: { name, type: 'artifact', settings: { bucket: 'autotest-toolkit-files', selected_tools: ['index_data'] } },
   });
   expect(created.status(), await created.text()).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId).not.toBe('');
   return toolkitId;
 }
@@ -67,8 +68,8 @@ async function attachToolkitParticipant(request: APIRequestContext, conversation
 
 /** A rich trace payload — real `tool_inputs`/`thinking` content the UI is proven to drop. */
 async function mockMessageTrace(page: Page, conversationId: string): Promise<void> {
-  const STEP_ID = 990001;
-  const MESSAGE_GROUP_ID = 5001;
+  const STEP_ID = testGuid(990001);
+  const MESSAGE_GROUP_ID = testGuid(5001);
   await page.route(new RegExp(`/elitea_core/message_traces/prompt_lib/[0-9a-f-]{36}/${conversationId}`), async (route) => {
     await route.fulfill({
       status: 200,

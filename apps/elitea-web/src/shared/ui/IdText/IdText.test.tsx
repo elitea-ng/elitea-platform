@@ -2,7 +2,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '../lib/testTheme';
-import { IdText, shortId } from '.';
+import { IdText, ShortIds, shortenIds, shortId } from '.';
 
 const GUID = '254d24d7-d582-43db-8eba-218657890e39';
 
@@ -41,5 +41,17 @@ describe('IdText', () => {
 
   it('shortId keeps a short id whole', () => {
     expect(shortId('abc')).toBe('abc');
+  });
+});
+
+describe('ShortIds', () => {
+  it('shortens every id of a sentence and keeps the whole sentence as the tooltip', () => {
+    const text = `Release ${GUID} compared with release ${GUID}`;
+    const { getByTitle } = renderWithTheme(<ShortIds text={text} />);
+    expect(getByTitle(text)).toHaveTextContent('Release 254d24d7… compared with release 254d24d7…');
+  });
+
+  it('leaves a text without an id as it is', () => {
+    expect(shortenIds('Release 3 of Triage')).toBe('Release 3 of Triage');
   });
 });

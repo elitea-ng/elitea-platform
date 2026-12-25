@@ -174,7 +174,7 @@ export function usePipelineChat(params: UsePipelineChatParams): UsePipelineChatR
   });
 
   const onChangeParticipantSettings = useCallback(
-    (participantId: string | number, updates: Readonly<Record<string, unknown>>) => {
+    (participantId: string, updates: Readonly<Record<string, unknown>>) => {
       // Baseline `usePipelineChat.hooks.js:640-642` guard — skip updating the model on
       // initial settings if the pipeline details are not fully loaded yet. The baseline
       // used `useMatch({ path: RouteDefinitions.CreatePipeline })` for `isCreating`; this

@@ -43,17 +43,17 @@ function subjectFor(projectName: string): string {
     : 'e2e-llm-manager-webkit@autotest.local';
 }
 
-async function userId(request: APIRequestContext, email: string): Promise<number> {
+async function userId(request: APIRequestContext, email: string): Promise<string> {
   const response = await request.get(`${USERS_URL}?limit=20&offset=0&search=${encodeURIComponent(email)}`);
   expect(response.status(), await response.text()).toBe(200);
-  const row = ((await response.json()) as { rows: { id: number; email: string }[] }).rows.find(
+  const row = ((await response.json()) as { rows: { id: string; email: string }[] }).rows.find(
     (entry) => entry.email === email,
   );
   expect(row, `the seed must carry ${email}`).toBeTruthy();
   return row!.id;
 }
 
-async function setRoles(request: APIRequestContext, id: number, roleNames: readonly string[]): Promise<void> {
+async function setRoles(request: APIRequestContext, id: string, roleNames: readonly string[]): Promise<void> {
   const response = await request.post(USERS_URL, {
     headers: API_REASON_HEADERS,
     data: { action: 'set_admin_role', user_id: id, role_names: roleNames },
@@ -65,7 +65,7 @@ async function setRoles(request: APIRequestContext, id: number, roleNames: reado
 async function sweepProvider(request: APIRequestContext): Promise<void> {
   const response = await request.get(PROVIDERS_URL);
   if (response.status() !== 200) return;
-  const items = ((await response.json()) as { items?: { id: number | string; elitea_title?: string }[] }).items ?? [];
+  const items = ((await response.json()) as { items?: { id: string; elitea_title?: string }[] }).items ?? [];
   for (const row of items) {
     if (row.elitea_title === PROVIDER_NAME) await request.delete(`${PROVIDERS_URL}/${String(row.id)}`, { headers: API_REASON_HEADERS });
   }

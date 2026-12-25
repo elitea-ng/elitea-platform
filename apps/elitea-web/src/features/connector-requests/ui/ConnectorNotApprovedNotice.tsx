@@ -11,6 +11,7 @@ import Button from '@mui/material/Button';
 
 import type { ConnectorDeclaredTool, ConnectorRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { ConnectorTarget } from '../api/connectorRequests';
 import { ConnectorRequestDialog } from './ConnectorRequestDialog';
@@ -28,11 +29,11 @@ export function ConnectorNotApprovedNotice({ projectId, target, tools }: Connect
   if (sent !== undefined) {
     return (
       <Alert severity="info" data-testid="connector-request-sent">
-        {t(
+        <ShortIds text={t(
           'features.connectorRequests.notice.sent',
           'Connector request #{{id}} was sent. You can use the connector once an approver approves it.',
           { id: sent.id },
-        )}
+        )} />
       </Alert>
     );
   }

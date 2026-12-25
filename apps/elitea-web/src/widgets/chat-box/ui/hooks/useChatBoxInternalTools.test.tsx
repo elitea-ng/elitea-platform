@@ -37,7 +37,7 @@ beforeEach(() => {
   server.use(http.put('/api/v2/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000017-0000-4000-8001-000000000000', async ({ request }) => {
     const body = await request.json() as Record<string, unknown>;
     try { await edit(body); } catch { return HttpResponse.json({ error: 'save failed' }, { status: 500 }); }
-    return HttpResponse.json({ id: 17, ...body });
+    return HttpResponse.json({ id: '00000017-0000-4000-8001-000000000000', ...body });
   }));
 });
 afterEach(resetGeneratedClient);

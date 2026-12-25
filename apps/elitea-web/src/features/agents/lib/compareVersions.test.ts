@@ -91,13 +91,13 @@ describe('issue 3467: a toolkit on a version read', () => {
 });
 
 describe('matchDependencies', () => {
-  const left = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '2', name: 'only-left', entityType: 'toolkit' }];
-  const right = [{ id: '1', name: 'jira', entityType: 'toolkit' }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit' }];
+  const left = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000002-0000-4000-8001-000000000000', name: 'only-left', entityType: 'toolkit' }];
+  const right = [{ id: '00000001-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }, { id: '00000003-0000-4000-8001-000000000000', name: 'only-right', entityType: 'toolkit' }];
 
   it('pairs shared dependencies and leaves one side null for the unique ones', () => {
     const rows = matchDependencies(left, right);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ key: 'toolkit:1' });
+    expect(rows[0]).toMatchObject({ key: 'toolkit:00000001-0000-4000-8001-000000000000' });
     expect(rows[0]?.left?.name).toBe('jira');
     expect(rows[0]?.right?.name).toBe('jira');
     expect(rows[1]?.right).toBeNull();
@@ -105,8 +105,8 @@ describe('matchDependencies', () => {
   });
 
   it('keys on entityType too — the same id under two types is two dependencies', () => {
-    const rows = matchDependencies([{ id: '1', name: 'a', entityType: 'toolkit' }], [{ id: '1', name: 'b', entityType: 'skill' }]);
-    expect(rows.map((row) => row.key)).toEqual(['toolkit:1', 'skill:1']);
+    const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit' }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill' }]);
+    expect(rows.map((row) => row.key)).toEqual(['toolkit:00000001-0000-4000-8001-000000000000', 'skill:00000001-0000-4000-8001-000000000000']);
   });
 
   it('returns nothing when neither version attaches anything', () => {
@@ -117,27 +117,27 @@ describe('matchDependencies', () => {
 describe('sortVersionsNewestFirst', () => {
   it('orders by created_at, newest first', () => {
     const sorted = sortVersionsNewestFirst([
-      { id: 1, created_at: '2026-01-01T00:00:00Z' },
-      { id: 2, created_at: '2026-03-01T00:00:00Z' },
-      { id: 3, created_at: '2026-02-01T00:00:00Z' },
+      { id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z' },
+      { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-03-01T00:00:00Z' },
+      { id: '00000003-0000-4000-8001-000000000000', created_at: '2026-02-01T00:00:00Z' },
     ]);
-    expect(sorted.map((version) => version.id)).toEqual([2, 3, 1]);
+    expect(sorted.map((version) => version.id)).toEqual(['00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000']);
   });
 
   /** An unparseable date must not poison the comparator with NaN. */
   it('sorts versions with no usable timestamp last', () => {
     const sorted = sortVersionsNewestFirst([
-      { id: 1 },
-      { id: 2, created_at: '2026-01-01T00:00:00Z' },
-      { id: 3, created_at: 'not a date' },
+      { id: '00000001-0000-4000-8001-000000000000' },
+      { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z' },
+      { id: '00000003-0000-4000-8001-000000000000', created_at: 'not a date' },
     ]);
-    expect(sorted[0]?.id).toBe(2);
-    expect(sorted.map((version) => version.id).slice(1).sort((first, second) => first - second)).toEqual([1, 3]);
+    expect(sorted[0]?.id).toBe('00000002-0000-4000-8001-000000000000');
+    expect(sorted.map((version) => version.id).slice(1).sort()).toEqual(['00000001-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']);
   });
 
   it('does not mutate the input', () => {
-    const input = [{ id: 1, created_at: '2026-01-01T00:00:00Z' }, { id: 2, created_at: '2026-03-01T00:00:00Z' }];
+    const input = [{ id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z' }, { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-03-01T00:00:00Z' }];
     sortVersionsNewestFirst(input);
-    expect(input.map((version) => version.id)).toEqual([1, 2]);
+    expect(input.map((version) => version.id)).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
   });
 });

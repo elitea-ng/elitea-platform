@@ -34,7 +34,7 @@ beforeEach(() => {
   server.use(
     http.put('*/elitea_core/conversation_read/prompt_lib/:projectId/:conversationId', ({ params }) => {
       reads.push({ project: String(params['projectId']), conversation: String(params['conversationId']) });
-      return HttpResponse.json({ conversation_id: '00000012-0000-4000-8001-000000000000', read_at: new Date(Date.now() + 120_000).toISOString(), unread: false, last_read_message_id: 4 });
+      return HttpResponse.json({ conversation_id: '00000012-0000-4000-8001-000000000000', read_at: new Date(Date.now() + 120_000).toISOString(), unread: false, last_read_message_id: '00000004-0000-4000-8001-000000000000' });
     }),
   );
 });

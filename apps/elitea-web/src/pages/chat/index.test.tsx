@@ -3,6 +3,7 @@
  * its address. How an address becomes an open chat (an older link, a number, a
  * link of another project) is `routes/__tests__/chatAddress.test.tsx`.
  */
+import { guid } from '@/test/guid';
 import type { ReactNode } from 'react';
 
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
@@ -37,8 +38,8 @@ const CONVERSATION = '00000005-0000-4000-8001-000000000000';
 
 describe('findActiveParticipantById', () => {
   const participants = [
-    { id: '2', entity_name: 'dummy' },
-    { id: '25', entity_name: 'toolkit' },
+    { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy' },
+    { id: '00000025-0000-4000-8001-000000000000', entity_name: 'toolkit' },
     { id: '26', entity_name: 'application' },
   ];
 
@@ -46,22 +47,20 @@ describe('findActiveParticipantById', () => {
     expect(findActiveParticipantById(participants, '26')).toEqual(participants[2]);
   });
 
-  it.each([
-    { rowId: 135, storedId: '135' },
-    { rowId: '135', storedId: 135 },
-  ])('restores the selected pipeline across id spellings: $rowId/$storedId', ({ rowId, storedId }) => {
-    const roster = [{ id: rowId, entity_name: 'application' }, { id: 136, entity_name: 'application' }];
-    expect(findActiveParticipantById(roster, storedId)).toBe(roster[0]);
-    expect(findActiveParticipantById(roster, '137')).toBeUndefined();
+  it('restores the selected pipeline, and a row with an old number for an id is no match', () => {
+    const roster = [{ id: 135, entity_name: 'application' }, { id: guid(135), entity_name: 'application' }];
+    expect(findActiveParticipantById(roster, guid(135))).toBe(roster[1]);
+    expect(findActiveParticipantById(roster, '135')).toBeUndefined();
+    expect(findActiveParticipantById(roster, guid(137))).toBeUndefined();
   });
 
   it('does not restore a toolkit across id spellings', () => {
-    expect(findActiveParticipantById([{ id: 25, entity_name: 'toolkit' }], '25')).toBeUndefined();
+    expect(findActiveParticipantById([{ id: '00000025-0000-4000-8001-000000000000', entity_name: 'toolkit' }], '00000025-0000-4000-8001-000000000000')).toBeUndefined();
     expect(findActiveParticipantById([{ entity_name: 'application' }], 'undefined')).toBeUndefined();
   });
 
   it('rejects a stored toolkit participant', () => {
-    expect(findActiveParticipantById(participants, '25')).toBeUndefined();
+    expect(findActiveParticipantById(participants, '00000025-0000-4000-8001-000000000000')).toBeUndefined();
   });
 });
 
@@ -416,7 +415,7 @@ describe('ChatPage participant removal', () => {
     const deletedParticipants: string[] = [];
     let toolkitAttached = true;
     const toolkitParticipant = {
-      id: '25',
+      id: '00000025-0000-4000-8001-000000000000',
       entity_name: 'toolkit',
       entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
@@ -456,13 +455,13 @@ describe('ChatPage participant removal', () => {
     await screen.findByText('Remove toolkit?');
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
-    await waitFor(() => expect(deletedParticipants).toEqual(['25']), { timeout: 5000 });
+    await waitFor(() => expect(deletedParticipants).toEqual(['00000025-0000-4000-8001-000000000000']), { timeout: 5000 });
     await waitFor(() => expect(screen.queryByText('rust_openapi_echo')).toBeNull(), { timeout: 5000 });
   });
 
   it('says why a refused removal did not happen instead of failing silently (#2014)', async () => {
     const participant = {
-      id: '25',
+      id: '00000025-0000-4000-8001-000000000000',
       entity_name: 'toolkit',
       entity_meta: { id: '00000020-0000-4000-8001-000000000000', name: 'rust_openapi_echo', project_id: PROJECT },
       entity_settings: { toolkit_type: 'openapi' },
@@ -670,8 +669,8 @@ describe('ChatPage clear history', () => {
   it('clears the whole transcript from the composer, and only after the confirmation', async () => {
     const cleared: string[] = [];
     server.use(...chatHandlers((id) => cleared.push(id), [
-      { id: 1, uid: 'message-1', role: 'user', content: 'autotest_first question' },
-      { id: 2, uid: 'message-2', role: 'user', content: 'autotest_second question' },
+      { id: '00000001-0000-4000-8001-000000000000', uid: 'message-1', role: 'user', content: 'autotest_first question' },
+      { id: '00000002-0000-4000-8001-000000000000', uid: 'message-2', role: 'user', content: 'autotest_second question' },
     ]));
 
     renderAt(`/chat/${CONVERSATION}`);
@@ -872,7 +871,7 @@ describe('ChatPage fresh-chat participant reload', () => {
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'Reload test' } });
     localStorage.removeItem(key);
     const savedPipeline = { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline', agent_type: 'pipeline', participantType: 'pipeline', meta: {} };
-    const participant = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participant = { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Reload Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
     const creates: string[] = [];
     let attached = false;
     server.use(
@@ -899,7 +898,7 @@ describe('ChatPage fresh-chat participant reload', () => {
       await user.click(await screen.findByRole('menuitem', { name: 'Reload Pipeline' }));
       await waitFor(() => expect(router.state.location.pathname).toBe(`/${PROJECT}/chat/${CONVERSATION}`), { timeout: 5000 });
       const stored = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
-      expect(stored[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '135' });
+      expect(stored[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '00000135-0000-4000-8001-000000000000' });
       expect(creates).toHaveLength(1);
       // Unmount the page and its React fallback. Keep only the durable local selection.
       cleanup();
@@ -939,10 +938,10 @@ describe('ChatPage fresh-chat participant reload', () => {
     const originalWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
     Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
     useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'SPA scope test' } });
-    localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '135' }] }));
+    localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '00000135-0000-4000-8001-000000000000' }] }));
     const CONV_B = '00777002-0000-4000-8001-000000000000';
-    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
-    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
+    const participantA = { id: '00000135-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '00000170-0000-4000-8001-000000000000' } };
+    const participantB = { id: '00000235-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '00000270-0000-4000-8001-000000000000' } };
     server.use(
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000247-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '00000270-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000270-0000-4000-8001-000000000000', name: 'base' }] })),

@@ -105,7 +105,7 @@ export interface NotificationMetaWire {
   readonly reindex?: boolean;
   readonly initiator?: string;
   /* chat_user_mentioned (client contract 1.1): who wrote the mention. */
-  readonly sender?: { readonly id?: number | string; readonly name?: unknown } | null;
+  readonly sender?: { readonly id?: string; readonly name?: unknown } | null;
   /* run_finished (ADR-0045 decision 5, U3 contract §1) — ids and an outcome, never content. */
   readonly outcome?: string;
   readonly limit?: string;
@@ -134,7 +134,7 @@ export interface NotificationMetaWire {
  * argument).
  */
 export interface NotificationWire {
-  readonly id: string | number;
+  readonly id: string;
   readonly event_type: string;
   readonly meta?: NotificationMetaWire;
   readonly created_at: string;
@@ -199,7 +199,7 @@ export async function listNotifications(
 /** No UI call site in the baseline (see file header) — implemented for parity. */
 export async function readNotification(
   projectId: ProjectId,
-  id: string | number,
+  id: string,
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notification/prompt_lib/${projectId}/${id}`, { method: 'PUT' });
 }
@@ -209,30 +209,20 @@ export async function readNotification(
 /** No UI call site in the baseline (see file header) — implemented for parity. */
 export async function deleteNotification(
   projectId: ProjectId,
-  id: string | number,
+  id: string,
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notification/prompt_lib/${projectId}/${id}`, { method: 'DELETE' });
 }
 
 /* ── API-170 / ACT-053: DELETE /notifications/notifications/prompt_lib/{projectId} ── */
 
-/**
- * The Go handler decodes `ids` as integers (v2.yaml NotificationBulkDeleteRequest);
- * the UI carries ids as strings (`normalize.ts`), so a string id sent as-is is a 400.
- */
-function toWireIds(ids: readonly (string | number)[]): number[] {
-  // An id that is not an integer cannot name a notification; sending it
-  // would serialise as null and fail the whole call.
-  return ids.map((id) => Number(id)).filter((id) => Number.isInteger(id));
-}
-
 export async function bulkDeleteNotifications(
   projectId: ProjectId,
-  ids: readonly (string | number)[],
+  ids: readonly string[],
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notifications/prompt_lib/${projectId}`, {
     method: 'DELETE',
-    body: JSON.stringify({ ids: toWireIds(ids) }),
+    body: JSON.stringify({ ids }),
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -248,12 +238,12 @@ export async function bulkDeleteNotifications(
  */
 export async function bulkMarkSeenNotifications(
   projectId: ProjectId,
-  ids: readonly (string | number)[] | 'all',
+  ids: readonly string[] | 'all',
   isSeen: boolean,
 ): Promise<unknown> {
   return fetchData<unknown>(`/notifications/notifications/prompt_lib/${projectId}`, {
     method: 'PUT',
-    body: JSON.stringify({ ids: ids === 'all' ? ids : toWireIds(ids), is_seen: isSeen }),
+    body: JSON.stringify({ ids, is_seen: isSeen }),
     headers: { 'Content-Type': 'application/json' },
   });
 }

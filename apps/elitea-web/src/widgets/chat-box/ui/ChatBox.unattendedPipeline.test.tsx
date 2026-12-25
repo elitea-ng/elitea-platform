@@ -25,15 +25,15 @@ const EVENTS_URL = '/api/v2/executions/00000002-0000-4000-8001-000000000000/exec
 const RESPONSE_ID = '00000000-0000-4000-8000-0000000016a1';
 const GENERATION = '00000000-0000-4000-8000-0000000016b1';
 
-const USER = { id: '900', entity_name: 'user', entity_meta: { id: 6 }, meta: { user_name: 'Reader' } };
+const USER = { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: { user_name: 'Reader' } };
 const AGENT = {
-  id: '901',
+  id: '00000901-0000-4000-8001-000000000000',
   entity_name: 'application',
   entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Classic Agent' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'agent' },
 };
 const PIPELINE = {
-  id: '902',
+  id: '00000902-0000-4000-8001-000000000000',
   entity_name: 'application',
   entity_meta: { id: '00000144-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'ETL Pipeline' },
   entity_settings: { version_id: '00000165-0000-4000-8001-000000000000', agent_type: 'pipeline' },
@@ -108,7 +108,7 @@ function renderChat(participant: Record<string, unknown>) {
       <QueryClientProvider client={queryClient}>
         <SocketClientContext.Provider value={socketClient}>
           <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '6', name: 'Reader', avatar: '' }} />
+            <ChatBox projectId={'00000002-0000-4000-8001-000000000000'} conversation={{ active: conversation }} user={{ id: '00000006-0000-4000-8001-000000000000', name: 'Reader', avatar: '' }} />
           </ThemeProvider>
         </SocketClientContext.Provider>
       </QueryClientProvider>
@@ -134,7 +134,7 @@ it('hides Run to completion and omits unattended for a pipeline target across re
   await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
   await user.keyboard('{Enter}');
   await waitFor(() => expect(startBodies).toHaveLength(1));
-  expect(startBodies[0]).toMatchObject({ participant_id: 902 });
+  expect(startBodies[0]).toMatchObject({ participant_id: '00000902-0000-4000-8001-000000000000' });
   expect(Object.hasOwn(startBodies[0] ?? {}, 'unattended')).toBe(false);
 
   // Unmount and remount (simulating page reload): control stays hidden and unattended stays omitted.
@@ -157,7 +157,7 @@ it('hides Run to completion and omits unattended for a pipeline target across re
   await user.keyboard('{Enter}');
   await waitFor(() => expect(startBodies).toHaveLength(1));
   expect(startBodies[0]).toMatchObject({
-    participant_id: 901,
+    participant_id: '00000901-0000-4000-8001-000000000000',
     unattended: { continue_step_limit: true, continue_output_limit: true, goal_check: true },
   });
 }, INTEGRATION_TIMEOUT_MS);
@@ -190,7 +190,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
     http.get('*/elitea_core/application/prompt_lib/00000002-0000-4000-8001-000000000000/00000244-0000-4000-8001-000000000000', async () => {
       await gate.wait();
       return HttpResponse.json({
-        id: 244,
+        id: '00000244-0000-4000-8001-000000000000',
         name: currentType === 'pipeline' ? 'Delayed Pipeline' : 'Delayed Agent',
         versions: [{ id: '00000265-0000-4000-8001-000000000000', name: 'base' }],
         version_details: {
@@ -204,7 +204,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
   );
 
   const UNTYPED_TARGET = {
-    id: '903',
+    id: '00000903-0000-4000-8001-000000000000',
     entity_name: 'application',
     entity_meta: { id: '00000244-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000', name: 'Delayed Target' },
     entity_settings: { version_id: '00000265-0000-4000-8001-000000000000' },
@@ -225,7 +225,7 @@ it('fails closed during cold-open load for an application lacking entity_setting
 
   gate.release();
   await waitFor(() => expect(startBodies).toHaveLength(1));
-  expect(startBodies[0]).toMatchObject({ participant_id: 903 });
+  expect(startBodies[0]).toMatchObject({ participant_id: '00000903-0000-4000-8001-000000000000' });
   expect(Object.hasOwn(startBodies[0] ?? {}, 'unattended')).toBe(false);
   expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
   pendingView.unmount();

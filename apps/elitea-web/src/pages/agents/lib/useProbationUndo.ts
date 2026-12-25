@@ -20,7 +20,7 @@ export function useProbationUndo(projectId: string, rows: readonly Application[]
   const { decide } = useWorkforcePolicyActions(projectId);
   const { mutate } = decide;
   const actionByApplication = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, string>();
     for (const action of actions.data?.rows ?? []) {
       if (action.kind === 'auto_hire' && action.status === 'applied') map.set(action.application_id, action.id);
     }

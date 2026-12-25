@@ -36,6 +36,7 @@ import {
   type ExecutionSuspensionRow,
 } from '@/features/kill-switch';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
@@ -173,7 +174,7 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
                     component="div"
                     data-testid={`kill-switch-approved-${row.id}`}
                   >
-                    {t('pages.admin.killSwitch.approvedBy', 'Approved by user')} {row.resume_approved_by}
+                    {t('pages.admin.killSwitch.approvedBy', 'Approved by user')} <ShortIds text={row.resume_approved_by} />
                   </Typography>
                 )}
               </TableCell>

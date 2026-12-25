@@ -52,7 +52,9 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 	recorder := adminDo(t, env.gatedAccessRouter(accessReader), http.MethodGet, accessTokens, nil)
 	expectStatus(t, recorder, http.StatusOK)
 	raw := recorder.Body.String()
-	for _, forbidden := range []string{`"token"`, `"uuid"`, "digest", "11111111-1111", "22222222-2222"} {
+	// The id of a token is its GUID: a name for the row, not a credential. The
+	// second GUID is that of the stale inherit row, which is not listed.
+	for _, forbidden := range []string{`"token"`, `"uuid"`, "digest", "22222222-2222"} {
 		if strings.Contains(raw, forbidden) {
 			t.Fatalf("the listing carries %s: %s", forbidden, raw)
 		}

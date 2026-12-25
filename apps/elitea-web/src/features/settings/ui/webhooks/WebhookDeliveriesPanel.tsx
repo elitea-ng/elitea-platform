@@ -29,6 +29,7 @@ import {
   redeliverWebhookDelivery,
   useListWebhookDeliveries,
 } from '@/shared/api/generated/webhooks/webhooks';
+import { ShortIds } from '@/shared/ui/IdText';
 
 export interface WebhookDeliveriesPanelProps {
   readonly projectId: string;
@@ -118,7 +119,7 @@ export function WebhookDeliveriesPanel({ projectId, webhookId, canRedeliver }: W
                 <Typography variant="bodySmall">{delivery.event}</Typography>
                 {delivery.redelivery_of ? (
                   <Typography variant="bodySmall" color="text.secondary">
-                    {t('entities.webhook.deliveries.redeliveryOf', 'Redelivery of {{id}}', { id: delivery.redelivery_of })}
+                    <ShortIds text={t('entities.webhook.deliveries.redeliveryOf', 'Redelivery of {{id}}', { id: delivery.redelivery_of })} />
                   </Typography>
                 ) : null}
               </TableCell>

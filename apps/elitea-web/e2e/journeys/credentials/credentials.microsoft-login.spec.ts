@@ -219,7 +219,7 @@ test('MS-2: Login saves the credential, signs in through the popup, shows the ac
   await page.getByTestId('microsoft-login-button').click();
   const createdResponse = await created;
   expect(createdResponse.ok(), await createdResponse.text()).toBe(true);
-  const credential = (await createdResponse.json()) as { id: string | number; uuid?: string };
+  const credential = (await createdResponse.json()) as { id: string; uuid?: string };
   createdCredentialIds.push(String(credential.id));
   await popupOpened;
 

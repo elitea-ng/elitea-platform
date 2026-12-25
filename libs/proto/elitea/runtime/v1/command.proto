@@ -266,7 +266,8 @@ message WorkerDelegationGrantV1 {
   string callee_application_id = 12;
   // sub_agent, agent_tool, pipeline_child or pipeline_node.
   string edge_kind = 3;
-  uint64 grant_id = 4;
+  // The grant, a canonical GUID.
+  string grant_id = 13;
   // The lowercase hex SHA-256 of grant_set, as a delegation step records it.
   string digest = 5;
   // The approved set in its canonical JSON form (schema
@@ -274,7 +275,7 @@ message WorkerDelegationGrantV1 {
   // digest does not match it.
   string grant_set = 6;
   reserved 7 to 10;
-  reserved 1, 2;
+  reserved 1, 2, 4;
 }
 
 // What the run principal may use (ADR-0044 Amendment 1, rule 1). Main

@@ -175,7 +175,7 @@ test('J19b: create a credential, verify it persisted, then delete it', async ({ 
     save.click(),
   ]);
   expect(createResponse.ok()).toBe(true);
-  const created = (await createResponse.json()) as { id?: string | number; uuid?: string };
+  const created = (await createResponse.json()) as { id?: string; uuid?: string };
   // The detail/delete routes accept either the numeric id or the uuid; this
   // uses the id, so `uuid` is exercised by the Go unit tests rather than here.
   const configId = String(created.id ?? '');
@@ -379,7 +379,7 @@ test('J19d: each section lists its own rows, and a toolkit credential can be lin
       },
     );
     expect(toolkit.status(), await toolkit.text()).toBe(201);
-    toolkitId = String(((await toolkit.json()) as { id?: string | number }).id ?? '');
+    toolkitId = String(((await toolkit.json()) as { id?: string }).id ?? '');
     expect(toolkitId).not.toBe('');
   } finally {
     if (toolkitId !== '') {

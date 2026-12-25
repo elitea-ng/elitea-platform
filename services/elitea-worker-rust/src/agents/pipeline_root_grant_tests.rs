@@ -18,6 +18,7 @@ use elitea_agent_runtime::delegation::{
     DelegationGrant, DelegationPolicy, DelegationScope, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
     PrincipalBound, PrincipalToolkit,
 };
+use elitea_object_ids::DelegationGrantId;
 use std::collections::BTreeMap;
 
 const BATCH_URL: &str = "https://mcp.example.invalid/v1/mcp";
@@ -1069,7 +1070,8 @@ fn batch_with(tools: &[&str]) -> Value {
 /// The approved grant of the edge root -> S over `tools` of `batch`.
 fn grant_of(callee: u64, tools: &[&str]) -> (EdgeKey, DelegationGrant) {
     let set = GrantSet::from_tools(&[batch_with(tools)]);
-    let grant = DelegationGrant::new(41, set.digest(), set).expect("an approved grant");
+    let grant = DelegationGrant::new(DelegationGrantId::from_test_number(41), set.digest(), set)
+        .expect("an approved grant");
     let edge = EdgeKey {
         caller: ApplicationId::from_test_number(u128::from(ROOT_ID)),
         callee: ApplicationId::from_test_number(u128::from(callee)),

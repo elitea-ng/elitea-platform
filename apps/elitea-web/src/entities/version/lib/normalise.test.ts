@@ -203,8 +203,8 @@ describe('normaliseVersionSummaries', () => {
   };
 
   it('maps every entry in order', () => {
-    const second: ApplicationVersionSummary = { ...wire, id: '2', name: 'v2' };
-    expect(normaliseVersionSummaries([wire, second]).map((v) => v.id)).toEqual(['1', '2']);
+    const second: ApplicationVersionSummary = { ...wire, id: '00000002-0000-4000-8001-000000000000', name: 'v2' };
+    expect(normaliseVersionSummaries([wire, second]).map((v) => v.id)).toEqual(['1', '00000002-0000-4000-8001-000000000000']);
   });
 
   it('returns an empty array for an empty input', () => {

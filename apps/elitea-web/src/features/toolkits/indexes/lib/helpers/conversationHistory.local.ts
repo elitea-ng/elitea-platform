@@ -41,7 +41,7 @@ interface SwarmChildMeta {
 
 /** `entities/message`'s `MessageItemWire` is deliberately narrow (only what its own normalizers read: `id`/`item_details.content`) — the swarm-child text extraction below additionally needs `item_type` (baseline: `item.item_type === 'text_message'`), which is real API-response shape, not invented. */
 interface ConversationMessageItemWire {
-  readonly id: number;
+  readonly id: string;
   readonly item_type?: string;
   readonly item_details?: { readonly content?: string };
 }
@@ -71,10 +71,10 @@ type MessageGroupWithSwarmMeta = Omit<MessageGroupWire, 'message_items'> & {
 };
 
 function isUserMessage(
-  authorParticipantId: string | number | undefined,
-  sentToId: string | number | undefined,
-  userIds: readonly (string | number | undefined)[],
-  replyToId: string | number | undefined,
+  authorParticipantId: string | undefined,
+  sentToId: string | undefined,
+  userIds: readonly (string | undefined)[],
+  replyToId: string | undefined,
   sentTo: unknown,
 ): boolean {
   return (

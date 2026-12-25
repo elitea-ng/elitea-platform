@@ -129,11 +129,11 @@ describe('tauriWorkspaceIpc', () => {
   });
 
   it('listens through the event plugin and unlistens with the id it was given', async () => {
-    const callbacks: ((envelope: { event: string; id: number; payload: unknown }) => void)[] = [];
+    const callbacks: ((envelope: { event: string; id: string; payload: unknown }) => void)[] = [];
     const invoke = vi.fn((command: string) => Promise.resolve(command === 'plugin:event|listen' ? 42 : undefined));
     (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {
       invoke,
-      transformCallback: (callback: (envelope: { event: string; id: number; payload: unknown }) => void) => callbacks.push(callback),
+      transformCallback: (callback: (envelope: { event: string; id: string; payload: unknown }) => void) => callbacks.push(callback),
     };
 
     const ipc = tauriWorkspaceIpc();
@@ -142,14 +142,14 @@ describe('tauriWorkspaceIpc', () => {
 
     expect(invoke).toHaveBeenCalledWith('plugin:event|listen', { event: 'agent://event', target: { kind: 'Any' }, handler: 1 });
     const event: AgentEvent = { turn_id: 't', seq: 1, kind: 'error', payload: { code: 'x', message: 'boom' } };
-    callbacks[0]?.({ event: 'agent://event', id: 42, payload: event });
+    callbacks[0]?.({ event: 'agent://event', id: '00000042-0000-4000-8001-000000000000', payload: event });
     expect(seen).toEqual([event]);
     // A refusal's notice fields (ADR-0058 E6.5) pass through as the host sent them.
     const refused: AgentEvent = {
       turn_id: 't', seq: 2, kind: 'error',
       payload: { code: 'model_gateway.guardrail_blocked', message: 'the model gateway refused the request', stage: 'input', reference: '3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c', execution_id: 'exec-1' },
     };
-    callbacks[0]?.({ event: 'agent://event', id: 42, payload: refused });
+    callbacks[0]?.({ event: 'agent://event', id: '00000042-0000-4000-8001-000000000000', payload: refused });
     expect(seen).toEqual([event, refused]);
 
     off?.();

@@ -22,6 +22,7 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { GRANT_CAPABILITIES, capabilityLabel, obligationLabel } from './agentGovernanceCopy';
 import { futureInstant, objectIdText, scopeList, scopesFit } from './agentGovernanceModel';
@@ -234,7 +235,7 @@ export function CredentialGrantDialog({
       content={
         <Stack spacing={2} sx={{ pt: 2 }}>
           <Typography variant="bodyMedium" data-testid="credential-grant-project">
-            {t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: projectId })}
+            <ShortIds text={t('pages.admin.agentGovernance.project', 'Project {{project}}', { project: projectId })} />
           </Typography>
           {loadFailed ? (
             <Alert severity="error" data-testid="credential-grant-choices-error">
@@ -258,7 +259,7 @@ export function CredentialGrantDialog({
             error={form.toolkit.trim() !== '' && objectIdText(form.toolkit) === undefined}
             label={t('pages.admin.credentialGrants.field.toolkit', 'Toolkit id')}
             onChange={(event) => set({ toolkit: event.target.value })}
-            slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'credential-grant-toolkit' } }}
+            slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'credential-grant-toolkit' } }}
           />
           <ChoiceField
             value={form.reference}

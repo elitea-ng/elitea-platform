@@ -35,7 +35,7 @@ beforeEach(() => {
     getListApplicationsMockHandler({ rows: [], total: 0, page: 1, page_size: 20, total_pages: 0 }),
     getListPublicApplicationsMockHandler({ rows: [], total: 0 }),
     getPermissionListMockHandler([]),
-    getListTagsMockHandler({ rows: [{ id: 1, name: 'alpha', data: {} }], total: 1 }),
+    getListTagsMockHandler({ rows: [{ id: '00000001-0000-4000-8001-000000000000', name: 'alpha', data: {} }], total: 1 }),
     getGetSocialTrendingAuthorsMockHandler([{ id: '7', name: 'Grace Hopper', email: 'grace@example.com', avatar: '', likes: 3 }]),
   );
 });

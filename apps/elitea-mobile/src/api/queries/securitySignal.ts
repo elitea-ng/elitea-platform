@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError } from '@/api/errors';
 import type { SignalLink } from '@/linking/securitySignalLink';
-import { type ObjectId, projectOrPlatformIdSchema } from '@/api/ids';
+import { type ObjectId, projectOrPlatformIdSchema, shortId } from '@/api/ids';
 
 /**
  * One security signal, read-only (ADR-0058 E5.16, client contract 1.87:
@@ -26,7 +26,7 @@ export const SECURITY_SIGNAL_COPY = {
   unsupported: "This workspace doesn't show security signals in the app yet.",
   failed: "Couldn't load this signal. Go back and open it again.",
   platform: 'Platform',
-  project: (id: ObjectId) => `Project ${id}`,
+  project: (id: ObjectId) => `Project ${shortId(id)}`,
   sectionSignal: 'Signal',
   sectionActor: 'Who and where from',
   type: 'Type',

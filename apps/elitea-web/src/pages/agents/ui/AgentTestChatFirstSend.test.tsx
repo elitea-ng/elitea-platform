@@ -22,22 +22,22 @@ import { resetAgentTestConversationsForTests } from '../lib/useAgentTestConversa
 import { AgentTestChat } from './AgentTestChat';
 
 const globals = globalThis as unknown as Record<string, unknown>;
-const IDENTITY = { projectId: '00000009-0000-4000-8001-000000000000', applicationId: '00000042-0000-4000-8001-000000000000', agentName: 'My Agent', versionId: '00000007-0000-4000-8001-000000000000', agentType: 'openai', userId: '6' };
-const USER = { id: '6', name: 'Test user', avatar: '' };
+const IDENTITY = { projectId: '00000009-0000-4000-8001-000000000000', applicationId: '00000042-0000-4000-8001-000000000000', agentName: 'My Agent', versionId: '00000007-0000-4000-8001-000000000000', agentType: 'openai', userId: '00000006-0000-4000-8001-000000000000' };
+const USER = { id: '00000006-0000-4000-8001-000000000000', name: 'Test user', avatar: '' };
 const UUID = '00000000-0000-4000-8000-000000000abc';
 let streams: TestEventSourceRegistry;
 let scrollIntoView: PropertyDescriptor | undefined;
 
 const created = {
-  id: 501,
+  id: '00000501-0000-4000-8001-000000000000',
   uuid: UUID,
   name: 'My Agent',
   source: 'editor_test',
   is_private: true,
-  meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '6', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
+  meta: { is_hidden: true, editor_test: { revision: 1, actor_id: '00000006-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000', application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' } },
   participants: [
-    { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
-    { id: '901', entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai' } },
+    { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
+    { id: '00000901-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000042-0000-4000-8001-000000000000', project_id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: 'openai' } },
   ],
 };
 
@@ -63,7 +63,7 @@ function installRoutes(pending: Promise<void>, createStatus = 200): Routes {
       return HttpResponse.json({
         task_id: `run-${String(admitted.length)}`,
         response_message_id: '20000000-0000-4000-8000-000000000001',
-        events_url: `/api/v2/executions/9/run-${String(admitted.length)}/events`,
+        events_url: `/api/v2/executions/00000009-0000-4000-8001-000000000000/run-${String(admitted.length)}/events`,
       });
     }),
     http.put('*/elitea_core/entity_settings/prompt_lib/:projectId/:conversationId/:participantId', async ({ request }) =>
@@ -131,7 +131,7 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     create.release();
 
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
-    expect(routes.admitted[0]).toMatchObject({ conversation_uuid: UUID, participant_id: 901, payload: { user_input: 'Hello' } });
+    expect(routes.admitted[0]).toMatchObject({ conversation_uuid: UUID, participant_id: '00000901-0000-4000-8001-000000000000', payload: { user_input: 'Hello' } });
     await waitFor(() => expect(input).toHaveValue(''));
     expect(routes.creates).toHaveLength(1);
     // The one admitted turn opened its stream: the run settled into one send, and nothing else is pending.

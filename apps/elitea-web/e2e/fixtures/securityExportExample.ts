@@ -25,8 +25,8 @@ const SINK_BASE = {
   secrets_set: ['hmac_keys'],
   delivery: 'active',
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: '00000000-0000-4000-8000-001000000001',
+  updated_by: '00000000-0000-4000-8000-001000000001',
   created_at: '2026-12-11T09:00:00Z',
   updated_at: '2026-12-11T09:00:00Z',
 } as const;

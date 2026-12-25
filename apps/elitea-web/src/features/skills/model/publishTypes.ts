@@ -60,7 +60,7 @@ export interface PublicSkillSummary {
   readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly description?: string | undefined;
-  readonly owner_id?: number | undefined;
+  readonly owner_id?: string | undefined;
   readonly tags?: readonly string[] | undefined;
   readonly versions?: readonly PublicSkillVersionSummary[] | undefined;
   readonly has_published_version?: boolean | undefined;

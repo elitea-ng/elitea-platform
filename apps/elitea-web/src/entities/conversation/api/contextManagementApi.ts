@@ -202,7 +202,7 @@ export function useGetConversationSummariesQuery(
 /* manifest: conversation.updateSummary */
 
 export interface UpdateSummaryParams extends ConversationScopedParams {
-  readonly summaryId: string | number;
+  readonly summaryId: string;
   readonly [key: string]: unknown;
 }
 
@@ -223,7 +223,7 @@ export function useUpdateSummaryMutation(): UseMutationResult<SummaryWire, unkno
 /* manifest: conversation.deleteSummary */
 
 export interface DeleteSummaryParams extends ConversationScopedParams {
-  readonly summaryId: string | number;
+  readonly summaryId: string;
 }
 
 export async function deleteSummary(params: DeleteSummaryParams): Promise<unknown> {

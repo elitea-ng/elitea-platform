@@ -64,10 +64,10 @@ const streamEnvelopeSchema = z.looseObject({
  */
 const predictEmitSchema = z.looseObject({
   conversation_uuid: z.string().optional(),
-  conversation_id: z.union([z.string(), z.number()]).optional(),
+  conversation_id: z.string().optional(),
   project_id: z.string().optional(),
-  version_id: z.union([z.string(), z.number()]).optional(),
-  participant_id: z.union([z.string(), z.number()]).optional(),
+  version_id: z.string().optional(),
+  participant_id: z.string().optional(),
   content: z.unknown().optional(),
   input: z.unknown().optional(),
 });
@@ -79,7 +79,7 @@ const predictEmitSchema = z.looseObject({
  * stays permissive rather than pinning one name.
  */
 const roomLifecycleEmitSchema = z.looseObject({
-  conversation_id: z.union([z.string(), z.number()]).optional(),
+  conversation_id: z.string().optional(),
   conversation_uuid: z.string().optional(),
   project_id: z.string().optional(),
   room_id: z.string().optional(),
@@ -93,7 +93,7 @@ const roomLifecycleEmitSchema = z.looseObject({
  */
 const leaveRoomsEmitSchema = z.union([
   roomLifecycleEmitSchema,
-  z.array(z.union([z.string(), z.number()])),
+  z.array(z.string()),
   z.undefined(),
 ]);
 
@@ -128,17 +128,17 @@ const notificationsNotifyReceiveSchema = z.unknown();
 
 // -- MCP ----------------------------------------------------------------------
 const mcpStatusReceiveSchema = z.looseObject({
-  project_id: z.union([z.string(), z.number()]).optional(),
+  project_id: z.string().optional(),
   connected: z.boolean().optional(),
   type: z.string().optional(),
 });
 const testMcpConnectionEmitSchema = z.looseObject({
   stream_id: z.string().optional(),
   message_id: z.string().optional(),
-  project_id: z.union([z.string(), z.number()]).optional(),
+  project_id: z.string().optional(),
   toolkit_config: z
     .looseObject({
-      toolkit_id: z.union([z.string(), z.number()]).optional(),
+      toolkit_id: z.string().optional(),
       toolkit_name: z.string().optional(),
       type: z.string().optional(),
       settings: z.unknown().optional(),
@@ -152,15 +152,15 @@ const testMcpConnectionReceiveSchema = streamEnvelopeSchema;
 const chatMessageSyncReceiveSchema = z.record(z.string(), z.unknown());
 const chatMessageDeleteReceiveSchema = z.looseObject({ message_group_uid: z.string().optional() });
 const chatMessageDeleteAllReceiveSchema = z.looseObject({
-  conversation_id: z.union([z.string(), z.number()]).optional(),
+  conversation_id: z.string().optional(),
 });
 const chatParticipantDeleteReceiveSchema = z.looseObject({
-  conversation_id: z.union([z.string(), z.number()]).optional(),
-  participant_id: z.union([z.string(), z.number()]).optional(),
+  conversation_id: z.string().optional(),
+  participant_id: z.string().optional(),
 });
 const chatParticipantUpdateReceiveSchema = z.record(z.string(), z.unknown());
 const chatConversationNameUpdatedReceiveSchema = z.looseObject({
-  conversation_id: z.union([z.string(), z.number()]).optional(),
+  conversation_id: z.string().optional(),
   name: z.string().optional(),
 });
 const socketValidationErrorReceiveSchema = z.looseObject({
@@ -173,7 +173,7 @@ const socketValidationErrorReceiveSchema = z.looseObject({
 const asrStartEmitSchema = z.looseObject({
   project_id: z.string().optional(),
   model_name: z.string().optional(),
-  model_project_id: z.union([z.string(), z.number()]).optional(),
+  model_project_id: z.string().optional(),
   language: z.string().optional(),
 });
 /** `audio` is a PCM16 ArrayBuffer (useStreamingSpeechRecognition.hooks.js:201) — not zod-structurally representable, validated as present. */
@@ -187,9 +187,9 @@ const asrVadFlushReceiveSchema = z.looseObject({});
 
 // -- TTS (features/chat/lib/hooks/useTextToSpeech.hooks.js) ------------------
 const ttsStartEmitSchema = z.looseObject({
-  project_id: z.union([z.string(), z.number()]).optional(),
+  project_id: z.string().optional(),
   model_name: z.string().optional(),
-  model_project_id: z.union([z.string(), z.number()]).optional(),
+  model_project_id: z.string().optional(),
   text: z.string().optional(),
   voice: z.string().optional(),
   speed: z.number().optional(),

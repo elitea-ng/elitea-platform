@@ -45,7 +45,7 @@ describe('Assistant answer attachments & HTML preview', () => {
       createdAt: '2026-12-06T09:40:00Z',
       messageItems: [
         {
-          id: 128,
+          id: '00000128-0000-4000-8001-000000000000',
           uuid: 'att-img-1',
           item_type: 'attachment_message',
           item_details: {
@@ -57,7 +57,7 @@ describe('Assistant answer attachments & HTML preview', () => {
           },
         },
         {
-          id: 129,
+          id: '00000129-0000-4000-8001-000000000000',
           uuid: 'att-html-1',
           item_type: 'attachment_message',
           item_details: {
@@ -69,7 +69,7 @@ describe('Assistant answer attachments & HTML preview', () => {
           },
         },
         {
-          id: 130,
+          id: '00000130-0000-4000-8001-000000000000',
           uuid: 'att-json-1',
           item_type: 'attachment_message',
           item_details: {
@@ -140,7 +140,7 @@ describe('Assistant answer attachments & HTML preview', () => {
 
     const persisted = [
       {
-        id: 129,
+        id: '00000129-0000-4000-8001-000000000000',
         uuid: 'att-html-1',
         item_type: 'attachment_message',
         item_details: {

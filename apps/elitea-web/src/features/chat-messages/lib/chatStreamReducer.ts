@@ -1,3 +1,4 @@
+import { idOrNone } from '@elitea/client-core/ids';
 import { applyNodeRecoveryFrame } from './chatStreamNodeRecovery';
 import { applyPipelineFrame } from './chatStreamPipelineFrames';
 import { applyStaticPauseFrame } from './chatStreamStaticPause';
@@ -148,8 +149,8 @@ export function applyChatStreamFrame(
  * and name it shows before the reload does.
  */
 function withAnswerParticipant(history: readonly ChatMessage[], frame: ChatStreamFrame, context: ChatStreamContext): readonly ChatMessage[] {
-  const id = frame.participant_id;
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) return history;
+  const id = idOrNone(frame.participant_id);
+  if (id === undefined) return history;
   const target = findTarget(history, frame);
   const message = history[target];
   if (!message || message.role === 'user') return history;

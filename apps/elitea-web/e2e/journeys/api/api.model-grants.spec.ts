@@ -127,7 +127,7 @@ async function createPlatformModel(
   title: string,
   provider: string,
   grant: Record<string, unknown>,
-): Promise<number> {
+): Promise<string> {
   const response = await request.post(MODELS_URL, {
     data: {
       elitea_title: title,
@@ -141,12 +141,12 @@ async function createPlatformModel(
   });
   expect(response.status(), await detail(response)).toBe(201);
   const body = (await response.json()) as { id?: unknown };
-  return Number(body.id);
+  return String(body.id ?? '');
 }
 
 /** One row of the admin platform-model listing. */
 interface ListedPlatformModel {
-  readonly id: number;
+  readonly id: string;
   readonly elitea_title: string;
   readonly share_scope: string;
   readonly shared_with: readonly number[];
@@ -168,7 +168,7 @@ async function readPlatformModel(
 /** Re-grant one platform model, keeping everything else it holds. */
 async function regrantPlatformModel(
   request: APIRequestContext,
-  model: { readonly id: number; readonly title: string; readonly provider: string },
+  model: { readonly id: string; readonly title: string; readonly provider: string },
   grant: Record<string, unknown>,
 ): Promise<void> {
   const response = await request.put(`${MODELS_URL}/${String(model.id)}`, {
@@ -200,9 +200,9 @@ async function projectSeesModel(
 async function deletePlatformRow(
   request: APIRequestContext,
   url: string,
-  id: number | undefined,
+  id: string | undefined,
 ): Promise<void> {
-  if (id === undefined || Number.isNaN(id)) return;
+  if (id === undefined || id === '') return;
   await request.delete(`${url}/${String(id)}`, { headers: API_REASON_HEADERS });
 }
 
@@ -210,14 +210,14 @@ async function deletePlatformRow(
 async function readPlatformProviderId(
   request: APIRequestContext,
   title: string,
-): Promise<number | undefined> {
+): Promise<string | undefined> {
   const response = await request.get(PROVIDERS_URL);
   if (!response.ok()) return undefined;
   const body = (await response.json()) as {
     items?: readonly { readonly id?: unknown; readonly elitea_title?: unknown }[];
   };
   const found = (body.items ?? []).find((item) => item.elitea_title === title);
-  return found === undefined ? undefined : Number(found.id);
+  return found === undefined ? undefined : String(found.id);
 }
 
 test('a platform model is offered to the projects it is granted to, and to no others', async ({
@@ -238,8 +238,8 @@ test('a platform model is offered to the projects it is granted to, and to no ot
 
   const provider = autotestName('grant_prov');
   const modelTitle = autotestName('grant_model');
-  let modelId: number | undefined;
-  let providerId: number | undefined;
+  let modelId: string | undefined;
+  let providerId: string | undefined;
 
   try {
     await createPlatformProvider(request, provider);
@@ -300,8 +300,8 @@ test('an agent on a restricted platform model cannot be published, and one on an
 
   const provider = autotestName('pubgrant_prov');
   const modelTitle = autotestName('pubgrant_model');
-  let modelId: number | undefined;
-  let providerId: number | undefined;
+  let modelId: string | undefined;
+  let providerId: string | undefined;
   let agentId: string | undefined;
 
   try {

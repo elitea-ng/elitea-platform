@@ -25,7 +25,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const WIKI_ID = 'acme--svc--main';
 const IDENTITY: RepositoryIdentity = { repository: 'acme/svc', branch: null };
 const SETTINGS: ToolkitSettings = { repository: 'acme/svc', branch: 'main' };
-const TOOLKIT = { id: 42, name: 'Svc wiki', type: 'wikis', settings: SETTINGS };
+const TOOLKIT = { id: '00000042-0000-4000-8001-000000000000', name: 'Svc wiki', type: 'wikis', settings: SETTINGS };
 
 const PAGES = [
   `${WIKI_ID}/wiki_pages/README.md`,

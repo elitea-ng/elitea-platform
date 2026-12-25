@@ -96,7 +96,7 @@ const PROVIDERS_URL = BASE_URL + '/api/v2/admin/gateway/providers';
  * journey reads — the route publishes more.
  */
 interface ProviderRow {
-  readonly id: number;
+  readonly id: string;
   readonly elitea_title: string;
   readonly status_ok: boolean;
   readonly created_at: string;

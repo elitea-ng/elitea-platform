@@ -61,10 +61,10 @@ export function useAgentMemoryAbilities(projectId: string | undefined, applicati
 }
 
 /** One entry as it is now; `history` holds every version, newest first. */
-export function useAgentMemoryEntry(projectId: string | undefined, applicationId: AgentId | undefined, entryId: number | undefined) {
+export function useAgentMemoryEntry(projectId: string | undefined, applicationId: AgentId | undefined, entryId: string | undefined) {
   return useQuery<AgentMemoryEntry>({
     queryKey: [...agentMemoryKey(projectId ?? '', applicationId ?? ''), 'entry', entryId],
-    queryFn: () => fetchAgentMemoryEntry(projectId ?? '', applicationId ?? '', entryId ?? 0),
+    queryFn: () => fetchAgentMemoryEntry(projectId ?? '', applicationId ?? '', entryId ?? ''),
     enabled: enabledFor(projectId, applicationId) && entryId !== undefined,
     retry: false,
   });
@@ -78,7 +78,7 @@ export function useAgentMemoryWrites(projectId: string, applicationId: AgentId) 
     [queryClient, projectId, applicationId],
   );
   const update = useMutation({
-    mutationFn: ({ entryId, change }: { readonly entryId: number; readonly change: AgentMemoryUpdate }) =>
+    mutationFn: ({ entryId, change }: { readonly entryId: string; readonly change: AgentMemoryUpdate }) =>
       changeAgentMemoryEntry(projectId, applicationId, entryId, change),
     // The saved entry is the answer: the chip shows it at once, before the
     // refetch the invalidation starts.
@@ -86,7 +86,7 @@ export function useAgentMemoryWrites(projectId: string, applicationId: AgentId) 
     onSettled: invalidate,
   });
   const remove = useMutation({
-    mutationFn: (entryId: number) => forgetAgentMemoryEntry(projectId, applicationId, entryId),
+    mutationFn: (entryId: string) => forgetAgentMemoryEntry(projectId, applicationId, entryId),
     onSettled: invalidate,
   });
   const clear = useMutation({ mutationFn: () => clearAllAgentMemory(projectId, applicationId), onSettled: invalidate });

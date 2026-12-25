@@ -9,7 +9,7 @@
 export const SECURITY_ROUTES_EXAMPLE = {
   routes: [
     {
-      id: 1,
+      id: '00000000-0000-4000-8000-010000000001',
       name: 'Default security route',
       enabled: true,
       is_default: true,

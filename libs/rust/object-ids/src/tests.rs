@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::{
     AgentTeamId, ApplicationId, ApplicationVersionId, BucketId, ConfigurationId, ConversationId,
-    FolderId, IdError, ListingId, MessageId, NotificationId, ParticipantId, ProjectId, ReleaseId,
-    RoleId, SkillId, SkillVersionId, ToolkitId, UserId, lenient,
+    DelegationGrantId, FolderId, IdError, ListingId, MemoryId, MessageId, NotificationId,
+    ParticipantId, ProjectId, ReleaseId, RoleId, SkillId, SkillVersionId, ToolkitId, UserId,
+    lenient,
 };
 
 const A: &str = "254d24d7-d582-43db-8eba-218657890e39";
@@ -43,6 +44,8 @@ fn every_type_reads_the_same_text() {
     assert_eq!(A.parse::<BucketId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<NotificationId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<FolderId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<MemoryId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<DelegationGrantId>().unwrap().to_string(), A);
 }
 
 #[test]
@@ -270,4 +273,5 @@ fn the_ids_of_the_second_set_are_distinct_types_with_the_same_rules() {
     assert!(ConfigurationId::from_test_number(1).is_valid());
     assert!(ReleaseId::from_test_number(1).is_valid());
     assert!(FolderId::from_test_number(1).is_valid());
+    assert!(MemoryId::from_test_number(1).is_valid());
 }

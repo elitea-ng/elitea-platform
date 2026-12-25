@@ -10381,7 +10381,7 @@ components:
         PUT writes.
       required: [id, project_id]
       properties:
-        id: { type: integer }
+        id: { type: string, format: uuid }
         project_id: { type: string, format: uuid }
         data_retention_limit: { type: integer, nullable: true }
         test_duration_limit: { type: integer, nullable: true }

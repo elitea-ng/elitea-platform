@@ -32,7 +32,7 @@ export async function fetchAgentMemory(projectId: string, applicationId: AgentId
 }
 
 /* manifest: agentMemory.get */
-export async function fetchAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: number): Promise<AgentMemoryEntry> {
+export async function fetchAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: string): Promise<AgentMemoryEntry> {
   return bodyOf<AgentMemoryEntry>(await getAgentMemoryEntry(projectId, applicationId, entryId));
 }
 
@@ -40,14 +40,14 @@ export async function fetchAgentMemoryEntry(projectId: string, applicationId: Ag
 export async function changeAgentMemoryEntry(
   projectId: string,
   applicationId: AgentId,
-  entryId: number,
+  entryId: string,
   change: AgentMemoryUpdate,
 ): Promise<AgentMemoryEntry> {
   return bodyOf<AgentMemoryEntry>(await updateAgentMemoryEntry(projectId, applicationId, entryId, change));
 }
 
 /* manifest: agentMemory.delete */
-export async function forgetAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: number): Promise<void> {
+export async function forgetAgentMemoryEntry(projectId: string, applicationId: AgentId, entryId: string): Promise<void> {
   await deleteAgentMemoryEntry(projectId, applicationId, entryId);
 }
 

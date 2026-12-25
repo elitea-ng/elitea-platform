@@ -18,6 +18,7 @@ import { t } from '@/shared/i18n';
 import { usePublicProjectId } from '@/shared/lib/hooks/usePublicProjectId';
 import { useSelectedProject } from '@/widgets/app-shell';
 import { useProjectOptions } from '@/widgets/sidebar';
+import { shortId } from '@/shared/ui/IdText';
 
 interface SecretsLinkProject {
   /** The link names a project other than the selected one and was not dismissed. */
@@ -50,7 +51,7 @@ export function useSecretsLinkProject(linkProjectId: string): SecretsLinkProject
     dismissed,
     notice: {
       linkProjectName:
-        linkProject?.name ?? t('entities.secret.link.unknownProject', 'project {{id}}', { id: linkProjectId }),
+        linkProject?.name ?? t('entities.secret.link.unknownProject', 'project {{id}}', { id: shortId(linkProjectId) }),
       selectedProjectName: project?.name ?? '',
       onSwitch: canSwitch ? () => selectProject(String(linkProject.id), linkProject.name) : null,
       onDismiss: () => setDismissed(true),

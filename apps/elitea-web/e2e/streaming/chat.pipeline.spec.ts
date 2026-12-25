@@ -246,7 +246,7 @@ test('a pipeline authored on the pipelines create page runs its graph and answer
   // the conversation that attaches cleanly and 422s on every send.
   await expect(page.getByTestId('chat-with-pipeline-button')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('chat-with-pipeline-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });
@@ -260,7 +260,7 @@ test('a pipeline authored on the pipelines create page runs its graph and answer
   const conversationBody = (await conversationRead.json()) as {
     participants?: readonly {
       entity_name?: string;
-      entity_settings?: { version_id?: string | number; agent_type?: string };
+      entity_settings?: { version_id?: string; agent_type?: string };
     }[];
   };
   const participants = conversationBody.participants ?? [];

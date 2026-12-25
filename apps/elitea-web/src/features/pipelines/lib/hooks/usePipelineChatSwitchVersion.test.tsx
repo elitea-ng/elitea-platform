@@ -33,7 +33,7 @@ function baseInput(overrides: Partial<PipelineChatSwitchVersionInput> = {}): Pip
   return {
     projectId: 'p1',
     conversationId: '00000005-0000-4000-8001-000000000000',
-    participantId: 9,
+    participantId: '00000009-0000-4000-8001-000000000000',
     activeEntitySettings: { foo: 'bar' },
     versionId: '00000042-0000-4000-8001-000000000000',
     variables: [{ name: 'x', value: '1' }],

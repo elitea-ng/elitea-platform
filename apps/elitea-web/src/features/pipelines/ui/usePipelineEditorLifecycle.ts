@@ -220,7 +220,7 @@ export interface PipelineEditorHandleLike {
 export interface UsePipelineEditorHandleArgs<TEditorPanelHandle extends { readonly onRcvAgentEvent: (event: unknown) => void; readonly deleteAllRunNodes: () => void; readonly onStopRun: () => void }> {
   readonly editorPanelRef: { readonly current: TEditorPanelHandle | null };
   readonly pipelineId: string | undefined;
-  readonly activeParticipantId: string | number | undefined;
+  readonly activeParticipantId: string | undefined;
   readonly stopRunOnNodeStop: ((stop: boolean) => void) | undefined;
 }
 

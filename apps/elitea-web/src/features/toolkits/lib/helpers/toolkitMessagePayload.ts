@@ -43,7 +43,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 /** One conversation participant, as `useToolkitChatDispatch.hooks.ts` resolves it. Not exported: every consumer reaches it structurally through `BuildToolkitMessagePayloadInput.participant` (knip flags it as an unused export otherwise). */
 interface ToolkitPayloadParticipant {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: string;
 }
 

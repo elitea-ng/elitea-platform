@@ -29,7 +29,7 @@ interface ToolkitEditingNavBlocker {
 interface EditToolkitParticipant {
   readonly isCreating?: boolean;
   readonly isMCP?: boolean;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string };
   readonly meta?: { readonly id?: string; readonly mcp?: boolean };
 }

@@ -23,8 +23,8 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const member = (applicationId: string, versionId: string, name: string, projectId = '00000042-0000-4000-8001-000000000000') => ({ application_id: applicationId, project_id: projectId, version_id: versionId, name });
 const TEAMS = {
   rows: [
-    { id: '00000003-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Review crew', description: '', floor_policy: 'lead', lead_position: 2, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000006-0000-4000-8001-000000000000', '00000010-0000-4000-8001-000000000000', 'Reviewer')], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
-    { id: '00000004-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Mixed crew', description: '', floor_policy: 'addressed', lead_position: null, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000900-0000-4000-8001-000000000000', '00000901-0000-4000-8001-000000000000', 'Helper', '00000001-0000-4000-8001-000000000000')], created_by: 3, created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
+    { id: '00000003-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Review crew', description: '', floor_policy: 'lead', lead_position: 2, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000006-0000-4000-8001-000000000000', '00000010-0000-4000-8001-000000000000', 'Reviewer')], created_by: '00000003-0000-4000-8001-000000000000', created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
+    { id: '00000004-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000', name: 'Mixed crew', description: '', floor_policy: 'addressed', lead_position: null, members: [member('00000005-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', 'Coder'), member('00000900-0000-4000-8001-000000000000', '00000901-0000-4000-8001-000000000000', 'Helper', '00000001-0000-4000-8001-000000000000')], created_by: '00000003-0000-4000-8001-000000000000', created_at: '2026-11-20T08:00:00Z', updated_at: '2026-11-20T08:00:00Z' },
   ],
   total: 2,
 };
@@ -205,14 +205,14 @@ describe('useEnsureConversation for a team thread (#3053)', () => {
   it('adds the members as Teams → Start adds them, then writes the lead keeping the thread\'s meta', async () => {
     const calls = { participants: [] as unknown[], edits: [] as unknown[] };
     server.use(
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix it' })),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.participants.push(await request.json());
         return HttpResponse.json([
-          { id: 7, entity_name: 'user' },
-          { id: 88, entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
-          { id: 77, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
+          { id: '00000007-0000-4000-8001-000000000000', entity_name: 'user' },
+          { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
+          { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000' } },
         ]);
       }),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', meta: { local_work: { folder_name: 'repo' } }, participants: [] })),
@@ -249,11 +249,11 @@ describe('useEnsureConversation for a team thread (#3053)', () => {
         lead: true,
       });
     });
-    const floor = { policy: 'lead', lead_participant_id: 88 };
+    const floor = { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' };
     expect(ensured).toMatchObject({ id: '00000077-0000-4000-8001-000000000000', meta: { local_work: { folder_name: 'repo' }, floor } });
     expect(calls.participants).toEqual([
       [
-        { entity_name: 'user', entity_meta: { id: 3 } },
+        { entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
         { entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', agent_type: 'openai', variables: [], icon_meta: {} } },
         { entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000', variables: [], icon_meta: {} } },
       ],

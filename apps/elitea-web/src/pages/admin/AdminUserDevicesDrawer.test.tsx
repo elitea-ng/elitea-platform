@@ -18,8 +18,8 @@ import { serveConsoleLevel } from './__tests__/viewOnly';
 
 const USERS_BODY = {
   rows: [
-    { id: 11, name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
-    { id: 12, name: 'Cy Client', email: 'cy@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
+    { id: '00000011-0000-4000-8001-000000000000', name: 'Ada Admin', email: 'ada@example.com', last_login: null, suspended: false, is_admin: true, admin_roles: ['admin'] },
+    { id: '00000012-0000-4000-8001-000000000000', name: 'Cy Client', email: 'cy@example.com', last_login: null, suspended: false, is_admin: false, admin_roles: [] },
   ],
   total: 2,
   counts: { platform: 2, system: 0 },
@@ -43,7 +43,7 @@ const DEVICES = [
     resource: null,
     default_project_id: null,
     default_project_name: null,
-    user_id: 12,
+    user_id: '00000012-0000-4000-8001-000000000000',
     email: 'cy@example.com',
   },
   {
@@ -63,7 +63,7 @@ const DEVICES = [
     resource: null,
     default_project_id: null,
     default_project_name: null,
-    user_id: 12,
+    user_id: '00000012-0000-4000-8001-000000000000',
     email: 'cy@example.com',
   },
 ];
@@ -102,7 +102,7 @@ describe('Admin › Users → Devices', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
 
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
     expect(await within(drawer).findByText('Cy’s phone')).toBeVisible();
     await waitFor(() => expect(within(drawer).getByRole('button', { name: /^Revoke/ })).toBeDisabled());
@@ -113,14 +113,14 @@ describe('Admin › Users → Devices', () => {
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
 
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
 
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
-    expect(within(drawer).getByText('Cy Client (ID: 12)')).toBeVisible();
+    expect(within(drawer).getByText('Cy Client (ID: 00000012…)')).toBeVisible();
     expect(await within(drawer).findByText('Cy’s phone')).toBeVisible();
     await waitFor(() => expect(listUrls.length).toBeGreaterThanOrEqual(2));
     const queries = listUrls.map((url) => new URL(url).searchParams);
-    expect(queries.every((query) => query.get('user_id') === '12')).toBe(true);
+    expect(queries.every((query) => query.get('user_id') === '00000012-0000-4000-8001-000000000000')).toBe(true);
     // Live devices are paged in full; revoked history is a separate request.
     expect(queries.map((query) => query.get('state'))).toEqual(['active', 'revoked']);
 
@@ -145,7 +145,7 @@ describe('Admin › Users → Devices', () => {
       id: '6f1c2b1e-0000-4000-8000-000000000003',
       device_name: 'Agent on macOS',
       resource: 'https://elitea.example.test/llm',
-      default_project_id: 7,
+      default_project_id: '00000007-0000-4000-8001-000000000000',
       default_project_name: 'Team Alpha',
     };
     const unnamed = { ...model, id: '6f1c2b1e-0000-4000-8000-000000000004', device_name: 'Agent on Linux', default_project_name: null };
@@ -158,14 +158,14 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
 
     const named = await within(drawer).findByTestId(`native-device-row-${model.id}`);
     expect(within(named).getByText('Model endpoint')).toBeVisible();
     expect(within(named).getByText('Bills Team Alpha')).toBeVisible();
     const other = within(drawer).getByTestId(`native-device-row-${unnamed.id}`);
-    expect(within(other).getByText('Bills project 7')).toBeVisible();
+    expect(within(other).getByText('Bills project 00000007…')).toBeVisible();
     expect(within(other).queryByText(/Team Alpha/)).not.toBeInTheDocument();
   });
   // Regression: a failed revoke showed the server's machine word.
@@ -178,7 +178,7 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
     await user.click(await within(drawer).findByRole('button', { name: 'Revoke Cy’s phone' }));
     await user.click(within(await screen.findByTestId('native-device-revoke-dialog')).getByTestId('native-device-revoke-confirm'));
@@ -222,7 +222,7 @@ describe('Admin › Users → Devices', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
-    await user.click(screen.getByTestId('admin-user-devices-12'));
+    await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
 
     expect(await within(drawer).findByRole('button', { name: 'Revoke Forgotten tablet' })).toBeVisible();

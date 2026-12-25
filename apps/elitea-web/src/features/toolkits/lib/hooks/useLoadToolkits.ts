@@ -66,7 +66,7 @@ import { useSelectedProjectId } from './useSelectedProjectId';
 
 /** Not exported: no current caller needs these two apart from `UseLoadToolkitsResult` below. */
 interface ToolkitTag {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly data: { readonly type: string };
 }
@@ -102,7 +102,7 @@ export interface UseLoadToolkitsResult {
 /** Unique-by-`id`, name-sorted tags flattened out of the current page's rows — the baseline's own `tagList` in `useLoadToolkitData` (built from the SAME per-page `toolkitData?.rows`, not a separate full-catalogue fetch). */
 function collectRowTags(rows: readonly LoadedToolkit[] | undefined): readonly ToolkitTag[] {
   const allTags = (rows ?? []).flatMap((toolkit) => toolkit.tags ?? []);
-  const seenIds = new Set<number>();
+  const seenIds = new Set<string>();
   const uniqueTags: ToolkitTag[] = [];
   for (const tag of allTags) {
     if (tag.id && !seenIds.has(tag.id)) {
@@ -130,14 +130,14 @@ function toolkitTypeLabel(type: string, toolkitSchemas: ToolkitTypeSchemaMap | u
 /** `projectWideTagList` — every known toolkit TYPE (from the schema catalogue) as a selectable tag, name-sorted. */
 function buildProjectWideTagList(toolkitSchemas: ToolkitTypeSchemaMap | undefined): readonly ToolkitTag[] {
   return Object.keys(toolkitSchemas ?? {})
-    .map((type, index) => ({ id: index + 1, name: toolkitTypeLabel(type, toolkitSchemas), data: { type } }))
+    .map((type) => ({ id: type, name: toolkitTypeLabel(type, toolkitSchemas), data: { type } }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The MCP tab's fixed two-entry tag list (`Local`/`Remote`), independent of the schema catalogue. */
 const MCP_TAG_LIST: readonly ToolkitTag[] = [
-  { id: 1, name: McpCategory.Local, data: { type: 'local' } },
-  { id: 2, name: McpCategory.Remote, data: { type: 'mcp' } },
+  { id: 'local', name: McpCategory.Local, data: { type: 'local' } },
+  { id: 'mcp', name: McpCategory.Remote, data: { type: 'mcp' } },
 ];
 
 /**

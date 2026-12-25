@@ -64,7 +64,7 @@ export function filterSkillsByTags<T extends { readonly tags?: readonly string[]
  * keeps its order within the pinned and the unpinned skills. Applying the pins
  * here too moves a skill the moment it is pinned, before the list refetches.
  */
-export function sortSkills<T extends { readonly id?: string | number; readonly name: string; readonly created_at?: string | undefined }>(
+export function sortSkills<T extends { readonly id?: string; readonly name: string; readonly created_at?: string | undefined }>(
   items: readonly T[],
   sortBy: string | undefined,
   ascending: boolean,

@@ -7,12 +7,11 @@
  * rows than the server announced (`X-Audit-Export-Rows`) is never saved: the
  * download rejects instead of handing over a short file that looks whole.
  */
-import { parseObjectId } from '@elitea/client-core/ids';
 import { exportAuditTrail } from '@/shared/api/generated/admin/admin';
 import type { ExportAuditTrailParams } from '@/shared/api/generated/model';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
 
-import type { AuditQueryFilters, AuditViewMode } from './adminAuditApi';
+import { idFilter, type AuditQueryFilters, type AuditViewMode } from './adminAuditApi';
 
 export type AuditExportFormat = 'csv' | 'json';
 
@@ -28,12 +27,6 @@ export interface AuditExportResult {
   readonly total: number;
   /** True when the filters matched more rows than one export holds. */
   readonly truncated: boolean;
-}
-
-function optionalInteger(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) ? parsed : undefined;
 }
 
 /**
@@ -53,6 +46,13 @@ function durationParams(filters: AuditQueryFilters): Partial<ExportAuditTrailPar
   };
 }
 
+/** The person and the project of the filters. */
+function idParams(filters: AuditQueryFilters): Partial<ExportAuditTrailParams> {
+  const userId = idFilter(filters.userId);
+  const projectId = idFilter(filters.projectId);
+  return { ...(userId === undefined ? {} : { user_id: userId }), ...(projectId === undefined ? {} : { project_id: projectId }) };
+}
+
 /** The page's filters as the export's query, the same set the reads send. */
 function auditExportParams(
   filters: AuditQueryFilters,
@@ -65,15 +65,11 @@ function auditExportParams(
   if (filters.tab) params.tab = filters.tab;
   if (filters.eventTypes) params.event_type = filters.eventTypes;
   if (filters.onlyErrors) params.is_error = 'true';
-  const userId = optionalInteger(filters.userId);
-  if (userId !== undefined) params.user_id = userId;
-  const projectId = parseObjectId(filters.projectId?.trim());
-  if (projectId !== null) params.project_id = projectId;
   if (filters.via) params.via = filters.via;
   if (filters.traceId) params.trace_id = filters.traceId;
   if (filters.dateFrom) params.date_from = filters.dateFrom;
   if (filters.dateTo) params.date_to = filters.dateTo;
-  return { ...params, ...durationParams(filters) };
+  return { ...params, ...idParams(filters), ...durationParams(filters) };
 }
 
 /** The number of CSV records after the header, newlines in quoted cells kept. */

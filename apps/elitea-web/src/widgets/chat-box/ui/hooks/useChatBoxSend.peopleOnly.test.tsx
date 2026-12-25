@@ -25,8 +25,8 @@ import { isPeopleOnlyPayload, resolvedTarget } from './useChatBoxSend.floor';
 const BASE = '/api/v2';
 const CONVERSATION = '00000000-0000-4000-8000-000000001970';
 const QUESTION = '00000000-0000-4000-8000-0000000019a0';
-const AGENT = { id: 901, entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
-const OTHER_AGENT = { id: 902, entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
+const AGENT = { id: '00000901-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000' } };
+const OTHER_AGENT = { id: '00000902-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000144-0000-4000-8001-000000000000' } };
 const POSTED = { message_id: QUESTION, created: true, turn_started: false };
 const ACCEPTED = { task_id: 'exec-1970', execution_id: 'exec-1970', events_url: '/api/v2/executions/00000007-0000-4000-8001-000000000000/exec-1970/events', response_message_id: '00000000-0000-4000-8000-0000000019b0' };
 
@@ -86,12 +86,12 @@ const send = async (payload: Record<string, unknown>) => {
 describe('a message for people alone', () => {
   it('posts the message with the mentions and opens no stream, whatever the sticky target is', async () => {
     mount(AGENT);
-    const outcome = await send({ isSendingToUser: true, userIds: ['11'] });
+    const outcome = await send({ isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000'] });
 
     expect(outcome).toEqual({ started: false, reason: 'posted' });
     expect(requests).toHaveLength(1);
     const { body } = requests[0] ?? { body: {} };
-    expect(body).toMatchObject({ user_ids: [11], question_id: QUESTION, payload: { user_input: '@Aksana can you see this?' } });
+    expect(body).toMatchObject({ user_ids: ['00000011-0000-4000-8001-000000000000'], question_id: QUESTION, payload: { user_input: '@Aksana can you see this?' } });
     // Not the sticky agent, not the default model, and no participant_id-0 fallback.
     expect(body).not.toHaveProperty('participant_id');
     expect(body).not.toHaveProperty('llm_settings');
@@ -115,11 +115,11 @@ describe('a message that addresses an agent', () => {
   it('still goes to that agent, with its people in the body, and streams', async () => {
     answer = ACCEPTED;
     mount(OTHER_AGENT);
-    const outcome = await send({ userIds: ['11'], addressedTo: [901] });
+    const outcome = await send({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: ['00000901-0000-4000-8001-000000000000'] });
 
     expect(outcome).toEqual({ started: true });
     expect(requests[0]?.contract).toBe('agent.execute.application.v1');
-    expect(requests[0]?.body).toMatchObject({ participant_id: 901, addressed_to: [901], user_ids: [11] });
+    expect(requests[0]?.body).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000', addressed_to: ['00000901-0000-4000-8001-000000000000'], user_ids: ['00000011-0000-4000-8001-000000000000'] });
     expect(registry.getOpen()).toHaveLength(1);
   });
 
@@ -129,7 +129,7 @@ describe('a message that addresses an agent', () => {
     const outcome = await send({});
 
     expect(outcome).toEqual({ started: true });
-    expect(requests[0]?.body).toMatchObject({ participant_id: 901 });
+    expect(requests[0]?.body).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000' });
     expect(requests[0]?.body).not.toHaveProperty('user_ids');
     expect(registry.getOpen()).toHaveLength(1);
   });
@@ -137,10 +137,10 @@ describe('a message that addresses an agent', () => {
 
 describe('isPeopleOnlyPayload', () => {
   it('reads the same fields Main decides on', () => {
-    expect(isPeopleOnlyPayload({ userIds: ['11'] })).toBe(true);
-    expect(isPeopleOnlyPayload({ userIds: [11], addressedTo: [] })).toBe(true);
+    expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'] })).toBe(true);
+    expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: [] })).toBe(true);
     expect(isPeopleOnlyPayload({ isMentioningEveryone: true })).toBe(true);
-    expect(isPeopleOnlyPayload({ userIds: ['11'], addressedTo: [901] })).toBe(false);
+    expect(isPeopleOnlyPayload({ userIds: ['00000011-0000-4000-8001-000000000000'], addressedTo: ['00000901-0000-4000-8001-000000000000'] })).toBe(false);
     expect(isPeopleOnlyPayload({ userIds: ['not-an-id', 0] })).toBe(false);
     expect(isPeopleOnlyPayload({ question: 'hi' })).toBe(false);
   });

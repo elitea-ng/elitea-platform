@@ -59,17 +59,17 @@ function serveGrowingCredentialNames(): void {
   server.use(
     http.post('*/admin/gateway/providers', () => {
       names = ['platform-openai', 'platform-bedrock'];
-      return HttpResponse.json({ id: 2 });
+      return HttpResponse.json({ id: '00000002-0000-4000-8001-000000000000' });
     }),
   );
   server.use(
-    http.put('*/admin/gateway/providers/2', () => {
+    http.put('*/admin/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
       names = ['platform-openai', 'platform-bedrock'];
       return HttpResponse.json({});
     }),
   );
   server.use(
-    http.delete('*/admin/gateway/providers/2', () => {
+    http.delete('*/admin/gateway/providers/00000002-0000-4000-8001-000000000000', () => {
       names = ['platform-openai'];
       return HttpResponse.json({});
     }),
@@ -125,7 +125,7 @@ describe('admin LLM provider mutations', () => {
 
     await waitFor(() => expect(result.current.models.data?.credential_names).toEqual(['platform-openai']));
 
-    result.current.update.mutate({ id: 2, draft: { elitea_title: 'platform-bedrock' }, reason: REASON });
+    result.current.update.mutate({ id: '00000002-0000-4000-8001-000000000000', draft: { elitea_title: 'platform-bedrock' }, reason: REASON });
 
     await waitFor(() =>
       expect(result.current.models.data?.credential_names).toEqual(['platform-openai', 'platform-bedrock']),
@@ -146,7 +146,7 @@ describe('admin LLM provider mutations', () => {
       expect(result.current.models.data?.credential_names).toEqual(['platform-openai', 'platform-bedrock']),
     );
 
-    result.current.remove.mutate({ id: 2, reason: REASON });
+    result.current.remove.mutate({ id: '00000002-0000-4000-8001-000000000000', reason: REASON });
     await waitFor(() => expect(result.current.models.data?.credential_names).toEqual(['platform-openai']));
   });
 });

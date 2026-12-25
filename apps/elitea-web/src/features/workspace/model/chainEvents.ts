@@ -23,16 +23,16 @@ export type ChainEvent = EventOf<'turn_continued'> | EventOf<'chain_ended'> | Ev
 /** The agent that answers a turn of a message addressed to several (`status` `running`'s `floor`). */
 interface TurnAgentView {
   name: string;
-  participantId: number;
+  participantId: string;
   executor: AgentExecutor;
   /** Its place in the message's order, from 0; a turn at 1 or later answers the person's message above it. */
   position: number;
   /** How many agents answer the message. */
   targets: number;
   /** The agents still to answer after this one, in the host's order, skips removed (ADR-0061 decision 2c). */
-  exchange?: number[];
+  exchange?: string[];
   /** The agents still to answer with the hand-off that queued each, as the host last sent them (each Skip names its own). */
-  queue?: { participantId: number; handId?: string }[];
+  queue?: { participantId: string; handId?: string }[];
 }
 
 /** The part of a turn's view that the chain sets. */

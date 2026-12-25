@@ -618,7 +618,7 @@ mod tests {
         ContextAnswer, ContextCall, ContextRoutes, Routes,
     };
     use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
-    use elitea_object_ids::ToolkitId;
+    use elitea_object_ids::{DelegationGrantId, ToolkitId};
     use serde_json::json;
     use std::fmt::Write as _;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -889,7 +889,12 @@ mod tests {
                 callee: ApplicationId::from_test_number(u128::from(to)),
                 kind: EdgeKind::PipelineNode,
             },
-            DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
+            DelegationGrant::new(
+                DelegationGrantId::from_test_number(u128::from(id)),
+                grant_set.digest(),
+                grant_set,
+            )
+            .unwrap(),
         )
     }
 

@@ -1,3 +1,4 @@
+import { guid } from '@/test/guid';
 import { describe, expect, it } from 'vitest';
 
 import { convertTime, isParticipant, normaliseAssistantMessage, normaliseUserMessage } from './normalise';
@@ -27,16 +28,14 @@ describe('convertTime', () => {
 });
 
 describe('isParticipant', () => {
-  it('matches across the two id spellings that really coexist on the wire', () => {
-    expect(isParticipant(7, '7')).toBe(true);
-    expect(isParticipant('7', 7)).toBe(true);
-    expect(isParticipant(7, 7)).toBe(true);
-    expect(isParticipant('7', '7')).toBe(true);
+  it('matches the same id', () => {
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
   });
 
-  it('does not match two different ids that merely stringify alike-ish', () => {
-    expect(isParticipant(7, 70)).toBe(false);
-    expect(isParticipant('7', ' 7')).toBe(false);
+  it('does not match two different ids, nor the old number of an id', () => {
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '7')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', ' 00000007-0000-4000-8001-000000000000')).toBe(false);
   });
 
   it('never matches on undefined, on either side', () => {
@@ -46,14 +45,14 @@ describe('isParticipant', () => {
     // the playback path, let a `playerInfo` with no `firstUserMessage` caption
     // an unresolved author as the player.
     expect(isParticipant(undefined, undefined)).toBe(false);
-    expect(isParticipant(undefined, 7)).toBe(false);
-    expect(isParticipant(7, undefined)).toBe(false);
+    expect(isParticipant(undefined, '00000007-0000-4000-8001-000000000000')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', undefined)).toBe(false);
   });
 });
 
 describe('normaliseUserMessage', () => {
   const baseGroup: MessageGroupWire = {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     uuid: 'q1',
     author_participant_id: 'u1',
     content: 'hello',
@@ -82,12 +81,12 @@ describe('normaliseUserMessage', () => {
     // every combination must resolve — a strict === across the spellings is
     // how "User No Longer Available" appeared over a user who was right
     // there in the participants array.
-    const alice: MessageAuthorWire = { id: 7, meta: { user_name: 'Alice' } };
-    const bob: MessageAuthorWire = { id: '8', meta: { user_name: 'Bob' } };
+    const alice: MessageAuthorWire = { id: '00000007-0000-4000-8001-000000000000', meta: { user_name: 'Alice' } };
+    const bob: MessageAuthorWire = { id: '00000008-0000-4000-8001-000000000000', meta: { user_name: 'Bob' } };
     const users: readonly MessageAuthorWire[] = [alice, bob];
-    const numberToNumber: MessageGroupWire = { ...baseGroup, author_participant_id: 7 };
-    const stringToNumber: MessageGroupWire = { ...baseGroup, author_participant_id: '7' };
-    const numberToString: MessageGroupWire = { ...baseGroup, author_participant_id: 8 };
+    const numberToNumber: MessageGroupWire = { ...baseGroup, author_participant_id: '00000007-0000-4000-8001-000000000000' };
+    const stringToNumber: MessageGroupWire = { ...baseGroup, author_participant_id: '00000007-0000-4000-8001-000000000000' };
+    const numberToString: MessageGroupWire = { ...baseGroup, author_participant_id: '00000008-0000-4000-8001-000000000000' };
     expect(normaliseUserMessage(numberToNumber, users, []).name).toBe('Alice');
     expect(normaliseUserMessage(stringToNumber, users, []).name).toBe('Alice');
     expect(normaliseUserMessage(numberToString, users, []).name).toBe('Bob');
@@ -105,16 +104,16 @@ describe('normaliseUserMessage', () => {
    */
   it('resolves author AND sentTo when the row numbers ids and the roster spells them', () => {
     const users: readonly MessageAuthorWire[] = [
-      { id: '1', meta: { user_name: 'Alice', user_avatar: 'alice.png' }, entity_meta: { id: 6 } },
+      { id: '00000001-0000-4000-8001-000000000000', meta: { user_name: 'Alice', user_avatar: 'alice.png' }, entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
     ];
-    const participants: readonly MessageParticipantWire[] = [{ id: '2', meta: { user_name: 'Support Agent' } }];
-    const group: MessageGroupWire = { ...baseGroup, author_participant_id: 1, sent_to_id: 2 };
+    const participants: readonly MessageParticipantWire[] = [{ id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } }];
+    const group: MessageGroupWire = { ...baseGroup, author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' };
 
     const result = normaliseUserMessage(group, users, participants);
 
     expect.soft(result.name).toBe('Alice');
     expect.soft(result.avatar).toBe('alice.png');
-    expect.soft(result.userId).toBe('6');
+    expect.soft(result.userId).toBe('00000006-0000-4000-8001-000000000000');
     expect.soft(result.sentTo).toBe(participants[0]);
   });
 
@@ -122,23 +121,23 @@ describe('normaliseUserMessage', () => {
     // The roster spelling the Go participants payload actually produces, which
     // `MessageParticipantWire.id: string` does not describe — hence the cast.
     const users: readonly MessageAuthorWire[] = [
-      { id: 1, meta: { user_name: 'Alice', user_avatar: 'alice.png' }, entity_meta: { id: 6 } },
+      { id: '00000001-0000-4000-8001-000000000000', meta: { user_name: 'Alice', user_avatar: 'alice.png' }, entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
     ];
-    const participants = [{ id: 2, meta: { user_name: 'Support Agent' } }] as unknown as readonly MessageParticipantWire[];
-    const group: MessageGroupWire = { ...baseGroup, author_participant_id: '1', sent_to_id: '2' };
+    const participants = [{ id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } }] as unknown as readonly MessageParticipantWire[];
+    const group: MessageGroupWire = { ...baseGroup, author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' };
 
     const result = normaliseUserMessage(group, users, participants);
 
     expect.soft(result.name).toBe('Alice');
     expect.soft(result.avatar).toBe('alice.png');
-    expect.soft(result.userId).toBe('6');
+    expect.soft(result.userId).toBe('00000006-0000-4000-8001-000000000000');
     expect.soft(result.sentTo).toBe(participants[0]);
   });
 
   it.each([
     { desc: 'user_name present', user: { id: 'u1', meta: { user_name: 'Alice' } }, expected: 'Alice' },
     { desc: 'no user_name, falls back to entity_meta.email', user: { id: 'u1', entity_meta: { email: 'a@x.com' } }, expected: 'a@x.com' },
-    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: 42 } }, expected: 'User 42' },
+    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }, expected: 'User 00000042…' },
     { desc: 'user has nothing usable', user: { id: 'u1' }, expected: 'User No Longer Available' },
     { desc: 'user not found at all', user: undefined, expected: 'User No Longer Available' },
   ])('resolves the author name: $desc', ({ user, expected }) => {
@@ -155,7 +154,7 @@ describe('normaliseUserMessage', () => {
    * until the two cases below were told apart.
    */
   it('leaves the author name empty when the row states no author at all', () => {
-    const group: MessageGroupWire = { id: 3, uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
+    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
     expect(normaliseUserMessage(group, [], []).name).toBe('');
   });
 
@@ -178,7 +177,7 @@ describe('normaliseUserMessage', () => {
    * cannot produce.
    */
   it('omits userId as well as name when the row states no author, leaving nothing to attribute', () => {
-    const group: MessageGroupWire = { id: 3, uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
+    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
     const result = normaliseUserMessage(group, [], []);
     expect('userId' in result).toBe(false);
     expect(result.name).toBe('');
@@ -190,8 +189,8 @@ describe('normaliseUserMessage', () => {
   });
 
   it('passes message_items through unsorted (no defaulting/sorting, unlike the assistant path)', () => {
-    const group: MessageGroupWire = { ...baseGroup, message_items: [{ id: 3 }, { id: 1 }, { id: 2 }] };
-    expect(normaliseUserMessage(group, [], []).messageItems).toEqual([{ id: 3 }, { id: 1 }, { id: 2 }]);
+    const group: MessageGroupWire = { ...baseGroup, message_items: [{ id: '00000003-0000-4000-8001-000000000000' }, { id: '00000001-0000-4000-8001-000000000000' }, { id: '00000002-0000-4000-8001-000000000000' }] };
+    expect(normaliseUserMessage(group, [], []).messageItems).toEqual([{ id: '00000003-0000-4000-8001-000000000000' }, { id: '00000001-0000-4000-8001-000000000000' }, { id: '00000002-0000-4000-8001-000000000000' }]);
   });
 
   it('preserves likes: 0 rather than omitting it as falsy', () => {
@@ -233,7 +232,7 @@ describe('normaliseUserMessage', () => {
 
 describe('normaliseAssistantMessage', () => {
   const baseGroup: MessageGroupWire = {
-    id: 2,
+    id: '00000002-0000-4000-8001-000000000000',
     uuid: 'a1',
     content: 'the answer',
     created_at: '2026-01-01 12:05:00',
@@ -274,22 +273,23 @@ describe('normaliseAssistantMessage', () => {
     expect('isLoading' in result).toBe(false);
   });
 
-  it('sorts message_items by numeric id ascending, unlike the unsorted user path', () => {
-    const group: MessageGroupWire = { ...baseGroup, message_items: [{ id: 3 }, { id: 1 }, { id: 2 }] };
-    expect(normaliseAssistantMessage(group, [], undefined).messageItems).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }]);
+  it('sorts message_items by order_index, never by id, unlike the unsorted user path', () => {
+    const items = [guid(1), guid(3), guid(2)].map((id, index) => ({ id, order_index: 2 - index }));
+    const group: MessageGroupWire = { ...baseGroup, message_items: items };
+    expect(normaliseAssistantMessage(group, [], undefined).messageItems?.map((item) => (item as { id: string }).id)).toEqual([guid(2), guid(3), guid(1)]);
   });
 
   it('resolves questionId to the sibling question row uuid (matching that row\'s own converted id)', () => {
-    const question: MessageGroupWire = { id: 10, uuid: 'q-uuid', content: 'q', created_at: '2026-01-01 12:00:00' };
-    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: 10 };
+    const question: MessageGroupWire = { id: '00000010-0000-4000-8001-000000000000', uuid: 'q-uuid', content: 'q', created_at: '2026-01-01 12:00:00' };
+    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
     const result = normaliseAssistantMessage(answer, [question, answer], undefined);
     expect(result.questionId).toBe('q-uuid');
   });
 
-  it('falls back to the stringified numeric id when the sibling question row has no uuid', () => {
-    const question: MessageGroupWire = { id: 10, uuid: '', content: 'q', created_at: '2026-01-01 12:00:00' };
-    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: 10 };
-    expect(normaliseAssistantMessage(answer, [question, answer], undefined).questionId).toBe('10');
+  it('falls back to the row id when the sibling question row has no uuid', () => {
+    const question: MessageGroupWire = { id: '00000010-0000-4000-8001-000000000000', uuid: '', content: 'q', created_at: '2026-01-01 12:00:00' };
+    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
+    expect(normaliseAssistantMessage(answer, [question, answer], undefined).questionId).toBe('00000010-0000-4000-8001-000000000000');
   });
 
   /*
@@ -306,18 +306,18 @@ describe('normaliseAssistantMessage', () => {
    * comparison reports every spelling it governs at once.
    */
   it('links an answer to its question across the two row-id spellings', () => {
-    const wireQuestion: MessageGroupWire = { id: '1121', uuid: 'q-uuid', content: 'q', created_at: '2026-08-30 01:50:58' };
-    const numberedQuestion: MessageGroupWire = { ...wireQuestion, id: 1121 };
-    const wireAnswer: MessageGroupWire = { ...baseGroup, id: '1122', reply_to_id: 1121 };
-    const spelledAnswer: MessageGroupWire = { ...baseGroup, reply_to_id: '1121' };
+    const wireQuestion: MessageGroupWire = { id: '00001121-0000-4000-8001-000000000000', uuid: 'q-uuid', content: 'q', created_at: '2026-08-30 01:50:58' };
+    const numberedQuestion: MessageGroupWire = { ...wireQuestion, id: '00001121-0000-4000-8001-000000000000' };
+    const wireAnswer: MessageGroupWire = { ...baseGroup, id: '1122', reply_to_id: '00001121-0000-4000-8001-000000000000' };
+    const spelledAnswer: MessageGroupWire = { ...baseGroup, reply_to_id: '00001121-0000-4000-8001-000000000000' };
 
     // reply_to_id: string row id <- numeric FK (the measured transcript payload)
     expect.soft(normaliseAssistantMessage(wireAnswer, [wireQuestion, wireAnswer], undefined).questionId).toBe('q-uuid');
     // reply_to_id: numeric row id <- string FK (the message-groups spelling)
     expect.soft(normaliseAssistantMessage(spelledAnswer, [numberedQuestion], undefined).questionId).toBe('q-uuid');
     // question_id, the second clause of the same lookup, in both directions
-    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: 1121 }, [wireQuestion], undefined).questionId).toBe('q-uuid');
-    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: '1121' }, [numberedQuestion], undefined).questionId).toBe('q-uuid');
+    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: '00001121-0000-4000-8001-000000000000' }, [wireQuestion], undefined).questionId).toBe('q-uuid');
+    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: '00001121-0000-4000-8001-000000000000' }, [numberedQuestion], undefined).questionId).toBe('q-uuid');
   });
 
   /*
@@ -336,8 +336,8 @@ describe('normaliseAssistantMessage', () => {
   });
 
   it('populates replyToId from the raw reply_to_id FK, stringified', () => {
-    const group: MessageGroupWire = { ...baseGroup, reply_to_id: 10 };
-    expect(normaliseAssistantMessage(group, [], undefined).replyToId).toBe('10');
+    const group: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
+    expect(normaliseAssistantMessage(group, [], undefined).replyToId).toBe('00000010-0000-4000-8001-000000000000');
   });
 
   it('keeps createdAt and updatedAt as two distinct ISO strings when both are present', () => {
@@ -368,7 +368,7 @@ describe('normaliseAssistantMessage', () => {
     const group: MessageGroupWire = {
       ...baseGroup,
       meta: { is_error: true },
-      message_items: [{ id: 1, item_details: { content: 'item content' } }],
+      message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'item content' } }],
     };
     const withContentOnly: MessageGroupWire = { ...baseGroup, meta: { is_error: true } };
     expect(normaliseAssistantMessage(group, [], undefined).exception).toBe('the answer');
@@ -444,10 +444,10 @@ describe('normaliseAssistantMessage', () => {
   it('resolves the answering participant across the two id spellings', () => {
     const toolCalls = { c1: { toolkit_name: 'jira', tool_name: 'search', tool_run_id: 'r1', timestamp_start: '2026-01-01 12:00:01' } };
     const tools = [{ name: 'jira', type: 'external' }];
-    const numberedRow: MessageGroupWire = { ...baseGroup, author_participant_id: 3, meta: { tool_calls: toolCalls } };
-    const spelledRow: MessageGroupWire = { ...baseGroup, author_participant_id: '3', meta: { tool_calls: toolCalls } };
-    const spelledRoster: readonly MessageParticipantWire[] = [{ id: '3', meta: { tools } }];
-    const numberedRoster = [{ id: 3, meta: { tools } }] as unknown as readonly MessageParticipantWire[];
+    const numberedRow: MessageGroupWire = { ...baseGroup, author_participant_id: '00000003-0000-4000-8001-000000000000', meta: { tool_calls: toolCalls } };
+    const spelledRow: MessageGroupWire = { ...baseGroup, author_participant_id: '00000003-0000-4000-8001-000000000000', meta: { tool_calls: toolCalls } };
+    const spelledRoster: readonly MessageParticipantWire[] = [{ id: '00000003-0000-4000-8001-000000000000', meta: { tools } }];
+    const numberedRoster = [{ id: '00000003-0000-4000-8001-000000000000', meta: { tools } }] as unknown as readonly MessageParticipantWire[];
 
     expect.soft(normaliseAssistantMessage(numberedRow, [], spelledRoster).toolActions?.[0]?.toolMeta).toMatchObject({
       toolkit_type: 'external',
@@ -568,7 +568,7 @@ describe('runtime failure identity', () => {
 describe('normaliseAssistantMessage — a stored pause with mistyped fields', () => {
   it('falls back to the defaults the live reader uses for a non-string message and non-string actions', () => {
     const group = {
-      id: 3, uuid: 'a3', content: '', created_at: '2026-01-01 12:00:00',
+      id: '00000003-0000-4000-8001-000000000000', uuid: 'a3', content: '', created_at: '2026-01-01 12:00:00',
       meta: { hitl_interrupts: [{ interrupt_id: 'i-1', message: 42, available_actions: 'approve' }, { interrupt_id: 'i-2', available_actions: ['approve', 7] }] },
     } as unknown as MessageGroupWire;
     const entries = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as readonly Record<string, unknown>[];
@@ -581,7 +581,7 @@ describe('normaliseAssistantMessage — a stored pause with mistyped fields', ()
     const six = [1, 2, 3, 4, 5, 6].map(tier);
     const seven = [...six, tier(7)];
     const group = {
-      id: 4, uuid: 'a4', content: '', created_at: '2026-12-02 12:00:00',
+      id: '00000004-0000-4000-8001-000000000000', uuid: 'a4', content: '', created_at: '2026-12-02 12:00:00',
       meta: {
         hitl_interrupts: [
           { interrupt_id: 'i-6', parent_agent_path: six },

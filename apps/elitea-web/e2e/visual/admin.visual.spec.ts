@@ -101,6 +101,7 @@ import {
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { openMuiSelect } from '../fixtures/muiSelect';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 
 
 /**
@@ -1175,7 +1176,7 @@ for (const scheme of ['dark', 'light'] as const) {
     if (scheme === 'light') await useLightScheme(page);
     await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
-    await expect(page.getByTestId('security-route-row-1')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId(`security-route-row-${SECURITY_ROUTES_EXAMPLE.routes[0]!.id}`)).toBeVisible({ timeout: 20_000 });
     await noProgressBar(page);
     await settle(page);
     const name = `admin-security-rules${scheme === 'light' ? '-light' : ''}`;
@@ -1206,7 +1207,7 @@ for (const scheme of ['dark', 'light'] as const) {
     await page.goto(BASE_URL + '/admin/app/security/signals/responses', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
-    await expect(page.getByTestId('security-response-row-41')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId(`security-response-row-${SECURITY_RESPONSES_EXAMPLE.responses[0]!.id}`)).toBeVisible({ timeout: 20_000 });
     await noProgressBar(page);
     await settle(page);
     const name = `admin-security-responses${scheme === 'light' ? '-light' : ''}`;
@@ -1248,7 +1249,7 @@ for (const scheme of ['dark', 'light'] as const) {
             signal_id: SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id,
             role: 'actor',
             outcome: 'resolved',
-            person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' },
+            person: { user_id: testGuid(42), display_name: 'Ada Lovelace', email: 'ada@example.com' },
           },
         }),
     );

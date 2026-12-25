@@ -83,7 +83,7 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
             question_id: crypto.randomUUID(),
             interaction_uuid: crypto.randomUUID(),
             mcp_tokens: await getExecutionTokens(String(projectId)),
-            participant_id: Number(participant.id),
+            participant_id: participant.id,
             payload: { user_input: prompt },
           },
         });

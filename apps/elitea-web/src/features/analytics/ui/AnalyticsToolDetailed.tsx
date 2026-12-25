@@ -7,6 +7,7 @@ import { useTheme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useAnalyticsToolDetailQuery } from '../api/useAnalytics';
 import { fmtDuration, fmtNum } from '../lib/format';
@@ -98,7 +99,7 @@ function AnalyticsToolDetailedImpl({
                     noWrap
                     sx={{ fontSize: theme.typography.bodyMedium.fontSize, color: theme.vars.palette.role.text }}
                   >
-                    {email || t('analytics.toolDetail.unnamedUser', 'User {{id}}', { id: strField(row, 'user_id') })}
+                    <ShortIds text={email || t('analytics.toolDetail.unnamedUser', 'User {{id}}', { id: strField(row, 'user_id') })} />
                   </Typography>
                 );
               },

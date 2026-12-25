@@ -205,10 +205,10 @@ export async function readDefaultPipelineVersionId(
     );
   }
   const body = (await resp.json()) as { id?: unknown };
-  if (typeof body.id !== 'string' && typeof body.id !== 'number') {
+  if (typeof body.id !== 'string') {
     throw new Error(`readDefaultPipelineVersionId: no id in ${JSON.stringify(body).slice(0, 300)}`);
   }
-  return String(body.id);
+  return body.id;
 }
 
 /**
@@ -387,11 +387,9 @@ export async function createPipelineThroughApi(
     );
   }
   const body = (await resp.json()) as { id?: unknown; version_details?: { id?: unknown; agent_type?: unknown } };
-  const id = typeof body.id === 'string' || typeof body.id === 'number' ? String(body.id) : '';
+  const id = typeof body.id === 'string' ? body.id : '';
   const versionId =
-    typeof body.version_details?.id === 'string' || typeof body.version_details?.id === 'number'
-      ? String(body.version_details.id)
-      : '';
+    typeof body.version_details?.id === 'string' ? body.version_details.id : '';
   if (id === '' || versionId === '') {
     throw new Error(
       `createPipelineThroughApi: 201 without an id/version_details.id: ${JSON.stringify(body).slice(0, 300)}`,

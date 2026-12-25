@@ -46,7 +46,7 @@ const DEFAULT_MARKER_TABLE = 'elitea_effects';
 
 const EMPTY_VALUES: DbActionRuleFormValues = {
   name: '',
-  configuration_id: 0,
+  configuration_id: '',
   dialect: 'postgres',
   database_name: '',
   mode: 'read',
@@ -100,7 +100,7 @@ export function DbActionRuleFormDialog({ open, projectId, isSaving, initialValue
     };
     const blank: string[] = [];
     if (trimmed.name === '') blank.push('name');
-    if (trimmed.configuration_id <= 0) blank.push('configuration_id');
+    if (trimmed.configuration_id === '') blank.push('configuration_id');
     if (trimmed.database_name === '') blank.push('database_name');
     if (trimmed.mode === 'write' && trimmed.marker_table === '') blank.push('marker_table');
     if (blank.length > 0) {
@@ -135,9 +135,9 @@ export function DbActionRuleFormDialog({ open, projectId, isSaving, initialValue
           <Box>
             <SingleSelect
               label={t('entities.dbActionRule.form.credentialLabel', 'SQL credential *')}
-              value={String(values.configuration_id)}
+              value={values.configuration_id}
               options={credentialOptions}
-              onChange={(next) => update('configuration_id', Number(next))}
+              onChange={(next) => update('configuration_id', next)}
             />
             {missing.has('configuration_id') ? (
               <Typography variant="bodySmall" component="p" sx={errorHelperSx}>

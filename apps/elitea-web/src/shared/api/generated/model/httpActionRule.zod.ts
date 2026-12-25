@@ -59,7 +59,7 @@ export const HttpActionRule = zod
       "DELETE",
     ]),
     query_names: zod.array(zod.string()),
-    configuration_id: zod.uuid(),
+    configuration_id: zod.uuid().nullable(),
     toolkit: zod.string(),
     tool: zod.string(),
     output_bucket: zod.string().optional(),
@@ -69,7 +69,7 @@ export const HttpActionRule = zod
     updated_at: zod.iso.datetime({ offset: true }),
   })
   .describe(
-    "One project HTTP action rule (internal/application/httpaction.Rule). `configuration_id` names an `openapi` configuration whose credential Main resolves at call time; 0 means no credential.\n",
+    "One project HTTP action rule (internal/application/httpaction.Rule). `configuration_id` names an `openapi` configuration whose credential Main resolves at call time; null means no credential.\n",
   );
 
 export type HttpActionRule = zod.input<typeof HttpActionRule>;

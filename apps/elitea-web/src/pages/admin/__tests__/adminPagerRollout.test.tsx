@@ -39,6 +39,7 @@ import { AdminProjects } from '../Projects';
 import { AdminTasks } from '../Tasks';
 import { AdminUsers } from '../Users';
 import { renderAdminRoute } from './testRouter';
+import { guid } from '@/test/guid';
 
 const T = testTimeout(30_000);
 
@@ -96,14 +97,14 @@ const LISTS: readonly PagedList[] = [
   {
     page: 'Users', url: '*/admin/auth_users/administration', element: () => <AdminUsers />,
     pager: 'admin-users-pager', pageSize: 20,
-    row: (index) => ({ ...getListAdminAuthUsersResponseMock().rows[0], id: index + 1, name: rowName(index), email: `u${String(index)}@example.com` }),
+    row: (index) => ({ ...getListAdminAuthUsersResponseMock().rows[0], id: guid(index + 1), name: rowName(index), email: `u${String(index)}@example.com` }),
     body: (rows, total) => ({ rows, total, counts: { platform: total, system: 0 } }),
   },
   {
     page: 'Projects', url: '*/admin/projects/administration', element: () => <AdminProjects />,
     pager: 'admin-projects-pager', pageSize: 20,
     row: (index) => ({
-      id: index + 1, name: rowName(index), owner_id: 7, owner_name: 'Ada', admin_names: [], status: 'active',
+      id: index + 1, name: rowName(index), owner_id: '00000007-0000-4000-8001-000000000000', owner_name: 'Ada', admin_names: [], status: 'active',
       suspended: false, create_success: true, is_personal: false,
     }),
     body: (rows, total) => ({ rows, total, counts: { team: total, personal: 0 } }),
@@ -112,7 +113,7 @@ const LISTS: readonly PagedList[] = [
     page: 'App and project requests', url: '*/admin/moderation_statuses/administration', element: () => <AdminAppRequests />,
     pager: 'admin-app-requests-pager', pageSize: 20,
     row: (index) => ({
-      id: index + 1, user_id: 1, user_email: 'ada@example.com', project_id: '00000001-0000-4000-8001-000000000000', issue_type: 'Wikis', entity_id: 'wikis',
+      id: guid(index + 1), user_id: '00000001-0000-4000-8001-000000000000', user_email: 'ada@example.com', project_id: '00000001-0000-4000-8001-000000000000', issue_type: 'Wikis', entity_id: 'wikis',
       description: rowName(index), status: 'pending', rejection_comment: null,
       created_at: '2026-08-01 09:00:00', updated_at: '2026-08-01 09:00:00',
     }),
@@ -152,7 +153,7 @@ const LISTS: readonly PagedList[] = [
     page: 'LLM logs', url: '*/admin/gateway/logs', element: () => <LlmProxyLogsPanel />,
     pager: 'llm-logs-pager', pageSize: 100,
     row: (index) => ({
-      id: String(index + 1), occurred_at: '2026-08-24T10:00:00Z', project_id: '00000007-0000-4000-8001-000000000000', user_id: 1, route: '/llm', method: 'POST',
+      id: String(index + 1), occurred_at: '2026-08-24T10:00:00Z', project_id: '00000007-0000-4000-8001-000000000000', user_id: '00000001-0000-4000-8001-000000000000', route: '/llm', method: 'POST',
       status: 200, duration_ms: 1, provider: 'openai', model: rowName(index), streaming: false, error_code: '',
       prompt_tokens: 1, completion_tokens: 1,
     }),

@@ -52,7 +52,7 @@ function useRefreshRoutes(): () => Promise<void> {
 
 interface RouteSaveInput {
   /** The route to replace; absent creates one. */
-  readonly id: number | undefined;
+  readonly id: string | undefined;
   readonly body: SecuritySignalRouteWrite;
 }
 
@@ -67,10 +67,10 @@ export function useSaveSecuritySignalRoute(): UseMutationResult<SecuritySignalRo
 }
 
 /** `DELETE .../{route_id}`: never the default route (the server answers 409). */
-export function useDeleteSecuritySignalRoute(): UseMutationResult<void, Error, number> {
+export function useDeleteSecuritySignalRoute(): UseMutationResult<void, Error, string> {
   const refresh = useRefreshRoutes();
   return useMutation({
-    mutationFn: async (id: number): Promise<void> => {
+    mutationFn: async (id: string): Promise<void> => {
       await deleteSecuritySignalRoute(id);
     },
     onSuccess: refresh,

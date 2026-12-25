@@ -149,7 +149,7 @@ async function createGithubCredential(request: APIRequestContext, eliteaTitle: s
     data: { elitea_title: eliteaTitle, label: eliteaTitle, type: 'github', data: { base_url: 'https://autotest.invalid/api' } },
   });
   expect(created.status(), `creating the github credential answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const id = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const id = String(((await created.json()) as { id?: string }).id ?? '');
   if (id !== '') createdCredentialIds.push(id);
   return eliteaTitle;
 }
@@ -167,7 +167,7 @@ async function createGithubToolkitReferencing(request: APIRequestContext, name: 
     },
   });
   expect(created.status(), `creating the github toolkit answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const id = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const id = String(((await created.json()) as { id?: string }).id ?? '');
   expect(id).not.toBe('');
   createdToolkitIds.push(id);
   return id;

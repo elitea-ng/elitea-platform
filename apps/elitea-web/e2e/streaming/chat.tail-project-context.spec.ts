@@ -181,7 +181,7 @@ async function openConversation(
           entity_meta: { id: agent.agentId, project_id: projectId, name: agent.name },
           entity_settings: { version_id: agent.versionId },
         })),
-        { entity_name: 'user', entity_meta: { id: Number(callerId) } },
+        { entity_name: 'user', entity_meta: { id: callerId } },
       ],
     },
   );

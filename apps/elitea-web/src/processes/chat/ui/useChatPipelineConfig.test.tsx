@@ -171,8 +171,8 @@ describe('useChatPipelineConfig — seeding from a full stored version', () => {
       },
     });
     expect(tagValue).toEqual([
-      { id: -1, name: 'alpha', data: undefined },
-      { id: -1, name: 'beta', data: undefined },
+      { id: 'new:alpha', name: 'alpha', data: null },
+      { id: 'new:beta', name: 'beta', data: null },
     ]);
   });
 
@@ -319,8 +319,8 @@ describe('useChatPipelineConfig — onTagsChange', () => {
     const { tagValue, values } = panelProps(result.current.renderConfigurationPanels());
     expect(values.version_details['tags']).toEqual(['one', 'two']);
     expect(tagValue).toEqual([
-      { id: -1, name: 'one', data: undefined },
-      { id: -1, name: 'two', data: undefined },
+      { id: 'new:one', name: 'one', data: null },
+      { id: 'new:two', name: 'two', data: null },
     ]);
   });
 });

@@ -36,7 +36,7 @@ import {
   type GovernanceType,
 } from './api/adminGovernanceApi';
 import { EMPTY_GUARDRAIL_DRAFT, guardrailDraftFromData, guardrailDraftToData, type GuardrailDraft } from './governanceGuardrailDraft';
-import { draftFieldErrors, splitGuidList, splitIntList, splitList } from './governanceIdLists';
+import { draftFieldErrors, splitGuidList, splitList } from './governanceIdLists';
 
 export { draftFieldErrors } from './governanceIdLists';
 
@@ -162,7 +162,7 @@ function draftToScope(draft: GovernanceDraft): Record<string, unknown> | undefin
   }
   // A guardrail can name agents, but not users (ADR-0043 decision 1).
   if (draft.type === 'rate_limit') {
-    const userIds = splitIntList(draft.scopeUserIds);
+    const userIds = splitGuidList(draft.scopeUserIds);
     if (userIds.length > 0) scope.user_ids = userIds;
   }
   return Object.keys(scope).length > 0 ? scope : undefined;

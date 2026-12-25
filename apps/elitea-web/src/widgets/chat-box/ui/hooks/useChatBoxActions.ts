@@ -38,7 +38,7 @@ export interface UseChatBoxActionsParams {
   /** Tells the user a message went out without the project skills it names, which could not be read. */
   readonly onSkillsUnavailable?: ((message: string) => void) | undefined;
   /** ADR-0050 7c: the `addressed_to` of the question (the agents its mentions address); clears the picks. */
-  readonly takeAddressedTo?: ((question: string) => readonly number[]) | undefined;
+  readonly takeAddressedTo?: ((question: string) => readonly string[]) | undefined;
   /** The conversation on screen: a refused message goes back only to the composer it was sent from. */
   readonly conversationUuid?: string | undefined;
 }

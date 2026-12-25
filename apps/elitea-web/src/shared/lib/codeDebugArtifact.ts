@@ -49,10 +49,8 @@ function positiveInteger(value: unknown, maximum: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= maximum;
 }
 
-/** A project id: a number the old contract allowed (a PostgreSQL integer), or a GUID. */
 function projectOf(value: unknown): ProjectId | undefined {
-  const id = parseObjectId(value);
-  return id === null || (typeof id === 'number' && id > 2147483647) ? undefined : id;
+  return parseObjectId(value) ?? undefined;
 }
 
 function executionIdentity(value: unknown): value is string {

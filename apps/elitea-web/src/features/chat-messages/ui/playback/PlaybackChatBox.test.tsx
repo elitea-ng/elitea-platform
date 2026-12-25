@@ -60,10 +60,10 @@ afterEach(() => {
 describe('toChatMessage', () => {
   it('reads the WIRE spelling (message_items / created_at)', () => {
     const result = toChatMessage(
-      { id: 7, role: 'user', content: 'hi', message_items: [{ item_type: 'attachment_message' }], created_at: 1_760_000_000_000 },
+      { id: '00000007-0000-4000-8001-000000000000', role: 'user', content: 'hi', message_items: [{ item_type: 'attachment_message' }], created_at: 1_760_000_000_000 },
       0,
     );
-    expect(result.id).toBe('7');
+    expect(result.id).toBe('00000007-0000-4000-8001-000000000000');
     expect(result.content).toBe('hi');
     expect(result.messageItems).toHaveLength(1);
     expect(result.createdAt).toBe(new Date(1_760_000_000_000).toISOString());

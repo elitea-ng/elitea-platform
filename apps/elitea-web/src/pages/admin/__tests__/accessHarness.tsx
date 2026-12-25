@@ -30,11 +30,11 @@ function golden(path: string): Record<string, unknown> {
 }
 
 interface AdminUiConfigWindow {
-  admin_ui_config?: { user_name?: string; user_id?: number };
+  admin_ui_config?: { user_name?: string; user_id?: string };
 }
 
 /** The signed-in operator the handler injects. */
-function setOperator(userId?: number): void {
+function setOperator(userId?: string): void {
   (window as unknown as AdminUiConfigWindow).admin_ui_config = {
     user_name: 'ops@example.com',
     ...(userId === undefined ? {} : { user_id: userId }),
@@ -42,7 +42,7 @@ function setOperator(userId?: number): void {
 }
 
 /** The global administrator's document with exactly `actions`, and the operator. */
-export function setActions(actions: readonly AdminConsoleAction[], userId?: number): void {
+export function setActions(actions: readonly AdminConsoleAction[], userId?: string): void {
   setOperator(userId);
   server.use(
     http.get('*/admin/console', () =>

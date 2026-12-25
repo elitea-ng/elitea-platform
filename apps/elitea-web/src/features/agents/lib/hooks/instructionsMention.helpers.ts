@@ -25,7 +25,7 @@ import type { CommittedMention } from './useInstructionsSlashCommand.hooks';
  * `MentionableTool.settings` already declares.
  */
 export interface MentionableTool extends Omit<AgentToolAssociation, 'settings'> {
-  readonly id: string | number;
+  readonly id: number;
   readonly settings?: AgentToolAssociation['settings'] & {
     readonly available_mcp_tools?: readonly MentionableMcpTool[];
   };

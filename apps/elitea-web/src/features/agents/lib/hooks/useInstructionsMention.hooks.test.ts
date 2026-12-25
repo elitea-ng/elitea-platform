@@ -26,7 +26,7 @@ function makeRef(initial = ''): RefObject<FileReaderInputHandle | null> {
 }
 
 const TOOLS: readonly MentionableTool[] = [
-  { id: 1, name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
+  { id: 1, tool_id: '00000005-0000-4000-8001-000000000000', name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
   { id: 2, name: 'SubAgent', type: 'application', agent_type: 'chat' },
   { id: 3, name: 'MyPipeline', type: 'application', agent_type: 'pipeline' },
 ];
@@ -53,9 +53,9 @@ describe('useInstructionsMention', () => {
     expect(pipeline?.description).toBe('Pipeline');
   });
 
-  it('filters out a tool whose id has a recorded validation error in the shared applications store', () => {
+  it('filters out a tool whose toolkit id has a recorded validation error in the shared applications store', () => {
     useApplicationsStore.setState({
-      versionValidationInfo: { 'proj-1_app-1_v1': [{ loc: ['tools', 1] }] },
+      versionValidationInfo: { 'proj-1_app-1_v1': [{ loc: ['tools', '00000005-0000-4000-8001-000000000000'] }] },
     });
     const { result } = renderHook(() =>
       useInstructionsMention({

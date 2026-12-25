@@ -41,8 +41,8 @@ beforeEach(() => {
     ),
     getListTagsMockHandler({
       rows: [
-        { id: 1, name: 'alpha', data: {} },
-        { id: 2, name: 'beta', data: {} },
+        { id: '00000001-0000-4000-8001-000000000000', name: 'alpha', data: {} },
+        { id: '00000002-0000-4000-8001-000000000000', name: 'beta', data: {} },
       ],
       total: 2,
     }),

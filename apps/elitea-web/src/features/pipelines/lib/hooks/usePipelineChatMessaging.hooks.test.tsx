@@ -104,7 +104,7 @@ describe('usePipelineChatMessaging', () => {
 
   it('createConversationOnFirstMessage: creates the conversation, sets active state, and stamps participant ids onto new messages', async () => {
     const createConversation = vi.fn().mockResolvedValue({
-      data: { id: 99, uuid: 'uuid-99', participants: [{ ...PARTICIPANT, id: '999' }] },
+      data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', participants: [{ ...PARTICIPANT, id: '999' }] },
     });
     const setActiveConversation = vi.fn();
     const setActiveParticipant = vi.fn();
@@ -170,7 +170,7 @@ describe('usePipelineChatMessaging', () => {
 
   it('createConversationOnFirstMessage: falls back llm_settings.model_project_id to the current projectId when the version has none', async () => {
     const createConversation = vi.fn().mockResolvedValue({
-      data: { id: 99, uuid: 'uuid-99', participants: [{ ...PARTICIPANT, id: '999' }] },
+      data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', participants: [{ ...PARTICIPANT, id: '999' }] },
     });
 
     const { result } = renderHook(() =>

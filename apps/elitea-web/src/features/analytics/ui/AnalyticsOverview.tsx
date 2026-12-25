@@ -9,6 +9,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis
 
 import type { ProjectAnalytics, UserActivity } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { pickChartColor, pickMedalColor } from '../lib/constants';
 import { fmtNum } from '../lib/format';
@@ -278,7 +279,7 @@ function AnalyticsOverviewImpl({ data, onUserClick, totalCost, totalCostPeriod }
                         noWrap
                         sx={emailSx(theme, clickable)}
                       >
-                        {displayName(user)}
+                        <ShortIds text={displayName(user)} />
                       </Typography>
                       <Typography
                         variant="bodySmall"

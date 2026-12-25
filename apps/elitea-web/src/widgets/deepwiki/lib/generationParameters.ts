@@ -3,14 +3,16 @@
  * generation panel when its controls moved into the header (issue 3989).
  *
  * A GENERATION NEEDS ONE SOURCE, and there are two kinds. A repository
- * toolkit arrives as `configuration.parameters.code_toolkit`, an integer
- * naming a configuration. An artifact folder arrives as
+ * toolkit arrives as `configuration.parameters.code_toolkit`, the
+ * GUID of a configuration. An artifact folder arrives as
  * `artifact_configuration` inside the settings themselves and needs no
  * reference at all. A toolkit naming NEITHER is refused here rather than
  * sent — the facade's 400 would arrive as "the generation failed" with no
  * field to fix — and a toolkit naming both is refused by the facade, which is
  * why only one of them is ever put in the body.
  */
+import { parseObjectId, type ConfigurationId } from '@elitea/client-core/ids';
+
 import { getArtifactSource, type RepositoryIdentity, type ToolkitSettings } from '@/entities/wiki';
 import { readCommonSettings } from '@/features/wiki-settings';
 
@@ -39,11 +41,9 @@ export function generationDefaults(settings: ToolkitSettings | undefined): {
   return { planner: saved.planner === '' ? 'cluster' : saved.planner, excludeTests: saved.skipTests ?? true };
 }
 
-/** The configuration row the repository toolkit names: a row number, which stays a number (ADR-0068). */
-function codeToolkitOf(settings: ToolkitSettings): number | null {
-  const raw = settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit'];
-  const row = typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : raw;
-  return typeof row === 'number' && Number.isSafeInteger(row) && row > 0 ? row : null;
+/** The configuration the repository toolkit names; null for anything that is not a GUID. */
+function codeToolkitOf(settings: ToolkitSettings): ConfigurationId | null {
+  return parseObjectId(settings['code_toolkit'] ?? settings['toolkit_configuration_code_toolkit']);
 }
 
 /**

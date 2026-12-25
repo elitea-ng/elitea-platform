@@ -45,12 +45,12 @@ export async function fetchAgentProposals(projectId: string, params: ListAgentPr
 }
 
 /* manifest: agentProposals.get */
-export async function fetchAgentProposal(projectId: string, proposalId: number): Promise<AgentProposal> {
+export async function fetchAgentProposal(projectId: string, proposalId: string): Promise<AgentProposal> {
   return bodyOf<AgentProposal>(await getAgentProposal(projectId, proposalId));
 }
 
 /* manifest: agentProposals.dismiss */
-export async function dismissProposal(projectId: string, proposalId: number): Promise<AgentProposal> {
+export async function dismissProposal(projectId: string, proposalId: string): Promise<AgentProposal> {
   return bodyOf<AgentProposal>(await dismissAgentProposal(projectId, proposalId));
 }
 
@@ -62,7 +62,7 @@ export async function createProposedAgent(projectId: string, request: Applicatio
 /* manifest: agentProposals.markCreated */
 export async function markProposalCreated(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   applicationId: AgentId,
   memorySeeds: readonly number[],
 ): Promise<MarkAgentProposalCreated200> {
@@ -100,7 +100,7 @@ export async function copyMemoryInto(
   targetApplicationId: AgentId,
   sourceProjectId: ProjectId,
   sourceApplicationId: AgentId,
-  entryIds: readonly number[],
+  entryIds: readonly string[],
 ): Promise<number> {
   return bodyOf<{ readonly copied: number }>(
     await copyAgentMemory(targetProjectId, targetApplicationId, {

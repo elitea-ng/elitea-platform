@@ -84,10 +84,10 @@ const PARTICIPANTS_PATH = `/elitea_core/participants/prompt_lib/${DEFAULT_PROJEC
 const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJECT_ID}`;
 
 interface ParticipantRow {
-  readonly id: number | string;
+  readonly id: string;
   readonly entity_name?: string;
   readonly entity_meta?: { readonly id?: unknown; readonly project_id?: unknown };
-  readonly entity_settings?: { readonly version_id?: string | number };
+  readonly entity_settings?: { readonly version_id?: string };
 }
 
 function applicationParticipant(rows: readonly ParticipantRow[], agentId: string) {

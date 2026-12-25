@@ -38,7 +38,7 @@ describe('useSaveWikiSettings', () => {
       await result.current.mutateAsync({
         projectId: '00000001-0000-4000-8001-000000000000',
         toolkitId: '00000042-0000-4000-8001-000000000000',
-        toolkit: { id: 42, name: 'deepwiki', owner: 'someone' },
+        toolkit: { id: '00000042-0000-4000-8001-000000000000', name: 'deepwiki', owner: 'someone' },
         settings: { github_repository: 'acme/notes-service' },
       });
     });

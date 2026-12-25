@@ -199,7 +199,7 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
           label={t('pages.admin.audit.filter.user', 'User')}
           value={filters.userId}
           onChange={(event) => onChange('userId', event.target.value)}
-          slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+          slotProps={{ htmlInput: { inputMode: 'text' } }}
           sx={{ width: '8rem' }}
         />
 

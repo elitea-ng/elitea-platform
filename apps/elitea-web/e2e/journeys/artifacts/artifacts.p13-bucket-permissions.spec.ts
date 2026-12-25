@@ -57,6 +57,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { acquireNamedLock } from '../../fixtures/mutex';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** The cross-worker lock over e2e-member's bucket-exception map (`fixtures/mutex.ts`). */
 const MEMBER_EXCEPTIONS_LOCK = 'member-bucket-exceptions';
@@ -73,7 +74,7 @@ function uniqueBucket(tag: string): string {
 
 /**
  * A synthetic exception TARGET — not a real login. `PUT bucket_permissions` does not validate that
- * `user_id` names a real project member (measured directly: it accepts and stores any integer), and
+ * `user_id` names a real project member (measured directly: it accepts and stores any GUID), and
  * `BucketAccessDialog.tsx` renders a nameless row as `#<userId>` — everything ELITEA-2479/2481 need
  * (an EXISTING exception row whose Select they edit) works identically. Using one of these per test,
  * instead of the one real `e2e-member` id, means these two tests' own UI-driven writes (the dialog's
@@ -82,8 +83,8 @@ function uniqueBucket(tag: string): string {
  * row — those two never trigger that mutation at all (no permission-editing UI action), so their own
  * setup/cleanup writes go through `setExceptionMerged`'s safe read-merge-write-confirm cycle alone.
  */
-function syntheticUserId(): number {
-  return randomInt(900_000_000, 999_999_999);
+function syntheticUserId(): string {
+  return testGuid(randomInt(900_000_000, 999_999_999));
 }
 
 async function openArtifacts(page: Page): Promise<void> {
@@ -113,25 +114,25 @@ async function seedBucket(request: APIRequestContext, projectId: string, bucket:
   expect(uploaded.status(), await uploaded.text()).toBe(201);
 }
 
-async function memberUserId(request: APIRequestContext, projectId: string): Promise<number> {
+async function memberUserId(request: APIRequestContext, projectId: string): Promise<string> {
   const response = await request.get(`/api/v2/admin/users/default/${projectId}?limit=100&offset=0`);
   expect(response.status(), await response.text()).toBe(200);
   const body = (await response.json()) as { rows: Array<{ id: string; email: string }> };
   const member = body.rows.find((row) => row.email === MEMBER_EMAIL);
   expect(member, `${MEMBER_EMAIL} must be a member of project ${projectId}`).toBeDefined();
-  return Number((member as { id: string }).id);
+  return (member as { id: string }).id;
 }
 
 /** This user's full current exception map — the read half of every read-merge-write below. */
 async function readOwnMap(
   request: APIRequestContext,
   projectId: string,
-  userId: number,
+  userId: string,
 ): Promise<Record<string, readonly string[]>> {
   const response = await request.get(`/api/v2/artifacts/bucket_permissions/${projectId}`);
   expect(response.status(), await response.text()).toBe(200);
   const body = (await response.json()) as {
-    rows: Array<{ user_id: number; bucket_permissions: Record<string, readonly string[]> }>;
+    rows: Array<{ user_id: string; bucket_permissions: Record<string, readonly string[]> }>;
   };
   const found = body.rows.find((row) => row.user_id === userId)?.bucket_permissions;
   return found === undefined ? {} : { ...found };
@@ -146,7 +147,7 @@ async function readOwnMap(
 async function setExceptionMerged(
   request: APIRequestContext,
   projectId: string,
-  userId: number,
+  userId: string,
   bucket: string,
   access: readonly string[] | undefined,
 ): Promise<void> {

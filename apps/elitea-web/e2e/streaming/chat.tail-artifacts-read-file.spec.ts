@@ -201,7 +201,7 @@ async function setUpArtifactAgent(page: Page, label: string): Promise<ArtifactAg
           entity_meta: { id: agent.id, project_id: projectId, name: agentName },
           entity_settings: { version_id: agent.versionId },
         },
-        { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+        { entity_name: 'user', entity_meta: { id: caller.id } },
       ],
     },
   );

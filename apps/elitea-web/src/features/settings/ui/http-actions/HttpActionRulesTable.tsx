@@ -24,6 +24,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 import type { HttpActionRule, HttpActionRuleName } from '@/shared/api/generated/model';
 import { monoFontFamily } from '@/shared/brand/typeScale';
+import { ShortIds } from '@/shared/ui/IdText';
 
 export interface HttpActionRulesTableProps {
   readonly isLoading: boolean;
@@ -69,7 +70,7 @@ function RuleRow({ rule, onEdit, onToggleEnabled }: { rule: HttpActionRule } & P
         </Typography>
       </TableCell>
       <TableCell>
-        {rule.configuration_id === 0 ? t('entities.httpActionRule.table.noCredential', 'None') : rule.configuration_id}
+        <ShortIds text={rule.configuration_id === null ? t('entities.httpActionRule.table.noCredential', 'None') : rule.configuration_id} />
       </TableCell>
       <TableCell>{replayLabel(rule.replay)}</TableCell>
       <TableCell>

@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { adminWritableWhen } from './adminWriteAccess';
 import {
@@ -36,7 +37,7 @@ import { signalTime } from './securitySignalLabels';
 interface EndProps {
   readonly response: SecuritySignalResponse;
   readonly writable: boolean;
-  readonly onEnd: (id: number) => void;
+  readonly onEnd: (id: string) => void;
   readonly busy: boolean;
 }
 
@@ -101,7 +102,7 @@ export function AdminSecurityResponses(): ReactNode {
   const list = useSecuritySignalResponses();
   const writable = !reviewGate(useSignalActions()).disabled;
   const end = adminWritableWhen('security-signals', writable).guard(useEndSecuritySignalResponse());
-  const [ending, setEnding] = useState<number | null>(null);
+  const [ending, setEnding] = useState<string | null>(null);
   const cols = columns({ writable, busy: end.isPending, onEnd: (id) => { setEnding(id); end.mutate(id); } });
   const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (
@@ -118,7 +119,7 @@ export function AdminSecurityResponses(): ReactNode {
       ) : null}
       {end.isError ? (
         <Alert severity="error" data-testid="security-response-end-error">
-          {serverErrorMessage(end.error, t('pages.admin.securityResponses.endError', 'Response {{id}} could not be ended.', { id: ending ?? '' }))}
+          <ShortIds text={serverErrorMessage(end.error, t('pages.admin.securityResponses.endError', 'Response {{id}} could not be ended.', { id: ending ?? '' }))} />
         </Alert>
       ) : null}
       {list.data?.length === 0 ? (

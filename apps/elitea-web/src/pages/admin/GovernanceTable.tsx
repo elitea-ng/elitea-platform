@@ -21,6 +21,7 @@ import Typography from '@mui/material/Typography';
 import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { DataGrid } from '@mui/x-data-grid';
 
+import { shortenIds } from '@/shared/ui/IdText';
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 
@@ -165,7 +166,7 @@ export const GovernanceTable = memo(function GovernanceTable({
         minWidth: 220,
         renderCell: (params: GridRenderCellParams<GovernanceGridRow>) => (
           <Typography variant="bodySmall" color="text.secondary" noWrap title={params.row.scope}>
-            {params.row.scope}
+            {shortenIds(params.row.scope)}
           </Typography>
         ),
       },

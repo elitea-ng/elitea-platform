@@ -188,14 +188,14 @@ test('internal tools all on, agent-as-tool attached — and the agent still answ
     { timeout: 30_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   await expectChatAddress(page, String(conversation.id ?? ''), { timeout: 30_000 });
 
   const participants = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${String(conversation.id ?? '')}`,
   );
   const conversationBody = (await participants.json()) as {
-    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string | number } }[];
+    participants?: readonly { entity_name?: string; entity_settings?: { version_id?: string } }[];
   };
   const names = (conversationBody.participants ?? []).map((p) => p.entity_name);
   expect(names, 'the resolver joins the author through the user mapping').toContain('user');

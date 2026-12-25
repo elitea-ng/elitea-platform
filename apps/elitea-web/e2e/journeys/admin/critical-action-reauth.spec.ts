@@ -48,7 +48,7 @@ function subjectFor(projectName: string): string {
 }
 
 interface ListedUser {
-  readonly id: number;
+  readonly id: string;
   readonly email: string;
   readonly admin_roles: readonly string[];
 }
@@ -61,7 +61,7 @@ async function listedUser(request: APIRequestContext, email: string): Promise<Li
   return row!;
 }
 
-async function setRoles(request: APIRequestContext, userId: number, roleNames: readonly string[]): Promise<void> {
+async function setRoles(request: APIRequestContext, userId: string, roleNames: readonly string[]): Promise<void> {
   const response = await request.post(USERS_URL, {
     headers: API_REASON_HEADERS,
     data: { action: 'set_admin_role', user_id: userId, role_names: roleNames },

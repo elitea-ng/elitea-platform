@@ -459,9 +459,9 @@ const ChatUserMessageMessageSchema = z.looseObject({
   response_metadata: responseMetadataSchema.optional(),
   created_at: z.union([z.string(), z.number()]).optional(),
   threadId: z.string().optional(),
-  author_participant_id: z.union([z.string(), z.number()]).optional(),
+  author_participant_id: z.string().optional(),
   uuid: z.string().optional(),
-  sent_to_id: z.union([z.string(), z.number()]).optional(),
+  sent_to_id: z.string().optional(),
   message_items: z.array(z.unknown()).optional(),
 });
 
@@ -748,8 +748,8 @@ const AgentStateMessageSchema = z.looseObject({
   type: z.literal("agent_state"),
   message_id: z.string().optional(),
   stream_id: z.string().optional(),
-  participant_id: z.number().int().optional(),
-  addressed_to: z.array(z.number().int()).optional(),
+  participant_id: z.string().optional(),
+  addressed_to: z.array(z.string()).optional(),
   state: z.string().optional(),
   // Client contract 1.66 (ADR-0061 decision 4a): what the agent does in its
   // state. Loose and optional: an old server sends none, and client-core's
@@ -760,8 +760,8 @@ const AgentStateMessageSchema = z.looseObject({
       tool_kind: z.string().optional(),
       program: z.string().optional(),
       waiting_on: z.string().optional(),
-      peer_participant_id: z.number().int().optional(),
-      handoff_to: z.array(z.number().int()).optional(),
+      peer_participant_id: z.string().optional(),
+      handoff_to: z.array(z.string()).optional(),
     })
     .optional(),
   execution_generation: z.string().optional(),

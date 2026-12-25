@@ -140,7 +140,7 @@ describe('EditSkill', () => {
       http.get(`${BASE}/configurations/models/:projectId`, () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: '00000001-0000-4000-8001-000000000000', default: true }] })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/:projectId`, async ({ request }) => {
         calls.push({ url: 'create', body: await request.json() });
-        return HttpResponse.json({ id: 55 }, { status: 201 });
+        return HttpResponse.json({ id: '00000055-0000-4000-8001-000000000000' }, { status: 201 });
       }),
       http.post(`${BASE}/elitea_core/conversation_skills/prompt_lib/:projectId/:conversationId`, async ({ request, params }) => {
         calls.push({ url: `pin:${String(params['conversationId'])}`, body: await request.json() });
@@ -163,7 +163,7 @@ describe('EditSkill', () => {
       participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: '00000001-0000-4000-8001-000000000000' } } }],
       meta: { origin: 'skill_try' },
     });
-    expect(calls[1]).toEqual({ url: 'pin:55', body: { skill_id: '00000007-0000-4000-8001-000000000000' } });
+    expect(calls[1]).toEqual({ url: 'pin:00000055-0000-4000-8001-000000000000', body: { skill_id: '00000007-0000-4000-8001-000000000000' } });
   });
 
   it('saves edits through the version-aware endpoint', async () => {
@@ -256,7 +256,7 @@ describe('EditSkill', () => {
     await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: '00000012-0000-4000-8001-000000000000' }));
   });
 
-  it('sends no source for a version id that is not numeric', async () => {
+  it('sends no source for a version id that is no GUID', async () => {
     const user = userEvent.setup();
     let created: Record<string, unknown> = {};
     server.use(

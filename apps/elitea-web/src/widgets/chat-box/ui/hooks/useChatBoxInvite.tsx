@@ -28,18 +28,18 @@ import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { personName } from '@/shared/lib/personName';
 import type { PlusChatButtonInvite } from '@/widgets/chat';
-import type { ChatId, ProjectId } from '@elitea/client-core/ids';
+import { hasId, idOrNone, sameId, type ChatId, type ProjectId, type UserId } from '@elitea/client-core/ids';
 
 type PickedUser = Readonly<Record<string, unknown>>;
 type CreatedConversation = { readonly id?: string; readonly uuid?: string };
 
 /** One participant row, the id ALONE: the server resolves the display name, a name sent from here would show on everyone's screen. */
-function toUserParticipant(id: string | number): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {
-  return { entity_name: 'user', entity_meta: { id: String(id) }, entity_settings: {} };
+function toUserParticipant(id: string): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {
+  return { entity_name: 'user', entity_meta: { id }, entity_settings: {} };
 }
 
-function userIds(users: readonly PickedUser[]): (string | number)[] {
-  return users.map((user) => user['id']).filter((id): id is string | number => typeof id === 'string' || typeof id === 'number');
+function userIds(users: readonly PickedUser[]): UserId[] {
+  return users.map((user) => idOrNone(user['id'])).filter(hasId);
 }
 
 /** Only a person with a usable id can be invited: the picker's other rows are never queued, so they never inflate the count. */
@@ -52,17 +52,17 @@ function displayNames(users: readonly PickedUser[]): string {
 }
 
 /** The picker excludes by the wire shape of a participant row. */
-function asUserRows(ids: readonly (string | number)[]): { entity_name: string; entity_meta: { id: string | number } }[] {
+function asUserRows(ids: readonly string[]): { entity_name: string; entity_meta: { id: string } }[] {
   return ids.map((id) => ({ entity_name: 'user', entity_meta: { id } }));
 }
 
-function sameId(left: PickedUser, right: PickedUser): boolean {
-  return String(left['id']) === String(right['id']);
+function samePerson(left: PickedUser, right: PickedUser): boolean {
+  return sameId(idOrNone(left['id']), idOrNone(right['id']));
 }
 
 /** The add's answer, as `entities/participant` normalises it: the participant row id and the user id it holds. */
 interface AddedRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entityMeta?: { readonly id?: unknown } | undefined;
 }
 
@@ -73,12 +73,9 @@ interface AddedRow {
  */
 function addedMembers(users: readonly PickedUser[], rows: readonly AddedRow[], all: boolean): Member[] {
   return users.flatMap((person) => {
-    const row = rows.find((entry) => {
-      const id = entry.entityMeta?.id;
-      return (typeof id === 'string' || typeof id === 'number') && String(id) === String(person['id']);
-    });
+    const row = rows.find((entry) => sameId(idOrNone(entry.entityMeta?.id), idOrNone(person['id'])));
     if (row === undefined) return all ? [{ person, rowId: undefined }] : [];
-    return [{ person, rowId: row.id === undefined ? undefined : String(row.id) }];
+    return [{ person, rowId: row.id }];
   });
 }
 
@@ -113,13 +110,12 @@ function chatMembers(participants: readonly unknown[] | undefined, selfId: strin
     const row = entry as Readonly<Record<string, unknown>>;
     if (field(row, 'entity_name', 'entityName') !== 'user') return [];
     const meta = (field(row, 'entity_meta', 'entityMeta') ?? {}) as Readonly<Record<string, unknown>>;
-    const userId = meta['id'];
-    if ((typeof userId !== 'string' && typeof userId !== 'number') || String(userId) === selfId) return [];
+    const userId = idOrNone(meta['id']);
+    if (userId === undefined || sameId(userId, selfId)) return [];
     // `ListParticipants` resolves the display name into the row's `meta.user_name`; an add echoes it in `entity_meta`.
     const rowMeta = (row['meta'] ?? {}) as Readonly<Record<string, unknown>>;
     const name = [field(rowMeta, 'user_name', 'userName'), field(meta, 'user_name', 'userName'), meta['name']].find((value) => typeof value === 'string' && value !== '');
-    const rowId = row['id'];
-    return [{ person: { id: userId, ...(typeof name === 'string' ? { name } : {}) }, rowId: typeof rowId === 'string' || typeof rowId === 'number' ? String(rowId) : undefined }];
+    return [{ person: { id: userId, ...(typeof name === 'string' ? { name } : {}) }, rowId: idOrNone(row['id']) }];
   });
 }
 
@@ -217,12 +213,12 @@ export function useChatBoxInvite(params: {
 
   /** Adds the people and answers the ones that were NOT added (a later batch can fail after earlier ones landed). */
   const attach = useCallback(
-    (target: string | number | undefined, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
+    (target: string | undefined, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
       if (projectId === undefined || userIds(users).length === 0) return Promise.resolve([]);
       if (target === undefined) return Promise.resolve(users);
       const record = (added: readonly Member[]) => {
-        setAttached((prior) => [...prior.filter((member) => !added.some((row) => sameId(row.person, member.person))), ...added]);
-        return users.filter((user) => !added.some((row) => sameId(row.person, user)));
+        setAttached((prior) => [...prior.filter((member) => !added.some((row) => samePerson(row.person, member.person))), ...added]);
+        return users.filter((user) => !added.some((row) => samePerson(row.person, user)));
       };
       return addParticipants({ projectId, conversationId: String(target), participants: userIds(users).map(toUserParticipant) }).then(
         (rows) => record(addedMembers(users, rows, true)),
@@ -237,22 +233,22 @@ export function useChatBoxInvite(params: {
   // be unchecked; people who joined the chat another way are not this picker's to remove.
   const invited = useMemo(() => [...attached.map((member) => member.person), ...waiting], [attached, waiting]);
   const excluded = useMemo(
-    () => asUserRows(userIds(members.map((member) => member.person).filter((person) => !invited.some((user) => sameId(user, person))))),
+    () => asUserRows(userIds(members.map((member) => member.person).filter((person) => !invited.some((user) => samePerson(user, person))))),
     [members, invited],
   );
 
   /** Removes the people and answers the ones that could not be removed. */
   const detach = useCallback(
-    (target: string | number, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
+    (target: string, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
       if (projectId === undefined || users.length === 0) return Promise.resolve([]);
-      const rowOf = (user: PickedUser) => attached.find((member) => sameId(member.person, user))?.rowId ?? members.find((member) => sameId(member.person, user))?.rowId;
+      const rowOf = (user: PickedUser) => attached.find((member) => samePerson(member.person, user))?.rowId ?? members.find((member) => samePerson(member.person, user))?.rowId;
       return Promise.all(
         users.map((user) => {
           const rowId = rowOf(user);
           if (rowId === undefined) return Promise.resolve([user]);
           return deleteParticipant({ projectId, conversationId: String(target), id: rowId }).then(
             () => {
-              setAttached((prior) => prior.filter((member) => !sameId(member.person, user)));
+              setAttached((prior) => prior.filter((member) => !samePerson(member.person, user)));
               return [];
             },
             () => [user],
@@ -270,8 +266,8 @@ export function useChatBoxInvite(params: {
         setWaitingPeople(people);
         return;
       }
-      const adding = people.filter((user) => !invited.some((person) => sameId(person, user)));
-      const removing = invited.filter((person) => !people.some((user) => sameId(person, user)));
+      const adding = people.filter((user) => !invited.some((person) => samePerson(person, user)));
+      const removing = invited.filter((person) => !people.some((user) => samePerson(person, user)));
       // One message for both halves of a save: a second failure must not hide the first.
       void Promise.all([attach(conversationId, adding), detach(conversationId, removing)]).then(([notAdded, notRemoved]) => setError(failureMessage(notAdded, notRemoved)));
     },
