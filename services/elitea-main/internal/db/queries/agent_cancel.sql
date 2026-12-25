@@ -26,7 +26,7 @@ WITH target AS MATERIALIZED (
       ON question_author.id = question.author_participant_id
      AND question_author.entity_name = 'user'
     JOIN elitea_runtime.agent_execution_jobs AS binding
-      ON binding.client_message_id = response.uuid::text
+      ON binding.client_message_id = response.id::text
      AND binding.execution_id = response.task_id
      AND binding.client_execution_generation
          = response.meta ->> 'execution_generation'
@@ -34,7 +34,7 @@ WITH target AS MATERIALIZED (
       ON job.execution_id = binding.execution_id
      AND job.generation = binding.generation
      AND job.capability_id = binding.capability_id
-    WHERE response.uuid = sqlc.arg(response_message_id)::uuid
+    WHERE response.id = sqlc.arg(response_message_id)::uuid
       AND job.tenant_id = job.resource_project_id::text
       AND job.resource_project_id = sqlc.arg(project_id)
       AND job.projection_project_id = sqlc.arg(project_id)
@@ -134,11 +134,11 @@ WITH target AS MATERIALIZED (
           AND trace.kind = 'thinking_step'
           AND trace.text IS NOT NULL
           AND btrim(trace.text) <> ''
-        ORDER BY trace.finished_at DESC NULLS LAST, trace.id DESC
+        ORDER BY trace.finished_at DESC NULLS LAST, trace.seq DESC
         LIMIT 1
     ) AS latest_trace ON TRUE
-    WHERE response.id = sqlc.arg(response_message_group_id)::integer
-      AND question.id = sqlc.arg(question_message_group_id)::integer
+    WHERE response.id = sqlc.arg(response_message_group_id)::uuid
+      AND question.id = sqlc.arg(question_message_group_id)::uuid
       AND response.task_id = sqlc.arg(execution_id)::text
       AND response.meta ->> 'execution_generation'
           = sqlc.arg(execution_generation)::text
@@ -172,7 +172,7 @@ WITH target AS MATERIALIZED (
     RETURNING response.id
 ), salvaged_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT gen_random_uuid(),
            'text_message',
@@ -275,7 +275,7 @@ SET is_streaming = FALSE,
             'governed_refusal_code', sqlc.arg(refusal_code)::text
         ),
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE response.id = sqlc.arg(response_message_group_id)::integer
+WHERE response.id = sqlc.arg(response_message_group_id)::uuid
   AND response.task_id = sqlc.arg(execution_id)::text
   AND response.meta ->> 'execution_generation'
       = sqlc.arg(execution_generation)::text

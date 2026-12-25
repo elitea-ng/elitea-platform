@@ -14,7 +14,7 @@ import (
 
 const resolveCurrentStaticContinuation = `-- name: ResolveCurrentStaticContinuation :one
 SELECT conversation.id AS conversation_id,
-       question.uuid AS question_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        question_text.content::text AS user_input,
        COALESCE((response.meta -> 'pipeline_static_v1')::text, '')::text AS static_pause_json,
@@ -37,7 +37,7 @@ JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC LIMIT 1
+    ORDER BY item.order_index DESC, item.seq DESC LIMIT 1
 ) AS question_text ON TRUE
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = response.task_id
@@ -50,13 +50,13 @@ JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
  AND binding.input_bundle_id = job.input_bundle_id
  AND binding.client_stream_id = conversation.id::text
- AND binding.client_message_id = response.uuid::text
+ AND binding.client_message_id = response.id::text
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 JOIN elitea_runtime.input_bundle_entries AS entry
   ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
  AND entry.semantic_role = 'agent.execution_request'
 WHERE conversation.id = $3
-  AND response.uuid = $4::uuid
+  AND response.id = $4::uuid
   AND NOT response.is_streaming
   AND (conversation.author_id = $1::uuid
        OR question_author.entity_meta ->> 'id' = $1::uuid::text)
@@ -78,8 +78,8 @@ type ResolveCurrentStaticContinuationParams struct {
 
 type ResolveCurrentStaticContinuationRow struct {
 	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
-	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
-	TargetParticipantID int32                    `db:"target_participant_id" json:"target_participant_id"`
+	QuestionID          objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
 	UserInput           string                   `db:"user_input" json:"user_input"`
 	StaticPauseJson     string                   `db:"static_pause_json" json:"static_pause_json"`
 	ThreadID            string                   `db:"thread_id" json:"thread_id"`
@@ -114,7 +114,7 @@ func (q *Queries) ResolveCurrentStaticContinuation(ctx context.Context, arg Reso
 
 const resolveCurrentStaticToolContinuation = `-- name: ResolveCurrentStaticToolContinuation :one
 SELECT conversation.id AS conversation_id,
-       question.uuid AS question_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        question_text.content::text AS user_input,
        COALESCE((response.meta -> 'pipeline_static_tools_v1')::text, '')::text AS static_tools_json,
@@ -137,7 +137,7 @@ JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC LIMIT 1
+    ORDER BY item.order_index DESC, item.seq DESC LIMIT 1
 ) AS question_text ON TRUE
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = response.task_id
@@ -150,13 +150,13 @@ JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
  AND binding.input_bundle_id = job.input_bundle_id
  AND binding.client_stream_id = conversation.id::text
- AND binding.client_message_id = response.uuid::text
+ AND binding.client_message_id = response.id::text
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 JOIN elitea_runtime.input_bundle_entries AS entry
   ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
  AND entry.semantic_role = 'agent.execution_request'
 WHERE conversation.id = $3
-  AND response.uuid = $4::uuid
+  AND response.id = $4::uuid
   AND NOT response.is_streaming
   AND (conversation.author_id = $1::uuid
        OR question_author.entity_meta ->> 'id' = $1::uuid::text)
@@ -176,8 +176,8 @@ type ResolveCurrentStaticToolContinuationParams struct {
 
 type ResolveCurrentStaticToolContinuationRow struct {
 	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
-	QuestionID          pgtype.UUID              `db:"question_id" json:"question_id"`
-	TargetParticipantID int32                    `db:"target_participant_id" json:"target_participant_id"`
+	QuestionID          objectids.MessageID      `db:"question_id" json:"question_id"`
+	TargetParticipantID objectids.ParticipantID  `db:"target_participant_id" json:"target_participant_id"`
 	UserInput           string                   `db:"user_input" json:"user_input"`
 	StaticToolsJson     string                   `db:"static_tools_json" json:"static_tools_json"`
 	ThreadID            string                   `db:"thread_id" json:"thread_id"`
@@ -212,7 +212,7 @@ func (q *Queries) ResolveCurrentStaticToolContinuation(ctx context.Context, arg 
 
 const resumeCurrentAgentStatic = `-- name: ResumeCurrentAgentStatic :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
     JOIN chat_message_group AS question
@@ -221,7 +221,7 @@ WITH resolved AS MATERIALIZED (
       ON question_author.id = question.author_participant_id AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
      AND response_author.entity_name = 'application'
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
@@ -241,12 +241,12 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
-     AND binding.client_message_id = response.uuid::text AND binding.client_execution_generation = $6::text
+     AND binding.client_message_id = response.id::text AND binding.client_execution_generation = $6::text
     JOIN elitea_runtime.input_bundle_entries AS entry
       ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
      AND entry.semantic_role = 'agent.execution_request' AND entry.content_digest = $7::bytea
-    WHERE conversation.id = $8 AND response.uuid = $9::uuid
-      AND question.uuid = $10::uuid AND NOT response.is_streaming
+    WHERE conversation.id = $8 AND response.id = $9::uuid
+      AND question.id = $10::uuid AND NOT response.is_streaming
       AND response.meta -> 'pipeline_static_v1' = $11::jsonb
       AND response.meta ->> 'execution_generation' = $6::text
       AND response.meta ->> 'thread_id' = $12::text
@@ -261,13 +261,13 @@ WITH resolved AS MATERIALIZED (
     UPDATE chat_message_group AS response
     SET meta = response.meta - 'pipeline_static_v1', is_streaming = TRUE,
         task_id = $13::text, updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-    FROM resolved WHERE response.id = resolved.id RETURNING response.id, response.uuid
+    FROM resolved WHERE response.id = resolved.id RETURNING response.id
 )
-SELECT updated.id AS response_message_group_id, updated.uuid AS response_message_id FROM updated
+SELECT updated.id AS response_message_group_id, updated.id AS response_message_id FROM updated
 `
 
 type ResumeCurrentAgentStaticParams struct {
-	TargetParticipantID  int32                          `db:"target_participant_id" json:"target_participant_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
 	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
 	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
@@ -283,7 +283,7 @@ type ResumeCurrentAgentStaticParams struct {
 }
 
 type ResumeCurrentAgentStaticRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 
@@ -310,7 +310,7 @@ func (q *Queries) ResumeCurrentAgentStatic(ctx context.Context, arg ResumeCurren
 
 const resumeCurrentAgentStaticTools = `-- name: ResumeCurrentAgentStaticTools :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
     JOIN chat_message_group AS question
@@ -319,7 +319,7 @@ WITH resolved AS MATERIALIZED (
       ON question_author.id = question.author_participant_id AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = $1::integer
+     AND response_author.id = $1::uuid
      AND response_author.entity_name = 'application'
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
@@ -339,12 +339,12 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
-     AND binding.client_message_id = response.uuid::text AND binding.client_execution_generation = $6::text
+     AND binding.client_message_id = response.id::text AND binding.client_execution_generation = $6::text
     JOIN elitea_runtime.input_bundle_entries AS entry
       ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
      AND entry.semantic_role = 'agent.execution_request' AND entry.content_digest = $7::bytea
-    WHERE conversation.id = $8 AND response.uuid = $9::uuid
-      AND question.uuid = $10::uuid AND NOT response.is_streaming
+    WHERE conversation.id = $8 AND response.id = $9::uuid
+      AND question.id = $10::uuid AND NOT response.is_streaming
       AND response.meta -> 'pipeline_static_tools_v1' = $11::jsonb
       AND jsonb_typeof($12::jsonb) = 'array'
       AND jsonb_array_length($12::jsonb) BETWEEN 1 AND 16
@@ -368,13 +368,13 @@ WITH resolved AS MATERIALIZED (
              WHERE NOT ($12::jsonb @> jsonb_build_array(pause.value -> 'proof' -> 'pause_id')))))
         ELSE '{}'::jsonb END, is_streaming = TRUE,
         task_id = $14::text, updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-    FROM resolved WHERE response.id = resolved.id RETURNING response.id, response.uuid
+    FROM resolved WHERE response.id = resolved.id RETURNING response.id
 )
-SELECT updated.id AS response_message_group_id, updated.uuid AS response_message_id FROM updated
+SELECT updated.id AS response_message_group_id, updated.id AS response_message_id FROM updated
 `
 
 type ResumeCurrentAgentStaticToolsParams struct {
-	TargetParticipantID  int32                          `db:"target_participant_id" json:"target_participant_id"`
+	TargetParticipantID  pgtype.UUID                    `db:"target_participant_id" json:"target_participant_id"`
 	ActorUserID          pgtype.UUID                    `db:"actor_user_id" json:"actor_user_id"`
 	ApplicationVersionID objectids.ApplicationVersionID `db:"application_version_id" json:"application_version_id"`
 	ApplicationID        objectids.ApplicationID        `db:"application_id" json:"application_id"`
@@ -391,7 +391,7 @@ type ResumeCurrentAgentStaticToolsParams struct {
 }
 
 type ResumeCurrentAgentStaticToolsRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 

@@ -13,7 +13,7 @@ import (
 
 const segmentCurrentPipelineHITL = `-- name: SegmentCurrentPipelineHITL :one
 WITH paused AS MATERIALIZED (
-    SELECT response.id, response.uuid, response.conversation_id,
+    SELECT response.id, response.conversation_id,
            response.author_participant_id, actor.id AS actor_participant_id
     FROM chat_message_group AS response
     JOIN chat_participant_mapping AS actor_mapping
@@ -22,7 +22,7 @@ WITH paused AS MATERIALIZED (
       ON actor.id = actor_mapping.participant_id
      AND actor.entity_name = 'user'
      AND actor.entity_meta ->> 'id' = $1::uuid::text
-    WHERE response.id = $2::integer
+    WHERE response.id = $2::uuid
       AND response.task_id = $3::text
       AND response.is_streaming
     FOR UPDATE OF response
@@ -44,7 +44,7 @@ WITH paused AS MATERIALIZED (
     WHERE item.message_group_id = finalized.id AND item.item_type = 'text_message'
       AND item.meta -> 'runtime_stream_provisional' = 'true'::jsonb
 ), review_item AS (
-    INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message',
            (SELECT count(*)::integer FROM chat_message_items WHERE message_group_id = finalized.id),
            jsonb_build_object('kind', 'pipeline_hitl_prompt', 'status', 'resolved',
@@ -55,7 +55,7 @@ WITH paused AS MATERIALIZED (
     INSERT INTO chat_messages_text (id, content)
     SELECT id, $10::text FROM review_item
 ), decision_group AS (
-    INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id,
+    INSERT INTO chat_message_group (id, author_participant_id, conversation_id,
                                    sent_to_id, meta, is_streaming, created_at)
     SELECT $8::uuid, paused.actor_participant_id, paused.conversation_id,
            paused.author_participant_id,
@@ -65,7 +65,7 @@ WITH paused AS MATERIALIZED (
     FROM paused JOIN finalized ON finalized.id = paused.id
     RETURNING id, conversation_id, sent_to_id, created_at
 ), decision_item AS (
-    INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0,
            jsonb_build_object('kind', 'pipeline_hitl_decision', 'interrupt_id', $5::text,
                'node_name', $6::text, 'action', $7::text), id, now() AT TIME ZONE 'UTC'
@@ -74,25 +74,25 @@ WITH paused AS MATERIALIZED (
     INSERT INTO chat_messages_text (id, content)
     SELECT id, $11::text FROM decision_item
 ), continuation AS (
-    INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id,
+    INSERT INTO chat_message_group (id, author_participant_id, conversation_id,
                                    reply_to_id, meta, is_streaming, created_at, task_id)
     SELECT $9::uuid, decision_group.sent_to_id, decision_group.conversation_id,
            decision_group.id,
            jsonb_build_object('thread_id', $12::text,
                'execution_generation', $13::text,
                'pipeline_hitl_parent', jsonb_build_object('interrupt_id', $5::text,
-                   'prompt_message_id', paused.uuid::text,
+                   'prompt_message_id', paused.id::text,
                    'decision_message_id', $8::uuid::text)),
            TRUE, decision_group.created_at + interval '1 microsecond', $3::text
     FROM decision_group JOIN paused ON paused.conversation_id = decision_group.conversation_id
-    RETURNING id, uuid
+    RETURNING id
 )
-SELECT id AS response_message_group_id, uuid AS response_message_id FROM continuation
+SELECT id AS response_message_group_id, id AS response_message_id FROM continuation
 `
 
 type SegmentCurrentPipelineHITLParams struct {
 	ActorUserID         pgtype.UUID `db:"actor_user_id" json:"actor_user_id"`
-	PausedResponseID    int32       `db:"paused_response_id" json:"paused_response_id"`
+	PausedResponseID    pgtype.UUID `db:"paused_response_id" json:"paused_response_id"`
 	ExecutionID         string      `db:"execution_id" json:"execution_id"`
 	PreviousTaskID      *string     `db:"previous_task_id" json:"previous_task_id"`
 	InterruptID         string      `db:"interrupt_id" json:"interrupt_id"`
@@ -107,7 +107,7 @@ type SegmentCurrentPipelineHITLParams struct {
 }
 
 type SegmentCurrentPipelineHITLRow struct {
-	ResponseMessageGroupID int32       `db:"response_message_group_id" json:"response_message_group_id"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
 	ResponseMessageID      pgtype.UUID `db:"response_message_id" json:"response_message_id"`
 }
 

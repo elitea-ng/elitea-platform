@@ -2,7 +2,7 @@
 -- Checkpoint state stays in the worker; this query carries only its public proof.
 -- name: ResolveCurrentStaticContinuation :one
 SELECT conversation.id AS conversation_id,
-       question.uuid AS question_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        question_text.content::text AS user_input,
        COALESCE((response.meta -> 'pipeline_static_v1')::text, '')::text AS static_pause_json,
@@ -25,7 +25,7 @@ JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC LIMIT 1
+    ORDER BY item.order_index DESC, item.seq DESC LIMIT 1
 ) AS question_text ON TRUE
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = response.task_id
@@ -38,13 +38,13 @@ JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
  AND binding.input_bundle_id = job.input_bundle_id
  AND binding.client_stream_id = conversation.id::text
- AND binding.client_message_id = response.uuid::text
+ AND binding.client_message_id = response.id::text
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 JOIN elitea_runtime.input_bundle_entries AS entry
   ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
  AND entry.semantic_role = 'agent.execution_request'
 WHERE conversation.id = sqlc.arg(conversation_id)
-  AND response.uuid = sqlc.arg(response_message_id)::uuid
+  AND response.id = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
        OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
@@ -58,7 +58,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
 
 -- name: ResumeCurrentAgentStatic :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
     JOIN chat_message_group AS question
@@ -67,7 +67,7 @@ WITH resolved AS MATERIALIZED (
       ON question_author.id = question.author_participant_id AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = sqlc.arg(target_participant_id)::integer
+     AND response_author.id = sqlc.arg(target_participant_id)::uuid
      AND response_author.entity_name = 'application'
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
@@ -87,12 +87,12 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
-     AND binding.client_message_id = response.uuid::text AND binding.client_execution_generation = sqlc.arg(execution_generation)::text
+     AND binding.client_message_id = response.id::text AND binding.client_execution_generation = sqlc.arg(execution_generation)::text
     JOIN elitea_runtime.input_bundle_entries AS entry
       ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
      AND entry.semantic_role = 'agent.execution_request' AND entry.content_digest = sqlc.arg(input_digest)::bytea
-    WHERE conversation.id = sqlc.arg(conversation_id) AND response.uuid = sqlc.arg(response_message_id)::uuid
-      AND question.uuid = sqlc.arg(question_id)::uuid AND NOT response.is_streaming
+    WHERE conversation.id = sqlc.arg(conversation_id) AND response.id = sqlc.arg(response_message_id)::uuid
+      AND question.id = sqlc.arg(question_id)::uuid AND NOT response.is_streaming
       AND response.meta -> 'pipeline_static_v1' = sqlc.arg(static_pause_json)::jsonb
       AND response.meta ->> 'execution_generation' = sqlc.arg(execution_generation)::text
       AND response.meta ->> 'thread_id' = sqlc.arg(thread_id)::text
@@ -107,15 +107,15 @@ WITH resolved AS MATERIALIZED (
     UPDATE chat_message_group AS response
     SET meta = response.meta - 'pipeline_static_v1', is_streaming = TRUE,
         task_id = sqlc.arg(execution_id)::text, updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-    FROM resolved WHERE response.id = resolved.id RETURNING response.id, response.uuid
+    FROM resolved WHERE response.id = resolved.id RETURNING response.id
 )
-SELECT updated.id AS response_message_group_id, updated.uuid AS response_message_id FROM updated;
+SELECT updated.id AS response_message_group_id, updated.id AS response_message_id FROM updated;
 
 -- Static pauses use the original command input and exact persisted response.
 -- Checkpoint state stays in the worker; this query carries only its public proof.
 -- name: ResolveCurrentStaticToolContinuation :one
 SELECT conversation.id AS conversation_id,
-       question.uuid AS question_id,
+       question.id AS question_id,
        response.author_participant_id AS target_participant_id,
        question_text.content::text AS user_input,
        COALESCE((response.meta -> 'pipeline_static_tools_v1')::text, '')::text AS static_tools_json,
@@ -138,7 +138,7 @@ JOIN LATERAL (
     SELECT text_item.content FROM chat_message_items AS item
     JOIN chat_messages_text AS text_item ON text_item.id = item.id
     WHERE item.message_group_id = question.id AND item.item_type = 'text_message'
-    ORDER BY item.order_index DESC, item.id DESC LIMIT 1
+    ORDER BY item.order_index DESC, item.seq DESC LIMIT 1
 ) AS question_text ON TRUE
 JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = response.task_id
@@ -151,13 +151,13 @@ JOIN elitea_runtime.agent_execution_jobs AS binding
   ON binding.execution_id = job.execution_id AND binding.generation = job.generation
  AND binding.input_bundle_id = job.input_bundle_id
  AND binding.client_stream_id = conversation.id::text
- AND binding.client_message_id = response.uuid::text
+ AND binding.client_message_id = response.id::text
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 JOIN elitea_runtime.input_bundle_entries AS entry
   ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
  AND entry.semantic_role = 'agent.execution_request'
 WHERE conversation.id = sqlc.arg(conversation_id)
-  AND response.uuid = sqlc.arg(response_message_id)::uuid
+  AND response.id = sqlc.arg(response_message_id)::uuid
   AND NOT response.is_streaming
   AND (conversation.author_id = sqlc.arg(actor_user_id)::uuid
        OR question_author.entity_meta ->> 'id' = sqlc.arg(actor_user_id)::uuid::text)
@@ -169,7 +169,7 @@ WHERE conversation.id = sqlc.arg(conversation_id)
 
 -- name: ResumeCurrentAgentStaticTools :one
 WITH resolved AS MATERIALIZED (
-    SELECT response.id, response.uuid
+    SELECT response.id
     FROM chat_message_group AS response
     JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
     JOIN chat_message_group AS question
@@ -178,7 +178,7 @@ WITH resolved AS MATERIALIZED (
       ON question_author.id = question.author_participant_id AND question_author.entity_name = 'user'
     JOIN chat_participants AS response_author
       ON response_author.id = response.author_participant_id
-     AND response_author.id = sqlc.arg(target_participant_id)::integer
+     AND response_author.id = sqlc.arg(target_participant_id)::uuid
      AND response_author.entity_name = 'application'
     JOIN chat_participant_mapping AS actor_mapping ON actor_mapping.conversation_id = conversation.id
     JOIN chat_participants AS actor_participant
@@ -198,12 +198,12 @@ WITH resolved AS MATERIALIZED (
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = job.execution_id AND binding.generation = job.generation
      AND binding.input_bundle_id = job.input_bundle_id AND binding.client_stream_id = conversation.id::text
-     AND binding.client_message_id = response.uuid::text AND binding.client_execution_generation = sqlc.arg(execution_generation)::text
+     AND binding.client_message_id = response.id::text AND binding.client_execution_generation = sqlc.arg(execution_generation)::text
     JOIN elitea_runtime.input_bundle_entries AS entry
       ON entry.input_bundle_id = job.input_bundle_id AND entry.entry_id = binding.request_entry_id
      AND entry.semantic_role = 'agent.execution_request' AND entry.content_digest = sqlc.arg(input_digest)::bytea
-    WHERE conversation.id = sqlc.arg(conversation_id) AND response.uuid = sqlc.arg(response_message_id)::uuid
-      AND question.uuid = sqlc.arg(question_id)::uuid AND NOT response.is_streaming
+    WHERE conversation.id = sqlc.arg(conversation_id) AND response.id = sqlc.arg(response_message_id)::uuid
+      AND question.id = sqlc.arg(question_id)::uuid AND NOT response.is_streaming
       AND response.meta -> 'pipeline_static_tools_v1' = sqlc.arg(static_tools_json)::jsonb
       AND jsonb_typeof(sqlc.arg(static_pause_ids)::jsonb) = 'array'
       AND jsonb_array_length(sqlc.arg(static_pause_ids)::jsonb) BETWEEN 1 AND 16
@@ -227,6 +227,6 @@ WITH resolved AS MATERIALIZED (
              WHERE NOT (sqlc.arg(static_pause_ids)::jsonb @> jsonb_build_array(pause.value -> 'proof' -> 'pause_id')))))
         ELSE '{}'::jsonb END, is_streaming = TRUE,
         task_id = sqlc.arg(execution_id)::text, updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-    FROM resolved WHERE response.id = resolved.id RETURNING response.id, response.uuid
+    FROM resolved WHERE response.id = resolved.id RETURNING response.id
 )
-SELECT updated.id AS response_message_group_id, updated.uuid AS response_message_id FROM updated;
+SELECT updated.id AS response_message_group_id, updated.id AS response_message_id FROM updated;

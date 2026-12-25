@@ -278,7 +278,7 @@ type Querier interface {
 	GetAuthUserByEmailForProvisioning(ctx context.Context, email string) (GetAuthUserByEmailForProvisioningRow, error)
 	GetAuthUserByProviderForProvisioning(ctx context.Context, providerRef string) (GetAuthUserByProviderForProvisioningRow, error)
 	GetCurrentActiveAuthUser(ctx context.Context, userID objectids.UserID) (GetCurrentActiveAuthUserRow, error)
-	GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID int64) (string, error)
+	GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID pgtype.UUID) (string, error)
 	// The read half of the legacy `application_task` surface. It resolves the
 	// durable execution from the RESPONSE MESSAGE, exactly the way
 	// CancelCurrentAgentExecution does, so a caller can never name a foreign
@@ -397,7 +397,7 @@ type Querier interface {
 	// key reordering and whitespace normalisation would change the stored bytes).
 	InsertCurrentAgentAttachmentItem(ctx context.Context, arg InsertCurrentAgentAttachmentItemParams) error
 	InsertCurrentAgentTextContent(ctx context.Context, arg InsertCurrentAgentTextContentParams) error
-	InsertCurrentAgentTextItem(ctx context.Context, messageGroupID int64) (int32, error)
+	InsertCurrentAgentTextItem(ctx context.Context, messageGroupID pgtype.UUID) (objectids.ObjectID, error)
 	InsertCurrentApplicationTurn(ctx context.Context, arg InsertCurrentApplicationTurnParams) (InsertCurrentApplicationTurnRow, error)
 	InsertCurrentConfiguration(ctx context.Context, arg InsertCurrentConfigurationParams) (InsertCurrentConfigurationRow, error)
 	InsertCurrentIndexScheduleNotification(ctx context.Context, arg InsertCurrentIndexScheduleNotificationParams) (int64, error)
@@ -564,7 +564,7 @@ type Querier interface {
 	LockCancelledNoAuthorityAgentExecutions(ctx context.Context, arg LockCancelledNoAuthorityAgentExecutionsParams) ([]LockCancelledNoAuthorityAgentExecutionsRow, error)
 	LockCancelledNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockCancelledNoAuthorityToolkitExecuteReadsParams) ([]LockCancelledNoAuthorityToolkitExecuteReadsRow, error)
 	LockCurrentAgentConversation(ctx context.Context, conversationID objectids.ConversationID) (objectids.ConversationID, error)
-	LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (int32, error)
+	LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (objectids.MessageID, error)
 	// The unqualified configuration relation is intentional. These queries run
 	// only inside a tenant transaction whose local search_path was derived from an
 	// already authorized positive project identity.
@@ -616,7 +616,7 @@ type Querier interface {
 	// answer as an error: the pause keys go, as for a stop, and `is_error` with
 	// the safe reason replaces them. Unlike a stop it never deletes the turn: the
 	// question was answered up to the pause, and the reason is the answer.
-	ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (int32, error)
+	ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (objectids.MessageID, error)
 	PruneMCPOAuthClients(ctx context.Context) error
 	QuarantineExpiredTerminalIndexMetaInitializations(ctx context.Context, quarantineLimit int32) (int64, error)
 	QuarantineIndexMetaInitialization(ctx context.Context, arg QuarantineIndexMetaInitializationParams) (string, error)
@@ -845,7 +845,7 @@ type Querier interface {
 	// stored item", the ordinary shape of a question the browser is still holding
 	// from the send that created it), the group's FIRST text item is rewritten,
 	// which is the one `ListMessages` renders as the question.
-	RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (int32, error)
+	RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (pgtype.UUID, error)
 	ScheduledDatabaseNow(ctx context.Context) (pgtype.Timestamptz, error)
 	// The admission transaction already locks the conversation and consumes the
 	// exact pending decision with ResumeCurrentAgentHITL. The repository rechecks
@@ -886,7 +886,7 @@ type Querier interface {
 	// back across a protocol (AgentExecutionResultV1.attachment_contents) and lands
 	// here, on the terminal path elitea-main already owns.
 	//
-	// MATCHED ON item.uuid, NOT ON (bucket, name). Attaching the same file twice in
+	// MATCHED ON item.id, NOT ON (bucket, name). Attaching the same file twice in
 	// one conversation is an ordinary thing to do and produces two rows with
 	// identical bucket and name; a (bucket, name) match would write one file's text
 	// onto the other's row. `chat_message_items.uuid` is UNIQUE (0123), so this

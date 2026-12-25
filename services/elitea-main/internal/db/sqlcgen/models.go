@@ -264,11 +264,12 @@ type CentryStatistic struct {
 }
 
 type ChatCanvasVersion struct {
-	ID            int32            `db:"id" json:"id"`
-	CodeLanguage  *string          `db:"code_language" json:"code_language"`
-	CanvasContent string           `db:"canvas_content" json:"canvas_content"`
-	CanvasItemID  int32            `db:"canvas_item_id" json:"canvas_item_id"`
-	CreatedAt     pgtype.Timestamp `db:"created_at" json:"created_at"`
+	ID            objectids.ObjectID `db:"id" json:"id"`
+	Seq           int64              `db:"seq" json:"seq"`
+	CodeLanguage  *string            `db:"code_language" json:"code_language"`
+	CanvasContent string             `db:"canvas_content" json:"canvas_content"`
+	CanvasItemID  objectids.ObjectID `db:"canvas_item_id" json:"canvas_item_id"`
+	CreatedAt     pgtype.Timestamp   `db:"created_at" json:"created_at"`
 }
 
 type ChatConversation struct {
@@ -284,94 +285,95 @@ type ChatConversation struct {
 }
 
 type ChatMessageGroup struct {
-	ID                  int32                    `db:"id" json:"id"`
-	Uuid                pgtype.UUID              `db:"uuid" json:"uuid"`
-	AuthorParticipantID int32                    `db:"author_participant_id" json:"author_participant_id"`
-	ConversationID      objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
-	SentToID            *int32                   `db:"sent_to_id" json:"sent_to_id"`
-	ReplyToID           *int32                   `db:"reply_to_id" json:"reply_to_id"`
-	Meta                []byte                   `db:"meta" json:"meta"`
-	IsStreaming         bool                     `db:"is_streaming" json:"is_streaming"`
-	CreatedAt           pgtype.Timestamp         `db:"created_at" json:"created_at"`
-	UpdatedAt           pgtype.Timestamp         `db:"updated_at" json:"updated_at"`
-	TaskID              *string                  `db:"task_id" json:"task_id"`
-	AuthorKind          *string                  `db:"author_kind" json:"author_kind"`
-	AddressedTo         []int32                  `db:"addressed_to" json:"addressed_to"`
-	Visibility          string                   `db:"visibility" json:"visibility"`
-	Cause               *string                  `db:"cause" json:"cause"`
+	ID                  objectids.MessageID       `db:"id" json:"id"`
+	Seq                 int64                     `db:"seq" json:"seq"`
+	AuthorParticipantID objectids.ParticipantID   `db:"author_participant_id" json:"author_participant_id"`
+	ConversationID      objectids.ConversationID  `db:"conversation_id" json:"conversation_id"`
+	SentToID            *objectids.ParticipantID  `db:"sent_to_id" json:"sent_to_id"`
+	ReplyToID           *objectids.MessageID      `db:"reply_to_id" json:"reply_to_id"`
+	Meta                []byte                    `db:"meta" json:"meta"`
+	IsStreaming         bool                      `db:"is_streaming" json:"is_streaming"`
+	CreatedAt           pgtype.Timestamp          `db:"created_at" json:"created_at"`
+	UpdatedAt           pgtype.Timestamp          `db:"updated_at" json:"updated_at"`
+	TaskID              *string                   `db:"task_id" json:"task_id"`
+	AuthorKind          *string                   `db:"author_kind" json:"author_kind"`
+	AddressedTo         []objectids.ParticipantID `db:"addressed_to" json:"addressed_to"`
+	Visibility          string                    `db:"visibility" json:"visibility"`
+	Cause               *string                   `db:"cause" json:"cause"`
 }
 
 type ChatMessageItem struct {
-	ID             int32            `db:"id" json:"id"`
-	Uuid           pgtype.UUID      `db:"uuid" json:"uuid"`
-	ItemType       string           `db:"item_type" json:"item_type"`
-	OrderIndex     int32            `db:"order_index" json:"order_index"`
-	Meta           []byte           `db:"meta" json:"meta"`
-	CreatedAt      pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt      pgtype.Timestamp `db:"updated_at" json:"updated_at"`
-	MessageGroupID int32            `db:"message_group_id" json:"message_group_id"`
+	ID             objectids.ObjectID  `db:"id" json:"id"`
+	Seq            int64               `db:"seq" json:"seq"`
+	ItemType       string              `db:"item_type" json:"item_type"`
+	OrderIndex     int32               `db:"order_index" json:"order_index"`
+	Meta           []byte              `db:"meta" json:"meta"`
+	CreatedAt      pgtype.Timestamp    `db:"created_at" json:"created_at"`
+	UpdatedAt      pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	MessageGroupID objectids.MessageID `db:"message_group_id" json:"message_group_id"`
 }
 
 type ChatMessageTraceStep struct {
-	ID                int64              `db:"id" json:"id"`
-	MessageGroupID    int32              `db:"message_group_id" json:"message_group_id"`
-	Kind              string             `db:"kind" json:"kind"`
-	RunID             *string            `db:"run_id" json:"run_id"`
-	ParentAgentName   *string            `db:"parent_agent_name" json:"parent_agent_name"`
-	ParentAgentCallID *string            `db:"parent_agent_call_id" json:"parent_agent_call_id"`
-	StartedAt         pgtype.Timestamptz `db:"started_at" json:"started_at"`
-	FinishedAt        pgtype.Timestamptz `db:"finished_at" json:"finished_at"`
-	IsError           bool               `db:"is_error" json:"is_error"`
-	HasVisibleContent bool               `db:"has_visible_content" json:"has_visible_content"`
-	ToolName          *string            `db:"tool_name" json:"tool_name"`
-	ToolInputs        []byte             `db:"tool_inputs" json:"tool_inputs"`
-	ToolOutput        *string            `db:"tool_output" json:"tool_output"`
-	FinishReason      *string            `db:"finish_reason" json:"finish_reason"`
-	StepType          *string            `db:"step_type" json:"step_type"`
-	Text              *string            `db:"text" json:"text"`
-	Thinking          *string            `db:"thinking" json:"thinking"`
-	ModelName         *string            `db:"model_name" json:"model_name"`
-	Attrs             []byte             `db:"attrs" json:"attrs"`
+	ID                objectids.ObjectID  `db:"id" json:"id"`
+	Seq               int64               `db:"seq" json:"seq"`
+	MessageGroupID    objectids.MessageID `db:"message_group_id" json:"message_group_id"`
+	Kind              string              `db:"kind" json:"kind"`
+	RunID             *string             `db:"run_id" json:"run_id"`
+	ParentAgentName   *string             `db:"parent_agent_name" json:"parent_agent_name"`
+	ParentAgentCallID *string             `db:"parent_agent_call_id" json:"parent_agent_call_id"`
+	StartedAt         pgtype.Timestamptz  `db:"started_at" json:"started_at"`
+	FinishedAt        pgtype.Timestamptz  `db:"finished_at" json:"finished_at"`
+	IsError           bool                `db:"is_error" json:"is_error"`
+	HasVisibleContent bool                `db:"has_visible_content" json:"has_visible_content"`
+	ToolName          *string             `db:"tool_name" json:"tool_name"`
+	ToolInputs        []byte              `db:"tool_inputs" json:"tool_inputs"`
+	ToolOutput        *string             `db:"tool_output" json:"tool_output"`
+	FinishReason      *string             `db:"finish_reason" json:"finish_reason"`
+	StepType          *string             `db:"step_type" json:"step_type"`
+	Text              *string             `db:"text" json:"text"`
+	Thinking          *string             `db:"thinking" json:"thinking"`
+	ModelName         *string             `db:"model_name" json:"model_name"`
+	Attrs             []byte              `db:"attrs" json:"attrs"`
 }
 
 type ChatMessagesAttachment struct {
-	ID             int32  `db:"id" json:"id"`
-	Name           string `db:"name" json:"name"`
-	Bucket         string `db:"bucket" json:"bucket"`
-	AttachmentType string `db:"attachment_type" json:"attachment_type"`
-	Content        []byte `db:"content" json:"content"`
+	ID             objectids.ObjectID `db:"id" json:"id"`
+	Name           string             `db:"name" json:"name"`
+	Bucket         string             `db:"bucket" json:"bucket"`
+	AttachmentType string             `db:"attachment_type" json:"attachment_type"`
+	Content        []byte             `db:"content" json:"content"`
 }
 
 type ChatMessagesCanva struct {
-	Name       string `db:"name" json:"name"`
-	CanvasType string `db:"canvas_type" json:"canvas_type"`
-	ID         int32  `db:"id" json:"id"`
+	Name       string             `db:"name" json:"name"`
+	CanvasType string             `db:"canvas_type" json:"canvas_type"`
+	ID         objectids.ObjectID `db:"id" json:"id"`
 }
 
 type ChatMessagesContext struct {
-	ContextData []byte  `db:"context_data" json:"context_data"`
-	ContextType *string `db:"context_type" json:"context_type"`
-	ID          int32   `db:"id" json:"id"`
+	ContextData []byte             `db:"context_data" json:"context_data"`
+	ContextType *string            `db:"context_type" json:"context_type"`
+	ID          objectids.ObjectID `db:"id" json:"id"`
 }
 
 type ChatMessagesText struct {
-	ID      int32  `db:"id" json:"id"`
-	Content string `db:"content" json:"content"`
+	ID      objectids.ObjectID `db:"id" json:"id"`
+	Content string             `db:"content" json:"content"`
 }
 
 type ChatParticipant struct {
-	ID         int32       `db:"id" json:"id"`
-	Uuid       pgtype.UUID `db:"uuid" json:"uuid"`
-	EntityName string      `db:"entity_name" json:"entity_name"`
-	EntityMeta []byte      `db:"entity_meta" json:"entity_meta"`
-	Meta       []byte      `db:"meta" json:"meta"`
-	Kind       *string     `db:"kind" json:"kind"`
+	ID         objectids.ParticipantID `db:"id" json:"id"`
+	Seq        int64                   `db:"seq" json:"seq"`
+	EntityName string                  `db:"entity_name" json:"entity_name"`
+	EntityMeta []byte                  `db:"entity_meta" json:"entity_meta"`
+	Meta       []byte                  `db:"meta" json:"meta"`
+	Kind       *string                 `db:"kind" json:"kind"`
 }
 
 type ChatParticipantMapping struct {
 	ID             int32                    `db:"id" json:"id"`
 	ConversationID objectids.ConversationID `db:"conversation_id" json:"conversation_id"`
-	ParticipantID  int32                    `db:"participant_id" json:"participant_id"`
+	ParticipantID  objectids.ParticipantID  `db:"participant_id" json:"participant_id"`
 	EntitySettings []byte                   `db:"entity_settings" json:"entity_settings"`
 	CreatedAt      pgtype.Timestamp         `db:"created_at" json:"created_at"`
 	UpdatedAt      pgtype.Timestamp         `db:"updated_at" json:"updated_at"`
@@ -462,20 +464,20 @@ type EliteaRuntimeAgentAdmissionReservation struct {
 }
 
 type EliteaRuntimeAgentExecutionJob struct {
-	ExecutionID               string            `db:"execution_id" json:"execution_id"`
-	Generation                int64             `db:"generation" json:"generation"`
-	CapabilityID              string            `db:"capability_id" json:"capability_id"`
-	InputBundleID             string            `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestEntryID            string            `db:"request_entry_id" json:"request_entry_id"`
-	ClientStreamID            string            `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID           string            `db:"client_message_id" json:"client_message_id"`
-	ClientExecutionGeneration string            `db:"client_execution_generation" json:"client_execution_generation"`
-	SioEvent                  string            `db:"sio_event" json:"sio_event"`
-	StopQuestionAuthorID      *objectids.UserID `db:"stop_question_author_id" json:"stop_question_author_id"`
-	PausedExecutionID         *string           `db:"paused_execution_id" json:"paused_execution_id"`
-	PausedGeneration          *int64            `db:"paused_generation" json:"paused_generation"`
-	ParticipantID             *int32            `db:"participant_id" json:"participant_id"`
-	AddressedTo               []int32           `db:"addressed_to" json:"addressed_to"`
+	ExecutionID               string                    `db:"execution_id" json:"execution_id"`
+	Generation                int64                     `db:"generation" json:"generation"`
+	CapabilityID              string                    `db:"capability_id" json:"capability_id"`
+	InputBundleID             string                    `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestEntryID            string                    `db:"request_entry_id" json:"request_entry_id"`
+	ClientStreamID            string                    `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID           string                    `db:"client_message_id" json:"client_message_id"`
+	ClientExecutionGeneration string                    `db:"client_execution_generation" json:"client_execution_generation"`
+	SioEvent                  string                    `db:"sio_event" json:"sio_event"`
+	StopQuestionAuthorID      *objectids.UserID         `db:"stop_question_author_id" json:"stop_question_author_id"`
+	PausedExecutionID         *string                   `db:"paused_execution_id" json:"paused_execution_id"`
+	PausedGeneration          *int64                    `db:"paused_generation" json:"paused_generation"`
+	ParticipantID             *objectids.ParticipantID  `db:"participant_id" json:"participant_id"`
+	AddressedTo               []objectids.ParticipantID `db:"addressed_to" json:"addressed_to"`
 }
 
 type EliteaRuntimeCommandOutbox struct {

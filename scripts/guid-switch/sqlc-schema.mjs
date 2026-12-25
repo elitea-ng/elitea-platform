@@ -43,6 +43,9 @@ const GO_TYPES = {
   token: 'TokenID',
   scim_client: 'ScimClientID',
   scim_group_binding: 'ScimGroupID',
+  message_group: 'MessageID',
+  participant: 'ParticipantID',
+  chat_folder: 'FolderID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
@@ -50,6 +53,8 @@ const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 const OBJECT_TABLES = new Set([
   'chat_conversations', 'applications', 'application_versions', 'elitea_tools', 'skills', 'skill_versions',
   'centry.project', 'elitea_chat.agent_teams',
+  'chat_participants', 'chat_conversation_folders', 'chat_message_group', 'chat_message_items', 'chat_message_trace_step',
+  'chat_message_feedback', 'chat_canvas_versions', 'chat_message_context_view_frames',
 ]);
 
 const moves = new Map();

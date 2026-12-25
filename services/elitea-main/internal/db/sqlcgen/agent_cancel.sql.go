@@ -40,7 +40,7 @@ WITH target AS MATERIALIZED (
       ON question_author.id = question.author_participant_id
      AND question_author.entity_name = 'user'
     JOIN elitea_runtime.agent_execution_jobs AS binding
-      ON binding.client_message_id = response.uuid::text
+      ON binding.client_message_id = response.id::text
      AND binding.execution_id = response.task_id
      AND binding.client_execution_generation
          = response.meta ->> 'execution_generation'
@@ -48,7 +48,7 @@ WITH target AS MATERIALIZED (
       ON job.execution_id = binding.execution_id
      AND job.generation = binding.generation
      AND job.capability_id = binding.capability_id
-    WHERE response.uuid = $1::uuid
+    WHERE response.id = $1::uuid
       AND job.tenant_id = job.resource_project_id::text
       AND job.resource_project_id = $2
       AND job.projection_project_id = $2
@@ -122,11 +122,11 @@ type CancelCurrentAgentExecutionParams struct {
 }
 
 type CancelCurrentAgentExecutionRow struct {
-	ResponseMessageGroupID    int32  `db:"response_message_group_id" json:"response_message_group_id"`
-	QuestionMessageGroupID    *int32 `db:"question_message_group_id" json:"question_message_group_id"`
-	ExecutionID               string `db:"execution_id" json:"execution_id"`
-	Generation                int64  `db:"generation" json:"generation"`
-	ClientExecutionGeneration string `db:"client_execution_generation" json:"client_execution_generation"`
+	ResponseMessageGroupID    pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
+	QuestionMessageGroupID    pgtype.UUID `db:"question_message_group_id" json:"question_message_group_id"`
+	ExecutionID               string      `db:"execution_id" json:"execution_id"`
+	Generation                int64       `db:"generation" json:"generation"`
+	ClientExecutionGeneration string      `db:"client_execution_generation" json:"client_execution_generation"`
 }
 
 func (q *Queries) CancelCurrentAgentExecution(ctx context.Context, arg CancelCurrentAgentExecutionParams) (CancelCurrentAgentExecutionRow, error) {
@@ -228,11 +228,11 @@ WITH target AS MATERIALIZED (
           AND trace.kind = 'thinking_step'
           AND trace.text IS NOT NULL
           AND btrim(trace.text) <> ''
-        ORDER BY trace.finished_at DESC NULLS LAST, trace.id DESC
+        ORDER BY trace.finished_at DESC NULLS LAST, trace.seq DESC
         LIMIT 1
     ) AS latest_trace ON TRUE
-    WHERE response.id = $2::integer
-      AND question.id = $3::integer
+    WHERE response.id = $2::uuid
+      AND question.id = $3::uuid
       AND response.task_id = $4::text
       AND response.meta ->> 'execution_generation'
           = $1::text
@@ -266,7 +266,7 @@ WITH target AS MATERIALIZED (
     RETURNING response.id
 ), salvaged_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT gen_random_uuid(),
            'text_message',
@@ -314,11 +314,11 @@ SELECT EXISTS (SELECT 1 FROM deleted_response) AS deleted,
 `
 
 type ProjectCurrentAgentStopParams struct {
-	ExecutionGeneration    string `db:"execution_generation" json:"execution_generation"`
-	ResponseMessageGroupID int32  `db:"response_message_group_id" json:"response_message_group_id"`
-	QuestionMessageGroupID int32  `db:"question_message_group_id" json:"question_message_group_id"`
-	ExecutionID            string `db:"execution_id" json:"execution_id"`
-	KeepHeld               bool   `db:"keep_held" json:"keep_held"`
+	ExecutionGeneration    string      `db:"execution_generation" json:"execution_generation"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
+	QuestionMessageGroupID pgtype.UUID `db:"question_message_group_id" json:"question_message_group_id"`
+	ExecutionID            string      `db:"execution_id" json:"execution_id"`
+	KeepHeld               bool        `db:"keep_held" json:"keep_held"`
 }
 
 type ProjectCurrentAgentStopRow struct {
@@ -361,7 +361,7 @@ SET is_streaming = FALSE,
             'governed_refusal_code', $3::text
         ),
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE response.id = $4::integer
+WHERE response.id = $4::uuid
   AND response.task_id = $5::text
   AND response.meta ->> 'execution_generation'
       = $6::text
@@ -369,19 +369,19 @@ RETURNING response.id
 `
 
 type ProjectGovernedContinuationRefusalParams struct {
-	ErrorMessage           string `db:"error_message" json:"error_message"`
-	ErrorCode              string `db:"error_code" json:"error_code"`
-	RefusalCode            string `db:"refusal_code" json:"refusal_code"`
-	ResponseMessageGroupID int32  `db:"response_message_group_id" json:"response_message_group_id"`
-	ExecutionID            string `db:"execution_id" json:"execution_id"`
-	ExecutionGeneration    string `db:"execution_generation" json:"execution_generation"`
+	ErrorMessage           string      `db:"error_message" json:"error_message"`
+	ErrorCode              string      `db:"error_code" json:"error_code"`
+	RefusalCode            string      `db:"refusal_code" json:"refusal_code"`
+	ResponseMessageGroupID pgtype.UUID `db:"response_message_group_id" json:"response_message_group_id"`
+	ExecutionID            string      `db:"execution_id" json:"execution_id"`
+	ExecutionGeneration    string      `db:"execution_generation" json:"execution_generation"`
 }
 
 // A governed continuation that admission refused (#1485) settles its paused
 // answer as an error: the pause keys go, as for a stop, and `is_error` with
 // the safe reason replaces them. Unlike a stop it never deletes the turn: the
 // question was answered up to the pause, and the reason is the answer.
-func (q *Queries) ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (int32, error) {
+func (q *Queries) ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (objectids.MessageID, error) {
 	row := q.db.QueryRow(ctx, projectGovernedContinuationRefusal,
 		arg.ErrorMessage,
 		arg.ErrorCode,
@@ -390,7 +390,7 @@ func (q *Queries) ProjectGovernedContinuationRefusal(ctx context.Context, arg Pr
 		arg.ExecutionID,
 		arg.ExecutionGeneration,
 	)
-	var id int32
+	var id objectids.MessageID
 	err := row.Scan(&id)
 	return id, err
 }

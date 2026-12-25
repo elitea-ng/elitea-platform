@@ -18,8 +18,8 @@ CREATE TABLE chat_conversations (
 );
 
 CREATE TABLE chat_participants (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint NOT NULL,
     entity_name varchar NOT NULL,
     entity_meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     meta json NOT NULL DEFAULT '{}'::json,
@@ -30,7 +30,7 @@ CREATE TABLE chat_participants (
 CREATE TABLE chat_participant_mapping (
     id serial PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES chat_conversations(id),
-    participant_id integer NOT NULL REFERENCES chat_participants(id),
+    participant_id uuid NOT NULL REFERENCES chat_participants(id),
     entity_settings jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
@@ -40,12 +40,12 @@ CREATE TABLE chat_participant_mapping (
 );
 
 CREATE TABLE chat_message_group (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
-    author_participant_id integer NOT NULL REFERENCES chat_participants(id),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint NOT NULL,
+    author_participant_id uuid NOT NULL REFERENCES chat_participants(id),
     conversation_id uuid NOT NULL REFERENCES chat_conversations(id),
-    sent_to_id integer REFERENCES chat_participants(id),
-    reply_to_id integer REFERENCES chat_message_group(id),
+    sent_to_id uuid REFERENCES chat_participants(id),
+    reply_to_id uuid REFERENCES chat_message_group(id),
     meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     is_streaming boolean NOT NULL DEFAULT FALSE,
     created_at timestamp NOT NULL DEFAULT now(),
@@ -53,32 +53,33 @@ CREATE TABLE chat_message_group (
     task_id varchar(64),
     -- tenant/0162
     author_kind text,
-    addressed_to integer[] NOT NULL DEFAULT '{}',
+    addressed_to uuid[] NOT NULL DEFAULT '{}',
     visibility text NOT NULL DEFAULT 'all',
     cause text
 );
 
 CREATE TABLE chat_message_items (
-    id serial PRIMARY KEY,
-    uuid uuid NOT NULL UNIQUE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint NOT NULL,
     item_type varchar(50) NOT NULL,
     order_index integer NOT NULL,
     meta jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp,
-    message_group_id integer NOT NULL REFERENCES chat_message_group(id)
+    message_group_id uuid NOT NULL REFERENCES chat_message_group(id)
 );
 
 CREATE TABLE chat_messages_text (
-    id integer PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE,
     content text NOT NULL
 );
 
 -- Existing current-schema trace projection. This is a SQLC compiler input,
 -- not a migration; the tenant lifecycle remains the table owner.
 CREATE TABLE chat_message_trace_step (
-    id bigint PRIMARY KEY,
-    message_group_id integer NOT NULL REFERENCES chat_message_group(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint NOT NULL,
+    message_group_id uuid NOT NULL REFERENCES chat_message_group(id) ON DELETE CASCADE,
     kind text NOT NULL,
     run_id text,
     parent_agent_name text,
@@ -103,7 +104,7 @@ CREATE TABLE chat_message_trace_step (
 CREATE TABLE chat_messages_context (
     context_data jsonb NOT NULL,
     context_type text,
-    id integer PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE
+    id uuid PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE
 );
 
 -- Chat attachment payload child, the third 1:1 sibling of chat_messages_text
@@ -130,7 +131,7 @@ CREATE TABLE chat_messages_context (
 -- `attachment_message` (elitea_core/models/message_items/attachment.py:15-17
 -- `polymorphic_identity`), NOT `attachment`.
 CREATE TABLE chat_messages_attachment (
-    id integer PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE,
     name varchar(256) NOT NULL,
     bucket varchar(256) NOT NULL,
     attachment_type varchar(256) NOT NULL,
@@ -144,14 +145,15 @@ CREATE TABLE chat_messages_attachment (
 CREATE TABLE chat_messages_canvas (
     name text NOT NULL,
     canvas_type varchar NOT NULL,
-    id integer PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE
+    id uuid PRIMARY KEY REFERENCES chat_message_items(id) ON DELETE CASCADE
 );
 
 CREATE TABLE chat_canvas_versions (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigint NOT NULL,
     code_language varchar(32),
     canvas_content text NOT NULL,
-    canvas_item_id integer NOT NULL REFERENCES chat_messages_canvas(id) ON DELETE CASCADE,
+    canvas_item_id uuid NOT NULL REFERENCES chat_messages_canvas(id) ON DELETE CASCADE,
     created_at timestamp NOT NULL DEFAULT now()
 );
 
