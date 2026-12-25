@@ -1,0 +1,12 @@
+./internal/infra/db/chatauthority
+./internal/infra/db/dbtest
+./internal/infra/db/projectaccess
+./internal/platformconfig
+./internal/domain/entitlements
+./internal/domain/executionchildscope
+./internal/domain/ownership
+./internal/infra/db
+./internal/guids
+./internal/provideroauth
+./internal/credentialgovernance/scale
+./internal/keys
