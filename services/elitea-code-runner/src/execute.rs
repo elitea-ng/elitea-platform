@@ -343,10 +343,11 @@ fn prepare()
             .is_some_and(is_native_python_policy);
     if native_python {
         std::fs::create_dir_all(WORKSPACE_TMP_DIR)?;
-        let wheels_dir = verify_native_python_wheels(
-            std::path::Path::new(WORKSPACE_WHEELS_DIR),
-            prepared_dependencies,
-        )?;
+        let wheels_path = std::path::Path::new(WORKSPACE_WHEELS_DIR);
+        if prepared_dependencies {
+            skill_script_exec::assert_wheels_dir_readonly(wheels_path)?;
+        }
+        let wheels_dir = verify_native_python_wheels(wheels_path, prepared_dependencies)?;
         let command = native_python_command(wheels_dir);
         let binding = if request["revision"] == 5 {
             Some(code_platform_launch::capture(
@@ -923,6 +924,30 @@ mod tests {
             let link = dir.path().join("symlink-wheels");
             std::os::unix::fs::symlink(&wheels_dir, &link).unwrap();
             assert!(verify_native_python_wheels(&link, false).is_err());
+
+            // 8. Symlinked wheels_dir, wheel file, and bundle.json when prepared_dependencies == true fail closed.
+            assert!(verify_native_python_wheels(&link, true).is_err());
+
+            let outside_wheel = dir.path().join("outside.py");
+            std::fs::write(&outside_wheel, pkg_bytes).unwrap();
+            std::fs::remove_file(wheels_dir.join("yaml/__init__.py")).unwrap();
+            std::os::unix::fs::symlink(&outside_wheel, wheels_dir.join("yaml/__init__.py"))
+                .unwrap();
+            assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+            std::fs::remove_file(wheels_dir.join("yaml/__init__.py")).unwrap();
+            std::fs::write(wheels_dir.join("yaml/__init__.py"), pkg_bytes).unwrap();
+
+            let outside_bundle = dir.path().join("outside-bundle.json");
+            std::fs::write(&outside_bundle, &manifest_bytes).unwrap();
+            std::fs::remove_file(wheels_dir.join("bundle.json")).unwrap();
+            std::os::unix::fs::symlink(&outside_bundle, wheels_dir.join("bundle.json")).unwrap();
+            assert!(verify_native_python_wheels(&wheels_dir, true).is_err());
+            std::fs::remove_file(wheels_dir.join("bundle.json")).unwrap();
+            std::fs::write(wheels_dir.join("bundle.json"), &manifest_bytes).unwrap();
+            assert_eq!(
+                verify_native_python_wheels(&wheels_dir, true).unwrap(),
+                Some(wheels_dir.as_path())
+            );
         }
     }
 }
