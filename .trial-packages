@@ -1,0 +1,5 @@
+./internal/api/v2/unattendedwire
+./internal/api/v2/workeregress
+./internal/api/v2/workspacehandoff
+./internal/api/v2
+./internal/agenticadmin/reads
