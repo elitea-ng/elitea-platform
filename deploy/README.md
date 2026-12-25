@@ -1512,6 +1512,8 @@ though the latter is what issue #240 asked for: that command needs API
 discovery from a live cluster (`couldn't get current server API group list`)
 and fails on a runner with no cluster, so it would gate nothing. kubeconform is
 the offline equivalent and is strictly stronger — `-strict` rejects fields the
-schema does not define, which client dry-run does not. Its CRD schema source is
-pinned to a catalog release tag (`CRD_SCHEMAS` in the workflow), so CI does not
-depend on a third-party branch.
+schema does not define, which client dry-run does not. Its schemas
+are in [`helm/schemas`](helm/schemas/sources.json), so the check needs no
+network. A kind with no schema there fails the check: add its file name to
+`sources.json` and run `node scripts/ci/chart-schemas.mjs update`, which also
+renews the files after you change a pinned version.

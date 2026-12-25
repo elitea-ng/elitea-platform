@@ -2590,6 +2590,12 @@ const fn runtime_failure_code(failure: RuntimeFailureKind) -> &'static str {
         RuntimeFailureKind::CodePackageLockMismatch => {
             elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
         }
+        RuntimeFailureKind::CodeImportRefused => {
+            elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str()
+        }
+        RuntimeFailureKind::CodePackageRefused => {
+            elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str()
+        }
         RuntimeFailureKind::CodeDeadlineInsufficient => {
             crate::protocol::output::CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE
         }

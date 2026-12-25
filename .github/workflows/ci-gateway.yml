@@ -235,6 +235,7 @@ jobs:
         # the Helm chart cannot set. This class of bug (NATS_URL vs
         # GATEWAY_NATS_URL; missing GATEWAY_TLS_*) recurred twice in review and
         # no unit test catches it. yq is needed to read values.yaml.
+        # A warning fails too (#2575).
         run: ./scripts/env-drift-check.sh
 
       - name: Generate llmproxy cobertura coverage (BF0.6t gate)

@@ -122,6 +122,26 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
     },
     {
+      "code": "runtime.code_import_refused",
+      "sentence": "The Code node did not run because its code has an import that the Node.js runtime does not support.",
+      "action": "Change the import that the message names: write its name as one plain text that starts with npm:, jsr: or node:.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "CodeImportRefused",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
+    },
+    {
+      "code": "runtime.code_package_refused",
+      "sentence": "The Code node did not run because its code names a package that the Node.js runtime cannot install.",
+      "action": "Change the package that the message names: start its name with npm: or jsr:, and use the same version in each import.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "CodePackageRefused",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
+    },
+    {
       "code": "runtime.code_package_lock_mismatch",
       "sentence": "The Code node did not run because a package it resolves differs from the integrity its package lock pins.",
       "action": "Check the node's Package lock against the package version you expect, or ask your administrator whether the package source changed.",

@@ -205,8 +205,10 @@ impl RemoteCodeRuntime {
                 self.prepare_execution_job_diagnosed(&invocation, profile)
                     .await
                     .map_err(|diagnostic| {
+                        let line = super::preparation::refusal_line(diagnostic, invocation.source);
                         before(CodeAttemptPhase::Preparation, NodeFailureClass::Unknown)
                             .with_preparation_failure(diagnostic)
+                            .with_failure_detail(line.as_deref())
                     })
             },
             |_| before(CodeAttemptPhase::Preparation, NodeFailureClass::Unknown),

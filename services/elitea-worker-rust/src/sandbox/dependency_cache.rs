@@ -1606,19 +1606,146 @@ fn is_node_builtin(spec: &str) -> bool {
     })
 }
 
-fn record_js_specifier(
-    spec: &str,
-    reqs: &mut BTreeSet<String>,
-) -> Result<(), super::request::InvalidRequest> {
+/// Why the scan refuses the code (#4666). `Import` and `Package` carry one line
+/// for the author of the node: it names the import or the package, bounded,
+/// and nothing else from the code.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum JsImportRefusal {
+    /// A form of import the runtime does not support.
+    Import(String),
+    /// A package the installer cannot take as it is written.
+    Package(String),
+    /// The scan cannot read the code, so there is no import to name.
+    Unreadable,
+}
+
+impl JsImportRefusal {
+    pub(crate) fn line(&self) -> Option<&str> {
+        match self {
+            Self::Import(line) | Self::Package(line) => Some(line),
+            Self::Unreadable => None,
+        }
+    }
+
+    fn import(line: &str) -> Self {
+        Self::Import(line.to_owned())
+    }
+}
+
+impl From<super::request::InvalidRequest> for JsImportRefusal {
+    fn from(_: super::request::InvalidRequest) -> Self {
+        Self::Unreadable
+    }
+}
+
+/// The most characters of an import name a refusal shows.
+const MAX_SHOWN_SPECIFIER_CHARS: usize = 100;
+
+/// An import name as a refusal shows it: printable ASCII with no backtick, cut
+/// at [`MAX_SHOWN_SPECIFIER_CHARS`].
+fn shown_specifier(spec: &str) -> String {
+    let mut shown: String = spec
+        .chars()
+        .take(MAX_SHOWN_SPECIFIER_CHARS)
+        .map(|c| {
+            if c == ' ' || (c.is_ascii_graphic() && c != '`') {
+                c
+            } else {
+                '?'
+            }
+        })
+        .collect();
+    if spec.chars().nth(MAX_SHOWN_SPECIFIER_CHARS).is_some() {
+        shown.push_str("...");
+    }
+    shown
+}
+
+/// The refusal of a specifier that is neither a Node.js module nor a valid
+/// package reference. Of an address only the scheme is shown: the rest can
+/// hold a credential or, for `data:`, a whole program.
+fn refused_specifier(spec: &str) -> JsImportRefusal {
+    let shown = shown_specifier(spec);
+    let scheme = spec
+        .split_once(':')
+        .map(|(scheme, _)| scheme)
+        .filter(|scheme| !scheme.is_empty() && scheme.bytes().all(|b| b.is_ascii_alphanumeric()));
+    match scheme {
+        Some("npm" | "jsr") => JsImportRefusal::Package(format!(
+            "`{shown}` is not a valid package reference; write `npm:name@version` or `jsr:@scope/name@version`"
+        )),
+        Some("node") => JsImportRefusal::Import(format!(
+            "`{shown}` is not the name of a Node.js module; write for example `node:fs`"
+        )),
+        Some(scheme) => JsImportRefusal::Import(format!(
+            "an import from a `{}:` address is not supported; use a package, for example `npm:name@version`",
+            shown_specifier(scheme)
+        )),
+        None if spec.is_empty() || spec.starts_with(['.', '/', '#']) => {
+            JsImportRefusal::Import(format!(
+                "the file import `{shown}` is not supported; put the code in the node or use a package, for example `npm:name@version`"
+            ))
+        }
+        None => JsImportRefusal::Package(format!(
+            "`{shown}` does not say where it comes from; write `npm:name@version` for a package or `node:name` for a Node.js module"
+        )),
+    }
+}
+
+/// The package of a valid reference and its version text. No version means
+/// `latest`, as in `prepare_node_job.mjs::buildPackageJson`.
+fn package_and_version(reference: &str) -> (&str, &str) {
+    let after_source = reference.find(':').map_or(0, |at| at + 1);
+    let name_start = if reference[after_source..].starts_with('@') {
+        reference[after_source..]
+            .find('/')
+            .map_or(reference.len(), |at| after_source + at + 1)
+    } else {
+        after_source
+    };
+    let head_end = reference[name_start..]
+        .find('/')
+        .map_or(reference.len(), |at| name_start + at);
+    match reference[name_start..head_end].find('@') {
+        Some(at) => (
+            &reference[..name_start + at],
+            &reference[name_start + at + 1..head_end],
+        ),
+        None => (&reference[..head_end], "latest"),
+    }
+}
+
+/// The installer takes one version of a package. Refuse two here, where the
+/// package can be named.
+fn refuse_two_versions(reqs: &BTreeSet<String>) -> Result<(), JsImportRefusal> {
+    let mut versions = std::collections::BTreeMap::new();
+    for reference in reqs {
+        let (package, version) = package_and_version(reference);
+        if versions
+            .insert(package, version)
+            .is_some_and(|earlier| earlier != version)
+        {
+            return Err(JsImportRefusal::Package(format!(
+                "`{}` is imported with different versions; write the same version in each import",
+                shown_specifier(package)
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn record_js_specifier(spec: &str, reqs: &mut BTreeSet<String>) -> Result<(), JsImportRefusal> {
     if is_node_builtin(spec) {
         return Ok(());
     }
     if !super::request::is_valid_node_package_reference(spec) {
-        return Err(super::request::InvalidRequest);
+        return Err(refused_specifier(spec));
     }
     reqs.insert(spec.to_owned());
     if reqs.len() > MAX_EXTRACTED_REQS {
-        return Err(super::request::InvalidRequest);
+        return Err(JsImportRefusal::Package(format!(
+            "the code imports more than {MAX_EXTRACTED_REQS} packages"
+        )));
     }
     Ok(())
 }
@@ -1626,7 +1753,7 @@ fn record_js_specifier(
 fn consume_checked_specifier(
     lexer: &mut JsLexer<'_>,
     reqs: &mut BTreeSet<String>,
-) -> Result<(), super::request::InvalidRequest> {
+) -> Result<(), JsImportRefusal> {
     match lexer.next_token()? {
         Some(JsToken::String {
             raw,
@@ -1634,18 +1761,26 @@ fn consume_checked_specifier(
         }) => {
             record_js_specifier(raw, reqs)?;
             if matches!(lexer.peek()?, Some(JsToken::Plus)) {
-                return Err(super::request::InvalidRequest);
+                return Err(JsImportRefusal::import(NOT_ONE_LITERAL));
             }
             Ok(())
         }
-        _ => Err(super::request::InvalidRequest),
+        _ => Err(JsImportRefusal::import(NOT_ONE_LITERAL)),
     }
 }
+
+const NOT_ONE_LITERAL: &str = "the name in an `import` or `export ... from` must be one plain text, for example `import name from \"npm:name@version\"`";
+const COMPUTED_IMPORT: &str = "`import(...)` with a computed name is not supported; write one plain text, for example `import(\"npm:name@version\")`";
+const REQUIRE_CALL: &str =
+    "`require(...)` is not supported; write `import name from \"npm:name@version\"`";
+const IMPORT_ASSIGNMENT: &str =
+    "`import name = ...` is not supported; write `import name from \"npm:name@version\"`";
+const OTHER_IMPORT: &str = "this form of `import` is not supported; write `import name from \"npm:name@version\"` or `import(\"npm:name@version\")`";
 
 fn consume_import_stmt(
     lexer: &mut JsLexer<'_>,
     reqs: &mut BTreeSet<String>,
-) -> Result<(), super::request::InvalidRequest> {
+) -> Result<(), JsImportRefusal> {
     match lexer.peek()? {
         Some(JsToken::Colon) => Ok(()),
         // A dynamic import of one literal specifier is read like a static
@@ -1661,19 +1796,20 @@ fn consume_import_stmt(
                     if matches!(lexer.next_token()?, Some(JsToken::RParen)) {
                         Ok(())
                     } else {
-                        Err(super::request::InvalidRequest)
+                        Err(JsImportRefusal::import(COMPUTED_IMPORT))
                     }
                 }
-                _ => Err(super::request::InvalidRequest),
+                _ => Err(JsImportRefusal::import(COMPUTED_IMPORT)),
             }
         }
-        Some(JsToken::OptionalChain) | None => Err(super::request::InvalidRequest),
+        Some(JsToken::OptionalChain) => Err(JsImportRefusal::import(OTHER_IMPORT)),
+        None => Err(JsImportRefusal::Unreadable),
         Some(JsToken::Dot) => {
             let _ = lexer.next_token()?;
             if matches!(lexer.next_token()?, Some(JsToken::Ident("meta"))) {
                 Ok(())
             } else {
-                Err(super::request::InvalidRequest)
+                Err(JsImportRefusal::import(OTHER_IMPORT))
             }
         }
         Some(JsToken::String { .. }) => consume_checked_specifier(lexer, reqs),
@@ -1682,30 +1818,31 @@ fn consume_import_stmt(
             let mut saw_binding = false;
             loop {
                 match lexer.next_token()? {
-                    None | Some(JsToken::Semi | JsToken::Eq) => {
-                        return Err(super::request::InvalidRequest);
+                    Some(JsToken::Eq) => {
+                        return Err(JsImportRefusal::import(IMPORT_ASSIGNMENT));
                     }
+                    None | Some(JsToken::Semi) => return Err(JsImportRefusal::Unreadable),
                     Some(JsToken::LBrace) => {
                         if brace_depth > 0 {
-                            return Err(super::request::InvalidRequest);
+                            return Err(JsImportRefusal::Unreadable);
                         }
                         brace_depth = 1;
                         saw_binding = true;
                     }
                     Some(JsToken::RBrace) => {
                         if brace_depth == 0 {
-                            return Err(super::request::InvalidRequest);
+                            return Err(JsImportRefusal::Unreadable);
                         }
                         brace_depth = 0;
                     }
                     Some(JsToken::Ident("from")) if brace_depth == 0 => {
                         if !saw_binding {
-                            return Err(super::request::InvalidRequest);
+                            return Err(JsImportRefusal::Unreadable);
                         }
                         return consume_checked_specifier(lexer, reqs);
                     }
                     Some(JsToken::String { .. }) if brace_depth == 0 => {
-                        return Err(super::request::InvalidRequest);
+                        return Err(JsImportRefusal::Unreadable);
                     }
                     Some(_) => saw_binding = true,
                 }
@@ -1717,7 +1854,7 @@ fn consume_import_stmt(
 fn consume_export_stmt(
     lexer: &mut JsLexer<'_>,
     reqs: &mut BTreeSet<String>,
-) -> Result<(), super::request::InvalidRequest> {
+) -> Result<(), JsImportRefusal> {
     if matches!(lexer.peek()?, Some(JsToken::Colon)) {
         return Ok(());
     }
@@ -1731,11 +1868,11 @@ fn consume_export_stmt(
                 let _ = lexer.next_token()?;
                 match lexer.next_token()? {
                     Some(JsToken::Ident(_) | JsToken::String { .. }) => {}
-                    _ => return Err(super::request::InvalidRequest),
+                    _ => return Err(JsImportRefusal::Unreadable),
                 }
             }
             if !matches!(lexer.next_token()?, Some(JsToken::Ident("from"))) {
-                return Err(super::request::InvalidRequest);
+                return Err(JsImportRefusal::Unreadable);
             }
             consume_checked_specifier(lexer, reqs)
         }
@@ -1744,7 +1881,7 @@ fn consume_export_stmt(
             loop {
                 match lexer.next_token()? {
                     Some(JsToken::RBrace) => break,
-                    None | Some(JsToken::LBrace) => return Err(super::request::InvalidRequest),
+                    None | Some(JsToken::LBrace) => return Err(JsImportRefusal::Unreadable),
                     Some(_) => {}
                 }
             }
@@ -1766,13 +1903,11 @@ fn consume_export_stmt(
 /// `++`/`--`, unterminated literals, excessive nesting, or >128 requirements.
 ///
 /// # Errors
-/// Returns `InvalidRequest` whenever source scanning cannot prove a closed,
+/// Returns `JsImportRefusal` whenever source scanning cannot prove a closed,
 /// valid canonical manifest of `npm:`/`jsr:` package references.
-pub(crate) fn extract_js_dependency_manifest(
-    source: &str,
-) -> Result<String, super::request::InvalidRequest> {
+pub(crate) fn extract_js_dependency_manifest(source: &str) -> Result<String, JsImportRefusal> {
     if source.trim().is_empty() || source.len() > MAX_JS_SCAN_BYTES || source.contains('\0') {
-        return Err(super::request::InvalidRequest);
+        return Err(JsImportRefusal::Unreadable);
     }
     let mut lexer = JsLexer::new(source);
     let mut reqs = BTreeSet::new();
@@ -1790,17 +1925,18 @@ pub(crate) fn extract_js_dependency_manifest(
                     lexer.peek()?,
                     Some(JsToken::LParen | JsToken::OptionalChain)
                 ) {
-                    return Err(super::request::InvalidRequest);
+                    return Err(JsImportRefusal::import(REQUIRE_CALL));
                 }
             }
             _ => {}
         }
         prev_member = matches!(tok, JsToken::Dot | JsToken::OptionalChain);
     }
+    refuse_two_versions(&reqs)?;
     let list: Vec<String> = reqs.into_iter().collect();
-    let manifest = serde_json::to_string(&list).map_err(|_| super::request::InvalidRequest)?;
+    let manifest = serde_json::to_string(&list).map_err(|_| JsImportRefusal::Unreadable)?;
     if manifest.len() > MAX_JS_MANIFEST_BYTES {
-        return Err(super::request::InvalidRequest);
+        return Err(JsImportRefusal::Unreadable);
     }
     Ok(manifest)
 }
@@ -2334,6 +2470,85 @@ mod node_manifest_tests {
                 extract_js_dependency_manifest(bad).is_err(),
                 "accepted: {bad:?}"
             );
+        }
+    }
+
+    /// #4666: a refused import and a refused package are told apart, and the
+    /// line names the one refused.
+    #[test]
+    fn a_refusal_names_the_import_or_the_package() {
+        let refusal = |source: &str| extract_js_dependency_manifest(source).unwrap_err();
+        for (source, named) in [
+            ("const a = require(\"npm:lodash\");", "`require(...)`"),
+            ("const m = await import(name);", "`import(...)`"),
+            (
+                "const m = await import(\"npm:ms@2.1.3\" + x);",
+                "`import(...)`",
+            ),
+            ("import x = require(\"npm:lodash\");", "`import name = ...`"),
+            ("import x from \"./local.js\";", "`./local.js`"),
+            ("import x from \"node:FS\";", "`node:FS`"),
+            ("import x from target;", "plain text"),
+        ] {
+            let refused = refusal(source);
+            let JsImportRefusal::Import(line) = &refused else {
+                panic!("{source:?}: {refused:?}");
+            };
+            assert!(line.contains(named), "{source:?}: {line}");
+        }
+        for (source, named) in [
+            ("import x from \"lodash\";", "`lodash`"),
+            ("const m = await import(\"@scope/pkg\");", "`@scope/pkg`"),
+            ("import x from \"npm:Bad\";", "`npm:Bad`"),
+            (
+                "import a from \"npm:@s/ms@1\"; import b from \"npm:@s/ms@2/sub\";",
+                "`npm:@s/ms`",
+            ),
+            (
+                "import a from \"npm:ms\"; import b from \"npm:ms@2\";",
+                "`npm:ms`",
+            ),
+        ] {
+            let refused = refusal(source);
+            let JsImportRefusal::Package(line) = &refused else {
+                panic!("{source:?}: {refused:?}");
+            };
+            assert!(line.contains(named), "{source:?}: {line}");
+        }
+        // One version in two imports, and no version twice, stay accepted.
+        for source in [
+            "import a from \"npm:ms@2\"; import b from \"npm:ms@2/sub\";",
+            "import a from \"npm:ms\"; import b from \"npm:ms/sub\";",
+        ] {
+            assert!(extract_js_dependency_manifest(source).is_ok(), "{source:?}");
+        }
+        // Code the scan cannot read names nothing.
+        assert_eq!(refusal("const s = \"unterminated").line(), None);
+    }
+
+    /// #4666: the line fits the terminal's detail, and holds no credential,
+    /// no control character and no more of the code than the name.
+    #[test]
+    fn a_refusal_line_is_bounded_and_holds_only_the_name() {
+        let long = "x".repeat(5_000);
+        for source in [
+            format!("import x from \"{long}\";"),
+            format!("import x from \"npm:{long}\";"),
+            format!("import x from \"./{long}\";"),
+            format!("import x from \"{long}:a\";"),
+            "import x from \"https://user:secret@example.com/a.js?token=secret\";".to_owned(),
+            "import x from \"data:text/javascript,secret\";".to_owned(),
+            "import x from \"a`b\u{1b}[31m\"; const secret = 1;".to_owned(),
+        ] {
+            let refused = extract_js_dependency_manifest(&source).unwrap_err();
+            let line = refused.line().unwrap();
+            assert!(
+                line.chars().count() <= crate::protocol::pipeline_detail::MAX_DETAIL_CHARS,
+                "{} characters",
+                line.chars().count()
+            );
+            assert!(!line.contains("secret"), "{line}");
+            assert!(!line.chars().any(char::is_control), "{line}");
         }
     }
 

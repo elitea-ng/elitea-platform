@@ -270,7 +270,7 @@ true
   second owner seam.
 */ -}}
 {{- define "elitea.upgrade.ownEnv" -}}
-{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_NAMESPACE" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_POD_NAME" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
+{{- list "ELITEA_UPGRADE_ADMIN_DATABASE_URL" "ELITEA_UPGRADE_RELEASE" "ELITEA_UPGRADE_LAST_STOP" "ELITEA_UPGRADE_COMPONENTS" "ELITEA_UPGRADE_OPEN_REPLICAS" "ELITEA_UPGRADE_EXEMPT" "ELITEA_UPGRADE_WINDOW_MAX_SECONDS" "ELITEA_UPGRADE_DRAIN_RUNS_SECONDS" "ELITEA_UPGRADE_KEEP_DAYS" "AGENTSTATE_DATABASE_URL" "ELITEA_WORKER_DATABASE_URL" "ELITEA_DEEPWIKI_DATABASE_URL" "ELITEA_INVENTORY_DATABASE_URL" "GATEWAY_NATS_URL" "ELITEA_RUNTIME_NATS_URL" "ELITEA_VAULT_KEYRING_FILE" "ELITEA_KEYS_FILE" "DATABASE_OWNER_URL" | toJson -}}
 {{- end }}
 
 {{- /*
@@ -445,24 +445,19 @@ true
       optional: {{ $ref.optional | default false }}
 {{- end }}
 {{- /* ── Where the job runs, for the fence and the open step ── */}}
-- name: ELITEA_UPGRADE_NAMESPACE
-  valueFrom:
-    fieldRef:
-      fieldPath: metadata.namespace
-- name: ELITEA_UPGRADE_POD_NAME
-  valueFrom:
-    fieldRef:
-      fieldPath: metadata.name
 - name: ELITEA_UPGRADE_RELEASE
   value: {{ $ctx.Release.Name | quote }}
 - name: ELITEA_UPGRADE_COMPONENTS
   value: {{ include "elitea.upgrade.components" $ctx | quote }}
-# What the fence reads (fence_k8s.go): the replica counts of the new manifest, and the
-# Deployments of the subcharts that it must leave running.
+# What the fence reads (fence_k8s.go): the replica counts of the new manifest, the
+# Deployments of the subcharts that it must leave running, and the workloads that stop
+# last, by the names of this release (a fullnameOverride changes them).
 - name: ELITEA_UPGRADE_OPEN_REPLICAS
   value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).deployments | toJson | quote }}
 - name: ELITEA_UPGRADE_EXEMPT
   value: {{ (include "elitea.upgrade.replicas" $ctx | fromJson).exempt | join "," | quote }}
+- name: ELITEA_UPGRADE_LAST_STOP
+  value: {{ list (include "elitea-main.fullname" $ctx) (include "elitea-scheduler.fullname" $ctx) (include "elitea-pgbouncer.fullname" $ctx) | join "," | quote }}
 - name: ELITEA_UPGRADE_WINDOW_MAX_SECONDS
   value: {{ include "elitea.integer" (dict "field" "upgrade.window.maxSeconds" "value" (dig "window" "maxSeconds" 14400 ($v.upgrade | default dict)) "min" 600 "max" 604800) | quote }}
 - name: ELITEA_UPGRADE_DRAIN_RUNS_SECONDS
