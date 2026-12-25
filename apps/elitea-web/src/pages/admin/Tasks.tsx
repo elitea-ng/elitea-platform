@@ -59,8 +59,17 @@ import { AdminTasksTable } from './AdminTasksTable';
 import { TASK_KINDS, type AdminTaskRow } from './api/adminTasksApi';
 import { TASK_STATUSES, useAdminTasksPage } from './useAdminTasksPage';
 
+const KIND_LABELS: Readonly<Record<string, () => string>> = {
+  index: () => t('pages.admin.tasks.kind.index', 'index'),
+  agent: () => t('pages.admin.tasks.kind.agent', 'agent'),
+  toolkit: () => t('pages.admin.tasks.kind.toolkit', 'toolkit'),
+  execution: () => t('pages.admin.tasks.kind.execution', 'execution'),
+  schedule: () => t('pages.admin.tasks.kind.schedule', 'schedule'),
+  eval: () => t('pages.admin.tasks.kind.eval', 'eval'),
+};
+
 function kindLabel(kind: string): string {
-  return t(`pages.admin.tasks.kind.${kind}`, kind);
+  return Object.hasOwn(KIND_LABELS, kind) ? (KIND_LABELS[kind]?.() ?? kind) : kind;
 }
 
 export interface AdminTasksProps {

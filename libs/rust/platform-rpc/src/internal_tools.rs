@@ -537,6 +537,58 @@ impl InternalToolClient {
             truncated: resp.truncated,
         })
     }
+
+    /// Search the project skills the run's person can read, by name and
+    /// description (#3656): the skills past the ones the turn loaded too.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or transport failure; [`ToolCallError::Hop`] with
+    /// `Unimplemented` when elitea-main is older than the method; or an answer
+    /// that holds an id that is not a GUID.
+    pub async fn search_skills(
+        &self,
+        bearer: &Bearer,
+        req: SearchSkillsRequest,
+    ) -> Result<SearchSkillsResponse, ToolCallError> {
+        let request = bearer.request(pb::SearchSkillsRequestV1 {
+            project_id: req.project_id.to_string(),
+            query: req.query,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .search_skills(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        let skills = resp
+            .skills
+            .into_iter()
+            .map(|entry| {
+                Ok(SkillSearchEntry {
+                    skill_id: required_id(
+                        &entry.skill_id,
+                        SkillId::is_valid,
+                        "the skill search answer holds a skill id that is not a GUID",
+                    )?,
+                    skill_version_id: required_id(
+                        &entry.skill_version_id,
+                        SkillVersionId::is_valid,
+                        "the skill search answer holds a version id that is not a GUID",
+                    )?,
+                    name: entry.name,
+                    description: entry.description,
+                    argument_hint: entry.argument_hint,
+                })
+            })
+            .collect::<Result<Vec<_>, ToolCallError>>()?;
+        Ok(SearchSkillsResponse {
+            skills,
+            total_matching: resp.total_matching,
+            capped: resp.capped,
+        })
+    }
 }
 
 /// Stage 1 / `SearchCapabilities` capability descriptor.
@@ -645,6 +697,36 @@ pub struct ReadSkillFileResponse {
     pub truncated: bool,
 }
 
+/// One skill search ([`InternalToolClient::search_skills`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSkillsRequest {
+    pub project_id: ProjectId,
+    /// Words of the model's request; empty matches every readable skill.
+    pub query: String,
+}
+
+/// One skill the search answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkillSearchEntry {
+    pub skill_id: SkillId,
+    pub skill_version_id: SkillVersionId,
+    pub name: String,
+    pub description: String,
+    pub argument_hint: String,
+}
+
+/// The answer of one skill search.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchSkillsResponse {
+    /// The skills Main answered, oldest first, a bounded number.
+    pub skills: Vec<SkillSearchEntry>,
+    /// How many skills matched in all.
+    pub total_matching: u32,
+    /// Main stopped reading before it had seen every readable skill:
+    /// `total_matching` is then "at least".
+    pub capped: bool,
+}
+
 /// One saved-toolkit tool run ([`InternalToolClient::invoke_toolkit`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct InvokeToolkit {
@@ -670,6 +752,16 @@ fn optional_id<T: FromStr + Copy>(
         Ok(id) if is_valid(id) => Ok(Some(id)),
         _ => Err(ToolCallError::Protocol(reason)),
     }
+}
+
+/// Reads an id the service answered where one is required: a canonical GUID
+/// that is not the nil GUID.
+fn required_id<T: FromStr + Copy>(
+    text: &str,
+    is_valid: fn(T) -> bool,
+    reason: &'static str,
+) -> Result<T, ToolCallError> {
+    optional_id(text, is_valid, reason)?.ok_or(ToolCallError::Protocol(reason))
 }
 
 pub(crate) fn attach_obo_metadata<T>(

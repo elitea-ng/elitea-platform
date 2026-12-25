@@ -26,6 +26,7 @@ const (
 	InternalToolService_DescribeCapability_FullMethodName   = "/elitea.runtime.v1.InternalToolService/DescribeCapability"
 	InternalToolService_AdmitDelegatedLaunch_FullMethodName = "/elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch"
 	InternalToolService_ReadSkillFile_FullMethodName        = "/elitea.runtime.v1.InternalToolService/ReadSkillFile"
+	InternalToolService_SearchSkills_FullMethodName         = "/elitea.runtime.v1.InternalToolService/SearchSkills"
 	InternalToolService_ListProviderTools_FullMethodName    = "/elitea.runtime.v1.InternalToolService/ListProviderTools"
 	InternalToolService_InvokeProviderTool_FullMethodName   = "/elitea.runtime.v1.InternalToolService/InvokeProviderTool"
 )
@@ -89,6 +90,13 @@ type InternalToolServiceClient interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(ctx context.Context, in *ReadSkillFileRequestV1, opts ...grpc.CallOption) (*ReadSkillFileResponseV1, error)
+	// SearchSkills searches the project skills the person of the run's bearer
+	// can read, by name and description, beyond the skills the turn loaded
+	// (#3656). It applies the catalogue's exclusions: a skill the model may
+	// not load (disable_model_invocation), one the person cannot read (folder
+	// access) and one the project has not trusted are never answered. It
+	// returns at most a bounded number of skills and says how many matched.
+	SearchSkills(ctx context.Context, in *SearchSkillsRequestV1, opts ...grpc.CallOption) (*SearchSkillsResponseV1, error)
 	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
 	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
 	// agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -206,6 +214,16 @@ func (c *internalToolServiceClient) ReadSkillFile(ctx context.Context, in *ReadS
 	return out, nil
 }
 
+func (c *internalToolServiceClient) SearchSkills(ctx context.Context, in *SearchSkillsRequestV1, opts ...grpc.CallOption) (*SearchSkillsResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchSkillsResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_SearchSkills_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *internalToolServiceClient) ListProviderTools(ctx context.Context, in *ProviderToolListRequestV1, opts ...grpc.CallOption) (*ProviderToolListResponseV1, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ProviderToolListResponseV1)
@@ -294,6 +312,13 @@ type InternalToolServiceServer interface {
 	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
 	// (never reads mutable head).
 	ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error)
+	// SearchSkills searches the project skills the person of the run's bearer
+	// can read, by name and description, beyond the skills the turn loaded
+	// (#3656). It applies the catalogue's exclusions: a skill the model may
+	// not load (disable_model_invocation), one the person cannot read (folder
+	// access) and one the project has not trusted are never answered. It
+	// returns at most a bounded number of skills and says how many matched.
+	SearchSkills(context.Context, *SearchSkillsRequestV1) (*SearchSkillsResponseV1, error)
 	// ListProviderTools lists the tools of one saved PROVIDER toolkit (a
 	// DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
 	// agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -343,6 +368,9 @@ func (UnimplementedInternalToolServiceServer) AdmitDelegatedLaunch(context.Conte
 }
 func (UnimplementedInternalToolServiceServer) ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadSkillFile not implemented")
+}
+func (UnimplementedInternalToolServiceServer) SearchSkills(context.Context, *SearchSkillsRequestV1) (*SearchSkillsResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchSkills not implemented")
 }
 func (UnimplementedInternalToolServiceServer) ListProviderTools(context.Context, *ProviderToolListRequestV1) (*ProviderToolListResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListProviderTools not implemented")
@@ -483,6 +511,24 @@ func _InternalToolService_ReadSkillFile_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_SearchSkills_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchSkillsRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).SearchSkills(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_SearchSkills_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).SearchSkills(ctx, req.(*SearchSkillsRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _InternalToolService_ListProviderTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ProviderToolListRequestV1)
 	if err := dec(in); err != nil {
@@ -538,6 +584,10 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReadSkillFile",
 			Handler:    _InternalToolService_ReadSkillFile_Handler,
+		},
+		{
+			MethodName: "SearchSkills",
+			Handler:    _InternalToolService_SearchSkills_Handler,
 		},
 		{
 			MethodName: "ListProviderTools",

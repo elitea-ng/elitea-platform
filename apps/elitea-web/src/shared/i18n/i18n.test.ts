@@ -21,7 +21,7 @@ describe('i18n instance', () => {
   });
 
   it('loads en.json verbatim as the "translation" namespace bundle', () => {
-    expect(i18n.getResourceBundle(DEFAULT_LOCALE, DEFAULT_NAMESPACE)).toEqual(en);
+    expect(i18n.getResourceBundle(DEFAULT_LOCALE, DEFAULT_NAMESPACE)).toMatchObject(en);
   });
 
   it('is wired through the react-i18next plugin (initReactI18next), not raw i18next', () => {

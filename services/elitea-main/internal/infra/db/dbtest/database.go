@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -54,8 +53,6 @@ type Database struct {
 	Name string
 	// URL is the connection string of this database.
 	URL string
-
-	admin *pgxpool.Pool
 }
 
 var (
@@ -79,29 +76,7 @@ func New(t testing.TB) *Database {
 	if err != nil {
 		t.Fatalf("dbtest: parse %s: %v", ServerURLEnv, err)
 	}
-	adminConfig.MaxConns = 4
-	admin, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("dbtest: open the admin pool: %v", err)
-	}
-	template, err := convertedTemplateName(ctx, admin)
-	if err != nil {
-		admin.Close()
-		t.Fatalf("dbtest: build the converted template: %v", err)
-	}
-	name := fmt.Sprintf("elitea_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if err := CreateFromTemplate(ctx, admin, template, name); err != nil {
-		admin.Close()
-		t.Fatalf("dbtest: %v", err)
-	}
-	drop := func() {
-		dropContext, dropCancel := context.WithTimeout(context.Background(), time.Minute)
-		defer dropCancel()
-		if _, err := admin.Exec(dropContext, "DROP DATABASE "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
-			t.Errorf("dbtest: drop %s: %v", name, err)
-		}
-		admin.Close()
-	}
+	name, drop := privateCopy(ctx, t, adminConfig)
 	config := adminConfig.Copy()
 	config.ConnConfig.Database = name
 	config.MaxConns = 12
@@ -124,7 +99,44 @@ func New(t testing.TB) *Database {
 	if err != nil {
 		t.Fatalf("dbtest: %v", err)
 	}
-	return &Database{Pool: pool, Name: name, URL: url, admin: admin}
+	return &Database{Pool: pool, Name: name, URL: url}
+}
+
+// privateCopy returns the name of a copy that only this test has, and the
+// function that drops it. In a package that uses Run the copy was made ahead.
+func privateCopy(ctx context.Context, t testing.TB, server *pgxpool.Config) (string, func()) {
+	t.Helper()
+	if p := activePreparer.Load(); p != nil {
+		name, err := p.take(ctx)
+		if err != nil {
+			t.Fatalf("dbtest: %v", err)
+		}
+		return name, func() { p.drop(name) }
+	}
+	config := server.Copy()
+	config.MaxConns = 4
+	admin, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("dbtest: open the admin pool: %v", err)
+	}
+	template, err := convertedTemplateName(ctx, admin)
+	if err != nil {
+		admin.Close()
+		t.Fatalf("dbtest: build the converted template: %v", err)
+	}
+	name := newDatabaseName()
+	if err := CreateFromTemplate(ctx, admin, template, name); err != nil {
+		admin.Close()
+		t.Fatalf("dbtest: %v", err)
+	}
+	return name, func() {
+		dropContext, dropCancel := context.WithTimeout(context.Background(), copyDeadline)
+		defer dropCancel()
+		if err := dropDatabase(dropContext, admin, name); err != nil {
+			t.Errorf("dbtest: %v", err)
+		}
+		admin.Close()
+	}
 }
 
 // convertedTemplateName makes sure the converted template exists and caches its

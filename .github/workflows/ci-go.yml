@@ -190,25 +190,35 @@ jobs:
     # single-target form here instead of duplicating the gateway's own check.
     steps:
       - uses: actions/checkout@v7
-      # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
+      # image). Does nothing on a hosted runner.
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
       # The eng-runner image ships yq (deploy/ci-runners/image/), and the pool
       # has no sudo; the hosted image usually ships it too.
       - name: Install yq
         if: runner.environment == 'github-hosted'
         run: |
           command -v yq >/dev/null || { sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64 && sudo chmod +x /usr/local/bin/yq; }
-      - name: Check elitea-main env vars are settable by its Helm chart
+      # The scenario count is compared with the pass count, so a scenario
+      # that does not run cannot read as a pass.
+      - name: Env-drift gate scenarios
         run: |
-          # elitea-main is a component of the one platform chart now, so its
-          # env and secrets maps live under the `main` key rather than at the
-          # values root.
-          # templates/securitySignals holds the key bootstrap hook Job, whose
-          # tool (cmd/elitea-key-bootstrap) is part of elitea-main.
-          CHART_VALUES_PREFIX=main CHART_EXTRA_TEMPLATE_DIRS=securitySignals \
-          services/elitea-llm-gateway/scripts/env-drift-check.sh \
-            elitea-main deploy/helm/elitea deploy/helm/elitea/env-drift-allowlist.txt \
-            services/elitea-main/internal services/elitea-main/cmd
+          set -uo pipefail
+          expected="$(grep -c '^test(' scripts/ci/env-drift-check.test.mjs)"
+          status=0
+          output="$(node --test --test-reporter=tap scripts/ci/env-drift-check.test.mjs 2>&1)" || status=$?
+          echo "$output"
+          ran="$(printf '%s\n' "$output" | sed -n 's/^# pass \([0-9]*\)$/\1/p' | tail -1)"
+          if [ "$status" -ne 0 ] || [ "${ran:-}" != "$expected" ]; then
+            echo "::error::the suite holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
+            exit 1
+          fi
+      - name: Check elitea-main env vars are settable by its Helm chart
+        # Fails on a warning too (#2575). A new name goes in the chart, or in
+        # deploy/helm/elitea/env-drift-allowlist.txt with a reason.
+        run: services/elitea-llm-gateway/scripts/env-drift-check.sh elitea-main
 
   lint:
     name: Lint (workspace)
@@ -699,11 +709,12 @@ jobs:
           # workspace-run.sh runs only these packages and names each module
           # it leaves to another shard.
           ELITEA_GO_PACKAGES_FILE: "${{ runner.temp }}/go-shard-packages.tsv"
-          # The limit of ONE package. internal/infra/db/repos has over 2,000
-          # tests, each with its own copy of the converted database, and needs
-          # more than 15 minutes on a busy runner. A test that waits for ever
-          # still ends with its stack.
-          ELITEA_GO_TEST_TIMEOUT: 25m
+          # The limit of ONE package. The slowest are internal/guidswitch and
+          # internal/api, 10 to 12 minutes each in December 2026.
+          # internal/infra/db/repos makes its test databases ahead
+          # (dbtest.Run, #4696) and is faster than both. A test that waits for
+          # ever still ends with its stack.
+          ELITEA_GO_TEST_TIMEOUT: 20m
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"
           S3_SECRET_KEY: "testsecretkey"

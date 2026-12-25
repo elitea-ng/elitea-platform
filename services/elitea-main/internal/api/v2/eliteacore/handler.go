@@ -4023,11 +4023,11 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			settingsImportUUID, _ := settings["import_uuid"].(string)
 			if settingsImportUUID != "" {
 				if resolvedAppID, found := agentImportUUIDToAppID[settingsImportUUID]; found {
-					// #3464: the settings are written as the id pair ALONE,
-					// the shape insertApplicationToolReference writes and the
-					// run's freeze admits (agentexecution,
-					// freezeCurrentStoredApplicationReference: exactly the
-					// two keys). Kept beside the import keys, the attached
+					// #3464: the settings are written as the id pair and the
+					// project of the child (#4690) ALONE, the shape
+					// insertApplicationToolReference writes and the run's
+					// freeze admits (agentexecution,
+					// freezeCurrentStoredApplicationReference). Kept beside the import keys, the attached
 					// pipeline listed under Tools and refused to run. A
 					// version key that names no imported version takes the
 					// child's first imported version.
@@ -4048,7 +4048,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						failedToolkitImportUUIDs[tk.importUUID] = true
 						continue
 					}
-					settings = map[string]any{"application_id": resolvedAppID, "application_version_id": versionID}
+					settings = map[string]any{
+						"application_id":         resolvedAppID,
+						"application_version_id": versionID,
+						// The child was imported into this project (#4690).
+						"application_project_id": toolkitOwnerID.ID(),
+					}
 				} else {
 					errorToolkits = append(errorToolkits, map[string]any{
 						"index": tk.entityIdx,

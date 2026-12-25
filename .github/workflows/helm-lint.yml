@@ -19,11 +19,12 @@ env:
   KUBECONFORM_SHA256: 95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73
   # Read by the LLM-path gate below. Pinned, not "latest".
   YQ_VERSION: v4.44.6
-  # CRD schemas (argoproj.io Application, cert-manager Certificate) come from
-  # the datreeio catalog. PINNED to a release tag, not `main`: an unpinned
-  # third-party branch is a hard dependency of every deploy PR, so a rename
-  # upstream would redden CI with no change in this repo. Bump deliberately.
-  CRD_SCHEMAS: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/v0.0.12/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+  # The schemas kubeconform reads, kept in the repository so that no third
+  # party has to answer for a chart check (#4689). Their pinned versions are in
+  # deploy/helm/schemas/sources.json, and scripts/ci/chart-schemas.mjs renews
+  # them. Relative to the repository root, where every step here runs.
+  K8S_SCHEMAS: "deploy/helm/schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json"
+  CRD_SCHEMAS: "deploy/helm/schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 
 jobs:
   lint:
@@ -611,6 +612,12 @@ jobs:
       # It also runs kubeconform on the scale-1, HA and HA-with-approver-policy
       # renders, the HA ones being shapes the template matrix does not render.
       # NATS_REQUIRE_KUBECONFORM makes a missing binary a failure, not a skip.
+      - name: The schemas of kubeconform are the pinned ones
+        if: ${{ !cancelled() }}
+        run: |
+          node --test scripts/ci/chart-schemas.test.mjs
+          node scripts/ci/chart-schemas.mjs check
+
       - name: Install kubeconform (for the NATS renders)
         if: ${{ !cancelled() }}
         env:
@@ -975,7 +982,7 @@ jobs:
 
       # ── ArgoCD Applications (kubeconform is installed by the step above) ──────
       # Validated against the REAL argoproj.io Application CRD schema (from the
-      # CRDs-catalog), with -strict — so a misspelled spec field fails here
+      # CRDs-catalog, in deploy/helm/schemas), with -strict — so a misspelled spec field fails here
       # instead of silently doing nothing in the cluster. See the note in the
       # template job for why this replaces `kubectl apply --dry-run=client`.
       # The examples under deploy/argocd/examples/ are copied into operators'
@@ -987,7 +994,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           kubeconform -strict -summary -verbose \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             deploy/argocd/app-of-apps.yaml deploy/argocd/applications/*.yaml \
             deploy/argocd/examples/*/root.yaml deploy/argocd/examples/*/applications/*.yaml
@@ -1212,7 +1219,7 @@ jobs:
         run: |
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             "/tmp/${{ matrix.chart }}.yaml"
 
@@ -1238,7 +1245,7 @@ jobs:
             > /tmp/elitea-main-standalone.yaml
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             /tmp/elitea-main-standalone.yaml
 
@@ -1260,7 +1267,7 @@ jobs:
             > /tmp/elitea-main-auth-minimal.yaml
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             /tmp/elitea-main-auth-minimal.yaml
 
@@ -1289,7 +1296,7 @@ jobs:
             -f deploy/helm/elitea/values-nats-ha.yaml > /tmp/elitea-nats-ha.yaml
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             -skip ExternalSecret \
             /tmp/elitea-gke.yaml /tmp/elitea-nats-ha.yaml
@@ -1310,7 +1317,7 @@ jobs:
             -f deploy/helm/elitea/values-qdrant-ha.yaml > /tmp/elitea-qdrant-ha.yaml
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             /tmp/elitea-defaults.yaml /tmp/elitea-qdrant-ha.yaml
 
@@ -1355,7 +1362,7 @@ jobs:
             ${{ matrix.values }} ${{ matrix.toggles }} > "/tmp/${{ matrix.chart }}-toggles.yaml"
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
-            -schema-location default \
+            -schema-location "$K8S_SCHEMAS" \
             -schema-location "$CRD_SCHEMAS" \
             "/tmp/${{ matrix.chart }}-toggles.yaml"
 

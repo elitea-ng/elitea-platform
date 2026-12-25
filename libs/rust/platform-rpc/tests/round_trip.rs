@@ -3,14 +3,16 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{
     ArtifactClient, ArtifactError, Caller, ListObjects, PutObject, RuntimeClaim,
 };
 use elitea_platform_rpc::internal_tools::{
-    CallFrame, InternalToolClient, InvokeToolkit, Outcome, Scope, ToolCallError,
+    CallFrame, InternalToolClient, InvokeToolkit, Outcome, Scope, SearchSkillsRequest,
+    ToolCallError,
 };
+use elitea_platform_rpc::pb;
 use elitea_platform_rpc::testing::{FakeArtifactStore, FakeInternalTools, serve};
 
 fn project(n: u128) -> ProjectId {
@@ -461,4 +463,60 @@ async fn a_launch_without_a_version_sends_an_empty_version_id() {
     let sent = tools.admit_requests();
     assert_eq!(sent[0].version_id, "");
     assert_eq!(sent[1].version_id, version.to_string());
+}
+
+#[tokio::test]
+async fn a_skill_search_answers_its_entries_and_counts() {
+    let entry = pb::SkillSearchEntryV1 {
+        skill_id: SkillId::from_test_number(3).to_string(),
+        skill_version_id: SkillVersionId::from_test_number(4).to_string(),
+        name: "deploy-helper".to_owned(),
+        description: "Ships a release".to_owned(),
+        argument_hint: "[env]".to_owned(),
+    };
+    let tools = FakeInternalTools::new("actor").with_skill_search(pb::SearchSkillsResponseV1 {
+        skills: vec![entry],
+        total_matching: 70,
+        capped: true,
+    });
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let answer = client
+        .search_skills(
+            &Bearer::new("actor").expect("bearer"),
+            SearchSkillsRequest {
+                project_id: project(7),
+                query: "ship a release".to_owned(),
+            },
+        )
+        .await
+        .expect("search");
+    assert_eq!(answer.total_matching, 70);
+    assert!(answer.capped);
+    assert_eq!(answer.skills.len(), 1);
+    assert_eq!(answer.skills[0].skill_id, SkillId::from_test_number(3));
+    assert_eq!(answer.skills[0].name, "deploy-helper");
+    let requests = tools.skill_search_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].query, "ship a release");
+}
+
+/// An elitea-main older than the method answers `Unimplemented`: a hop
+/// failure the caller can tell from a refusal.
+#[tokio::test]
+async fn a_skill_search_of_an_older_main_is_a_hop_failure() {
+    let tools = FakeInternalTools::new("actor");
+    let client = InternalToolClient::new(serve(None, Some(tools)));
+    let outcome = client
+        .search_skills(
+            &Bearer::new("actor").expect("bearer"),
+            SearchSkillsRequest {
+                project_id: project(7),
+                query: String::new(),
+            },
+        )
+        .await;
+    assert!(matches!(
+        outcome,
+        Err(ToolCallError::Hop(status)) if status.code() == tonic::Code::Unimplemented
+    ));
 }
