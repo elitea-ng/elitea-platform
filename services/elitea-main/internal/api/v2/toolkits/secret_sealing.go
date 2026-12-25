@@ -447,11 +447,15 @@ func (h *Handler) createToolkitWithSecrets(
 	body map[string]any,
 	mutations []configurationapp.HiddenSecretMutation,
 ) (map[string]any, error) {
-	return h.writeToolkitWithSecrets(ctx, projectID, mutations, func(repo transactionalToolkitRepository, tx pgx.Tx) (map[string]any, error) {
-		return repo.CreateToolkitTx(ctx, tx, projectID, body)
+	return h.writeToolkitWithSecrets(ctx, projectID, mutations, func(repo transactionalToolkitRepository, tx pgx.Tx) (map[string]any, []string, error) {
+		item, err := repo.CreateToolkitTx(ctx, tx, projectID, body)
+		return item, nil, err
 	})
 }
 
+// updateToolkitWithSecrets writes an update in one transaction with the seal
+// of its new secrets and the purge of the ones it drops (#4102): the hidden
+// names the stored settings referenced that the written settings do not.
 func (h *Handler) updateToolkitWithSecrets(
 	ctx context.Context,
 	projectID string,
@@ -459,16 +463,31 @@ func (h *Handler) updateToolkitWithSecrets(
 	body map[string]any,
 	mutations []configurationapp.HiddenSecretMutation,
 ) (map[string]any, error) {
-	return h.writeToolkitWithSecrets(ctx, projectID, mutations, func(repo transactionalToolkitRepository, tx pgx.Tx) (map[string]any, error) {
-		return repo.UpdateToolkitTx(ctx, tx, projectID, toolkitID, body)
+	return h.writeToolkitWithSecrets(ctx, projectID, mutations, func(repo transactionalToolkitRepository, tx pgx.Tx) (map[string]any, []string, error) {
+		written, replaces := body["settings"]
+		var previous []string
+		if replaces {
+			var err error
+			previous, err = storedHiddenReferences(ctx, tx, projectID, toolkitID)
+			if err != nil {
+				return nil, nil, err
+			}
+		}
+		item, err := repo.UpdateToolkitTx(ctx, tx, projectID, toolkitID, body)
+		if err != nil {
+			return nil, nil, err
+		}
+		return item, droppedHiddenReferences(previous, written), nil
 	})
 }
 
+// writeToolkitWithSecrets runs write, then seals the mutations and purges the
+// names write dropped, in one transaction: any failure rolls everything back.
 func (h *Handler) writeToolkitWithSecrets(
 	ctx context.Context,
 	projectID string,
 	mutations []configurationapp.HiddenSecretMutation,
-	write func(transactionalToolkitRepository, pgx.Tx) (map[string]any, error),
+	write func(transactionalToolkitRepository, pgx.Tx) (map[string]any, []string, error),
 ) (map[string]any, error) {
 	repo, ok := h.repo.(transactionalToolkitRepository)
 	if !ok || h.pool == nil || h.secretSealer == nil {
@@ -483,12 +502,17 @@ func (h *Handler) writeToolkitWithSecrets(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	item, err := write(repo, tx)
+	item, dropped, err := write(repo, tx)
 	if err != nil {
 		return nil, err
 	}
-	if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
-		return nil, fmt.Errorf("%w: %w", errToolkitSecretStoreUnavailable, err)
+	if len(mutations) > 0 {
+		if err := h.secretSealer.SealProjectHiddenSecrets(ctx, tx, project, mutations); err != nil {
+			return nil, fmt.Errorf("%w: %w", errToolkitSecretStoreUnavailable, err)
+		}
+	}
+	if err := h.purgeDroppedSecrets(ctx, tx, projectID, project, dropped); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

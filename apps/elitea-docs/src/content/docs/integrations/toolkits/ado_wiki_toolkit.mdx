@@ -80,7 +80,7 @@ When an agent that has this toolkit is attached to another agent, the list is pa
 ## Common issues
 
 <Note>
-When an Azure DevOps wiki tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the credential values of the toolkit and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it. Some refusals still come back as a plain text answer, not an error.
+When an Azure DevOps wiki tool fails, the agent gets an error that says why, not a text that starts with `Error`. The sentence is cut at 1000 characters, and the credential values of the toolkit and common secret patterns (such as bearer tokens and passwords) are replaced by `[redacted]` before the agent sees it. A call that names no wiki, when the toolkit has no default wiki, is an error too. A missing page, and a call with neither `page_path` nor `page_id`, still come back as a plain text answer.
 </Note>
 
 <Note>
