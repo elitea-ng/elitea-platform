@@ -2549,7 +2549,7 @@ func isForkedFromMeta(meta map[string]any) bool {
 // ApplicationVariableDetailedModel types `value` as a non-optional str.
 func (h *Handler) versionVariables(ctx context.Context, schema, versionID string) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, name, COALESCE(value, '')
+		SELECT name, COALESCE(value, '')
 		FROM %s.application_variables
 		WHERE application_version_id = $1
 		ORDER BY id`, schema), versionID)
@@ -2560,13 +2560,11 @@ func (h *Handler) versionVariables(ctx context.Context, schema, versionID string
 
 	variables := make([]map[string]any, 0)
 	for rows.Next() {
-		var variableID int
 		var variableName, variableValue string
-		if err := rows.Scan(&variableID, &variableName, &variableValue); err != nil {
+		if err := rows.Scan(&variableName, &variableValue); err != nil {
 			return nil, apierr.Internal("could not read the version variables")
 		}
 		variables = append(variables, map[string]any{
-			"id":    variableID,
 			"name":  variableName,
 			"value": variableValue,
 		})

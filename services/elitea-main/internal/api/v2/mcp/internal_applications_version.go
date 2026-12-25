@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -1036,12 +1035,7 @@ func validInternalTags(values []any) bool {
 			}
 		}
 		if id, present := entry["id"]; present && id != nil {
-			text := scalarArgument(id)
-			if text == "" {
-				return false
-			}
-			parsed, err := strconv.ParseInt(text, 10, 64)
-			if err != nil || parsed <= 0 {
+			if _, ok := idArg(id); !ok {
 				return false
 			}
 		}

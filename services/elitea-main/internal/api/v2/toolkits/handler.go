@@ -1121,7 +1121,7 @@ func (h *Handler) IndexMeta(w http.ResponseWriter, r *http.Request) {
 	if !schemaOK {
 		return
 	}
-	q := fmt.Sprintf(`SELECT id, name, status, progress, created_at FROM %s.index_meta WHERE toolkit_id = $1 ORDER BY created_at DESC`, s)
+	q := fmt.Sprintf(`SELECT id, name, status, progress, created_at FROM %s.index_meta WHERE toolkit_id = $1 ORDER BY created_at DESC, id`, s)
 	rows, err := h.pool.Query(ctx, q, toolkitID)
 	if err != nil {
 		// Was: `writeJSON(w, http.StatusOK, map[string]any{"items": []any{},
@@ -1170,7 +1170,8 @@ func (h *Handler) IndexMeta(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) IndexMetaGet(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	indexMetaID := chi.URLParam(r, "indexMetaID")
+	// A text that is no GUID names no index: it stays the nil GUID.
+	indexMetaID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "indexMetaID"))
 	ctx := r.Context()
 
 	s, schemaOK := tenantSchema(w, projectID)

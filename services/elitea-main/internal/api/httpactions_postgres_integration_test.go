@@ -113,7 +113,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		created++
 		payload := map[string]any{
 			"name": fmt.Sprintf("matrix_%03d", created), "origin": "https://api.example.com", "path_template": "/v1/items/{id}",
-			"method": "GET", "query_names": []string{}, "configuration_id": 0, "toolkit": "openapi", "tool": "get_item", "enabled": true,
+			"method": "GET", "query_names": []string{}, "configuration_id": nil, "toolkit": "openapi", "tool": "get_item", "enabled": true,
 		}
 		if revision > 0 {
 			payload["revision"] = revision

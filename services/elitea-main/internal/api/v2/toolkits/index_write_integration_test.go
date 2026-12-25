@@ -25,7 +25,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +43,7 @@ type indexWriteFixture struct {
 	pool      *pgxpool.Pool
 	router    chi.Router
 	toolkitID objectids.ToolkitID
-	indexID   int64
+	indexID   objectids.ObjectID
 	indexName string
 }
 
@@ -63,7 +62,7 @@ func newIndexWriteFixture(t *testing.T) *indexWriteFixture {
 	}
 
 	const indexName = "fixture-collection"
-	var indexID int64
+	var indexID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.index_meta (toolkit_id, name, status, progress, meta, created_at)
 		VALUES ($1, $2, 'in_progress', 42, '{"task_id":"task-abc"}'::jsonb, now() AT TIME ZONE 'UTC')
@@ -173,7 +172,7 @@ func TestIndexMetaDeleteRemovesTheRowAndItsSchedule(t *testing.T) {
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+strconv.FormatInt(fixture.indexID, 10), `{"is_hidden":true}`)
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/"+fixture.indexID.String(), `{"is_hidden":true}`)
 	if response.Code != http.StatusOK {
 		t.Fatalf("DELETE status %d, body %s", response.Code, response.Body.String())
 	}
@@ -194,7 +193,7 @@ func TestIndexMetaDeleteReportsNotFoundForAnUnknownIndex(t *testing.T) {
 	fixture := newIndexWriteFixture(t)
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/999999", "")
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(fixture.toolkitID)+"/00000000-0000-0000-0000-000000999999", "")
 	if response.Code != http.StatusNotFound {
 		t.Errorf("DELETE of a nonexistent index answered %d, want 404 (body %s)", response.Code, response.Body.String())
 	}
@@ -218,7 +217,7 @@ func TestIndexMetaDeleteIsScopedToTheNamedToolkit(t *testing.T) {
 	}
 
 	response := fixture.do(t, http.MethodDelete,
-		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(otherToolkitID)+"/"+strconv.FormatInt(fixture.indexID, 10), "")
+		"/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/"+itoa(otherToolkitID)+"/"+fixture.indexID.String(), "")
 	if response.Code != http.StatusNotFound {
 		t.Errorf("cross-toolkit delete answered %d, want 404", response.Code)
 	}

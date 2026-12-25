@@ -110,7 +110,7 @@ func TestLLMModelCheck_EditByTheAuthorMayChangeValues(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), savedRow("gpt-4o", true), true)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000042"}
-	form := `{"configuration_id":"11","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
@@ -140,7 +140,7 @@ func TestLLMModelCheck_EditOfAnUnknownRowIsNotFound(t *testing.T) {
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), storedConfigurationRow{}, false)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
 	recorder, _ := postModelCheckAs(t, handler, &user,
-		`{"configuration_id":12,"name":"m","ai_credentials":{"elitea_title":"c","private":true}}`)
+		`{"configuration_id":"00000000-0000-0000-0000-000000000012","name":"m","ai_credentials":{"elitea_title":"c","private":true}}`)
 	if recorder.Code != http.StatusNotFound || len(resolver.requests) != 0 {
 		t.Fatalf("status %d, resolutions %d, want 404 and none", recorder.Code, len(resolver.requests))
 	}

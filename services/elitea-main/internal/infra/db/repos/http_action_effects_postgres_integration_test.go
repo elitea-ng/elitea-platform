@@ -37,7 +37,7 @@ var (
 type httpWorld struct {
 	*effectsWorld
 	repo     *HTTPActionRepository
-	ruleID   int64
+	ruleID   objectids.ObjectID
 	template app.NodeTemplate
 }
 

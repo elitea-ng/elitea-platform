@@ -483,7 +483,7 @@ func TestARotationKeepsTheThreadTarget(t *testing.T) {
 
 // seedTriggerQuestions writes n questions of the thread that the trigger
 // started (the `trigger_id` meta its admission stamps), created now.
-func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID int64, n int) {
+func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID objectids.ObjectID, n int) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group (uuid, conversation_id, author_participant_id, is_streaming, meta, created_at)
@@ -497,9 +497,9 @@ SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
 	}
 }
 
-func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) int64 {
+func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT id FROM %s.pipeline_triggers WHERE version_id = $1`, homeSchema), versionID).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -520,7 +520,7 @@ func TestAThreadTriggerHasTheAgentRunLimit(t *testing.T) {
 	// 29 started turns in the window: the 30th call is admitted.
 	seedTriggerQuestions(t, h, thread, triggerID, 29)
 	// Another trigger's turns do not count.
-	seedTriggerQuestions(t, h, thread, triggerID+1000, 10)
+	seedTriggerQuestions(t, h, thread, objectids.ObjectIDFromTestNumber(1000), 10)
 	if response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), "", bearer); response.Code != http.StatusAccepted {
 		t.Fatalf("under the limit: status = %d, body = %s", response.Code, response.Body.String())
 	}
