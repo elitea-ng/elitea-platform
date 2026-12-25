@@ -91,7 +91,6 @@ func TestTheUsersOfASeededDatabaseAreGUIDsAfterTheUpgrade(t *testing.T) {
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	user1, user2 := guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 1`), guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)
 	project1, project2 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`), guid(`SELECT uuid::text FROM centry.project WHERE id = 2`)
-	seq3 := scalar[int64](t, pool, `SELECT seq FROM public.auth_core__user WHERE id = 3`)
 	require.NotEqual(t, user1, user2)
 
 	usersRun(t, pool)
@@ -123,7 +122,7 @@ func TestTheUsersOfASeededDatabaseAreGUIDsAfterTheUpgrade(t *testing.T) {
 	// Old numbers: the sessions are gone, the user keeps its order number in seq, and the number is in the map.
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_auth.browser_sessions`))
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_auth.form_sessions`))
-	require.EqualValues(t, seq3, scalar[int64](t, pool, `SELECT seq FROM public.auth_core__user WHERE email = 'three@example.test'`), "the order number stays in seq")
+	require.EqualValues(t, 3, scalar[int64](t, pool, `SELECT seq FROM public.auth_core__user WHERE email = 'three@example.test'`), "the old number is the order number in seq")
 	require.Equal(t, user2, guid(`SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 2 AND old_project_number = 0`))
 
 	// A personal project is found by the new name, and nobody has a second one.
