@@ -1,12 +1,12 @@
 package conversations_test
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"reflect"

@@ -34,13 +34,7 @@ const interruptContractFixtures = "../../../../../../libs/jsonschema/runtime/v1/
 // Principals. 7 owns the conversation; 8 asked the question; 9 is a project
 // member outside the conversation; 10 is a member of project 2 only; 11 is a
 // suspended participant.
-const (
-	
-	
-	
-	
-	
-)
+const ()
 
 var interruptForeigner = objectids.UserIDFromTestNumber(10)
 

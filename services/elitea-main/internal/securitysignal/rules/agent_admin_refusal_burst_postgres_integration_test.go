@@ -21,7 +21,6 @@ import (
 const burstType = securitysignal.TypeAgentAdminRefusalBurst
 
 var (
-	
 	burstPersonB = objectids.UserIDFromTestNumber(918273702)
 )
 

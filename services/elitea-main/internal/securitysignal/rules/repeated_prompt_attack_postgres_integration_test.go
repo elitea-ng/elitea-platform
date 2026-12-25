@@ -14,13 +14,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
-const (
-	
-	
-	
-	
-)
-
 var reader2 = objectids.UserIDFromTestNumber(736251412)
 
 var reader3 = objectids.UserIDFromTestNumber(736251413)

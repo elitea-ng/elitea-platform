@@ -138,7 +138,7 @@ func TestValidateRefusesARouteThatDoesNotFitTheTable(t *testing.T) {
 		"cap above the bound":   func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
 		"category with a dot":   func(r *Route) { r.Categories = []string{"prompt.injection"} },
 		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(4)} },
-		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []objectids.UserID{objectids.UserID{}}} },
+		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []objectids.UserID{{}}} },
 		"roles with a permission": func(r *Route) {
 			r.Recipients = Recipients{Kind: RecipientRoles, Roles: []string{"admin"}, Permission: "x"}
 		},

@@ -5,13 +5,13 @@ package plans_test
 // a secret. CI test V14.
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"

@@ -59,7 +59,9 @@ func TestRouteWeakeningKinds(t *testing.T) {
 		"every category":    {change(func(r *notify.Route) { r.Categories = []string{} }), nil},
 		"another category":  {change(func(r *notify.Route) { r.Categories = append(r.Categories, "egress") }), nil},
 		"floor types added": {change(func(r *notify.Route) { r.IncludeFloorTypes = true }), nil},
-		"a user added":      {change(func(r *notify.Route) { r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31), objectids.UserIDFromTestNumber(32), objectids.UserIDFromTestNumber(33)} }), nil},
+		"a user added": {change(func(r *notify.Route) {
+			r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31), objectids.UserIDFromTestNumber(32), objectids.UserIDFromTestNumber(33)}
+		}), nil},
 		"a channel added": {change(func(r *notify.Route) {
 			r.Channels = []notify.Channel{notify.ChannelBell, notify.ChannelEmail, notify.ChannelWebPush}
 		}), nil},

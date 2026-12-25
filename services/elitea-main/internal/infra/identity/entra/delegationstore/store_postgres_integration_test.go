@@ -181,7 +181,11 @@ func TestSignInAssertionBecomesALoadableDelegation(t *testing.T) {
 	// Another session, user or audience has no assertion to delegate.
 	for _, request := range []DelegateRequest{
 		delegateFor("session-2"),
-		func() DelegateRequest { r := delegateFor("session-1"); r.UserID = objectids.UserIDFromTestNumber(43); return r }(),
+		func() DelegateRequest {
+			r := delegateFor("session-1")
+			r.UserID = objectids.UserIDFromTestNumber(43)
+			return r
+		}(),
 		func() DelegateRequest {
 			r := delegateFor("session-1")
 			r.Audience = "api://blueprint/access_agent"

@@ -35,9 +35,7 @@ import (
 var wfProject = auditedProject
 
 var (
-	
 	wfManager = objectids.UserIDFromTestNumber(7)
-	
 )
 
 var wfManager2 = objectids.UserIDFromTestNumber(8)
@@ -95,7 +93,9 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = EXCLUD
 	return published, draft
 }
 
-func managerActor(id objectids.UserID) WorkforceActor { return WorkforceActor{UserID: id, Manager: true} }
+func managerActor(id objectids.UserID) WorkforceActor {
+	return WorkforceActor{UserID: id, Manager: true}
+}
 
 func propose(t *testing.T, store *AgentWorkforce, app int64, stage agentworkforce.Stage, narrowing agentworkforce.Narrowing) WorkforceProposal {
 	t.Helper()

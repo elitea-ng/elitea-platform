@@ -346,9 +346,18 @@ func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 	}
 	other, _ := NewReferences(vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)), time.Minute)
 	for name, open := range map[string]func() error{
-		"another user":    func() error { _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(8)); return err },
-		"another project": func() error { _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(43), objectids.UserIDFromTestNumber(7)); return err },
-		"another key":     func() error { _, err := other.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7)); return err },
+		"another user": func() error {
+			_, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(8))
+			return err
+		},
+		"another project": func() error {
+			_, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(43), objectids.UserIDFromTestNumber(7))
+			return err
+		},
+		"another key": func() error {
+			_, err := other.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
+			return err
+		},
 		"tampered": func() error {
 			_, err := refs.Open(reference[:len(reference)-2]+"AA", objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
 			return err

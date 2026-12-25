@@ -211,7 +211,7 @@ WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configura
 		defer result.Close()
 		for result.Next() {
 			var revision int64
-var actorID objectids.UserID
+			var actorID objectids.UserID
 			var operation string
 			if err := result.Scan(&revision, &operation, &actorID); err != nil {
 				t.Fatal(err)

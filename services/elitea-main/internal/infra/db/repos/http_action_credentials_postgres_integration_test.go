@@ -90,8 +90,12 @@ func TestHTTPCredentialsAPIKeyModesPostgres(t *testing.T) {
 
 func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	for name, change := range map[string]func(*httpWorld){
-		"actor lost the permission": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`) },
-		"actor suspended":           func(w *httpWorld) { w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id='00000000-0000-0000-0000-000000000011'`) },
+		"actor lost the permission": func(w *httpWorld) {
+			w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`)
+		},
+		"actor suspended": func(w *httpWorld) {
+			w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id='00000000-0000-0000-0000-000000000011'`)
+		},
 		"private to another user": func(w *httpWorld) {
 			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id='00000000-0000-0000-0000-000000000012' WHERE id=$1`, httpWorldConfig)
 		},

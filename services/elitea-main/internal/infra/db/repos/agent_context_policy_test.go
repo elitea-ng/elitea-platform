@@ -36,8 +36,8 @@ func TestPostgresContinuationContextPolicyUsesExactAdmittedInput(t *testing.T) {
 		t.Fatalf("frozen policy changed: %+v, %v", policy, err)
 	}
 	for _, tc := range []struct {
-		project int64
-actor objectids.UserID
+		project                            int64
+		actor                              objectids.UserID
 		conversation, response, generation string
 	}{
 		{2, objectids.UserIDFromTestNumber(7), conversation, response, generation},

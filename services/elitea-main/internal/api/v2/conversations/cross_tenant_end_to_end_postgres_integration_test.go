@@ -17,7 +17,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,7 +41,7 @@ var (
 )
 
 const (
-			e2eBMember = 9102 // a member of project B
+	e2eBMember = 9102 // a member of project B
 )
 
 // newCorpusPool is a converted database: project A is the default project, with

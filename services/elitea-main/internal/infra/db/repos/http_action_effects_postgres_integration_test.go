@@ -28,7 +28,6 @@ const (
 	httpWorldClaim     = "00000000000000000000000000000011"
 	httpWorldClaim2    = "00000000000000000000000000000012"
 	httpWorldConfig    = int32(77)
-	
 )
 
 var httpWorldActor = objectids.UserIDFromTestNumber(11)
@@ -305,7 +304,9 @@ func TestHTTPEffectBeginRechecksAuthorityPostgres(t *testing.T) {
 		"rule edited": func(w *httpWorld) {
 			w.exec(`UPDATE elitea_runtime.http_action_rules SET origin='https://other.example.com', revision=revision+1 WHERE id=$1`, w.ruleID)
 		},
-		"permission removed": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`) },
+		"permission removed": func(w *httpWorld) {
+			w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`)
+		},
 		"configuration edited": func(w *httpWorld) {
 			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET data='{"api_key":"{{secret.k2}}"}'::jsonb, updated_at=now() AT TIME ZONE 'UTC' WHERE id=$1`, httpWorldConfig)
 		},

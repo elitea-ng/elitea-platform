@@ -25,11 +25,6 @@ import (
 // The seed's project 1 is the requesting project; user 11 requests and
 // user 12 approves.
 
-const (
-	
-	
-)
-
 var connectorApprover = objectids.UserIDFromTestNumber(12)
 
 var connectorRequester = objectids.UserIDFromTestNumber(11)

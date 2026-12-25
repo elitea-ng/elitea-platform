@@ -192,11 +192,11 @@ func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testi
 
 	access := NewCredentialGrantEntityAccess(pool)
 	for _, tc := range []struct {
-		name               string
-		user objectids.UserID
-project int64
-app int64
-		want               bool
+		name    string
+		user    objectids.UserID
+		project int64
+		app     int64
+		want    bool
 	}{
 		{"member", objectids.UserIDFromTestNumber(41), 7, 3, true},
 		{"non-member", objectids.UserIDFromTestNumber(42), 7, 3, false},

@@ -46,7 +46,10 @@ func newSchedulerFixture(t *testing.T, mode string) *schedulerFixture {
 		t.Fatal(err)
 	}
 	f.scheduler, err = NewScheduler(gate, fakeRoster{[]Target{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), Mode: mode, Actor: objectids.UserIDFromTestNumber(7)}}}, f.planner, f.runner,
-		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { f.checked++; return f.allowed, nil },
+		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) {
+			f.checked++
+			return f.allowed, nil
+		},
 		func(_ context.Context, _ objectids.ProjectID, user objectids.UserID) (map[objectids.ApplicationID]bool, error) {
 			f.hiddenCalls++
 			return f.hidden[user], nil

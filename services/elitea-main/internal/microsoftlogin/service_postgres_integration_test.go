@@ -40,10 +40,8 @@ const (
 	urlEnv    = "ELITEA_TEST_DATABASE_URL"
 	bootstrap = "../infra/db/migrations/001_initial.sql"
 
-	
-	
-	credentialID       = "aaaaaaaa-0000-4000-8000-000000000001"
-	desktopPort        = 49321
+	credentialID = "aaaaaaaa-0000-4000-8000-000000000001"
+	desktopPort  = 49321
 )
 
 var starter = objectids.UserIDFromTestNumber(11)

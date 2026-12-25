@@ -88,8 +88,8 @@ SELECT (SELECT COUNT(*) FROM public.auth_core__role_permission p JOIN public.aut
 	// An active super_admin-level elevation of the user with no role, bound to
 	// the session the request comes from: permissions, not the role name.
 	var noneID objectids.UserID
-var approverID objectids.UserID
-var elevatedSession int64
+	var approverID objectids.UserID
+	var elevatedSession int64
 	if err := pool.QueryRow(t.Context(), `
 SELECT (SELECT id FROM public.auth_core__user WHERE email = 'r013-none@autotest.local'),
        (SELECT id FROM public.auth_core__user WHERE email = 'r013-standing@autotest.local')`).Scan(&noneID, &approverID); err != nil {

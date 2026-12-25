@@ -48,8 +48,10 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	// Person 8 saved the list first and person 7 last: 7 is the actor of the
 	// project's agents, 8 the next person by the same rule.
 	f.applications("p_00000000000040008000000000000001", 4)
-	for _, save := range []struct{ app int64
-by objectids.UserID }{{3, objectids.UserIDFromTestNumber(8)}, {4, objectids.UserIDFromTestNumber(7)}} {
+	for _, save := range []struct {
+		app int64
+		by  objectids.UserID
+	}{{3, objectids.UserIDFromTestNumber(8)}, {4, objectids.UserIDFromTestNumber(7)}} {
 		if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(uint64(save.app)), agentmonitoring.ModeHistory, save.by, 25); err != nil {
 			t.Fatal(err)
 		}

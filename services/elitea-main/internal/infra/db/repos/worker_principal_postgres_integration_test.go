@@ -125,7 +125,7 @@ INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level)
 	if err != nil || !slices.Equal(hidden, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden = %v, err = %v; want [8 9]", hidden, err)
 	}
-	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), objectids.UserID{}} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), {}} {
 		if hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), user, reachable); err != nil || len(hidden) != 0 {
 			t.Fatalf("user %s hidden = %v, err = %v", user, hidden, err)
 		}
@@ -135,7 +135,7 @@ INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level)
 	if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31)); err != nil || !slices.Equal(all, []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(8), objectids.ToolkitIDFromTestNumber(9)}) {
 		t.Fatalf("user 31 hidden in the project = %v, err = %v; want [8 9]", all, err)
 	}
-	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), objectids.UserID{}} {
+	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(32), {}} {
 		if all, err := sources.HiddenToolkitsForUser(ctx, objectids.ProjectIDFromTestNumber(7), user); err != nil || len(all) != 0 {
 			t.Fatalf("user %s hidden in the project = %v, err = %v", user, all, err)
 		}

@@ -37,7 +37,6 @@ import (
 )
 
 const (
-	
 	realPathItems     = 4
 	realPathAudience  = "spiffe://elitea/supervisor/one"
 	realPathWorkerCfg = `{"id":"shout","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity","item_index"],"output":["out"],"structured_output":false,"debug":false,"transition":null}`

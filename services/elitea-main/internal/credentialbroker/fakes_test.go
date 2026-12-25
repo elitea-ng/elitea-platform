@@ -26,9 +26,8 @@ import (
 )
 
 const (
-	tTenant      = int64(42)
-	
-	
+	tTenant = int64(42)
+
 	tRevision    = "2026-10-r1"
 	tExecution   = "execution-1"
 	tGeneration  = uint64(3)

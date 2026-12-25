@@ -727,7 +727,11 @@ nodes:
 
 	// 5. Foreign actor, foreign project, wrong thread, disallowed node -> policy_denied!
 	for name, badOwner := range map[string]scope.OwningDefinition{
-		"foreign actor": func() scope.OwningDefinition { o := directOwner; o.ActorID = objectids.UserIDFromTestNumber(999); return o }(),
+		"foreign actor": func() scope.OwningDefinition {
+			o := directOwner
+			o.ActorID = objectids.UserIDFromTestNumber(999)
+			return o
+		}(),
 		"foreign project": func() scope.OwningDefinition {
 			o := directOwner
 			o.ResourceProjectID = objectids.ProjectIDFromTestNumber(888)
