@@ -125,7 +125,7 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
   const setChatHistory = useCallback((update: (previous: readonly ChatMessage[]) => readonly ChatMessage[]): void => {
     setLive((previous) => update(previous ?? serverRef.current));
   }, []);
-  const uuid = activeConversation?.uuid;
+  const uuid = activeConversation?.id;
   const onToolSettled = useBuilderResultRefresh();
   const transport = useChatStreamTransport({
     setChatHistory,
@@ -221,8 +221,6 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
         conversationUuid: uuid,
         contract: conversationApi.contracts.application,
         body: {
-          project_id: projectId,
-          conversation_uuid: uuid,
           question_id: questionId,
           interaction_uuid: crypto.randomUUID(),
           mcp_tokens: await getExecutionTokens(projectId),

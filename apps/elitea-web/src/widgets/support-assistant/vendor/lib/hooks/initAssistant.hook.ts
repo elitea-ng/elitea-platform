@@ -56,7 +56,7 @@ export const useInitAssistant = (props: TInitAssistantProps): TInitAssistantResu
         const mostRecent = items[0];
         if (mostRecent) {
           try {
-            const conversation = await api.getConversation(mostRecent.uuid);
+            const conversation = await api.getConversation(mostRecent.id);
             if (!cancelled) setLastConversation(conversation);
           } catch {
             // last conversation details unavailable — chat will show welcome messages

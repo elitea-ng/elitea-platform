@@ -21,7 +21,6 @@ const BASE = '/api/v2';
 function dimensionRow(overrides: Record<string, unknown> = {}) {
   return {
     id: '1',
-    uuid: 'e0f1',
     name: 'Faithfulness',
     description: 'Grounded?',
     tier: EVAL_TIER.project,

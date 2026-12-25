@@ -39,7 +39,7 @@ function row(id: string, createdAt: string): Record<string, unknown> {
 }
 
 function text(role: string, content: string): Record<string, unknown> {
-  return { uuid: `${role}-${content}`, role, message_items: [{ item_type: 'text_message', item_details: { content } }] };
+  return { id: `${role}-${content}`, role, message_items: [{ item_type: 'text_message', item_details: { content } }] };
 }
 
 const GROUPS: Record<string, readonly Record<string, unknown>[]> = {

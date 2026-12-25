@@ -53,7 +53,7 @@ describe('exchangeOf', () => {
   it('keeps both sides in order and drops messages with no text', () => {
     const entries = exchangeOf([
       group('user', 'Question'),
-      { uuid: 'x', role: 'assistant', message_items: [{ item_type: 'attachment_message' }] },
+      { id: 'x', role: 'assistant', message_items: [{ item_type: 'attachment_message' }] },
       group('assistant', 'Answer'),
     ]);
     expect(entries.map((entry) => [entry.role, entry.text])).toEqual([

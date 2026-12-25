@@ -102,7 +102,7 @@ export function useTrySkill(): TrySkill {
     mutationFn: async ({ project, target }: { readonly project: string; readonly target: TrySkillTarget }): Promise<string> => {
       // Resolved first: with no model there is nothing to create (issue 3360).
       const participants = await defaultParticipants(project);
-      const created = await eliteaFetch<{ data: { readonly id?: string; readonly uuid?: string } }>(
+      const created = await eliteaFetch<{ data: { readonly id?: string } }>(
         `/elitea_core/conversations/prompt_lib/${project}`,
         {
           method: 'POST',

@@ -46,8 +46,7 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     ]);
 
     const groupWire: MessageGroupWire = {
-      id: '00000042-0000-4000-8001-000000000000',
-      uuid: MSG_ID,
+      id: MSG_ID,
       author_participant_id: 'pipeline-bot',
       sent_to_id: 'user-1',
       reply_to_id: '00000041-0000-4000-8001-000000000000',

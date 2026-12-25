@@ -103,7 +103,7 @@ test('J3: session expiry triggers re-auth popup and retries original request', a
  * both personas (measured: the switcher's listbox renders a single option
  * for `member` and for `admin`), and elitea-main exposes no way to make a
  * second one — `services/elitea-main/internal/api/v2/projects/handler.go`
- * serves `GET /api/v2/projects/project/default/{id}` and nothing else; there
+ * serves `GET /api/v2/projects/project/default` and nothing else; there
  * is no create/delete project route to add a real `-shell` project with.
  * A switch journey against a one-item list asserts nothing, which is exactly
  * how the previous revision passed: it read `isVisible().catch(() => false)`,
@@ -133,7 +133,7 @@ test('J7: project switch from the sidebar', async ({ page }) => {
   // assertion still fails if the popper drops or duplicates an option, and no
   // longer fails because a sibling fixture exists.
   let serverProjectCount = -1;
-  await page.route('**/api/v2/projects/project/default/**', async (route) => {
+  await page.route('**/api/v2/projects/project/default*', async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as Array<Record<string, unknown>>;
     expect(Array.isArray(body), 'project list must be a bare array').toBe(true);

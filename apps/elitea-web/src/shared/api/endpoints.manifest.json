@@ -512,7 +512,7 @@
     {
       "id": "applications.listProjects",
       "method": "GET",
-      "path": "/projects/project/default/{public_project_id}",
+      "path": "/projects/project/default",
       "operationId": "listProjects",
       "source": "generated",
       "responseSchema": "Project[]",
@@ -2276,7 +2276,7 @@
     {
       "id": "secrets.list",
       "method": "GET",
-      "path": "/secrets/secrets/{mode}/{projectID}",
+      "path": "/secrets/secrets/default/{projectID}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "Secret[]",
@@ -2288,7 +2288,7 @@
     {
       "id": "secrets.create",
       "method": "POST",
-      "path": "/secrets/secrets/{mode}/{projectID}",
+      "path": "/secrets/secrets/default/{projectID}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "void",
@@ -2300,7 +2300,7 @@
     {
       "id": "secrets.show",
       "method": "GET",
-      "path": "/secrets/secret/{mode}/{projectID}/{name}",
+      "path": "/secrets/secret/default/{projectID}/{name}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "RevealedSecret",
@@ -2312,7 +2312,7 @@
     {
       "id": "secrets.update",
       "method": "PUT",
-      "path": "/secrets/secret/{mode}/{projectID}/{name}",
+      "path": "/secrets/secret/default/{projectID}/{name}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "void",
@@ -2324,7 +2324,7 @@
     {
       "id": "secrets.delete",
       "method": "DELETE",
-      "path": "/secrets/secret/{mode}/{projectID}/{name}",
+      "path": "/secrets/secret/default/{projectID}/{name}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "void",
@@ -2336,7 +2336,7 @@
     {
       "id": "secrets.hide",
       "method": "POST",
-      "path": "/secrets/hide/{mode}/{projectID}/{name}",
+      "path": "/secrets/hide/default/{projectID}/{name}",
       "operationId": null,
       "source": "handwritten",
       "responseSchema": "void",
@@ -3221,7 +3221,7 @@
     {
       "id": "tokens.delete",
       "method": "DELETE",
-      "path": "/auth/token/{tokenUuid}",
+      "path": "/auth/token/{tokenId}",
       "operationId": "deletePersonalToken",
       "source": "generated",
       "responseSchema": null,

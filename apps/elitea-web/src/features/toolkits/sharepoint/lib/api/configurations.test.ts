@@ -23,7 +23,7 @@ describe('getConfigurationsByType', () => {
         expect(url.searchParams.get('limit')).toBe('20');
         expect(url.searchParams.get('offset')).toBe('0');
         return HttpResponse.json({
-          items: [{ id: '1', type: 'sharepoint', uuid: 'uuid-1', elitea_title: 'My SP', data: { site_url: 'https://contoso.sharepoint.com' } }],
+          items: [{ id: 'uuid-1', type: 'sharepoint', elitea_title: 'My SP', data: { site_url: 'https://contoso.sharepoint.com' } }],
           total: 1,
           limit: 20,
           offset: 0,
@@ -33,7 +33,7 @@ describe('getConfigurationsByType', () => {
 
     const result = await getConfigurationsByType('p1', 'sharepoint');
     expect(result.items).toHaveLength(1);
-    expect(result.items[0]).toMatchObject({ uuid: 'uuid-1', elitea_title: 'My SP' });
+    expect(result.items[0]).toMatchObject({ id: 'uuid-1', elitea_title: 'My SP' });
   });
 });
 

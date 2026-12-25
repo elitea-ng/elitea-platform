@@ -126,7 +126,7 @@ export function convertToPlayerQuestion(
   playerInfo: PlayerInfo,
   participants: readonly MessageParticipantWire[],
 ): ChatMessage {
-  const { content, message_items, created_at, uuid, sent_to_id, author_participant_id, likes } = messageGroup;
+  const { content, message_items, created_at, id, sent_to_id, author_participant_id, likes } = messageGroup;
   // `isParticipant`, not `===`: the ids cross this wire in two spellings (see
   // its docblock). One lookup governs `name` and `avatar` below, the other
   // `sentTo` — and this function already stringifies `sent_to_id` for
@@ -150,7 +150,7 @@ export function convertToPlayerQuestion(
   const sortedItems = inItemOrder(message_items ?? []);
 
   return {
-    id: uuid,
+    id,
     role: ROLES.User,
     name,
     avatar,
@@ -178,7 +178,7 @@ function buildSwarmChildAction(child: MessageGroupWire): Record<string, unknown>
   const content = textItem?.item_details?.content ?? child.content ?? '';
 
   return {
-    id: child.uuid,
+    id: child.id,
     name: meta?.child_agent_name ?? 'Child Agent',
     type: TOOL_ACTION_TYPES.SwarmChild,
     status: ToolActionStatus.complete,
@@ -286,11 +286,11 @@ export function convertMessagesToChatHistory(
   }
 
   // An answer shows the continuation mark only when its question does not (an output-limit continuation has no new question).
-  const continuedRows = new Set(parentMessages.filter((mg) => mg.meta?.continued_automatically === true).flatMap((mg) => [String(mg.id), mg.uuid]));
+  const continuedRows = new Set(parentMessages.filter((mg) => mg.meta?.continued_automatically === true).map((mg) => mg.id));
 
   // Convert parent messages and attach swarm-child toolActions.
   return parentMessages.map((messageGroup) => {
-    const { author_participant_id, sent_to_id, reply_to_id, sent_to, uuid } = messageGroup;
+    const { author_participant_id, sent_to_id, reply_to_id, sent_to, id } = messageGroup;
     const isUser = isUserMessage(
       author_participant_id,
       sent_to_id,
@@ -328,8 +328,8 @@ export function convertMessagesToChatHistory(
       ...(meta?.execution_generation ? { executionGeneration: meta.execution_generation } : {}),
       ...(meta?.thread_id ? { threadId: meta.thread_id } : {}),
       nodeRecoveryRequired: messageGroup.is_streaming === true && meta?.is_error !== true && !normalised.exception && !normalised.failureCode
-        ? nodeRecoveryBinding(uuid, meta?.execution_generation, meta?.node_recovery_required_v1) : undefined,
-      staticPause: staticPauseBinding(uuid, meta?.execution_generation, meta?.thread_id, meta?.pipeline_static_v1, meta?.pipeline_static_tools_v1),
+        ? nodeRecoveryBinding(id, meta?.execution_generation, meta?.node_recovery_required_v1) : undefined,
+      staticPause: staticPauseBinding(id, meta?.execution_generation, meta?.thread_id, meta?.pipeline_static_v1, meta?.pipeline_static_tools_v1),
       ...(meta?.skipped_capabilities === undefined ? {} : { skippedCapabilities: meta.skipped_capabilities }),
       ...(meta?.grounding === undefined ? {} : { grounding: meta.grounding }),
       ...(meta?.invoked_skills === undefined ? {} : { invokedSkills: meta.invoked_skills }),
@@ -340,7 +340,7 @@ export function convertMessagesToChatHistory(
     if (messageGroup.persisted_trace) Object.assign(aiMessage, { persistedTrace: messageGroup.persisted_trace });
 
     // Attach child messages as SwarmChild toolActions.
-    const childMessages = childMessagesByParent[uuid] ?? [];
+    const childMessages = childMessagesByParent[id] ?? [];
     if (childMessages.length > 0) {
       const swarmChildActions: SubAgentGroupable[] = childMessages.map((child) => buildSwarmChildAction(child) as unknown as SubAgentGroupable);
 

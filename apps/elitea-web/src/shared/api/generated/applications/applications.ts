@@ -242,7 +242,6 @@ import type {
   N500Response,
   OkResponse,
   OutputContractRefusal,
-  PermissionTrimmingRemoveRequest,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
   PipelineInboundTrigger,
@@ -264,6 +263,7 @@ import type {
   ProjectInfo,
   ProjectInfoUpdateRequest,
   ProjectInfoUpdateResponse,
+  ProjectPermissionTrimmingRemoveRequest,
   ProjectProactivity,
   ProjectQuota,
   ProjectQuotaUpdate,
@@ -296,7 +296,6 @@ import type {
   SetAgentAttachmentStorageBody,
   SetAgentMemoryOptOut200,
   SetAgentMemoryOptOutBody,
-  SetDefaultVersionRequest,
   SetProjectQuotaParams,
   TeamImportRefusal,
   TeamImportRequest,
@@ -21987,7 +21986,7 @@ export const getRemoveProjectPermissionTrimmingItemUrl = (
  */
 export const removeProjectPermissionTrimmingItem = async (
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<removeProjectPermissionTrimmingItemResponse> => {
   const getHeaders = (
@@ -22020,19 +22019,19 @@ export const removeProjectPermissionTrimmingItem = async (
         "Content-Type": "application/json",
         ...getHeaders(options?.headers),
       },
-      body: JSON.stringify(permissionTrimmingRemoveRequest),
+      body: JSON.stringify(projectPermissionTrimmingRemoveRequest),
     },
   );
 };
 
 export const getRemoveProjectPermissionTrimmingItemQueryKey = (
   projectId: string,
-  permissionTrimmingRemoveRequest?: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest?: ProjectPermissionTrimmingRemoveRequest,
 ) => {
   return [
     "POST",
     `/elitea_core/permission_trimming/prompt_lib/${projectId}/remove`,
-    permissionTrimmingRemoveRequest,
+    projectPermissionTrimmingRemoveRequest,
   ] as const;
 };
 
@@ -22041,7 +22040,7 @@ export const getRemoveProjectPermissionTrimmingItemQueryOptions = <
   TError = CredentialReviewRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -22059,7 +22058,7 @@ export const getRemoveProjectPermissionTrimmingItemQueryOptions = <
     queryOptions?.queryKey ??
     getRemoveProjectPermissionTrimmingItemQueryKey(
       projectId,
-      permissionTrimmingRemoveRequest,
+      projectPermissionTrimmingRemoveRequest,
     );
 
   const queryFn: QueryFunction<
@@ -22067,7 +22066,7 @@ export const getRemoveProjectPermissionTrimmingItemQueryOptions = <
   > = ({ signal }) =>
     removeProjectPermissionTrimmingItem(
       projectId,
-      permissionTrimmingRemoveRequest,
+      projectPermissionTrimmingRemoveRequest,
       { signal, ...requestOptions },
     );
 
@@ -22094,7 +22093,7 @@ export function useRemoveProjectPermissionTrimmingItem<
   TError = CredentialReviewRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -22122,7 +22121,7 @@ export function useRemoveProjectPermissionTrimmingItem<
   TError = CredentialReviewRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -22150,7 +22149,7 @@ export function useRemoveProjectPermissionTrimmingItem<
   TError = CredentialReviewRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -22174,7 +22173,7 @@ export function useRemoveProjectPermissionTrimmingItem<
   TError = CredentialReviewRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  permissionTrimmingRemoveRequest: PermissionTrimmingRemoveRequest,
+  projectPermissionTrimmingRemoveRequest: ProjectPermissionTrimmingRemoveRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -22191,7 +22190,7 @@ export function useRemoveProjectPermissionTrimmingItem<
 } {
   const queryOptions = getRemoveProjectPermissionTrimmingItemQueryOptions(
     projectId,
-    permissionTrimmingRemoveRequest,
+    projectPermissionTrimmingRemoveRequest,
     options,
   );
 
@@ -34524,50 +34523,22 @@ export const getSetApplicationDefaultVersionUrl = (
 };
 
 /**
- * NOTE(W2): internal/api/v2/applications/handler.go:959-982 — the path
- * {version_id} is the default and an optional body {"version_id": "..."}
- * OVERRIDES it when non-empty (old-SPA compat, :963-970). Responds
- * {"ok": true}.
+ * NOTE(W2): internal/api/v2/applications/handler.go
+ * (SetDefaultVersion). The path names the version; the route takes no
+ * body. Responds {"ok": true}.
  * @summary Mark a version as the default for its parent application
  */
 export const setApplicationDefaultVersion = async (
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setApplicationDefaultVersionResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return eliteaFetch<setApplicationDefaultVersionResponse>(
     getSetApplicationDefaultVersionUrl(projectId, applicationId, versionId),
     {
       ...options,
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(setDefaultVersionRequest),
     },
   );
 };
@@ -34576,12 +34547,10 @@ export const getSetApplicationDefaultVersionQueryKey = (
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
 ) => {
   return [
     "PATCH",
     `/elitea_core/default_version/prompt_lib/${projectId}/${applicationId}/${versionId}`,
-    setDefaultVersionRequest,
   ] as const;
 };
 
@@ -34592,7 +34561,6 @@ export const getSetApplicationDefaultVersionQueryOptions = <
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34612,19 +34580,15 @@ export const getSetApplicationDefaultVersionQueryOptions = <
       projectId,
       applicationId,
       versionId,
-      setDefaultVersionRequest,
     );
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof setApplicationDefaultVersion>>
   > = ({ signal }) =>
-    setApplicationDefaultVersion(
-      projectId,
-      applicationId,
-      versionId,
-      setDefaultVersionRequest,
-      { signal, ...requestOptions },
-    );
+    setApplicationDefaultVersion(projectId, applicationId, versionId, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
@@ -34657,7 +34621,6 @@ export function useSetApplicationDefaultVersion<
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest: undefined | SetDefaultVersionRequest,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -34687,7 +34650,6 @@ export function useSetApplicationDefaultVersion<
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34717,7 +34679,6 @@ export function useSetApplicationDefaultVersion<
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34743,7 +34704,6 @@ export function useSetApplicationDefaultVersion<
   projectId: string,
   applicationId: string,
   versionId: string,
-  setDefaultVersionRequest?: SetDefaultVersionRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -34762,7 +34722,6 @@ export function useSetApplicationDefaultVersion<
     projectId,
     applicationId,
     versionId,
-    setDefaultVersionRequest,
     options,
   );
 
@@ -40086,10 +40045,7 @@ export type listProjectsResponseError = (
 export type listProjectsResponse =
   listProjectsResponseSuccess | listProjectsResponseError;
 
-export const getListProjectsUrl = (
-  publicProjectId: string,
-  params?: ListProjectsParams,
-) => {
+export const getListProjectsUrl = (params?: ListProjectsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -40101,8 +40057,8 @@ export const getListProjectsUrl = (
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/projects/project/default/${publicProjectId}?${stringifiedParams}`
-    : `/projects/project/default/${publicProjectId}`;
+    ? `/projects/project/default?${stringifiedParams}`
+    : `/projects/project/default`;
 };
 
 /**
@@ -40114,31 +40070,22 @@ export const getListProjectsUrl = (
  *
  * The handler reads `check_public_role` as presence only. Any value, also
  * `false`, sets the flag true. The flag reaches the query, which then
- * hides the public project from a caller who is not an admin of it.
+ * hides the project `public_project_id` from a caller who is not an admin
+ * of it. The list needs `public_project_id` for nothing else.
  * @summary List projects accessible to the caller
  */
 export const listProjects = async (
-  publicProjectId: string,
   params?: ListProjectsParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listProjectsResponse> => {
-  return eliteaFetch<listProjectsResponse>(
-    getListProjectsUrl(publicProjectId, params),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
+  return eliteaFetch<listProjectsResponse>(getListProjectsUrl(params), {
+    ...options,
+    method: "GET",
+  });
 };
 
-export const getListProjectsQueryKey = (
-  publicProjectId: string,
-  params?: ListProjectsParams,
-) => {
-  return [
-    `/projects/project/default/${publicProjectId}`,
-    ...(params ? [params] : []),
-  ] as const;
+export const getListProjectsQueryKey = (params?: ListProjectsParams) => {
+  return [`/projects/project/default`, ...(params ? [params] : [])] as const;
 };
 
 export const getListProjectsQueryOptions = <
@@ -40146,7 +40093,6 @@ export const getListProjectsQueryOptions = <
   TError =
     InvalidClientVersionResponse | N401Response | ClientUpgradeRequiredResponse,
 >(
-  publicProjectId: string,
   params?: ListProjectsParams,
   options?: {
     query?: Partial<
@@ -40157,19 +40103,13 @@ export const getListProjectsQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =
-    queryOptions?.queryKey ?? getListProjectsQueryKey(publicProjectId, params);
+  const queryKey = queryOptions?.queryKey ?? getListProjectsQueryKey(params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listProjects>>> = ({
     signal,
-  }) => listProjects(publicProjectId, params, { signal, ...requestOptions });
+  }) => listProjects(params, { signal, ...requestOptions });
 
-  return {
-    queryKey,
-    queryFn,
-    enabled: publicProjectId !== null && publicProjectId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listProjects>>,
     TError,
     TData
@@ -40187,7 +40127,6 @@ export function useListProjects<
   TError =
     InvalidClientVersionResponse | N401Response | ClientUpgradeRequiredResponse,
 >(
-  publicProjectId: string,
   params: undefined | ListProjectsParams,
   options: {
     query: Partial<
@@ -40212,7 +40151,6 @@ export function useListProjects<
   TError =
     InvalidClientVersionResponse | N401Response | ClientUpgradeRequiredResponse,
 >(
-  publicProjectId: string,
   params?: ListProjectsParams,
   options?: {
     query?: Partial<
@@ -40237,7 +40175,6 @@ export function useListProjects<
   TError =
     InvalidClientVersionResponse | N401Response | ClientUpgradeRequiredResponse,
 >(
-  publicProjectId: string,
   params?: ListProjectsParams,
   options?: {
     query?: Partial<
@@ -40258,7 +40195,6 @@ export function useListProjects<
   TError =
     InvalidClientVersionResponse | N401Response | ClientUpgradeRequiredResponse,
 >(
-  publicProjectId: string,
   params?: ListProjectsParams,
   options?: {
     query?: Partial<
@@ -40270,11 +40206,7 @@ export function useListProjects<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getListProjectsQueryOptions(
-    publicProjectId,
-    params,
-    options,
-  );
+  const queryOptions = getListProjectsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

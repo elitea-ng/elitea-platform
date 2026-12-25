@@ -286,7 +286,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
 
   it("shows a new chat's question before its conversation is created, once (#3127)", async () => {
     const history = makeHistory([]);
-    let answer: (created: { id: string; uuid: string }) => void = () => undefined;
+    let answer: (created: { id: string }) => void = () => undefined;
     const handlers = useChatBoxHandlers(
       makeDeps({
         setChatHistory: history.setChatHistory,
@@ -301,7 +301,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
     const users = () => history.read().filter((message) => message.role === ROLES.User);
     expect(users().map((message) => message.content)).toEqual(["fix the build"]);
 
-    answer({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" });
+    answer({ id: "00000501-0000-4000-8001-000000000000" });
     expect((await sending).success).toBe(true);
     expect(users()).toHaveLength(1);
     expect(users()[0]?.content).toBe("fix the build");
@@ -313,7 +313,7 @@ describe("sendQuestion — a turn no transport accepted", () => {
       makeDeps({
         setChatHistory: history.setChatHistory,
         conversationUuid: undefined,
-        createConversation: () => Promise.resolve({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" }),
+        createConversation: () => Promise.resolve({ id: "00000501-0000-4000-8001-000000000000" }),
         uploadAttachments: () => Promise.resolve({ success: false, uploaded: [] }),
         startStreamedExecution: () => Promise.resolve({ started: true } as StreamStartOutcome),
       }),
@@ -404,7 +404,6 @@ describe("regenerateAnswer — the current REST and SSE contract", () => {
     expect(triggerRegenerate).toHaveBeenCalledWith(
       expect.objectContaining({
         id: answer.id,
-        message_id: answer.id,
         question_id: question.id,
       }),
     );
@@ -854,9 +853,9 @@ describe("continueHitl — the REST continuation", () => {
     const call = seen.calls[0]!;
     expect(call.conversationUuid).toBe("conv-uuid-1");
     expect(call.contract).toBe("agent.continue.hitl.v1");
-    // `project_id` is a NUMBER for this route; the socket payload sends a string.
-    expect(call.body["project_id"]).toBe('00000001-0000-4000-8001-000000000000');
-    expect(call.body["conversation_uuid"]).toBe("conv-uuid-1");
+    // The path names the project and the conversation.
+    expect(call.body).not.toHaveProperty("project_id");
+    expect(call.body).not.toHaveProperty("conversation_uuid");
     expect(call.body["message_id"]).toBe("answer-1");
     expect(call.body["hitl_resume"]).toBe(true);
     expect(call.body["hitl_action"]).toBe("edit");
@@ -1114,8 +1113,6 @@ describe("continueTokenLimit / resumeMcpFlow transport", () => {
         conversationUuid: "conv-uuid-1",
         contract: "agent.continue.output-limit.v1",
         body: {
-          project_id: '00000001-0000-4000-8001-000000000000',
-          conversation_uuid: "conv-uuid-1",
           message_id: "answer-1",
         },
       },
@@ -1181,7 +1178,6 @@ describe("continueTokenLimit / resumeMcpFlow transport", () => {
       conversationUuid: "conv-uuid-1",
       contract: "agent.continue.authorization.v1",
       body: {
-        project_id: '00000001-0000-4000-8001-000000000000',
         authorization_request_id: "auth-1",
         authorization_action: "authorize",
         hitl_resume: false,
@@ -1314,8 +1310,6 @@ describe("resumeMcpFlow — the REST authorization continuation", () => {
         conversationUuid: "conv-uuid-1",
         contract: "agent.continue.authorization.v1",
         body: {
-          project_id: '00000001-0000-4000-8001-000000000000',
-          conversation_uuid: "conv-uuid-1",
           message_id: "answer-1",
           authorization_request_id: "mcp_auth_sharepoint-1",
           authorization_action: "authorize",
@@ -1574,7 +1568,7 @@ describe("sendQuestion — attachments are uploaded under the conversation UUID"
     const history = makeHistory([]);
     const uploadAttachments = vi.fn().mockResolvedValue({
       success: true,
-      uploaded: [{ filepath: "/chat-attachments/created-uuid/a.txt", sanitizedName: "a.txt" }],
+      uploaded: [{ filepath: "/chat-attachments/00000501-0000-4000-8001-000000000000/a.txt", sanitizedName: "a.txt" }],
     });
     const handlers = useChatBoxHandlers(
       makeDeps({
@@ -1584,7 +1578,7 @@ describe("sendQuestion — attachments are uploaded under the conversation UUID"
         // takes, and the one the old resolver keyed by `id`.
         conversationUuid: undefined,
         conversationId: undefined,
-        createConversation: () => Promise.resolve({ id: '00000501-0000-4000-8001-000000000000', uuid: "created-uuid" }),
+        createConversation: () => Promise.resolve({ id: "00000501-0000-4000-8001-000000000000" }),
         uploadAttachments,
         startStreamedExecution: () => Promise.resolve(started),
       }),
@@ -1593,7 +1587,7 @@ describe("sendQuestion — attachments are uploaded under the conversation UUID"
     const file = new File(["x"], "a.txt");
     const result = await handlers.sendQuestion({ question: "hi", attachments: [file] });
 
-    expect(uploadAttachments).toHaveBeenCalledWith("created-uuid", [file]);
+    expect(uploadAttachments).toHaveBeenCalledWith("00000501-0000-4000-8001-000000000000", [file]);
     expect(uploadAttachments).not.toHaveBeenCalledWith(501, [file]);
     expect(result.success).toBe(true);
   });

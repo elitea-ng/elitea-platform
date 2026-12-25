@@ -57,7 +57,6 @@ function installPresenceRoute(editors: readonly { user_id: string; user_name: st
         entity_id: CANVAS_UUID,
         entity_type: 'canvas',
         action: 'editors',
-        canvas_uuid: CANVAS_UUID,
         message_group_uuid: 'group-1',
         editors,
         ttl_seconds: 120,

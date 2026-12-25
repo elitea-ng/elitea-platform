@@ -38,7 +38,6 @@ export interface RowActivity {
 /** The list row fields this module reads (a domain row, camelCase). */
 export interface ActivityRowFields {
   readonly id: string;
-  readonly uuid?: string | undefined;
   readonly activity?: { readonly state: ConversationActivityState; readonly since?: string | undefined } | undefined;
   readonly lastActivityAt?: string | undefined;
   readonly unread?: boolean | undefined;
@@ -93,7 +92,6 @@ interface OverlayEntry {
 /** One `conversation_activity` frame, parsed. */
 export interface ActivityFrame {
   readonly conversationId: string;
-  readonly conversationUuid?: string;
   readonly state?: ConversationActivityState;
   readonly since?: string;
   readonly lastActivityAt?: string;
@@ -116,11 +114,9 @@ export function parseActivityFrame(data: string): ActivityFrame | null {
   const frame = value as Record<string, unknown>;
   const id = idOrNone(frame['conversation_id']);
   if (id === undefined) return null;
-  const uuid = textField(frame, 'conversation_uuid');
   const hint = frame['unread_hint'];
   return {
     conversationId: String(id),
-    ...(uuid !== undefined ? { conversationUuid: uuid.toLowerCase() } : {}),
     ...(frame['state'] !== undefined ? { state: parseActivityState(frame['state']) } : {}),
     ...optionalText('since', textField(frame, 'since')),
     ...optionalText('lastActivityAt', textField(frame, 'last_activity_at')),
@@ -140,15 +136,13 @@ function optionalText<K extends string>(key: K, value: string | undefined): Part
 
 export interface OverlayState {
   readonly entries: Readonly<Record<string, OverlayEntry>>;
-  /** UUID (lower case) → conversation id, from the frames. */
-  readonly uuids: Readonly<Record<string, string>>;
 }
 
 type OverlayStore = UseBoundStore<StoreApi<OverlayState>>;
 
 /** A fresh overlay store (tests); the app uses the lazily-built one below. */
 function createConversationActivityOverlayStore(): OverlayStore {
-  return create<OverlayState>(() => ({ entries: {}, uuids: {} }));
+  return create<OverlayState>(() => ({ entries: {} }));
 }
 
 let overlayInstance: OverlayStore | undefined;
@@ -200,18 +194,17 @@ function foldFrame(previous: OverlayEntry | undefined, frame: ActivityFrame): Ov
 export function applyActivityFrame(frame: ActivityFrame): void {
   useConversationActivityOverlay.setState((state) => ({
     entries: { ...state.entries, [frame.conversationId]: foldFrame(state.entries[frame.conversationId], frame) },
-    uuids: frame.conversationUuid === undefined ? state.uuids : { ...state.uuids, [frame.conversationUuid]: frame.conversationId },
   }));
 }
 
-function overlayKey(state: OverlayState, id: string): string {
-  const key = String(id);
-  return state.uuids[key.toLowerCase()] ?? key;
+/** An address may spell the id in upper case; the frames never do. */
+function overlayKey(id: string): string {
+  return id.toLowerCase();
 }
 
 function setReadAt(id: string, readAt: (previous: OverlayEntry) => number): void {
   useConversationActivityOverlay.setState((state) => {
-    const key = overlayKey(state, id);
+    const key = overlayKey(id);
     const previous = state.entries[key] ?? {};
     return { entries: { ...state.entries, [key]: { ...previous, readAt: readAt(previous) } } };
   });
@@ -220,7 +213,7 @@ function setReadAt(id: string, readAt: (previous: OverlayEntry) => number): void
 /**
  * This client read the conversation (the optimistic half of
  * markConversationRead): every answer it knows of up to `now` is read. `id`
- * is the conversation's numeric id or its UUID. The server's marker
+ * is the conversation's id. The server's marker
  * (`confirmReadLocally`) then takes its place.
  *
  * Answers the undo: it puts the previous marker back, unless a newer one
@@ -237,7 +230,7 @@ export function markReadLocally(id: string, now: number = Date.now()): () => voi
   });
   return () => {
     useConversationActivityOverlay.setState((state) => {
-      const key = overlayKey(state, id);
+      const key = overlayKey(id);
       const current = state.entries[key];
       if (current?.readAt !== optimistic || before === optimistic) return {};
       const { readAt: _optimistic, ...rest } = current;
@@ -259,7 +252,7 @@ export function confirmReadLocally(conversationId: string, readAt: string): void
  */
 export function settleActivityLocally(conversationId: string): void {
   useConversationActivityOverlay.setState((state) => {
-    const key = overlayKey(state, conversationId);
+    const key = overlayKey(conversationId);
     const previous = state.entries[key];
     if (previous?.state !== 'running') return {};
     return {
@@ -273,14 +266,11 @@ export function settleActivityLocally(conversationId: string): void {
 
 /** Test and sign-out reset. */
 export function resetConversationActivityOverlay(): void {
-  useConversationActivityOverlay.setState(() => ({ entries: {}, uuids: {} }));
+  useConversationActivityOverlay.setState(() => ({ entries: {} }));
 }
 
-function overlayFor(state: OverlayState, row: Pick<ActivityRowFields, 'id' | 'uuid'>): OverlayEntry | undefined {
-  const byId = state.entries[row.id];
-  if (byId !== undefined || row.uuid === undefined) return byId;
-  const uuid = row.uuid.toLowerCase();
-  return state.entries[state.uuids[uuid] ?? ''] ?? state.entries[uuid];
+function overlayFor(state: OverlayState, row: Pick<ActivityRowFields, 'id'>): OverlayEntry | undefined {
+  return state.entries[overlayKey(row.id)];
 }
 
 function rowBase(row: ActivityRowFields): RowActivity {

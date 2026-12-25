@@ -58,7 +58,7 @@ import type { ChatId } from '@elitea/client-core/ids';
 /** What one delivery reports back — `useChatBoxHandlers`' own `SendResult`, narrowed to the fields this model reads. */
 export interface QueuedSendOutcome {
   readonly questionId?: string | undefined;
-  readonly createdConversation?: { readonly id?: string; readonly uuid?: string } | undefined;
+  readonly createdConversation?: { readonly id?: string } | undefined;
 }
 
 /** The queue's key for a conversation: its uuid, else its numeric id, else the draft sentinel (a chat with no row yet). */
@@ -76,7 +76,7 @@ export interface UseChatBoxQueuedMessagesParams {
   /** The ORDINARY send path (`useChatBoxHandlers`' `sendQuestion`) a queued message is delivered down — never a second transport. */
   readonly send: (params: { readonly question: string; readonly questionId?: string | undefined }) => Promise<QueuedSendOutcome>;
   /** Announced when a delivery is what finally committed the conversation row — the same contract the typed send has. */
-  readonly onConversationCreated?: ((conversation: { readonly id?: string; readonly uuid?: string }) => void) | undefined;
+  readonly onConversationCreated?: ((conversation: { readonly id?: string }) => void) | undefined;
 }
 
 export interface ChatBoxQueuedMessagesModel {

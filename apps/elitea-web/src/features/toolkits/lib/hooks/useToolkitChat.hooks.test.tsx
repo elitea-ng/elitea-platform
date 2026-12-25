@@ -49,7 +49,7 @@ function baseParams(overrides: Partial<UseToolkitChatParams> = {}): UseToolkitCh
     onMcpAuthRequired: vi.fn(),
     modelList: [{ name: 'gpt-4o-mini', default: true }],
     defaultModel: { name: 'gpt-4o-mini', default: true },
-    createConversation: vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } }),
+    createConversation: vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } }),
     addParticipant: vi.fn().mockResolvedValue({ data: [{ entity_name: 'toolkit', entity_meta: { id: 'tk-1' } }] }),
     stopIndexing: vi.fn().mockResolvedValue(undefined),
     buildMessagePayload: vi.fn().mockReturnValue({ user_input: 'x' }),
@@ -260,7 +260,7 @@ describe('useToolkitChat', () => {
 
   it('handleRunTool creates a conversation and POSTs the REST test-tool body (tool_name/tool_params), never chat_predict', async () => {
     const client = createTestSocketClient();
-    const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } });
+    const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } });
     const addParticipant = vi.fn().mockResolvedValue({ data: [{ entity_name: 'toolkit', entity_meta: { id: 'tk-1' } }] });
     let testToolBody: unknown;
     server.use(
@@ -527,7 +527,7 @@ describe('useToolkitChat', () => {
     it('uses index.metadata.index_configuration as the tool input, and traces the "in_progress" state, when indexing outside create-index mode with an index present', async () => {
       const client = createTestSocketClient();
       const traceNewIndex = vi.fn();
-      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } });
+      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } });
       const index = { id: 'idx-1', metadata: { state: 'created', index_configuration: { foo: 'bar' } } };
 
       const { box } = renderToolkitChat(baseParams({ modes: [], index, traceNewIndex, createConversation }), client);
@@ -548,7 +548,7 @@ describe('useToolkitChat', () => {
     // that yet (no `conversation_id`, so the recovery effect never fires).
     it('does not start a new run when the index is already actively indexing per server metadata', async () => {
       const client = createTestSocketClient();
-      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } });
+      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } });
       const index = { id: 'idx-1', metadata: { state: 'in_progress' } };
 
       const { box } = renderToolkitChat(baseParams({ modes: [], index, createConversation }), client);
@@ -587,7 +587,7 @@ describe('useToolkitChat', () => {
 
     it('creates a fresh conversation on every handleIndexData call outside test-tools mode, even with an existing activeConversation', async () => {
       const client = createTestSocketClient();
-      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } });
+      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } });
       const { box } = renderToolkitChat(baseParams({ modes: [], createConversation }), client);
       await waitFor(() => expect(box.current).toBeDefined());
 
@@ -602,7 +602,7 @@ describe('useToolkitChat', () => {
 
     it('reuses the existing activeConversation on a second handleIndexData call while in test-tools mode', async () => {
       const client = createTestSocketClient();
-      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'uuid-1', participants: [] } });
+      const createConversation = vi.fn().mockResolvedValue({ data: { id: 'conv-1', participants: [] } });
       const { box } = renderToolkitChat(baseParams({ modes: ['test_tools'], createConversation }), client);
       await waitFor(() => expect(box.current).toBeDefined());
 
@@ -802,7 +802,6 @@ describe('useToolkitChat', () => {
             message_groups: [
               {
                 id: '00000001-0000-4000-8001-000000000000',
-                uuid: 'u1',
                 author_participant_id: 'user-1',
                 content: 'recovered question',
                 created_at: '2024-01-01 00:00:00',
@@ -1002,7 +1001,7 @@ describe('useToolkitChat', () => {
         }),
         http.get(`${BASE}/elitea_core/conversation/prompt_lib/proj-1/conv-99`, () =>
           HttpResponse.json({
-            message_groups: [{ id: '00000001-0000-4000-8001-000000000000', uuid: 'u1', author_participant_id: 'user-1', content: 'recovered question', created_at: '2024-01-01 00:00:00', sent_to_id: 'toolkit-1' }],
+            message_groups: [{ id: '00000001-0000-4000-8001-000000000000', author_participant_id: 'user-1', content: 'recovered question', created_at: '2024-01-01 00:00:00', sent_to_id: 'toolkit-1' }],
             participants: [{ id: 'user-1', entity_name: 'user', meta: { user_name: 'Alice' } }],
           }),
         ),

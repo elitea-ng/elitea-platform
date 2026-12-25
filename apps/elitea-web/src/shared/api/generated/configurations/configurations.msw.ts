@@ -119,10 +119,6 @@ export const getListConfigurationsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     project_id: faker.string.uuid(),
     elitea_title: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -182,10 +178,6 @@ export const getListConfigurationsResponseMock = (
           (_, i) => i + 1,
         ).map(() => ({
           id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
-          uuid: faker.helpers.arrayElement([
-            faker.string.alpha({ length: { min: 10, max: 20 } }),
-            undefined,
-          ]),
           project_id: faker.string.uuid(),
           elitea_title: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -443,10 +435,6 @@ export const getRevalidateConfigurationResponseMock = (
   overrideResponse: Partial<Extract<RevalidateConfiguration200, object>> = {},
 ): RevalidateConfiguration200 => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   project_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   label: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),

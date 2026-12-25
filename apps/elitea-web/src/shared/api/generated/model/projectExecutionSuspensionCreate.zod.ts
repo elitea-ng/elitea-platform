@@ -42,22 +42,26 @@
  */
 import * as zod from "zod";
 
-export const SetDefaultVersionRequest = zod
+export const projectExecutionSuspensionCreateReasonMax = 1024;
+
+export const ProjectExecutionSuspensionCreate = zod
   .object({
-    version_id: zod
+    scope: zod.string().describe("One of project, agent."),
+    application_id: zod
       .uuid()
       .optional()
-      .describe(
-        "When present and non-empty, this OVERRIDES the path segment; the path {version_id} is only the fallback (internal/api/v2/applications/handler.go:963-970).\n",
-      ),
+      .describe("The agent of an agent suspension."),
+    reason: zod.string().min(1).max(projectExecutionSuspensionCreateReasonMax),
+    resume_requires: zod
+      .string()
+      .optional()
+      .describe("One of any_admin (the default), governance_role, two_person."),
   })
-  .describe(
-    "NOTE(W2): decode struct at internal/api/v2/applications/handler.go:965-970 — the body is optional (decode errors are ignored) and exists for old-SPA compatibility; router.go:343 registers only the 3-segment route.\n",
-  );
+  .describe("A suspension of the project surface. The path names the project.");
 
-export type SetDefaultVersionRequest = zod.input<
-  typeof SetDefaultVersionRequest
+export type ProjectExecutionSuspensionCreate = zod.input<
+  typeof ProjectExecutionSuspensionCreate
 >;
-export type SetDefaultVersionRequestOutput = zod.output<
-  typeof SetDefaultVersionRequest
+export type ProjectExecutionSuspensionCreateOutput = zod.output<
+  typeof ProjectExecutionSuspensionCreate
 >;

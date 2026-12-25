@@ -26,8 +26,8 @@ const CONVERSATION = '00000003-0000-4000-8001-000000000000';
 
 /** Two user message groups — the minimum `convertMessagesToChatHistory` turns into two chat messages. */
 const GROUPS = [
-  { id: 'g1', uuid: 'u1', content: 'first', created_at: '2026-08-01 10:00:00' },
-  { id: 'g2', uuid: 'u2', content: 'second', created_at: '2026-08-01 10:01:00' },
+  { id: 'u1', content: 'first', created_at: '2026-08-01 10:00:00' },
+  { id: 'u2', content: 'second', created_at: '2026-08-01 10:01:00' },
 ];
 
 const SHAPES: readonly (readonly [string, object])[] = [

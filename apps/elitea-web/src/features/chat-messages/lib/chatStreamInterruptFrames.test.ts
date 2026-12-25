@@ -175,8 +175,7 @@ describe('a nested pause: agent → saved agent → sensitive tool', () => {
     const second = askUserPending('int-nested-2', 'call-ask-2', [PLANNER, RESEARCHER_2]);
     const live = cards(replay([hitlFrame(pauseMetadata([card, second], path))]));
     const group = {
-      id: '00000009-0000-4000-8001-000000000000',
-      uuid: MESSAGE_ID,
+      id: MESSAGE_ID,
       role: 'assistant',
       content: '',
       created_at: '2026-10-16 00:00:00',
@@ -275,8 +274,7 @@ describe('the parallel-node aggregate interrupt is reconcile-only', () => {
   it('is filtered out of a reloaded response too', () => {
     const member = sensitivePending('int-member-1', 'call-1');
     const group = {
-      id: '00000009-0000-4000-8001-000000000000',
-      uuid: MESSAGE_ID,
+      id: MESSAGE_ID,
       role: 'assistant',
       content: '',
       created_at: '2026-10-16 00:00:00',
@@ -319,7 +317,7 @@ describe('a mixed coordinator + sub-agent pause', () => {
     const metadata = { ...pauseMetadata([subAgent, coordinator], [RESEARCHER_1]), metadata: hierarchy([RESEARCHER_1]) };
     const live = cards(replay([hitlFrame(metadata)]));
     const group = {
-      id: '00000009-0000-4000-8001-000000000000', uuid: MESSAGE_ID, role: 'assistant', content: '', created_at: '2026-10-16 00:00:00',
+      id: MESSAGE_ID, role: 'assistant', content: '', created_at: '2026-10-16 00:00:00',
       meta: { hitl_interrupt: subAgent, hitl_interrupts: [subAgent, coordinator] },
     } as unknown as MessageGroupWire;
     const reloaded = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as unknown as readonly Record<string, unknown>[];

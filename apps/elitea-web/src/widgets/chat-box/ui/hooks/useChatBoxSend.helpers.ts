@@ -15,7 +15,7 @@ export type UploadAttachmentsOutcome = Awaited<ReturnType<UploadAttachments>>;
 
 /** The conversation-lifecycle and attachment-upload slices `useChatBoxSend` adapts. */
 export interface SendDeps {
-  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string; readonly uuid?: string } | undefined>;
+  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string } | undefined>;
   readonly uploadAttachments: (input: UploadAttachmentsParams) => Promise<UploadAttachmentsOutcome>;
 }
 
@@ -210,8 +210,6 @@ function projectSkillsField(ids: readonly SkillId[]): { skills?: { source: 'proj
 
 interface StartBodyBaseParams {
   readonly mcpTokens?: Readonly<Record<string, unknown>>;
-  readonly conversationUuid: string;
-  readonly projectId: string | undefined;
   readonly payload: Record<string, unknown>;
   readonly isApplicationTurn: boolean;
   /** The "Run to completion" grant (ADR-0045, `ChatUnattendedRequest`); absent while the control is off. */
@@ -219,7 +217,7 @@ interface StartBodyBaseParams {
 }
 
 /** The start body of a message for people alone: the text, its mentions and attachments; no participant, no model settings (Main starts no turn). */
-export function buildPeopleMessageBody(params: Pick<StartBodyBaseParams, 'conversationUuid' | 'projectId' | 'payload'>): Record<string, unknown> {
+export function buildPeopleMessageBody(params: Pick<StartBodyBaseParams, 'payload'>): Record<string, unknown> {
   return startBodyBase({ ...params, isApplicationTurn: false });
 }
 
@@ -249,7 +247,6 @@ export function buildStartBody(params: StartBodyBaseParams & {
 function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   const { payload } = params;
   const question = typeof payload['question'] === 'string' ? payload['question'] : '';
-  const numericProjectID = params.projectId;
   // THE @MENTIONS, which used to stop here.
   //
   // The composer resolves an `@` into `isSendingToUser`/`userIds` and puts
@@ -271,8 +268,6 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
     ...(mentionsEveryone ? { is_mentioning_everyone: true } : {}),
   };
   const base = {
-    project_id: numericProjectID,
-    conversation_uuid: params.conversationUuid,
     question_id: payload['question_id'],
     interaction_uuid: crypto.randomUUID(),
     mcp_tokens: params.mcpTokens ?? {},
@@ -300,7 +295,6 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
   const edited = editedQuestionText(params.updatedItems);
   const userInput = edited ?? params.question;
   if (userInput === '' || params.questionId === '' || params.responseMessageId === '') return undefined;
-  const numericProjectID = params.projectId;
   if (!hasId(params.projectId)) return undefined;
   return {
     payload: {
@@ -317,15 +311,12 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
           }
         : {}),
     },
-    project_id: numericProjectID,
     ...(params.participantId === undefined ? {} : { participant_id: params.participantId }),
     conversation_uuid: params.conversationUuid,
     question_id: params.questionId,
-    message_id: params.responseMessageId,
-    stream_id: params.responseMessageId,
     regeneration_id: crypto.randomUUID(),
     // The edit itself, in the shape the regenerate route parses (one
-    // `text_message` entry, its `uuid` only when the message carries a stored
+    // `text_message` entry, its `id` only when the message carries a stored
     // item). Empty for a retry, which is what every regeneration sent before
     // the route learned to accept one.
     updated_items: params.updatedItems ?? [],

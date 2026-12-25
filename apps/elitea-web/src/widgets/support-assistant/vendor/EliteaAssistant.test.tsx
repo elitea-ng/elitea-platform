@@ -48,13 +48,13 @@ function useEmptyHistory(): void {
   );
 }
 
-function useHistoryOf(items: { uuid: string; name: string }[], conversations: Record<string, unknown>): void {
+function useHistoryOf(items: { id: string; name: string }[], conversations: Record<string, unknown>): void {
   server.use(
     http.get(`${BASE}/support_assistant/conversations/`, () =>
       HttpResponse.json({ items: items.map((item) => ({ ...conversationRow, ...item })), total: items.length }),
     ),
     http.get(`${BASE}/support_assistant/conversation/:id`, ({ params }) =>
-      HttpResponse.json(conversations[String(params.id)] ?? { uuid: params.id, message_groups: [] }),
+      HttpResponse.json(conversations[String(params.id)] ?? { id: params.id, message_groups: [] }),
     ),
   );
 }
@@ -241,7 +241,7 @@ describe('EliteaAssistant — sending a message and a streamed answer', () => {
   it('walks a question through every status step to a finished, copyable answer', async () => {
     server.use(
       http.post(`${BASE}/support_assistant/conversations/`, () =>
-        HttpResponse.json({ ...conversationRow, uuid: 'c1', name: 'New chat' }),
+        HttpResponse.json({ ...conversationRow, id: 'c1', name: 'New chat' }),
       ),
       http.post(`${BASE}/support_assistant/predict/:id`, () =>
         HttpResponse.json({ events_url: '/stream/turn-1' }),
@@ -354,7 +354,7 @@ describe('EliteaAssistant — error states', () => {
   beforeEach(() => {
     server.use(
       http.post(`${BASE}/support_assistant/conversations/`, () =>
-        HttpResponse.json({ ...conversationRow, uuid: 'c1', name: 'New chat' }),
+        HttpResponse.json({ ...conversationRow, id: 'c1', name: 'New chat' }),
       ),
     );
   });
@@ -409,8 +409,8 @@ describe('EliteaAssistant — error states', () => {
 describe('EliteaAssistant — history and new chat', () => {
   it('opens on the most recent conversation\'s transcript, not the welcome message', async () => {
     useHistoryOf(
-      [{ uuid: 'c1', name: 'Password reset' }],
-      { c1: { uuid: 'c1', message_groups: [{ uuid: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] }] } },
+      [{ id: 'c1', name: 'Password reset' }],
+      { c1: { id: 'c1', message_groups: [{ id: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] }] } },
     );
     renderAssistant();
     await openPanel();
@@ -422,12 +422,12 @@ describe('EliteaAssistant — history and new chat', () => {
   it('switches to a different conversation from the history dropdown', async () => {
     useHistoryOf(
       [
-        { uuid: 'c1', name: 'Password reset' },
-        { uuid: 'c2', name: 'Billing question' },
+        { id: 'c1', name: 'Password reset' },
+        { id: 'c2', name: 'Billing question' },
       ],
       {
-        c1: { uuid: 'c1', message_groups: [{ uuid: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'About passwords' }] }] },
-        c2: { uuid: 'c2', message_groups: [{ uuid: 'g2', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'About billing' }] }] },
+        c1: { id: 'c1', message_groups: [{ id: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'About passwords' }] }] },
+        c2: { id: 'c2', message_groups: [{ id: 'g2', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'About billing' }] }] },
       },
     );
     renderAssistant();
@@ -443,8 +443,8 @@ describe('EliteaAssistant — history and new chat', () => {
 
   it('starts a NEW chat, dropping the current transcript', async () => {
     useHistoryOf(
-      [{ uuid: 'c1', name: 'Password reset' }],
-      { c1: { uuid: 'c1', message_groups: [{ uuid: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] }] } },
+      [{ id: 'c1', name: 'Password reset' }],
+      { c1: { id: 'c1', message_groups: [{ id: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] }] } },
     );
     renderAssistant();
     await openPanel();
@@ -466,7 +466,7 @@ describe('EliteaAssistant — history and new chat', () => {
 
 describe('EliteaAssistant — the history dropdown closes on an outside click', () => {
   it('closes the dropdown when the user clicks elsewhere', async () => {
-    useHistoryOf([{ uuid: 'c1', name: 'Password reset' }], {});
+    useHistoryOf([{ id: 'c1', name: 'Password reset' }], {});
     renderAssistant();
     await openPanel();
     await screen.findByRole('button', { name: 'Chat history' });

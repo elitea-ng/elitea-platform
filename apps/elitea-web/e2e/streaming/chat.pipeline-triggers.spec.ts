@@ -101,12 +101,12 @@ async function conversationsNamed(
   request: APIRequestContext,
   projectId: string,
   expected: string,
-): Promise<readonly { id: string; uuid: string; name: string }[]> {
+): Promise<readonly { id: string; name: string }[]> {
   // PAGED, not "the first hundred and hope": this lane's other specs leave
   // conversations in the same personal project, and a run that had scrolled off
   // page one would read as a run that never happened. The route offers no name
   // filter, so the pages are walked.
-  const found: { id: string; uuid: string; name: string }[] = [];
+  const found: { id: string; name: string }[] = [];
   for (let offset = 0; offset < 1_000; offset += 100) {
     const response = await request.get(
       `${API_BASE}/elitea_core/conversations/prompt_lib/${projectId}?limit=100&offset=${String(offset)}`,
@@ -115,13 +115,13 @@ async function conversationsNamed(
     const body = (await response.json()) as { rows?: readonly unknown[]; items?: readonly unknown[] };
     const rows = body.rows ?? body.items ?? [];
     for (const row of rows) {
-      const typed = row as { id?: unknown; uuid?: unknown; name?: unknown };
+      const typed = row as { id?: unknown; name?: unknown };
       const name = typeof typed.name === 'string' ? typed.name : '';
       // BOTH identifiers. The list is keyed by the SERIAL id; the inbound
       // trigger's admission answers the UUID. Comparing one against the other
       // is how "the run I started is the run that is listed" turned into
       // `expected "470380a0-…" received "7"`.
-      if (name === expected) found.push({ id: String(typed.id ?? ''), uuid: String(typed.uuid ?? ''), name });
+      if (name === expected) found.push({ id: String(typed.id ?? ''), name });
     }
     if (rows.length < 100) break;
   }
@@ -324,11 +324,7 @@ test('a pipeline runs from a webhook, from its schedule and from chat, and each 
     expect(webhookRuns, 'the webhook run is listed under its own origin').toHaveLength(1);
     expect(scheduleRuns, 'the scheduled run is listed under its own origin').toHaveLength(1);
     // WHICH run is listed, tied to the run this test started — by its
-    // CONTENT, not by its id. MEASURED: the conversations list carries the
-    // serial id and no `uuid`, while the inbound admission answers the uuid,
-    // so the two identifiers cannot be compared at all (`expected
-    // "faf9ca5f-…" received ""`). The transcript can: only this run was fed
-    // this marker.
+    // CONTENT: only this run was fed this marker.
     const listedWebhookTranscript = await readStoredTranscript(page, projectId, webhookRuns[0]?.id ?? '');
     expect(
       listedWebhookTranscript.map((row) => row.content).join('\n'),

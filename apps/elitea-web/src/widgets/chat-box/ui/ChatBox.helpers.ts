@@ -20,7 +20,7 @@ import { parseObjectId, type ChatId, type ProjectId } from '@elitea/client-core/
 
 /** `ChatBox`'s `activeConversation` prop shape — defined here (not in `ChatBox.tsx`) so the several `ChatBox.helpers.ts` builder functions that read it (`buildChatBoxDataParams`/`buildChatBoxHandlerDeps`/etc.) don't need a reverse import back into `ChatBox.tsx`. */
 export interface ChatBoxActiveConversation {
-  readonly id?: string; readonly uuid?: string; readonly name?: string;
+  readonly id?: string; readonly name?: string;
   readonly isNew?: boolean; readonly participants?: unknown[];
   readonly message_groups?: MessageGroupWire[];
   readonly isPlayback?: boolean; readonly isSending?: boolean;
@@ -40,15 +40,11 @@ export function buildUserParticipant(
   };
 }
 
-/** Builds `createConversation`'s `{id, uuid}` result under `exactOptionalPropertyTypes`. */
-export function pickIdAndUuid(created: { readonly id?: string; readonly uuid?: string }): {
+/** Builds `createConversation`'s `{id}` result under `exactOptionalPropertyTypes`. */
+export function pickId(created: { readonly id?: string }): {
   readonly id?: string;
-  readonly uuid?: string;
 } {
-  return {
-    ...(created.id !== undefined ? { id: created.id } : {}),
-    ...(created.uuid !== undefined ? { uuid: created.uuid } : {}),
-  };
+  return created.id !== undefined ? { id: created.id } : {};
 }
 
 /* Raw wire participant -> `entities/participant`'s `Participant`. */
@@ -302,7 +298,7 @@ export function buildChatBoxDataParams(params: {
   return {
     screenKey: params.screenKey,
     conversationId: params.activeConversation?.id,
-    conversationUuid: params.activeConversation?.uuid,
+    conversationUuid: params.activeConversation?.id,
     participants: params.activeConversation?.participants,
     messageGroups: params.activeConversation?.message_groups,
     activeParticipant: params.activeParticipant,
@@ -349,7 +345,7 @@ export function buildChatBoxHandlerConversationDeps(activeConversation: ChatBoxA
   return {
     participants: activeConversation?.participants,
     conversationId: activeConversation?.id,
-    conversationUuid: activeConversation?.uuid,
+    conversationUuid: activeConversation?.id,
   };
 }
 
@@ -365,7 +361,7 @@ export function deriveChatBoxIds(activeConversation: ChatBoxActiveConversation |
   return {
     conversationId: activeConversation?.id,
     conversationParticipants: activeConversation?.participants,
-    conversationUuid: activeConversation?.uuid,
+    conversationUuid: activeConversation?.id,
     conversationMeta: activeConversation?.meta,
     isConversationSending: activeConversation?.isSending,
     projectIdString: projectId !== undefined ? String(projectId) : undefined,

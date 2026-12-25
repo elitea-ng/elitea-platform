@@ -28,7 +28,7 @@ type TokenExpirationMeasure = 'days' | 'weeks' | 'hours' | 'minutes';
 export type TokenExpirationRequest = null | { readonly measure: TokenExpirationMeasure; readonly value: number };
 
 export interface PersonalAccessToken {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
   /** The full token value, as returned by the API — masking is a display concern (see selectors). */
   readonly token: string;
@@ -37,7 +37,7 @@ export interface PersonalAccessToken {
   /**
    * The project this key bills, or `null` when the key is UNBOUND
    * (`spec-llm-project-scope` §4: `GET /api/v2/auth/token/` and
-   * `GET /api/v2/auth/token/{uuid}` return `project_id`, JSON `null` when
+   * `GET /api/v2/auth/token/{id}` return `project_id`, JSON `null` when
    * there is no binding).
    *
    * Declared OPTIONAL, not required: a token record read from a backend that

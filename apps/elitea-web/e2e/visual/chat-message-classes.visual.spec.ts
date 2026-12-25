@@ -103,7 +103,6 @@ function messageRows(): Record<string, unknown>[] {
   const createdBase = Date.now() - 3 * 24 * 60 * 60_000;
   return ROWS.map((row, index) => ({
     id: row.id,
-    uid: row.id,
     conversation_id: CONVERSATION_ID,
     role: row.role,
     content: row.content,
@@ -162,7 +161,7 @@ async function serveSkillsMenu(page: Page): Promise<void> {
   const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   await page.route(routeFor('conversation'), (route) =>
     route.request().method() === 'GET'
-      ? route.fulfill(json({ id: CONVERSATION_ID, uuid: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
+      ? route.fulfill(json({ id: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
       : route.fallback(),
   );
   await page.route(routeFor('conversation_skills'), (route) =>

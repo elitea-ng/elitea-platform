@@ -24,7 +24,7 @@
  * (see `entities/message/lib/wire.ts`), so every other field is read
  * defensively here, the same way `ApplicationAnswer` and `UserMessage`
  * already read `item_type`. The canvas shape is not invented: the
- * conversation read serves `item_details` as `{id, item_type, uuid, name,
+ * conversation read serves `item_details` as `{id, item_type, name,
  * canvas_type, canvas_content, code_language, editors, latest_version:{id,
  * canvas_content, code_language, created_at}}`.
  *
@@ -34,10 +34,10 @@
  * item's own row id is carried for the same reason — it names the row the
  * create route splits, on the read that supplies one.
  *
- * The canvas is addressed by `item_details.uuid` — the message ITEM's uuid,
+ * The canvas is addressed by the message ITEM's `id`,
  * which is the id `PUT /elitea_core/canvas/prompt_lib/{p}/{canvasID}` takes
  * and the id the editor's own socket room is named after. An item whose
- * details carry no uuid renders read-only rather than opening an editor that
+ * details carry no id renders read-only rather than opening an editor that
  * could not save: a PUT to an undefined id is a 404 that would surface to
  * the user as a lost edit, which is the failure this whole area exists to
  * stop.
@@ -102,7 +102,7 @@ function readCanvasItem(raw: Record<string, unknown>, index: number): AnswerItem
   const version = asRecord(details['latest_version']);
   const content = asString(version?.['canvas_content']) ?? asString(details['canvas_content']) ?? '';
   const language = asString(version?.['code_language']) ?? asString(details['code_language']) ?? 'markdown';
-  const canvasId = asString(details['uuid']) ?? asString(raw['uuid']);
+  const canvasId = asString(raw['id']);
   const itemId = idOrNone(raw['id']);
   return {
     kind: 'canvas',
@@ -125,7 +125,7 @@ export function readAnswerItems(messageItems: ChatMessage['messageItems']): read
       const details = asRecord(item['item_details']);
       items.push({
         kind: 'text',
-        key: asString(item['uuid']) ?? `text-item-${String(index)}`,
+        key: asString(item['id']) ?? `text-item-${String(index)}`,
         content: asString(details?.['content']) ?? '',
         // The row the canvas create SPLITS is named by this id. It is absent
         // on the paginated messages route, which collapses a group's text into

@@ -45,7 +45,6 @@ import * as zod from "zod";
 export const Notification = zod
   .object({
     id: zod.uuid(),
-    uuid: zod.string(),
     is_seen: zod.boolean(),
     project_id: zod
       .uuid()

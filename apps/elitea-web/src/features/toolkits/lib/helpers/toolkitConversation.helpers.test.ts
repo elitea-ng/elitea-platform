@@ -33,7 +33,7 @@ describe('findToolkitParticipant', () => {
     const conversation = {
       id: 'c1',
       participants: [
-        { entity_name: ChatParticipantType.Users, entity_meta: { id: 'u1', project_id: undefined } },
+        { entity_name: ChatParticipantType.Users, entity_meta: { id: 'c1', project_id: undefined } },
         { entity_name: ChatParticipantType.Toolkits, entity_meta: { id: 'tk1', project_id: 'p1' } },
       ],
     };
@@ -78,7 +78,7 @@ describe('createToolkitConversationWithParticipant', () => {
 
   it('creates the conversation with a single toolkit participant, then adds it, and merges the results', async () => {
     const createConversation = vi.fn().mockResolvedValue({
-      data: { id: 'conv-1', uuid: 'uuid-1', participants: [{ entity_name: ChatParticipantType.Users, entity_meta: { id: 'u1', project_id: undefined } }] },
+      data: { id: 'conv-1', participants: [{ entity_name: ChatParticipantType.Users, entity_meta: { id: 'c1', project_id: undefined } }] },
     });
     const addParticipant = vi.fn().mockResolvedValue({
       data: [{ entity_name: ChatParticipantType.Toolkits, entity_meta: { id: 'tk1', project_id: 'p1' } }],
@@ -121,7 +121,7 @@ describe('createToolkitConversationWithParticipant', () => {
     const run = async (name: string | undefined) => {
       const addParticipant = vi.fn().mockResolvedValue({ data: [] });
       await createToolkitConversationWithParticipant({
-        createConversation: vi.fn().mockResolvedValue({ data: { id: 'c1', uuid: 'u1', participants: [] } }),
+        createConversation: vi.fn().mockResolvedValue({ data: { id: 'c1', participants: [] } }),
         addParticipant,
         toolkitId: 'tk1',
         projectId: 'p1',
@@ -135,7 +135,7 @@ describe('createToolkitConversationWithParticipant', () => {
   });
 
   it('uses meta.name as the conversation name when supplied', async () => {
-    const createConversation = vi.fn().mockResolvedValue({ data: { id: 'c1', uuid: 'u1', participants: [] } });
+    const createConversation = vi.fn().mockResolvedValue({ data: { id: 'c1', participants: [] } });
     await createToolkitConversationWithParticipant({
       createConversation,
       addParticipant: vi.fn().mockResolvedValue({ data: [] }),

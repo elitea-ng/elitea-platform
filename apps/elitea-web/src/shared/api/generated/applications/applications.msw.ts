@@ -180,10 +180,6 @@ export const getListEvalDatasetsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
     application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -207,10 +203,6 @@ export const getCreateEvalDatasetResponseMock = (
   overrideResponse: Partial<Extract<EvalDataset, object>> = {},
 ): EvalDataset => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
   application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -231,10 +223,6 @@ export const getCreateEvalDatasetResponseMock = (
 export const getGetEvalDatasetResponseMock = (): EvalDatasetDetail => ({
   ...{
     id: faker.string.uuid(),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     description: faker.string.alpha({ length: { min: 10, max: 20 } }),
     application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -336,10 +324,6 @@ export const getUpdateEvalDatasetResponseMock = (
   overrideResponse: Partial<Extract<EvalDataset, object>> = {},
 ): EvalDataset => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   description: faker.string.alpha({ length: { min: 10, max: 20 } }),
   application_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -695,10 +679,6 @@ export const getListEvalRunsResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     dataset_id: faker.string.uuid(),
     application_id: faker.helpers.arrayElement([
       faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -1004,10 +984,6 @@ export const getStartEvalRunResponseMock = (
   overrideResponse: Partial<Extract<EvalRun, object>> = {},
 ): EvalRun => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   dataset_id: faker.string.uuid(),
   application_id: faker.helpers.arrayElement([
     faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -1309,10 +1285,6 @@ export const getGetEvalRunResponseMock = (
   overrideResponse: Partial<Extract<EvalRun, object>> = {},
 ): EvalRun => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   dataset_id: faker.string.uuid(),
   application_id: faker.helpers.arrayElement([
     faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -1614,10 +1586,6 @@ export const getCancelEvalRunResponseMock = (
   overrideResponse: Partial<Extract<EvalRun, object>> = {},
 ): EvalRun => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   dataset_id: faker.string.uuid(),
   application_id: faker.helpers.arrayElement([
     faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -1920,10 +1888,6 @@ export const getGetEvalScorecardResponseMock = (
 ): EvalScorecard => ({
   run: {
     id: faker.string.uuid(),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     dataset_id: faker.string.uuid(),
     application_id: faker.helpers.arrayElement([
       faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -2278,10 +2242,6 @@ export const getListEvalSuitesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.uuid(),
-    uuid: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
     name: faker.string.alpha({ length: { min: 10, max: 128 } }),
     description: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 2000 } }),
@@ -2375,10 +2335,6 @@ export const getCreateEvalSuiteResponseMock = (
   overrideResponse: Partial<Extract<EvalSuite, object>> = {},
 ): EvalSuite => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 2000 } }),
@@ -2470,10 +2426,6 @@ export const getUpdateEvalSuiteResponseMock = (
   overrideResponse: Partial<Extract<EvalSuite, object>> = {},
 ): EvalSuite => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    undefined,
-  ]),
   name: faker.string.alpha({ length: { min: 10, max: 128 } }),
   description: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 2000 } }),
@@ -23208,7 +23160,7 @@ export const getListProjectsMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/projects/project/default/:publicProjectId",
+    "*/projects/project/default",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 

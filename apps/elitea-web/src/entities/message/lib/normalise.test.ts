@@ -53,7 +53,6 @@ describe('isParticipant', () => {
 describe('normaliseUserMessage', () => {
   const baseGroup: MessageGroupWire = {
     id: '00000001-0000-4000-8001-000000000000',
-    uuid: 'q1',
     author_participant_id: 'u1',
     content: 'hello',
     created_at: '2026-01-01 12:00:00',
@@ -63,7 +62,7 @@ describe('normaliseUserMessage', () => {
     const users: readonly MessageAuthorWire[] = [{ id: 'u1', meta: { user_name: 'Alice', user_avatar: 'a.png' }, entity_meta: { id: 'user-1' } }];
     const result = normaliseUserMessage(baseGroup, users, []);
     expect(result).toEqual({
-      id: 'q1',
+      id: '00000001-0000-4000-8001-000000000000',
       role: 'user',
       name: 'Alice',
       avatar: 'a.png',
@@ -154,7 +153,7 @@ describe('normaliseUserMessage', () => {
    * until the two cases below were told apart.
    */
   it('leaves the author name empty when the row states no author at all', () => {
-    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
+    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', content: 'hello', created_at: '2026-01-01 12:00:00' };
     expect(normaliseUserMessage(group, [], []).name).toBe('');
   });
 
@@ -177,7 +176,7 @@ describe('normaliseUserMessage', () => {
    * cannot produce.
    */
   it('omits userId as well as name when the row states no author, leaving nothing to attribute', () => {
-    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', uuid: 'uid-3', content: 'hello', created_at: '2026-01-01 12:00:00' };
+    const group: MessageGroupWire = { id: '00000003-0000-4000-8001-000000000000', content: 'hello', created_at: '2026-01-01 12:00:00' };
     const result = normaliseUserMessage(group, [], []);
     expect('userId' in result).toBe(false);
     expect(result.name).toBe('');
@@ -233,7 +232,6 @@ describe('normaliseUserMessage', () => {
 describe('normaliseAssistantMessage', () => {
   const baseGroup: MessageGroupWire = {
     id: '00000002-0000-4000-8001-000000000000',
-    uuid: 'a1',
     content: 'the answer',
     created_at: '2026-01-01 12:05:00',
   };
@@ -241,7 +239,7 @@ describe('normaliseAssistantMessage', () => {
   it('maps the core fields for a settled (non-streaming) message', () => {
     const result = normaliseAssistantMessage(baseGroup, [], undefined);
     expect(result).toMatchObject({
-      id: 'a1',
+      id: '00000002-0000-4000-8001-000000000000',
       role: 'assistant',
       content: 'the answer',
       createdAt: '2026-01-01T12:05:00Z',
@@ -279,54 +277,18 @@ describe('normaliseAssistantMessage', () => {
     expect(normaliseAssistantMessage(group, [], undefined).messageItems?.map((item) => (item as { id: string }).id)).toEqual([guid(2), guid(3), guid(1)]);
   });
 
-  it('resolves questionId to the sibling question row uuid (matching that row\'s own converted id)', () => {
-    const question: MessageGroupWire = { id: '00000010-0000-4000-8001-000000000000', uuid: 'q-uuid', content: 'q', created_at: '2026-01-01 12:00:00' };
-    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
-    const result = normaliseAssistantMessage(answer, [question, answer], undefined);
-    expect(result.questionId).toBe('q-uuid');
-  });
-
-  it('falls back to the row id when the sibling question row has no uuid', () => {
-    const question: MessageGroupWire = { id: '00000010-0000-4000-8001-000000000000', uuid: '', content: 'q', created_at: '2026-01-01 12:00:00' };
-    const answer: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
-    expect(normaliseAssistantMessage(answer, [question, answer], undefined).questionId).toBe('00000010-0000-4000-8001-000000000000');
+  it('links an answer to the question row that reply_to_id or question_id names', () => {
+    const question: MessageGroupWire = { id: guid(10), content: 'q', created_at: '2026-01-01 12:00:00' };
+    expect(normaliseAssistantMessage({ ...baseGroup, reply_to_id: guid(10) }, [question], undefined).questionId).toBe(guid(10));
+    expect(normaliseAssistantMessage({ ...baseGroup, question_id: guid(10) }, [question], undefined).questionId).toBe(guid(10));
   });
 
   /*
-   * MEASURED on the live stack (project 90106, conversation 471): the
-   * transcript route answers the question as `{"id": "1121", ...}` and its
-   * answer as `{"id": "1122", "reply_to_id": 1121}` — the SAME row id in two
-   * spellings inside ONE payload, because Go serialises `Message.ID` as a
-   * string (`strconv.Itoa` of the row id) and `ReplyToID` as `*int`
-   * (services/elitea-main/internal/api/v2/conversations/handler.go:41,57),
-   * while the other producer (`ListMessageGroups`) numbers both. A strict
-   * `===` resolved NO question on the measured shape, and
-   * `ChatMessageList`'s `canDeleteAiMessage` then refuses delete on every
-   * answer of a reloaded conversation. `expect.soft` so one broken
-   * comparison reports every spelling it governs at once.
-   */
-  it('links an answer to its question across the two row-id spellings', () => {
-    const wireQuestion: MessageGroupWire = { id: '00001121-0000-4000-8001-000000000000', uuid: 'q-uuid', content: 'q', created_at: '2026-08-30 01:50:58' };
-    const numberedQuestion: MessageGroupWire = { ...wireQuestion, id: '00001121-0000-4000-8001-000000000000' };
-    const wireAnswer: MessageGroupWire = { ...baseGroup, id: '1122', reply_to_id: '00001121-0000-4000-8001-000000000000' };
-    const spelledAnswer: MessageGroupWire = { ...baseGroup, reply_to_id: '00001121-0000-4000-8001-000000000000' };
-
-    // reply_to_id: string row id <- numeric FK (the measured transcript payload)
-    expect.soft(normaliseAssistantMessage(wireAnswer, [wireQuestion, wireAnswer], undefined).questionId).toBe('q-uuid');
-    // reply_to_id: numeric row id <- string FK (the message-groups spelling)
-    expect.soft(normaliseAssistantMessage(spelledAnswer, [numberedQuestion], undefined).questionId).toBe('q-uuid');
-    // question_id, the second clause of the same lookup, in both directions
-    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: '00001121-0000-4000-8001-000000000000' }, [wireQuestion], undefined).questionId).toBe('q-uuid');
-    expect.soft(normaliseAssistantMessage({ ...baseGroup, question_id: '00001121-0000-4000-8001-000000000000' }, [numberedQuestion], undefined).questionId).toBe('q-uuid');
-  });
-
-  /*
-   * The other half of the same comparison: a strict `===` also makes
-   * `undefined === undefined` TRUE, so an answer stating no reply linked
+   * A strict `===` makes `undefined === undefined` TRUE, so an answer stating no reply linked
    * itself to whichever row happened to state no id.
    */
   it('links no question when neither the answer nor the candidate row states an id', () => {
-    const idless = { uuid: 'x-uuid', content: 'q', created_at: '2026-01-01 12:00:00' } as unknown as MessageGroupWire;
+    const idless = { content: 'q', created_at: '2026-01-01 12:00:00' } as unknown as MessageGroupWire;
     expect('questionId' in normaliseAssistantMessage(baseGroup, [idless], undefined)).toBe(false);
   });
 
@@ -547,7 +509,7 @@ describe('normaliseAssistantMessage', () => {
 describe('runtime failure identity', () => {
   it.each([true, false])('uses the saved failure code only for a failed message: %s', (failed) => {
     const result = normaliseAssistantMessage({
-      id: 'typed-failure', uuid: 'typed-failure-uuid', created_at: '2026-09-23T00:00:00Z', content: 'Partial output',
+      id: 'typed-failure', created_at: '2026-09-23T00:00:00Z', content: 'Partial output',
       meta: { is_error: failed, error: 'Automatic continuation could not finish.',
         error_code: 'OUTPUT_CONTINUATION_EXHAUSTED' },
     }, [], undefined);
@@ -556,7 +518,7 @@ describe('runtime failure identity', () => {
 
   it('keeps the cap a CAP_REACHED response stopped at', () => {
     const result = normaliseAssistantMessage({
-      id: 'capped', uuid: 'capped-uuid', created_at: '2026-11-06T00:00:00Z', content: '',
+      id: 'capped', created_at: '2026-11-06T00:00:00Z', content: '',
       meta: { is_error: true, error: 'The run reached its cloud browser time limit.',
         error_code: 'CAP_REACHED', cap: 'max_browser_seconds' },
     }, [], undefined);
@@ -568,7 +530,7 @@ describe('runtime failure identity', () => {
 describe('normaliseAssistantMessage — a stored pause with mistyped fields', () => {
   it('falls back to the defaults the live reader uses for a non-string message and non-string actions', () => {
     const group = {
-      id: '00000003-0000-4000-8001-000000000000', uuid: 'a3', content: '', created_at: '2026-01-01 12:00:00',
+      id: '00000003-0000-4000-8001-000000000000', content: '', created_at: '2026-01-01 12:00:00',
       meta: { hitl_interrupts: [{ interrupt_id: 'i-1', message: 42, available_actions: 'approve' }, { interrupt_id: 'i-2', available_actions: ['approve', 7] }] },
     } as unknown as MessageGroupWire;
     const entries = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as readonly Record<string, unknown>[];
@@ -581,7 +543,7 @@ describe('normaliseAssistantMessage — a stored pause with mistyped fields', ()
     const six = [1, 2, 3, 4, 5, 6].map(tier);
     const seven = [...six, tier(7)];
     const group = {
-      id: '00000004-0000-4000-8001-000000000000', uuid: 'a4', content: '', created_at: '2026-12-02 12:00:00',
+      id: '00000004-0000-4000-8001-000000000000', content: '', created_at: '2026-12-02 12:00:00',
       meta: {
         hitl_interrupts: [
           { interrupt_id: 'i-6', parent_agent_path: six },

@@ -50,8 +50,7 @@ export function useIsPersonalProject(
   personalProjectId: string | undefined,
 ): boolean {
   const publicProjectId = usePublicProjectId();
-  const numericPublicProjectId = publicProjectId;
-  const query = useListProjects(numericPublicProjectId, undefined, {
+  const query = useListProjects(undefined, {
     query: { enabled: hasId(publicProjectId) },
   });
 

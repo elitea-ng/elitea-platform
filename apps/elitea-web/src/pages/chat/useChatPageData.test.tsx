@@ -140,7 +140,6 @@ describe('useChatPageData', () => {
         items: [
           {
             id: '41',
-            uid: '00000000-0000-4000-8000-000000000041',
             role: 'user',
             content: 'question',
             metadata: { interaction_uuid: 'interaction-1' },
@@ -148,7 +147,6 @@ describe('useChatPageData', () => {
           },
           {
             id: '42',
-            uid: '00000000-0000-4000-8000-000000000042',
             role: 'assistant',
             content: 'answer',
             metadata: { thread_id: 'thread-1' },
@@ -164,13 +162,11 @@ describe('useChatPageData', () => {
     const groups = result.current.activeConversation?.message_groups ?? [];
     expect(groups[0]).toMatchObject({
       id: '41',
-      uuid: '00000000-0000-4000-8000-000000000041',
       role: 'user',
       meta: { interaction_uuid: 'interaction-1' },
     });
     expect(groups[1]).toMatchObject({
       id: '42',
-      uuid: '00000000-0000-4000-8000-000000000042',
       role: 'assistant',
       reply_to_id: '41',
       question_id: '41',
@@ -221,8 +217,8 @@ describe('useChatPageData', () => {
       ),
       messagesHandler({
         items: [
-          { id: '41', uid: '00000000-0000-4000-8000-000000000041', role: 'user', content: question, created_at: '2026-12-10T10:00:00Z' },
-          { id: '42', uid: '00000000-0000-4000-8000-000000000042', role: 'assistant', content: 'The lamp of LYNX12101335 turns.', created_at: '2026-12-10T10:00:05Z' },
+          { id: '41', role: 'user', content: question, created_at: '2026-12-10T10:00:00Z' },
+          { id: '42', role: 'assistant', content: 'The lamp of LYNX12101335 turns.', created_at: '2026-12-10T10:00:05Z' },
         ],
       }),
     );

@@ -31,7 +31,6 @@ export interface ChatHistoryMessage {
 
 export interface ChatConversation {
   id?: string | undefined;
-  uuid?: string | undefined;
   name?: string | undefined;
   is_private?: boolean | undefined;
   source?: ChatSource | undefined;
@@ -70,7 +69,7 @@ export interface CreateConversationAdapterInput {
 }
 
 export interface CreateConversationAdapterResult {
-  readonly data?: ChatConversation & { readonly id: string; readonly uuid: string };
+  readonly data?: ChatConversation & { readonly id: string };
   readonly error?: unknown;
 }
 

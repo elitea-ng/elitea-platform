@@ -45,7 +45,7 @@ function ask(): { request: NewChatTemplateRequest; consume: ReturnType<typeof vi
 }
 
 describe('useApplyChatTemplate', () => {
-  const createConversation = vi.fn(() => Promise.resolve({ id: '0000004d-0000-4000-8001-000000000000', uuid: 'u' }));
+  const createConversation = vi.fn(() => Promise.resolve({ id: '0000004d-0000-4000-8001-000000000000' }));
   const onConversationCreated = vi.fn();
 
   beforeEach(() => {

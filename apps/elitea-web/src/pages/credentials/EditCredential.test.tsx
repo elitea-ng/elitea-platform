@@ -38,7 +38,7 @@ function recordingHandlers(recorded: { url: string; body: string }[]) {
   return [
     http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
     http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-      HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+      HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
     ),
     http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, async (info) => {
       await record(info);
@@ -74,7 +74,7 @@ describe('EditCredential (ROUTE-025/065 target)', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([{ type: 'openai', config_schema: { title: 'OpenAI', properties: { data: { properties: {} } } } }])));
     server.use(
-      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
@@ -94,7 +94,7 @@ describe('EditCredential (ROUTE-025/065 target)', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([{ type: 'openai', config_schema: { title: 'OpenAI', properties: { data: { properties: {} } } } }])));
     server.use(
-      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', data: {} })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderCredentialsRoute(
@@ -172,7 +172,7 @@ describe('EditCredential — Test connection on a SAVED row', () => {
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
       ),
       http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json(
@@ -203,12 +203,12 @@ describe('EditCredential — Save is never blocked by a connection check (#2143)
     server.use(
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE_WITH_TEST])),
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } }),
       ),
       http.post(`${BASE}/configurations/check_stored_connection/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json(body, { status })),
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         puts.push(await request.text());
-        return HttpResponse.json({ uid: 'abc', id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } });
+        return HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred', label: 'my-cred', data: { api_key: SEALED_SECRET } });
       }),
     );
 
@@ -263,7 +263,6 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   const STORED_MODEL = {
     id: '00000042-0000-4000-8001-000000000000',
-    uid: '00000042-0000-4000-8001-000000000000',
     type: 'llm_model',
     section: 'models',
     elitea_title: 'qwen3-0.6b',
@@ -278,7 +277,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   /** The rows the `ai_credentials` picker draws its options from. */
   const CREDENTIAL_ROWS = {
-    items: [{ id: '00000007-0000-4000-8001-000000000000', uid: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
+    items: [{ id: '7', type: 'vllm', section: 'ai_credentials', elitea_title: 'local-vllm', label: 'local-vllm', data: {} }],
     total: 1,
     limit: 200,
     offset: 0,

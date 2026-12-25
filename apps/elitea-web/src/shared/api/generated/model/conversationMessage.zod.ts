@@ -58,12 +58,7 @@ export const ConversationMessage = zod
     id: zod
       .uuid()
       .describe(
-        "The message group's id, the same GUID as `uid`. A tombstone carries it as `id`.",
-      ),
-    uid: zod
-      .string()
-      .describe(
-        "The message group's UUID. For an assistant answer this is the `response_message_id` the send returned.",
+        "The message group's id. For an assistant answer this is the `response_message_id` the send returned. A tombstone carries it as `id`.\n",
       ),
     conversation_id: zod.uuid(),
     role: zod.string().describe("`user` or `assistant`."),

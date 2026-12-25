@@ -48,8 +48,7 @@ function stepsFor(groupId: string): PersistedTraceSteps {
 
 function group(meta?: MessageGroupWire['meta']): MessageGroupWire {
   return {
-    id: '00001121-0000-4000-8001-000000000000',
-    uuid: 'group-uuid',
+    id: 'group-uuid',
     content: 'answer',
     created_at: '2026-09-18T10:00:00Z',
     ...(meta === undefined ? {} : { meta }),

@@ -117,7 +117,7 @@ async function readCredentialRow(
   readonly label?: string;
   readonly elitea_title?: string;
   readonly shared?: boolean;
-  readonly uuid?: string;
+  readonly id?: string;
   readonly data?: Record<string, unknown>;
 }> {
   const response = await request.get(`${API_BASE}/configurations/configuration/${DEFAULT_PROJECT_ID}/${id}`);
@@ -513,7 +513,7 @@ test('AHA-6: an existing credential can be edited and deleted, and both persist'
   const original = tag('edit_original');
   const id = await seedAhaCredential(page.request, original, { shared: false });
   const seededRow = await readCredentialRow(page.request, id);
-  const uuid = seededRow.uuid ?? '';
+  const uuid = seededRow.id ?? '';
   expect(uuid, 'the seeded credential must carry a uuid to open its edit route').not.toBe('');
 
   // The edit route is `/credentials/:tab/:credential_uid` (ROUTE-025) — the

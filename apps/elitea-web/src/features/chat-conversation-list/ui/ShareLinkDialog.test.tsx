@@ -201,7 +201,7 @@ describe('ShareLinkDialog', () => {
       http.get(LINKS, () => HttpResponse.json([])),
       http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', ({ request }) => {
         limits.push(new URL(request.url).searchParams.get('limit') ?? '');
-        return HttpResponse.json({ items: [{ id: '00000001-0000-4000-8001-000000000000', uuid: 'u', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
+        return HttpResponse.json({ items: [{ id: '00000001-0000-4000-8001-000000000000', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
       }),
     );
     mount();
@@ -219,8 +219,8 @@ describe('ShareLinkDialog', () => {
       http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', () =>
         HttpResponse.json({
           items: [
-            { id: '00000011-0000-4000-8001-000000000000', uuid: 'u1', content: 'first question', created_at: '2026-08-01 10:00:00' },
-            { id: '00000012-0000-4000-8001-000000000000', uuid: 'u2', content: 'second question', created_at: '2026-08-01 10:01:00' },
+            { id: '00000011-0000-4000-8001-000000000000', content: 'first question', created_at: '2026-08-01 10:00:00' },
+            { id: '00000012-0000-4000-8001-000000000000', content: 'second question', created_at: '2026-08-01 10:01:00' },
           ],
           total: 2,
           page: 1,

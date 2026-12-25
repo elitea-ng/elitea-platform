@@ -63,7 +63,7 @@ const MESSAGE_WITH_ATTACHMENT = {
   messageItems: [
     {
       item_type: 'attachment_message',
-      uuid: 'att-1',
+      id: 'att-1',
       item_details: {
         name: 'report.pdf',
         filepath: '/my-bucket/folder/report.pdf',

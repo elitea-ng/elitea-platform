@@ -8,7 +8,7 @@
  * `features/toolkits/indexes/api/indexesApi.ts`).
  *
  * `setAttachmentStorage`/`uploadAttachments`/`removeAttachments` operate on a
- * CONVERSATION id, not a canvas uuid — they live here only because this
+ * CONVERSATION id, not a canvas id — they live here only because this
  * cluster's brief assigns the whole listed slice of `chat.api.js` to
  * `entities/canvas` (grouped with the canvas CRUD ops in the old file, not by
  * domain). No behavioral significance to the grouping beyond that.
@@ -116,8 +116,7 @@ export interface CreateCanvasParams {
   readonly canvas_type?: string;
   readonly code_language?: string;
   readonly canvas_content?: string;
-  readonly message_group_uuid?: string;
-  /** The message group the split happens in — the row id, not the uuid. */
+  /** The message group the split happens in — its id. */
   readonly message_group_id?: string;
   /** The `text_message` item that is split. */
   readonly message_item_id?: string;
@@ -138,7 +137,7 @@ async function createCanvas(params: CreateCanvasParams): Promise<Canvas> {
 /**
  * No `onSuccess` invalidation here — deliberate, matching the old app's own
  * `chat.api.js` `createCanvas` endpoint, whose `invalidatesTags: []` was a
- * hardcoded no-op (a newly-created canvas's uuid can't already have a
+ * hardcoded no-op (a newly-created canvas's id can't already have a
  * `canvasDetails` cache entry to invalidate). `useEditCanvasMutation` below
  * DOES invalidate, matching the old app's `editCanvas`/`canvasDetails` tag
  * pairing, which is the one case where a prior cache entry can exist.
@@ -173,7 +172,7 @@ export function useEditCanvasMutation(): UseMutationResult<Canvas, Error, EditCa
   return useMutation({
     mutationFn: editCanvas,
     onSuccess: (canvas, variables) =>
-      void queryClient.invalidateQueries({ queryKey: [...CANVAS_QUERY_ROOT, 'details', variables.projectId, canvas.uuid] }),
+      void queryClient.invalidateQueries({ queryKey: [...CANVAS_QUERY_ROOT, 'details', variables.projectId, canvas.id] }),
   });
 }
 

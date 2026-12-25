@@ -183,10 +183,10 @@ async function prepareAgentWithModule(
   expect(new URL(createdResponse.url()).pathname, 'the builder chat must use the agent project').toBe(
     `/api/v2/elitea_core/conversations/prompt_lib/${projectId}`,
   );
-  const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
+  const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  const conversationUuid = conversation.uuid ?? '';
+  const conversationUuid = conversation.id ?? '';
   expect(conversationUuid, 'the builder chat must have a runtime conversation identity').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
@@ -270,9 +270,9 @@ async function assertBuilderResult(
   );
   expect(stored.ok(), `builder diagnostic response_read_status=${stored.status()}`).toBe(true);
   const rows = ((await stored.json()) as {
-    items?: readonly { uid?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
+    items?: readonly { id?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
   }).items ?? [];
-  const response = rows.find((row) => row.role === 'assistant' && row.uid === turn.responseMessageId);
+  const response = rows.find((row) => row.role === 'assistant' && row.id === turn.responseMessageId);
   if (!response || response.metadata?.is_error === undefined) return;
   const content = (response.content ?? '').slice(0, 8192);
   const category = builderResultCategory(content, prepared.toolName, response.metadata);

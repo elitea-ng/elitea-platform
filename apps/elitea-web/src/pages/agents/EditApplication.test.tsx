@@ -1098,7 +1098,7 @@ describe('talking to the agent', () => {
     const reason = 'These attachments would create a circular agent reference: "Agent" → "Flow" → "Agent". Remove the circular dependency first.';
     server.use(
       getGetApplicationMockHandler(detail()),
-      http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', uuid: 'c-7', name: 'Agent' }, { status: 201 })),
+      http.post('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ id: 'c-7', name: 'Agent' }, { status: 201 })),
       http.post('*/elitea_core/participants/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: reason }, { status: 400 })),
     );
     const user = userEvent.setup();

@@ -42,7 +42,6 @@ function toConversation(ref: FolderConversationRef, extra?: Partial<Conversation
     ...(ref.createdAt !== undefined ? { createdAt: ref.createdAt } : {}),
     ...(ref.isPlayback !== undefined ? { isPlayback: ref.isPlayback } : {}),
     ...(ref.source !== undefined ? { source: ref.source } : {}),
-    ...(ref.uuid !== undefined ? { uuid: ref.uuid } : {}),
     ...(ref.activity !== undefined ? { activity: ref.activity } : {}),
     ...(ref.lastActivityAt !== undefined ? { lastActivityAt: ref.lastActivityAt } : {}),
     ...rowFlags(ref),

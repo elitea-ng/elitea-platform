@@ -41,9 +41,9 @@ describe('the address of a chat', () => {
     expect(chatPath(PROJECT, CHAT)).toBe(`/${PROJECT}/chat/${CHAT}`);
   });
 
-  it('uses the answer\'s uuid while the id is missing, and no project while none is', () => {
-    expect(chatAddressId({ uuid: CHAT })).toBe(CHAT);
-    expect(chatAddressId({ id: CHAT, uuid: null })).toBe(CHAT);
+  it('reads the id of a row, and names no project while none is', () => {
+    expect(chatAddressId({ id: CHAT })).toBe(CHAT);
+    expect(chatAddressId({})).toBe('');
     expect(chatPath(null, CHAT)).toBe(`/chat/${CHAT}`);
     expect(chatRoute(undefined, CHAT)).toEqual({ to: '/chat/$conversationId', params: { conversationId: CHAT } });
   });

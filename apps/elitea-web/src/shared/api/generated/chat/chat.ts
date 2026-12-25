@@ -5458,7 +5458,7 @@ export const getCreateConversationUrl = (projectId: string) => {
  * Creates a conversation owned by the caller, private unless
  * `is_private: false` is sent, with the caller's personalization and the
  * project's chat defaults applied. Answers 201 with the stored
- * conversation; its `uuid` is the id the chat send and the attachment
+ * conversation; its `id` is the id the chat send and the attachment
  * upload take.
  * @summary Create a conversation
  */

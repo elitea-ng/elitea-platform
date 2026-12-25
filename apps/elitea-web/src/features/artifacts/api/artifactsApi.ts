@@ -23,7 +23,6 @@ interface BucketListWire {
 
 interface ConfigurationWire {
   readonly id?: string;
-  readonly uid?: string;
   readonly title?: string;
   readonly elitea_title?: string;
   readonly name?: string;
@@ -237,7 +236,7 @@ export async function fetchArtifactStorageConfigurations(
   const regular = page.items ?? [];
   const shared = page.shared?.items ?? [];
   return [...regular, ...shared].map((configuration, index) => ({
-    id: String(configuration.id ?? configuration.uid ?? `${configurationTitle(configuration)}-${index}`),
+    id: String(configuration.id ?? `${configurationTitle(configuration)}-${index}`),
     title: configurationTitle(configuration),
     shared: configuration.shared ?? index >= regular.length,
   }));

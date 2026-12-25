@@ -71,15 +71,15 @@ describe("static occurrence controls", () => {
         proof("a", kind),
         undefined,
       )!;
-      const body = staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Continue", []);
+      const body = staticContinuationBody(pause, "Continue", []);
       expect(body).toEqual({
-        project_id: '00000007-0000-4000-8001-000000000000',
-        conversation_uuid: generation,
         message_id: response,
         thread_id: "root",
         static_pause_id: proof().pause_id,
         user_input: "Continue",
       });
+      expect(body).not.toHaveProperty("project_id");
+      expect(body).not.toHaveProperty("conversation_uuid");
       expect(body).not.toHaveProperty("checkpoint_id");
       expect(body).not.toHaveProperty("execution_generation");
       expect(body).not.toHaveProperty("hitl_resume");
@@ -105,7 +105,7 @@ describe("static occurrence controls", () => {
     };
     const selected = inventory().pauses[1]!.proof.pause_id;
     expect(
-      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Proceed", [selected]),
+      staticContinuationBody(pause, "Proceed", [selected]),
     ).toMatchObject({
       static_decisions: [
         {
@@ -263,20 +263,19 @@ describe("static occurrence controls", () => {
       tools,
     )!;
     expect(() =>
-      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "é".repeat(4097), [
+      staticContinuationBody(pause, "é".repeat(4097), [
         tools.pauses[0]!.proof.pause_id,
       ]),
     ).toThrow();
     expect(() =>
-      staticContinuationBody(pause, '00000007-0000-4000-8001-000000000000', generation, "Proceed", ["unknown"]),
+      staticContinuationBody(pause, "Proceed", ["unknown"]),
     ).toThrow();
   });
   it("restores original persisted identity without synthesizing HITL", () => {
     const rows = convertMessagesToChatHistory(
       [
         {
-          id: '00000001-0000-4000-8001-000000000000',
-          uuid: response,
+          id: response,
           reply_to_id: '00000002-0000-4000-8001-000000000000',
           content: "existing answer",
           created_at: "2026-10-02T12:00:00Z",
@@ -395,12 +394,10 @@ describe("static occurrence controls", () => {
     expect(pause?.messageId).toBe(response);
     expect(pause?.generation).toBe(generation);
     expect(
-      staticContinuationBody(pause!, '00000007-0000-4000-8001-000000000000', generation, "Continue", [
+      staticContinuationBody(pause!, "Continue", [
         proof("d", "after").pause_id,
       ]),
     ).toEqual({
-      project_id: '00000007-0000-4000-8001-000000000000',
-      conversation_uuid: generation,
       message_id: response,
       thread_id: "root",
       static_decisions: [
@@ -474,8 +471,7 @@ describe("static occurrence controls", () => {
     const rows = convertMessagesToChatHistory(
       [
         {
-          id: '00000001-0000-4000-8001-000000000000',
-          uuid: response,
+          id: response,
           reply_to_id: '00000002-0000-4000-8001-000000000000',
           content: "existing answer",
           created_at: "2026-10-02T12:00:00Z",

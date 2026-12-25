@@ -42,7 +42,6 @@ function roster(editors: readonly RosterEditor[], ttlSeconds = 120): Record<stri
     entity_id: CANVAS_UUID,
     entity_type: 'canvas',
     action: 'editors',
-    canvas_uuid: CANVAS_UUID,
     message_group_uuid: 'group-1',
     editors,
     ttl_seconds: ttlSeconds,
@@ -138,7 +137,7 @@ describe('useCanvasPresence', () => {
     act(() => {
       registry.emit(
         'canvas.editors',
-        JSON.stringify({ ...roster([{ user_id: '9', user_name: 'mallory@example.com' }]), canvas_uuid: 'other-canvas' }),
+        JSON.stringify({ ...roster([{ user_id: '9', user_name: 'mallory@example.com' }]), entity_id: 'other-canvas' }),
       );
     });
     expect(result.current.editors.map((editor) => editor.userName)).toEqual(['ada@example.com']);
@@ -288,7 +287,7 @@ describe('useCanvasPresence', () => {
 
     act(() => {
       registry.emit('canvas.editors', 'not json at all');
-      registry.emit('canvas.editors', JSON.stringify({ canvas_uuid: CANVAS_UUID }));
+      registry.emit('canvas.editors', JSON.stringify({ entity_id: CANVAS_UUID }));
     });
     expect(result.current.editors).toHaveLength(1);
   });

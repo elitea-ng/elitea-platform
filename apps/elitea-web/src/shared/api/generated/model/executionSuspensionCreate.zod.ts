@@ -48,21 +48,15 @@ export const executionSuspensionCreateReasonMax = 1024;
 export const ExecutionSuspensionCreate = zod.object({
   scope: zod
     .string()
-    .describe(
-      "One of platform, project, agent, toolkit_type. The project surface accepts project and agent only.\n",
-    ),
+    .describe("One of platform, project, agent, toolkit_type.\n"),
   project_id: zod
     .uuid()
     .optional()
-    .describe(
-      "The project of a project or agent suspension. The project surface takes it from the path. Outside 1 to 2147483647 the request is refused with 400.\n",
-    ),
+    .describe("The project of a project or agent suspension.\n"),
   application_id: zod
     .uuid()
     .optional()
-    .describe(
-      "The agent of an agent suspension. Outside 1 to 2147483647 the request is refused with 400.\n",
-    ),
+    .describe("The agent of an agent suspension.\n"),
   toolkit_type: zod
     .string()
     .optional()

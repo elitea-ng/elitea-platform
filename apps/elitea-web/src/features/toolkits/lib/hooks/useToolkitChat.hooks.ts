@@ -245,7 +245,7 @@ export function useToolkitChat(params: UseToolkitChatParams): UseToolkitChatResu
     onStartTask,
     setChatHistory,
     activeConversationId: activeConversation?.id,
-    activeConversationUuid: activeConversation?.uuid,
+    activeConversationUuid: activeConversation?.id,
     projectId,
     roomEnabled: isIndexing || isRunning,
     executionId,

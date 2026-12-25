@@ -7,12 +7,12 @@
  */
 import { z as zod } from "zod";
 
-import { SecretsModeErrorBody } from "./secretsModeErrorBody.zod";
+import { AdminMessageResponse } from "./adminMessageResponse.zod";
 
-export const SecretsModeErrorResponse = SecretsModeErrorBody;
-export type SecretsModeErrorResponse = zod.input<
-  typeof SecretsModeErrorResponse
+export const GlobalSecretErrorResponse = AdminMessageResponse;
+export type GlobalSecretErrorResponse = zod.input<
+  typeof GlobalSecretErrorResponse
 >;
-export type SecretsModeErrorResponseOutput = zod.output<
-  typeof SecretsModeErrorResponse
+export type GlobalSecretErrorResponseOutput = zod.output<
+  typeof GlobalSecretErrorResponse
 >;

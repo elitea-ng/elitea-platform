@@ -37,10 +37,9 @@ export type ThreadHistory =
   | { kind: 'unavailable' };
 
 function toMessage(row: Record<string, unknown>): ServerMessage | null {
-  const { id, uid, role, content } = row;
+  const { id, role, content } = row;
   if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string' || content.trim() === '') return null;
-  const key = typeof uid === 'string' && uid !== '' ? uid : String(id);
-  return { id: key, role, content };
+  return { id: String(id), role, content };
 }
 
 async function serverMessages(projectId: ProjectId, conversationId: string): Promise<ServerMessage[]> {

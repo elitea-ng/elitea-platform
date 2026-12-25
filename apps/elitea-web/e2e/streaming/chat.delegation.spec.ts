@@ -211,7 +211,6 @@ async function attachChild(
 
 interface CreatedConversation {
   readonly id: string;
-  readonly uuid: string;
 }
 
 async function createConversation(
@@ -227,9 +226,9 @@ async function createConversation(
     created.status(),
     `the conversation must be created: ${(await created.text()).slice(0, 300)}`,
   ).toBe(201);
-  const body = (await created.json()) as { id?: unknown; uuid?: unknown };
-  const conversation = { id: String(body.id ?? ''), uuid: String(body.uuid ?? '') };
-  expect(conversation.uuid, 'the message route addresses a conversation by uuid').not.toBe('');
+  const body = (await created.json()) as { id?: unknown };
+  const conversation = { id: String(body.id ?? '') };
+  expect(conversation.id, 'the message route addresses a conversation by uuid').not.toBe('');
   return conversation;
 }
 
@@ -296,12 +295,10 @@ async function postTurn(
   },
 ) {
   return page.request.post(
-    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.uuid}` +
+    `${API}/elitea_core/messages/prompt_lib/${input.projectId}/${input.conversation.id}` +
       `?execution_contract=${APPLICATION_CONTRACT}`,
     {
       data: {
-        project_id: input.projectId,
-        conversation_uuid: input.conversation.uuid,
         participant_id: input.participantId,
         question_id: randomUUID(),
         interaction_uuid: randomUUID(),

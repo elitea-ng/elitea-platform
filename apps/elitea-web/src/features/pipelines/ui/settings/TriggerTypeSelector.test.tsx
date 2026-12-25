@@ -278,7 +278,7 @@ describe('TriggerTypeSelector', () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json(getGetPipelineScheduleResponseMock())),
       http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
-      getGetConversationMockHandler(getGetConversationResponseMock({ uuid: thread, name: 'Nightly checks' })),
+      getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })),
     );
     const { findByTestId } = renderWithRouterAndProject(
       <TriggerTypeSelector

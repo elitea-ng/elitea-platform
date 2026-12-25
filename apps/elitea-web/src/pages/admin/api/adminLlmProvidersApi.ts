@@ -126,7 +126,6 @@ interface LlmProviderSecret {
 
 export interface LlmProvider {
   readonly id: string;
-  readonly uuid: string;
   readonly elitea_title: string;
   readonly label: string;
   readonly type: string;

@@ -11,7 +11,7 @@ describe('parseConversationMessages', () => {
   it('reads a USER message from "sent_to" being set', () => {
     const conversation: TRawConversation = {
       message_groups: [
-        { uuid: 'g1', sent_to: 42, message_items: [{ item_type: 'text_message', content: 'Question' }] },
+        { id: 'g1', sent_to: 42, message_items: [{ item_type: 'text_message', content: 'Question' }] },
       ],
     };
     expect(parseConversationMessages(conversation)).toEqual([
@@ -30,7 +30,7 @@ describe('parseConversationMessages', () => {
   it('reads a USER message from the "sent_to_id" this service sends', () => {
     const conversation: TRawConversation = {
       message_groups: [
-        { uuid: 'g1', sent_to_id: '00000003-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', content: 'Question' }] },
+        { id: 'g1', sent_to_id: '00000003-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', content: 'Question' }] },
       ],
     };
     expect(parseConversationMessages(conversation)[0]?.role).toBe('user');
@@ -38,7 +38,7 @@ describe('parseConversationMessages', () => {
 
   it('reads an ASSISTANT message when "sent_to" is absent', () => {
     const conversation: TRawConversation = {
-      message_groups: [{ uuid: 'g1', message_items: [{ item_type: 'text_message', content: 'Answer' }] }],
+      message_groups: [{ id: 'g1', message_items: [{ item_type: 'text_message', content: 'Answer' }] }],
     };
     expect(parseConversationMessages(conversation)[0]?.role).toBe('assistant');
   });
@@ -46,7 +46,7 @@ describe('parseConversationMessages', () => {
   it('reads content from item_details.content, falling back to content', () => {
     const conversation: TRawConversation = {
       message_groups: [
-        { uuid: 'g1', message_items: [{ item_type: 'text_message', item_details: { content: 'Nested' } }] },
+        { id: 'g1', message_items: [{ item_type: 'text_message', item_details: { content: 'Nested' } }] },
       ],
     };
     expect(parseConversationMessages(conversation)[0]?.content).toBe('Nested');
@@ -54,19 +54,19 @@ describe('parseConversationMessages', () => {
 
   it('accepts the legacy "text" item type too', () => {
     const conversation: TRawConversation = {
-      message_groups: [{ uuid: 'g1', message_items: [{ type: 'text', content: 'Legacy shape' }] }],
+      message_groups: [{ id: 'g1', message_items: [{ type: 'text', content: 'Legacy shape' }] }],
     };
     expect(parseConversationMessages(conversation)[0]?.content).toBe('Legacy shape');
   });
 
   it('reads an EMPTY string when a group carries no text item', () => {
     const conversation: TRawConversation = {
-      message_groups: [{ uuid: 'g1', message_items: [{ item_type: 'tool_call', content: 'ignored' }] }],
+      message_groups: [{ id: 'g1', message_items: [{ item_type: 'tool_call', content: 'ignored' }] }],
     };
     expect(parseConversationMessages(conversation)[0]?.content).toBe('');
   });
 
-  it('falls back to "id" and then to an empty string when "uuid" is absent', () => {
+  it('reads the id, and an empty string when there is none', () => {
     const withId: TRawConversation = { message_groups: [{ id: 'fallback-id', message_items: [] }] };
     expect(parseConversationMessages(withId)[0]?.id).toBe('fallback-id');
 
@@ -81,21 +81,21 @@ describe('parseConversationMessages', () => {
   describe('timestamps', () => {
     it('reads a SECONDS epoch and scales it to milliseconds', () => {
       const conversation: TRawConversation = {
-        message_groups: [{ uuid: 'g1', created_at_ts: 1_700_000_000, message_items: [] }],
+        message_groups: [{ id: 'g1', created_at_ts: 1_700_000_000, message_items: [] }],
       };
       expect(parseConversationMessages(conversation)[0]?.timestamp).toBe(1_700_000_000_000);
     });
 
     it('leaves a MILLISECONDS epoch unscaled', () => {
       const conversation: TRawConversation = {
-        message_groups: [{ uuid: 'g1', created_at_ts: 1_700_000_000_000, message_items: [] }],
+        message_groups: [{ id: 'g1', created_at_ts: 1_700_000_000_000, message_items: [] }],
       };
       expect(parseConversationMessages(conversation)[0]?.timestamp).toBe(1_700_000_000_000);
     });
 
     it('parses an ISO "created_at" string', () => {
       const conversation: TRawConversation = {
-        message_groups: [{ uuid: 'g1', created_at: '2026-01-01T00:00:00Z', message_items: [] }],
+        message_groups: [{ id: 'g1', created_at: '2026-01-01T00:00:00Z', message_items: [] }],
       };
       expect(parseConversationMessages(conversation)[0]?.timestamp).toBe(
         new Date('2026-01-01T00:00:00Z').getTime(),
@@ -104,13 +104,13 @@ describe('parseConversationMessages', () => {
 
     it('reads ZERO for a date string that does not parse', () => {
       const conversation: TRawConversation = {
-        message_groups: [{ uuid: 'g1', created_at: 'not-a-date', message_items: [] }],
+        message_groups: [{ id: 'g1', created_at: 'not-a-date', message_items: [] }],
       };
       expect(parseConversationMessages(conversation)[0]?.timestamp).toBe(0);
     });
 
     it('reads ZERO when neither field is present', () => {
-      const conversation: TRawConversation = { message_groups: [{ uuid: 'g1', message_items: [] }] };
+      const conversation: TRawConversation = { message_groups: [{ id: 'g1', message_items: [] }] };
       expect(parseConversationMessages(conversation)[0]?.timestamp).toBe(0);
     });
   });

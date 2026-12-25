@@ -11,8 +11,8 @@ import type { CredentialPickerRow } from './useCredentialRows';
 /** Match the runtime's credential UUID plus discovery endpoint. Never use a row id or title. */
 export function delegatedCredentialKey(credential: CredentialPickerRow): string | undefined {
   const endpoint = credential.data['oauth_discovery_endpoint'];
-  if (!credential.uuid || typeof endpoint !== 'string' || endpoint.trim() === '') return undefined;
-  return `${credential.uuid}:${endpoint}`;
+  if (!credential.id || typeof endpoint !== 'string' || endpoint.trim() === '') return undefined;
+  return `${credential.id}:${endpoint}`;
 }
 
 /** Shared by every credential field. Toolkit names and transport types do not determine authorization. */

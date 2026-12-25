@@ -90,10 +90,10 @@ describe('useChatFork', () => {
 
 describe('ForkedFromLink', () => {
   it('names the source and opens it', async () => {
-    const router = mount({ forked_from: { conversation_id: '00000005-0000-4000-8001-000000000000', conversation_uuid: '00000000-0000-4000-8000-000000000005', name: 'Release plan' } });
+    const router = mount({ forked_from: { conversation_id: '00000005-0000-4000-8001-000000000000', name: 'Release plan' } });
     expect(await screen.findByTestId('chat-forked-from')).toHaveTextContent('Forked from Release plan');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Release plan' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000000-0000-4000-8000-000000000005'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/00000042-0000-4000-8001-000000000000/chat/00000005-0000-4000-8001-000000000000'));
   });
 
   it('shows nothing when the source is not named (deleted, or the reader cannot see it)', async () => {

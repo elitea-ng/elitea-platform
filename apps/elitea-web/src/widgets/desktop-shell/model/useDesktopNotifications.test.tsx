@@ -53,8 +53,8 @@ function mount() {
   const notices = createFakePlatformNotice();
   const finished: [string, string | undefined, string | undefined][] = [];
   const handoff = {
-    runFinished: (uuid: string, origin: string | undefined, outcome: string | undefined) => {
-      finished.push([uuid, origin, outcome]);
+    runFinished: (id: string, origin: string | undefined, outcome: string | undefined) => {
+      finished.push([id, origin, outcome]);
       return Promise.resolve();
     },
   };

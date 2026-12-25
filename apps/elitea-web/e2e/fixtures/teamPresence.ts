@@ -46,10 +46,9 @@ function transcript(conversationId: string, live: boolean) {
   const created = Date.now() - 3 * 24 * 60 * 60_000;
   return {
     items: [
-      { id: USER_ID, uid: USER_ID, role: 'user', content: 'Is the 1.68 release ready?', conversation_id: conversationId, created_at: new Date(created).toISOString() },
+      { id: USER_ID, role: 'user', content: 'Is the 1.68 release ready?', conversation_id: conversationId, created_at: new Date(created).toISOString() },
       {
         id: ANSWER_ID,
-        uid: ANSWER_ID,
         role: 'assistant',
         content: live ? '' : 'Checking the release ticket with CI Doctor.',
         conversation_id: conversationId,
@@ -116,7 +115,7 @@ export async function serveTeamPresence(page: Page, conversationId: string, opti
     const real: Record<string, unknown> =
       options.servedName === undefined
         ? ((await (await route.fetch()).json()) as Record<string, unknown>)
-        : { id: conversationId, uuid: chat.guid, name: options.servedName, is_private: true, participants: [{ id: testGuid(1), entity_name: 'user', kind: 'human', entity_meta: { id: testGuid(1) }, meta: { user_name: 'Visual Reader' } }], meta: {} };
+        : { id: chat.guid, name: options.servedName, is_private: true, participants: [{ id: testGuid(1), entity_name: 'user', kind: 'human', entity_meta: { id: testGuid(1) }, meta: { user_name: 'Visual Reader' } }], meta: {} };
     const participants = [...((real['participants'] as unknown[] | undefined) ?? []), ...AGENTS];
     const meta = { ...(real['meta'] as Record<string, unknown> | undefined), floor: { policy: 'lead', lead_participant_id: testGuid(2) }, ...(options.localWork === true ? { local_work: { folder_name: 'elitea-platform' } } : {}) };
     return json(route, { ...real, participants, meta, ...(options.localWork === true ? { source: 'local_work' } : {}) });

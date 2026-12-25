@@ -90,7 +90,7 @@ export interface CreateTokenParams {
 }
 
 export interface CreatedTokenResponse {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
   readonly token: string;
   readonly expires: string | null;
@@ -132,7 +132,7 @@ export async function deleteToken(tokenUUID: string): Promise<void> {
 export function useDeleteTokenMutation(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (uuid: string) => deleteToken(uuid),
+    mutationFn: (id: string) => deleteToken(id),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: tokensQueryKey() }),
   });

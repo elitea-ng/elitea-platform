@@ -125,7 +125,7 @@ export const ActionsCell = memo(function ActionsCell({
   showPreview,
 }: {
   token: PersonalAccessToken;
-  onDelete: (uuid: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
   onPreview: (token: PersonalAccessToken) => void;
   showPreview: boolean;
 }) {
@@ -140,14 +140,14 @@ export const ActionsCell = memo(function ActionsCell({
   const handleDeleteConfirm = useCallback(async () => {
     setIsDeleting(true);
     try {
-      await onDelete(token.uuid);
+      await onDelete(token.id);
     } catch {
       // Error handled by react-query — no toast in shared/ui
     } finally {
       setIsDeleting(false);
       setDeleteModalOpen(false);
     }
-  }, [onDelete, token.uuid]);
+  }, [onDelete, token.id]);
 
   const handlePreview = useCallback(() => {
     onPreview(token);

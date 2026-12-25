@@ -74,7 +74,7 @@ function listing() {
 function conversationHandlers(id: string) {
   return [
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${id}`, () =>
-      HttpResponse.json({ id: String(id), uuid: `conversation-uuid-${String(id)}`, name: conversations.find((c) => c.id === id)?.name ?? '', participants: [] }),
+      HttpResponse.json({ id, name: conversations.find((c) => c.id === id)?.name ?? '', participants: [] }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${id}`, () => HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 })),
   ];
@@ -111,14 +111,14 @@ function handlers() {
     }),
     http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () => {
       conversations = [{ id: CREATED, name: 'First turn', folderId: null }, ...conversations];
-      return HttpResponse.json({ id: CREATED, uuid: `conversation-uuid-${CREATED}`, project_id: PROJECT, name: 'First turn', participants: [] }, { status: 201 });
+      return HttpResponse.json({ id: CREATED, project_id: PROJECT, name: 'First turn', participants: [] }, { status: 201 });
     }),
     http.post(`${BASE}/elitea_core/participants/prompt_lib/${PROJECT}/${CREATED}`, () => HttpResponse.json([])),
     ...conversationHandlers(EXISTING),
     ...conversationHandlers(CREATED),
     http.post(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/:conversationUuid`, ({ params }) => {
       // The server's listing buckets by the last message: the conversation is now in Today.
-      const id = String(params['conversationUuid']).replace('conversation-uuid-', '');
+      const id = String(params['conversationUuid']);
       messagesSent.push(id);
       conversations = conversations.map((c) => (c.id === id ? { ...c, group: 'Today' } : c));
       return HttpResponse.json({ execution_id: 'execution-1', events_url: `${BASE}/executions/${PROJECT}/execution-1/events` });

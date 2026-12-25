@@ -65,9 +65,8 @@ describe('SharepointOAuthStatus', () => {
         HttpResponse.json({
           items: [
             {
-              id: '1',
+              id: 'uuid-1',
               type: 'sharepoint',
-              uuid: 'uuid-1',
               elitea_title: 'My SP',
               data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant' },
             },
@@ -90,7 +89,7 @@ describe('SharepointOAuthStatus', () => {
       http.get('*/api/v2/configurations/configurations/proj-1', () =>
         HttpResponse.json({
           items: [
-            { id: '1', type: 'sharepoint', uuid: 'uuid-1', elitea_title: 'My SP', data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant' } },
+            { id: 'uuid-1', type: 'sharepoint', elitea_title: 'My SP', data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant' } },
           ],
           total: 1,
           limit: 20,
@@ -111,7 +110,7 @@ describe('SharepointOAuthStatus', () => {
       http.get('*/api/v2/configurations/configurations/proj-1', () =>
         HttpResponse.json({
           items: [
-            { id: '1', type: 'sharepoint', uuid: 'uuid-1', elitea_title: 'My SP', data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant' } },
+            { id: 'uuid-1', type: 'sharepoint', elitea_title: 'My SP', data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant' } },
           ],
           total: 1,
           limit: 20,

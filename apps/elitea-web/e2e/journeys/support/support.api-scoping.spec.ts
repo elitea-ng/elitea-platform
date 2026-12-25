@@ -63,7 +63,7 @@ const AGENT_NAME = `${AUTOTEST_PREFIX}support_scoping_agent_${RUN_ID}`;
 
 /** One entry of `GET /support_assistant/conversations`. */
 interface SupportConversation {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -74,9 +74,9 @@ async function createSupportConversation(api: APIRequestContext, name: string): 
     response.ok(),
     `POST /support_assistant/conversations -> ${response.status()}: ${(await response.text()).slice(0, 300)}`,
   ).toBe(true);
-  const body = (await response.json()) as { uuid?: string; name?: string };
-  expect(body.uuid, 'a created support conversation must carry a uuid').toBeTruthy();
-  return { uuid: body.uuid ?? '', name: body.name ?? name };
+  const body = (await response.json()) as { id?: string; name?: string };
+  expect(body.id, 'a created support conversation must carry a uuid').toBeTruthy();
+  return { id: body.id ?? '', name: body.name ?? name };
 }
 
 /** Every support conversation the caller behind `api` can list. */
@@ -152,13 +152,13 @@ test.describe('support conversations belong to one user and to the support surfa
 
     const regular = await listRegularConversations(page.request, SUPPORT_PROJECT_ID);
     const regularIdentifiers = regular.flatMap((row) =>
-      [row['uuid'], row['id'], row['name']].filter((value): value is string => typeof value === 'string'),
+      [row['id'], row['name']].filter((value): value is string => typeof value === 'string'),
     );
     expect(
       regularIdentifiers,
       'the support conversation leaked into the regular project listing — `source = support` is what keeps ' +
         'support history out of a user’s own chat list',
-    ).not.toContain(conversation.uuid);
+    ).not.toContain(conversation.id);
     expect(regularIdentifiers, 'the support conversation leaked into the regular listing by name').not.toContain(
       name,
     );
@@ -167,9 +167,9 @@ test.describe('support conversations belong to one user and to the support surfa
     // unless the row is there to be absent from.
     const support = await listSupportConversations(page.request);
     expect(
-      support.map((entry) => entry.uuid),
+      support.map((entry) => entry.id),
       'the conversation must be listed by the support API it was created through',
-    ).toContain(conversation.uuid);
+    ).toContain(conversation.id);
   });
 
   /*
@@ -189,13 +189,13 @@ test.describe('support conversations belong to one user and to the support surfa
     expect(member, 'the member persona context must be open').toBeDefined();
     const other = member as APIRequestContext;
 
-    const read = await other.get(`${API_BASE}/support_assistant/conversation/${conversation.uuid}`);
+    const read = await other.get(`${API_BASE}/support_assistant/conversation/${conversation.id}`);
     expect(
       [403, 404],
       `a non-owner read answered ${read.status()} — it must not be a 200 with another user’s data`,
     ).toContain(read.status());
     expect(
-      (await read.text()).includes(conversation.uuid),
+      (await read.text()).includes(conversation.id),
       'the refusal body must not echo the conversation it refused to serve',
     ).toBe(false);
 
@@ -205,7 +205,7 @@ test.describe('support conversations belong to one user and to the support surfa
     // a missing `question_id` answers 400 and would prove nothing about who
     // may write into whose conversation — measured, on the first run of this
     // test.
-    const write = await other.post(`${API_BASE}/support_assistant/predict/${conversation.uuid}`, {
+    const write = await other.post(`${API_BASE}/support_assistant/predict/${conversation.id}`, {
       data: {
         content: `${AUTOTEST_PREFIX}message from a non-owner`,
         question_id: randomUUID(),
@@ -218,10 +218,10 @@ test.describe('support conversations belong to one user and to the support surfa
 
     // The owner still reads it, so the two refusals above are about WHO asked
     // and not about a conversation that stopped working.
-    const owner = await page.request.get(`${API_BASE}/support_assistant/conversation/${conversation.uuid}`);
+    const owner = await page.request.get(`${API_BASE}/support_assistant/conversation/${conversation.id}`);
     expect(owner.status(), 'the owner must still read their own conversation').toBe(200);
-    const ownerBody = (await owner.json()) as { uuid?: string };
-    expect(ownerBody.uuid).toBe(conversation.uuid);
+    const ownerBody = (await owner.json()) as { id?: string };
+    expect(ownerBody.id).toBe(conversation.id);
   });
 
   /*
@@ -238,14 +238,14 @@ test.describe('support conversations belong to one user and to the support surfa
     const mine = await createSupportConversation(page.request, `${AUTOTEST_PREFIX}mine_${RUN_ID}`);
     const theirs = await createSupportConversation(other, `${AUTOTEST_PREFIX}theirs_${RUN_ID}`);
 
-    const myList = (await listSupportConversations(page.request)).map((entry) => entry.uuid);
-    const theirList = (await listSupportConversations(other)).map((entry) => entry.uuid);
+    const myList = (await listSupportConversations(page.request)).map((entry) => entry.id);
+    const theirList = (await listSupportConversations(other)).map((entry) => entry.id);
 
-    expect(myList, 'the owner must see their own conversation').toContain(mine.uuid);
-    expect(myList, "another user's conversation must not appear in this list").not.toContain(theirs.uuid);
-    expect(theirList, 'the second user must see their own conversation').toContain(theirs.uuid);
+    expect(myList, 'the owner must see their own conversation').toContain(mine.id);
+    expect(myList, "another user's conversation must not appear in this list").not.toContain(theirs.id);
+    expect(theirList, 'the second user must see their own conversation').toContain(theirs.id);
     expect(theirList, "the first user's conversation must not appear in the second user's list").not.toContain(
-      mine.uuid,
+      mine.id,
     );
 
     // An ANONYMOUS context — and `storageState` is passed EXPLICITLY EMPTY,
@@ -275,7 +275,7 @@ test.describe('support conversations belong to one user and to the support surfa
         refused.status(),
         'an unauthenticated listing must be refused, not answered with somebody’s history',
       ).toBe(401);
-      expect((await refused.text()).includes(mine.uuid)).toBe(false);
+      expect((await refused.text()).includes(mine.id)).toBe(false);
     } finally {
       await anonymous.dispose();
     }
@@ -332,6 +332,6 @@ test.describe('support conversations belong to one user and to the support surfa
 
     // The other user still has it — so the absence above is scoping, not a
     // conversation that failed to be created.
-    expect((await listSupportConversations(other)).map((entry) => entry.uuid)).toContain(theirs.uuid);
+    expect((await listSupportConversations(other)).map((entry) => entry.id)).toContain(theirs.id);
   });
 });

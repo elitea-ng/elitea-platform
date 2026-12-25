@@ -191,8 +191,8 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
       // `message` is actually the raw wire message_group `useChatStreaming`
       // found it in (`streamingChatHistory` below), just narrowly typed —
       // same cast pattern `resolveParticipant` uses for `chatHelpers`.
-      const wireMessage = message as unknown as { readonly uuid?: string; readonly id?: string; readonly task_id?: string };
-      const streamId = wireMessage.uuid ?? (wireMessage.id !== undefined ? String(wireMessage.id) : undefined);
+      const wireMessage = message as unknown as { readonly id?: string; readonly task_id?: string };
+      const streamId = wireMessage.id;
       if (streamId === undefined) return undefined;
       return () => {
         if (wireMessage.task_id && projectId !== undefined) {

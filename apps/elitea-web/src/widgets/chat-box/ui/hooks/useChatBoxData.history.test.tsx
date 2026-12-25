@@ -30,8 +30,8 @@ const PARTICIPANTS_BASE = [
 const PARTICIPANTS_V2 = [PARTICIPANTS_BASE[0], { ...PARTICIPANTS_BASE[1], entity_settings: { version_id: '00000002-0000-4000-8001-000000000000' } }];
 
 const FIRST_PAGE = [
-  { id: '00000001-0000-4000-8001-000000000000', uuid: 'q1', author_participant_id: '00000001-0000-4000-8001-000000000000', content: 'Who made you?', created_at: '2026-12-14T10:00:00Z' },
-  { id: '00000002-0000-4000-8001-000000000000', uuid: 'a1', role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', content: 'OpenAI', created_at: '2026-12-14T10:00:01Z' },
+  { id: 'q1', author_participant_id: '00000001-0000-4000-8001-000000000000', content: 'Who made you?', created_at: '2026-12-14T10:00:00Z' },
+  { id: 'a1', role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', reply_to_id: '00000001-0000-4000-8001-000000000000', content: 'OpenAI', created_at: '2026-12-14T10:00:01Z' },
 ] as unknown as MessageGroupWire[];
 
 const LIVE_AGENT_TURN: readonly ChatMessage[] = [

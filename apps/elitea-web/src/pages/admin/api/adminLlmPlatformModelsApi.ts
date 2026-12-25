@@ -60,7 +60,6 @@ export function platformModelTypeLabel(type: string): string {
 
 export interface PlatformModel {
   readonly id: string;
-  readonly uuid: string;
   /** The id a caller addresses the model by. */
   readonly elitea_title: string;
   readonly type: string;

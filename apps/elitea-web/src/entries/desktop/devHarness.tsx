@@ -265,7 +265,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
     },
     /** A send to the cloud, part way through the upload. */
     playHandoff(done = 3, total = 10) {
-      handoffIpc.emit({ conversation_uuid: 'c0ffee00-0000-4000-8000-000000000072', phase: 'upload', done, total, message: null });
+      handoffIpc.emit({ conversation_uuid: '00000072-0000-4000-8001-000000000000', phase: 'upload', done, total, message: null });
     },
     /** The Local work threads (`&threads`) in the four activity states: 71 runs, 72 needs you, 73 is unread, 74 is open and read. */
     async playActivity() {

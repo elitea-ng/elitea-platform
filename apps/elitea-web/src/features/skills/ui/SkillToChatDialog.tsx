@@ -58,7 +58,6 @@ export interface SkillToChatDialogProps {
 
 interface ConversationRow {
   readonly id?: string;
-  readonly uuid?: string;
   readonly name?: string;
 }
 
@@ -77,12 +76,12 @@ function pinRefusalText(error: unknown): string {
 }
 
 /** The caller's own conversations, newest first as the server lists them, with a name to read. */
-function useConversationChoices(projectId: string | undefined, open: boolean): readonly { readonly id: string; readonly uuid?: string | undefined; readonly name: string }[] {
+function useConversationChoices(projectId: string | undefined, open: boolean): readonly { readonly id: string; readonly name: string }[] {
   const query = useListConversations(projectId ?? '', { mine: true, limit: 100, offset: 0 }, { query: { enabled: open && projectId !== undefined } });
   return useMemo(
     () =>
       unwrapList<ConversationRow>(query.data, 'skills.toChat.conversations').flatMap((row) =>
-        row.id === undefined ? [] : [{ id: String(row.id), uuid: row.uuid, name: row.name === undefined || row.name === '' ? t('skills.toChat.untitled', 'Untitled chat') : row.name }],
+        row.id === undefined ? [] : [{ id: String(row.id), name: row.name === undefined || row.name === '' ? t('skills.toChat.untitled', 'Untitled chat') : row.name }],
       ),
     [query.data],
   );

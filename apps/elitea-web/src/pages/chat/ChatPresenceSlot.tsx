@@ -32,7 +32,7 @@ export interface PresencePanelProps {
 const LOCAL_WORK_CONTEXT = 'local_work' as const;
 
 interface PresenceConversation {
-  readonly uuid?: string | undefined;
+  readonly id?: string | undefined;
   readonly meta?: unknown;
   readonly participants?: readonly unknown[] | undefined;
 }
@@ -70,7 +70,7 @@ function leadOf(meta: unknown): ParticipantId | undefined {
  */
 export function usePresenceSlot(conversation: PresenceConversation | undefined, lead: LeadRenderer | undefined, readOnly: boolean): { panelProps: PresencePanelProps; announcer: ReactNode } {
   const agents = useMemo(() => presenceAgents(conversation?.participants), [conversation?.participants]);
-  const states = useAgentAvatarStates(conversation?.uuid === '' ? undefined : conversation?.uuid);
+  const states = useAgentAvatarStates(conversation?.id);
   const rows = useAgentRowViews(agents, states, leadOf(conversation?.meta));
   const renderAgentLead = useMemo<LeadRenderer | undefined>(() => {
     if (agents.length === 0) return lead;

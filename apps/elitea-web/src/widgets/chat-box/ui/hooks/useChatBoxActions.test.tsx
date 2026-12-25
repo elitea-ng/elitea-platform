@@ -58,7 +58,7 @@ describe('useChatBoxActions new-conversation promotion', () => {
   });
 
   it('publishes the created conversation after the first turn starts', async () => {
-    const createdConversation = { id: '503', uuid: 'conversation-uuid' };
+    const createdConversation = { id: 'conversation-uuid' };
     const sendQuestion = vi.fn().mockResolvedValue({ success: true, createdConversation });
     const onConversationCreated = vi.fn<OnConversationCreated>();
     const { result } = renderActions(sendQuestion, onConversationCreated);
@@ -87,7 +87,7 @@ describe('useChatBoxActions new-conversation promotion', () => {
    * — a conversation in the database and on no screen.
    */
   it('publishes the conversation a failed turn nevertheless created', async () => {
-    const createdConversation = { id: '504', uuid: 'conversation-uuid-504' };
+    const createdConversation = { id: 'conversation-uuid-504' };
     const sendQuestion = vi.fn().mockResolvedValue({ success: false, createdConversation });
     const onConversationCreated = vi.fn<OnConversationCreated>();
     const { result } = renderActions(sendQuestion, onConversationCreated);

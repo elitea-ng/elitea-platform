@@ -39,7 +39,7 @@ const toMessage = (group: TRawMessageGroup): TMessage => {
   }
 
   return {
-    id: String(group.uuid ?? group.id ?? ''),
+    id: String(group.id ?? ''),
     role,
     content,
     timestamp: toTimestamp(group.created_at_ts ?? group.created_at),
