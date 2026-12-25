@@ -10,7 +10,7 @@ import (
 func summaryRun(status string, headline *float64, cases int, targets ...*float64) Run {
 	run := Run{Status: status, HeadlineScore: headline}
 	for index := range cases {
-		run.Snapshot.Cases = append(run.Snapshot.Cases, SnapshotCase{ID: string(rune('1' + index))})
+		run.Snapshot.Cases = append(run.Snapshot.Cases, SnapshotCase{ID: oid(uint64(index + 1))})
 	}
 	for index, target := range targets {
 		run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: string(rune('a' + index)), Target: target})

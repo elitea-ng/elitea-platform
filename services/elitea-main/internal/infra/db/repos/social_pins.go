@@ -169,13 +169,8 @@ const pinUpsert = ` ON CONFLICT (entity, project_id, entity_id)
 // table comes from pinTenantTables and schema from tenantschema.Quote; neither
 // is caller text.
 func pinEntity(ctx context.Context, tx pgx.Tx, schema, table, entity string, project objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) error {
-	// A configuration is pinned by its uuid: its id is a number that is not a GUID.
-	key := "id"
-	if entity == "configuration" {
-		key = "uuid"
-	}
 	query := fmt.Sprintf(`WITH access AS (SELECT %s AS ok),
-	 found AS (SELECT 1 FROM %s.%s WHERE `+key+`=$3 FOR SHARE),
+	 found AS (SELECT 1 FROM %s.%s WHERE id=$3 FOR SHARE),
 	 written AS (
 	  INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at)
 	  SELECT $1, $2::uuid, $3::uuid, $4, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC')

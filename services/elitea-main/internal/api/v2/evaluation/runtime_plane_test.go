@@ -118,7 +118,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 	if first.TimeLimit != DefaultCaseTimeLimit || first.StepLimit != 0 || !first.KeepToolOutputs {
 		t.Errorf("a run with no suite got limits %v / %d / %v", first.TimeLimit, first.StepLimit, first.KeepToolOutputs)
 	}
-	if len(repo.recorded) != 2 || repo.recorded[0][2] != "exec-11" {
+	if len(repo.recorded) != 2 || repo.recorded[0][2] != "exec-"+oid(11) {
 		t.Errorf("the cases' executions were recorded as %v", repo.recorded)
 	}
 
@@ -129,7 +129,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 		if result.Evidence["output"] != "Go is a language" {
 			t.Errorf("the judged answer was %v, want the run's final output", result.Evidence["output"])
 		}
-		if result.Evidence["execution_id"] != "exec-11" || result.Evidence["execution_mode"] != ExecutionModeRuntimePlane {
+		if result.Evidence["execution_id"] != "exec-"+oid(11) || result.Evidence["execution_mode"] != ExecutionModeRuntimePlane {
 			t.Errorf("the evidence does not name the agent run: %v", result.Evidence)
 		}
 		trajectory := trajectoryOf(t, result)

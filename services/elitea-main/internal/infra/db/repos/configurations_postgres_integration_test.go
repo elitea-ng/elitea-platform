@@ -365,7 +365,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 	}
 
 	expectedColumns := []string{
-		"id", "uuid", "project_id", "label", "elitea_title", "type", "section", "data",
+		"id", "project_id", "label", "elitea_title", "type", "section", "data",
 		"meta", "shared", "status_ok", "status_logs", "source", "author_id", "created_at", "updated_at", "seq",
 	}
 	var columns []string

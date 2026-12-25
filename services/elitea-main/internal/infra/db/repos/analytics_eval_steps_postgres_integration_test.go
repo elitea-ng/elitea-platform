@@ -99,7 +99,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-00000
 	require.Equal(t, analytics.EvaluationEventFigures{EventType: "retrieval", Total: 1, AvgDurationMS: 200}, result.Health[3])
 
 	// A run the request log no longer covers keeps its tools.
-	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = 1`)
+	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = $1::uuid`, evalID(1))
 	exec(`UPDATE elitea_runtime.schema_migrations SET applied_at = now() - interval '300 days'`)
 	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(1))
 	require.NoError(t, err)

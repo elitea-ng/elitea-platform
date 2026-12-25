@@ -182,9 +182,9 @@ func TestSuiteOverridesValidation(t *testing.T) {
 		t.Errorf("a valid override was refused: %v", err)
 	}
 	if err := ValidateCaseIDs([]string{oid(1), "abc"}); err == nil {
-		t.Error("a non-numeric case id was accepted")
+		t.Error("a case id that is no GUID was accepted")
 	}
-	if got := NormalizeCaseIDs([]string{oid(12), oid(3), oid(12), ""}); strings.Join(got, ",") != "3,12" {
+	if got := NormalizeCaseIDs([]string{oid(12), oid(3), oid(12), ""}); strings.Join(got, ",") != oid(3)+","+oid(12) {
 		t.Errorf("NormalizeCaseIDs = %v", got)
 	}
 }

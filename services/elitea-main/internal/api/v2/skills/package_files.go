@@ -65,14 +65,14 @@ var deterministicMediaTypes = map[string]string{
 
 // SkillFileEntry describes one stored file row in skill_version_files.
 type SkillFileEntry struct {
-	ID          int64     `json:"id,omitempty"`
-	Path        string    `json:"path"`
-	PathLower   string    `json:"path_lower,omitempty"`
-	Size        int64     `json:"size"`
-	SHA256      string    `json:"sha256"`
-	ContentType string    `json:"content_type"`
-	IsText      bool      `json:"is_text"`
-	CreatedAt   time.Time `json:"created_at,omitempty"`
+	ID          objectids.ObjectID `json:"id,omitzero"`
+	Path        string             `json:"path"`
+	PathLower   string             `json:"path_lower,omitempty"`
+	Size        int64              `json:"size"`
+	SHA256      string             `json:"sha256"`
+	ContentType string             `json:"content_type"`
+	IsText      bool               `json:"is_text"`
+	CreatedAt   time.Time          `json:"created_at,omitempty"`
 }
 
 // SkillPackageFileData pairs a validated manifest entry with its raw bytes.

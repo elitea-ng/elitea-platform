@@ -99,13 +99,13 @@ func TestRunStartStillRefusesAgentOnlyDimensionsOfOtherAgents(t *testing.T) {
 	for name, tc := range map[string]struct{ body, message string }{
 		"another agent": {
 			body:    `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000013"]}`,
-			message: "dimension 13 is not in this project's library or this agent's own dimensions",
+			message: "dimension " + oid(13) + " is not in this project's library or this agent's own dimensions",
 		},
 		// A run with no agent has no agent dimensions, so the message does not
 		// point at them.
 		"no agent": {
 			body:    `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000012"]}`,
-			message: "dimension 12 is not in this project's library",
+			message: "dimension " + oid(12) + " is not in this project's library",
 		},
 	} {
 		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", tc.body)

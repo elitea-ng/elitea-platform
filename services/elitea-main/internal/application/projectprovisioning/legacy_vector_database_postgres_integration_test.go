@@ -232,8 +232,8 @@ func TestTheTenantsLegacyConfigurationRowIsEvidence(t *testing.T) {
 	projectID := provisionAtHighID(ctx, t, pool, provisioner)
 	schema := pgx.Identifier{projectSchemaName(projectID), "configuration"}.Sanitize()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO `+schema+` (uuid, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-VALUES (gen_random_uuid(), $1, 'elitea-pgvector', 'PgVector ', 'vectorstorage',
+INSERT INTO `+schema+` (project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+VALUES ($1, 'elitea-pgvector', 'PgVector ', 'vectorstorage',
         '{"connection_string":"{{secret.pgvector_project_connstr}}"}'::jsonb, '{}'::jsonb,
         false, true, 'system', now() AT TIME ZONE 'UTC')`, projectID); err != nil {
 		t.Fatalf("seed the legacy configuration row: %v", err)

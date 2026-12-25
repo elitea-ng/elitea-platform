@@ -322,8 +322,7 @@ func currentReadRequest(method, path, remoteAddress string) *http.Request {
 // route must not serve it by id either.
 //
 // The two halves are asserted together on purpose. Filtering only the list
-// would leave the id as the whole access control, and these ids are small
-// consecutive integers.
+// would leave the id as the whole access control.
 func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *testing.T) {
 	var viewer = objectids.UserIDFromTestNumber(11)
 	other := objectids.UserIDFromTestNumber(12)
@@ -374,19 +373,19 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 	}
 
 	for name, test := range map[string]struct {
-		configurationID string
+		configurationID objectids.ConfigurationID
 		wantStatus      int
 	}{
-		"another member's private row is not served": {configurationID: "9", wantStatus: http.StatusNotFound},
-		"a shared row is served":                     {configurationID: "10", wantStatus: http.StatusOK},
-		"the viewer's own private row is served":     {configurationID: "11", wantStatus: http.StatusOK},
-		"an unauthored row is served":                {configurationID: "12", wantStatus: http.StatusOK},
+		"another member's private row is not served": {configurationID: objectids.ConfigurationIDFromTestNumber(9), wantStatus: http.StatusNotFound},
+		"a shared row is served":                     {configurationID: objectids.ConfigurationIDFromTestNumber(10), wantStatus: http.StatusOK},
+		"the viewer's own private row is served":     {configurationID: objectids.ConfigurationIDFromTestNumber(11), wantStatus: http.StatusOK},
+		"an unauthored row is served":                {configurationID: objectids.ConfigurationIDFromTestNumber(12), wantStatus: http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentReadRequest(
 				http.MethodGet,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/"+test.configurationID,
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/"+test.configurationID.String(),
 				"10.0.0.8:43120",
 			))
 			if response.Code != test.wantStatus {
